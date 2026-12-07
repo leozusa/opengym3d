@@ -50,13 +50,8 @@ def _review_freshness(res, rep):
                               f"status falls back to {fallback}); current key {current}")
 
 
-def _validate_spec(path: Path, roots, rep: Report):
-    doc = json.loads(path.read_text())
-    errs = schema.validate_document(doc, kind="spec")
-    if errs:
-        rep.errors += errs
-        return
-    res = resolve.resolve_file(path, roots)
+def _check_resolved(res, roots, rep: Report):
+    """Everything after resolution: resolved schema, semantics, extension blocks, review freshness."""
     rep.errors += [f"resolved {e}" for e in schema.validate_document(res.doc, kind="resolved")]
     sem = semantic.check(res.doc, family=res.families)
     rep.errors += sem.errors
@@ -69,6 +64,15 @@ def _validate_spec(path: Path, roots, rep: Report):
             rep.errors += [f"{key}{e}" for e in schema.validate_extension(res.doc[key], ext)]
     if not rep.errors:
         _review_freshness(res, rep)
+
+
+def _validate_spec(path: Path, roots, rep: Report):
+    doc = json.loads(path.read_text())
+    errs = schema.validate_document(doc, kind="spec")
+    if errs:
+        rep.errors += errs
+        return
+    _check_resolved(resolve.resolve_file(path, roots), roots, rep)
 
 
 def _validate_template(path: Path, roots, rep: Report):
@@ -85,11 +89,21 @@ def _validate_template(path: Path, roots, rep: Report):
 
 
 def _validate_overlay(path: Path, roots, rep: Report):
-    overlay.load(path)
+    """The overlay applied to its spec, checked exactly like a spec: a correction that breaks
+    ROM, loop closure or the residual bound fails on its own (pre-commit/CI validate one file)."""
+    ops = overlay.load(path)
     slug = path.stem
     for r in roots:
-        if r.spec_file(slug).is_file():
-            resolve.resolve_file(r.spec_file(slug), roots)
+        spec_path = r.spec_file(slug)
+        if spec_path.is_file():
+            spec = resolve.load_spec(spec_path)
+            errs = schema.validate_document(spec, kind="spec")
+            if errs:
+                rep.errors += [f"spec {slug}: {e}" for e in errs]
+                return
+            spec_roots = [r] + [x for x in roots if x.path != r.path]
+            res = resolve.resolve_doc(spec, spec_roots, ops, spec_path, r)
+            _check_resolved(res, spec_roots, rep)
             return
     rep.warnings.append(f"no spec named {slug!r} to apply this overlay to")
 

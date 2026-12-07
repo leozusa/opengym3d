@@ -359,3 +359,37 @@ def test_reference_target_gets_the_technique_window():
     assert rep.errors == []
     assert any("technique window" in w and "trunk_incl" in w for w in rep.warnings), rep.warnings
 
+
+# --- an overlay validated on its own gets the full semantic check of its spec ------------
+
+def overlay_report(make_root, ops, **kw):
+    from conftest import op as make_op
+    root = make_root(templates=[TPL_BASE, TPL_CHILD], specs=[SPEC],
+                     corrections={"demo_squat": [make_op(**o) for o in ops]}, **kw)
+    return validate_file(root / "corrections" / "demo_squat.jsonl", [SpecRoot(root)])
+
+
+def test_overlay_pushing_a_target_outside_rom_fails_on_its_own(make_root):
+    rep = overlay_report(make_root, [{"path": "/keyposes/bottom/targets/knee_flex", "value": 171}])
+    assert rep.kind == "overlay"
+    assert "keypose 'bottom': knee_flex 171 is outside the anatomical limit [-5, 150] deg" in rep.errors, rep.errors
+
+
+def test_overlay_that_opens_the_loop_fails_on_its_own(make_root):
+    rep = overlay_report(make_root, [{"path": "/phases/3/to", "value": "bottom"}])
+    assert "loop not closed: the rep starts at 'top' and ends at 'bottom'" in rep.errors, rep.errors
+
+
+def test_clean_overlay_is_ok(make_root):
+    rep = overlay_report(make_root, [{"path": "/keyposes/bottom/targets/knee_flex/v", "value": 110}])
+    assert rep.ok, rep.errors
+
+
+def test_overlay_file_outside_the_spec_root_is_the_one_checked(make_root, tmp_path):
+    """The file named on the command line is applied, not whatever overlay the spec root holds."""
+    from conftest import op as make_op, write_jsonl
+    spec_root = make_root(templates=[TPL_BASE, TPL_CHILD], specs=[SPEC])
+    probe = write_jsonl(tmp_path / "probe" / "corrections" / "demo_squat.jsonl",
+                        [make_op(path="/keyposes/bottom/targets/knee_flex", value=171)])
+    rep = validate_file(probe, [SpecRoot(spec_root)])
+    assert "keypose 'bottom': knee_flex 171 is outside the anatomical limit [-5, 150] deg" in rep.errors, rep.errors

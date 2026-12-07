@@ -50,6 +50,10 @@ Overlay rules:
   review. The bound is checked again on the resolved spec, so a residual
   written directly in a spec obeys it too.
 * Video ops must carry the sha256 of the capture they came from.
+* `validate <slug>.jsonl` applies that file to its spec and runs every check
+  a spec gets (resolved schema, ROM, loop closure, residuals, extension
+  blocks, review freshness), so a pre-commit or CI hook that validates only
+  the changed overlay still catches a correction that breaks them.
 
 ## Units
 
