@@ -1,0 +1,134 @@
+"""Balance gate: quasi-static centre of mass over the support, barbell tilt, bar path.
+
+com_support    the centre of mass of the body and the props it holds, projected on the
+               floor, lies inside the convex hull of the active support points (sole and
+               palm patches, back or sacrum on a pad), by at least the margin (2 cm);
+               inside by less is WARN, outside is FAIL
+bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
+bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
+               0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
+
+
+def hull(points: np.ndarray) -> np.ndarray:
+    """2-D convex hull (monotone chain), counter-clockwise, no repeated end point."""
+    pts = sorted({(round(float(x), 12), round(float(y), 12)) for x, y in points})
+    if len(pts) <= 2:
+        return np.array(pts)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return np.array(lower[:-1] + upper[:-1])
+
+
+def _seg_dist(p, a, b) -> float:
+    ab = b - a
+    t = 0.0 if ab @ ab == 0 else float(np.clip((p - a) @ ab / (ab @ ab), 0.0, 1.0))
+    return float(np.linalg.norm(p - (a + t * ab)))
+
+
+def signed_distance(p, poly: np.ndarray) -> float:
+    """Distance from p to the polygon boundary, positive inside, negative outside."""
+    p = np.asarray(p, float)
+    if len(poly) == 0:
+        return -np.inf
+    if len(poly) == 1:
+        return -float(np.linalg.norm(p - poly[0]))
+    if len(poly) == 2:
+        return -_seg_dist(p, poly[0], poly[1])
+    k = len(poly)
+    dmin = min(_seg_dist(p, poly[i], poly[(i + 1) % k]) for i in range(k))
+    inside = all((poly[(i + 1) % k][0] - poly[i][0]) * (p[1] - poly[i][1])
+                 - (poly[(i + 1) % k][1] - poly[i][1]) * (p[0] - poly[i][0]) >= 0 for i in range(k))
+    return dmin if inside else -dmin
+
+
+def held_props(ctx, i: int) -> list:
+    return sorted({c.prop for c in ctx.motion.active_contacts(i)
+                   if c.prop in ctx.model.props and ctx.model.props[c.prop].movable})
+
+
+def system_com(ctx, i: int) -> np.ndarray:
+    m_body = ctx.model.body_mass
+    tot, c = m_body, m_body * ctx.com[i]
+    for name in held_props(ctx, i):
+        p = ctx.model.props[name]
+        tot += p.mass_kg
+        c = c + p.mass_kg * ctx.xpos[i, p.body]
+    return c / tot
+
+
+def support_points(ctx, i: int) -> np.ndarray:
+    pts = []
+    for c in ctx.motion.active_contacts(i):
+        if c.on == "floor" or (c.prop in ctx.model.props and not ctx.model.props[c.prop].movable):
+            pts.extend(ctx.patch_points(c.site, i))
+    return np.array(pts).reshape(-1, 3)
+
+
+def run(ctx) -> dict:
+    mo, n = ctx.motion, ctx.motion.n
+    checks, na = {}, []
+    margin = th("balance", "com_margin_m")
+    dist = np.zeros(n)
+    for i in range(n):
+        sp = support_points(ctx, i)
+        dist[i] = signed_distance(system_com(ctx, i)[:2], hull(sp[:, :2]) if len(sp) else np.zeros((0, 2)))
+    fail = dist < 0
+    warn = (dist >= 0) & (dist < margin)
+    w, wi = argworst(dist, larger_is_worse=False)
+    checks["com_support"] = check(FAIL if fail.any() else WARN if warn.any() else PASS,
+                                  threshold={"margin_m": margin}, values=np.where(np.isfinite(dist), dist, np.nan),
+                                  worst_value=w if w is None or np.isfinite(w) else None, worst_frame=wi,
+                                  fail_mask=fail, warn_mask=warn, unit="m", target="balance:com_over_support",
+                                  priority="P2", residual=None if w is None or not np.isfinite(w) else -w)
+
+    tilt_max = th("balance", "bar_tilt_max_deg")
+    tol = th("balance", "bar_path_tolerance_H") * ctx.H
+    bars = [p for p in ctx.model.props.values() if p.kind == "barbell"]
+    if not bars:
+        na.append("bar_tilt, bar_path: no barbell")
+    for p in bars:
+        ax = ctx.xmat[:, p.body].reshape(n, 3, 3)[:, :, 0]
+        tilt = np.degrees(np.arcsin(np.clip(np.abs(ax[:, 2]), 0.0, 1.0)))
+        w, wi = argworst(tilt)
+        checks[f"bar_tilt.{p.name}"] = check(FAIL if (tilt > tilt_max).any() else PASS,
+                                             threshold={"max_deg": tilt_max}, values=tilt, worst_value=w,
+                                             worst_frame=wi, fail_mask=tilt > tilt_max, unit="deg",
+                                             target=f"prop.{p.name}.tilt", priority="P3",
+                                             residual=None if w is None else w - tilt_max)
+        bp = mo.bar_path or {}
+        if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
+            dev = np.full(n, np.nan)
+            for i in range(n):
+                if p.name not in held_props(ctx, i):
+                    continue
+                mid = 0.5 * (ctx.site_xpos[i, ctx.model.sites["midfoot.L"]]
+                             + ctx.site_xpos[i, ctx.model.sites["midfoot.R"]])
+                dev[i] = float(np.linalg.norm((ctx.xpos[i, p.body] - mid)[:2]))
+            bad = ~np.isnan(dev) & (dev > tol)
+            w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
+            checks[f"bar_path.{p.name}"] = check(FAIL if bad.any() else PASS,
+                                                 threshold={"tolerance_m": tol, "kind": "vertical over midfoot"},
+                                                 values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m",
+                                                 target=f"prop.{p.name}.path", priority="P3",
+                                                 residual=None if w is None else w - tol)
+        else:
+            na.append(f"bar_path.{p.name}: no checkable bar_path declared ({bp.get('kind', 'none')})")
+    return gate(checks, na)

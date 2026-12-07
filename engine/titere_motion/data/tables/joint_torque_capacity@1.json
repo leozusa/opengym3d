@@ -1,0 +1,33 @@
+{
+  "table": "joint_torque_capacity",
+  "version": 1,
+  "description": "Reference joint torque capacity of healthy adults, by joint, direction and sex: mean and SD of the maximal peak torque in N m. Isometric values are used where the source measured them, otherwise concentric isokinetic values at 60-90 deg/s, which are lower (so the gate errs on the safe side). Capacity does not yet depend on joint angle, except the trunk extensors. Every entry is pending physiotherapist review.",
+  "physiotherapist_review": true,
+  "entries": {
+    "hip_flex+":      {"dof": "hip_flex",    "direction": 1,  "action": "hip flexion",        "mode": "isometric",  "male": {"mean": 156.2, "sd": 32.8}, "female": {"mean": 104.4, "sd": 19.2}, "source": ["Harbo et al. 2012"]},
+    "hip_flex-":      {"dof": "hip_flex",    "direction": -1, "action": "hip extension",      "mode": "isokinetic 60 deg/s", "male": {"mean": 178.1, "sd": 45.6}, "female": {"mean": 128.7, "sd": 30.3}, "source": ["Harbo et al. 2012"]},
+    "knee_flex+":     {"dof": "knee_flex",   "direction": 1,  "action": "knee flexion",       "mode": "isokinetic 90 deg/s", "male": {"mean": 95.1, "sd": 26.0}, "female": {"mean": 59.3, "sd": 13.9}, "source": ["Harbo et al. 2012"]},
+    "knee_flex-":     {"dof": "knee_flex",   "direction": -1, "action": "knee extension",     "mode": "isometric",  "male": {"mean": 246.6, "sd": 56.3}, "female": {"mean": 166.6, "sd": 38.2}, "source": ["Harbo et al. 2012"]},
+    "ankle_dorsi+":   {"dof": "ankle_dorsi", "direction": 1,  "action": "ankle dorsiflexion", "mode": "isometric",  "male": {"mean": 43.5, "sd": 10.3}, "female": {"mean": 27.5, "sd": 6.11}, "source": ["Harbo et al. 2012"], "note": "the source calls it ankle extension"},
+    "ankle_dorsi-":   {"dof": "ankle_dorsi", "direction": -1, "action": "ankle plantarflexion", "mode": "isokinetic 60 deg/s", "male": {"mean": 111.8, "sd": 25.0}, "female": {"mean": 76.4, "sd": 20.0}, "source": ["Harbo et al. 2012"], "note": "the source calls it ankle flexion"},
+    "elbow_flex+":    {"dof": "elbow_flex",  "direction": 1,  "action": "elbow flexion",      "mode": "isometric",  "male": {"mean": 50.9, "sd": 13.6}, "female": {"mean": 26.5, "sd": 5.58}, "source": ["Harbo et al. 2012"]},
+    "elbow_flex-":    {"dof": "elbow_flex",  "direction": -1, "action": "elbow extension",    "mode": "isokinetic 60 deg/s", "male": {"mean": 46.7, "sd": 9.99}, "female": {"mean": 27.2, "sd": 5.53}, "source": ["Harbo et al. 2012"]},
+    "wrist_flex+":    {"dof": "wrist_flex",  "direction": 1,  "action": "wrist flexion",      "mode": "isometric",  "male": {"mean": 24.7, "sd": 7.45}, "female": {"mean": 14.4, "sd": 3.90}, "source": ["Harbo et al. 2012"]},
+    "wrist_flex-":    {"dof": "wrist_flex",  "direction": -1, "action": "wrist extension",    "mode": "isokinetic 90 deg/s", "male": {"mean": 11.4, "sd": 3.12}, "female": {"mean": 6.01, "sd": 1.68}, "source": ["Harbo et al. 2012"]},
+    "gh_elevation+":  {"dof": "gh_elevation", "direction": 1, "action": "shoulder abduction (used for elevation in any plane)", "mode": "isometric", "male": {"mean": 61.1, "sd": 14.1}, "female": {"mean": 38.0, "sd": 8.66}, "source": ["Harbo et al. 2012"]},
+    "gh_elevation-":  {"dof": "gh_elevation", "direction": -1, "action": "shoulder adduction (used for depression of the arm in any plane)", "mode": "isokinetic 60 deg/s", "male": {"mean": 83.1, "sd": 17.7}, "female": {"mean": 45.7, "sd": 9.1}, "source": ["Harbo et al. 2012"]},
+    "lumbar_flex-":   {"dof": "lumbar_flex", "direction": -1, "action": "trunk extension", "mode": "isometric",
+                       "posture": {"measure": "spine_flex", "definition": "lumbar_flex + thoracic_flex (deg); capacity is interpolated linearly between the two postures and held constant outside them"},
+                       "male":   {"at": [[-20, 235.8, 85.2], [50, 464.9, 150.7]]},
+                       "female": {"at": [[-20, 134.6, 53.2], [50, 237.3, 71.9]]},
+                       "source": ["Keller & Roy 2002"], "note": "[posture deg, mean, sd]; extension strength grows with trunk flexion; 10 men and 10 women, so the SD is wide"}
+  },
+  "not_judged": {
+    "note": "DOFs with no verified capacity entry: their peak torques are reported, never judged",
+    "dofs": ["lumbar_flex+", "lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex", "thoracic_lat_bend", "thoracic_axial_rot", "cervical_flex", "cervical_lat_bend", "cervical_axial_rot", "scap_abduction", "scap_elevation", "scap_upward_rot", "scap_winging", "gh_plane_of_elevation", "gh_axial_rot", "forearm_pro", "wrist_dev", "hip_add", "hip_rot", "subtalar_inv", "mtp_ext"]
+  },
+  "references": {
+    "Harbo et al. 2012": "Harbo T, Brincks J, Andersen H. Maximal isokinetic and isometric muscle strength of major muscle groups related to age, body mass, height, and sex in 178 healthy subjects. Eur J Appl Physiol 112(1):267-275, 2012. doi:10.1007/s00421-011-1975-3 (Tables 3 and 4: mean and SD, all ages)",
+    "Keller & Roy 2002": "Keller TS, Roy AL. Posture-dependent isometric trunk extension and flexion strength in normal male and female subjects. J Spinal Disord Tech 15(4):312-318, 2002. doi:10.1097/00024720-200208000-00009"
+  }
+}

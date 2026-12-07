@@ -23,6 +23,9 @@ from titere_motion.paths import DATA
 
 TABLE_DIR = DATA / "tables"
 TABLES = ("anatomical_limits", "technique_windows", "couplings")
+# F1 physical model and QA gates (titere_motion.model, titere_motion.gates).
+MODEL_TABLES = ("anthropometry", "model_geometry", "collision_allowlist", "gate_thresholds",
+                "joint_torque_capacity")
 _FILE = re.compile(r"^(?P<name>[a-z_]+)@(?P<v>[1-9][0-9]*)\.json$")
 
 
@@ -75,10 +78,10 @@ def entries(table: dict):
         raise ValueError(f"unknown table {name!r}")
 
 
-def identity() -> dict:
+def identity(names=TABLES) -> dict:
     from titere_motion.hashing import canonical_json, sha256_hex
     out = {}
-    for name in TABLES:
+    for name in names:
         doc = load(name)
         out[name] = f"{name}@{doc['version']}:{sha256_hex(canonical_json(doc))}"
     return out

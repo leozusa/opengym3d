@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "titere.infeasible/1",
+  "title": "INFEASIBLE report of a compiled motion",
+  "description": "What the solver (F1b) could not satisfy: one item per failed hard check, with the solver priority it belongs to (P0 contacts and non-penetration, P1 joint limits and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3 effector, prop and loop targets, P4 style), the amount beyond the threshold at the worst frame, and the frame ranges where it fails.",
+  "type": "object",
+  "required": ["schema", "motion_key", "status", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "titere.infeasible/1"},
+    "motion_key": {"type": "string"},
+    "slug": {"type": "string"},
+    "profile": {"type": "string"},
+    "status": {"enum": ["FEASIBLE", "INFEASIBLE"]},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target", "priority", "residual", "unit", "frame_ranges", "gate", "check"],
+        "additionalProperties": false,
+        "properties": {
+          "target": {"type": "string", "minLength": 1},
+          "priority": {"enum": ["P0", "P1", "P2", "P3", "P4"]},
+          "residual": {"type": ["number", "null"]},
+          "unit": {"type": "string"},
+          "frame_ranges": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2}},
+          "gate": {"type": "string"},
+          "check": {"type": "string"}
+        }
+      }
+    }
+  }
+}

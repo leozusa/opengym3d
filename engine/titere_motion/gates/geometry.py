@@ -1,0 +1,116 @@
+"""Geometry gate: bone lengths, flips and jumps, bilateral symmetry, loop closure.
+
+bone_length           joint-centre distances along each chain stay within 0.5 % of the
+                      model's rest lengths (catches a retarget or a solver that stretches)
+joint_speed           no DOF moves faster than the speed cap between frames (a flip or wrap)
+root_speed/root_turn  the pelvis does not jump or spin between frames
+symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
+loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
+
+CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
+    (a + s, b + s) for s in (".L", ".R") for a, b in (
+        ("humerus", "ulna"), ("ulna", "hand"), ("femur", "tibia"), ("tibia", "talus"), ("calcaneus", "toes"))]
+
+
+def bone_length_check(lengths: np.ndarray, rest: np.ndarray, names: list) -> dict:
+    """lengths (n, k) of k joint-centre distances against their rest values (k,)."""
+    lim = th("geometry", "bone_length_drift_max")
+    drift = np.abs(lengths / rest[None, :] - 1.0)
+    per_frame = drift.max(axis=1)
+    fail = per_frame > lim
+    w, wi = argworst(per_frame)
+    worst_bone = names[int(np.argmax(drift[wi]))] if wi is not None else None
+    return check(FAIL if fail.any() else PASS, threshold={"drift_max": lim}, values=per_frame, worst_value=w,
+                 worst_frame=wi, fail_mask=fail, unit="fraction", target=f"bone_length:{worst_bone}",
+                 priority="P1", residual=None if w is None else w - lim, detail={"worst_bone": worst_bone})
+
+
+def _angle_between_quats(q1, q2) -> float:
+    dot = abs(float(np.dot(q1, q2)))
+    return float(np.degrees(2.0 * np.arccos(min(1.0, dot))))
+
+
+def run(ctx) -> dict:
+    mo, model, n = ctx.motion, ctx.model, ctx.motion.n
+    checks, na = {}, []
+
+    # bone lengths from joint centres (body origins are the joint centres)
+    names = [f"{a}-{b}" for a, b in CHAINS]
+    rest_d = model.forward(model.rest_qpos())
+    rest = np.array([np.linalg.norm(rest_d.xpos[model.segments[b]] - rest_d.xpos[model.segments[a]])
+                     for a, b in CHAINS])
+    lengths = np.stack([np.linalg.norm(ctx.body_pos(b) - ctx.body_pos(a), axis=1) for a, b in CHAINS], axis=1)
+    checks["bone_length"] = bone_length_check(lengths, rest, names)
+
+    vmax = th("geometry", "joint_speed_max_deg_s")
+    if n > 1:
+        speeds = {k: np.abs(np.diff(np.asarray(v, float))) * mo.fps for k, v in mo.joints.items()}
+        per = np.max(np.stack(list(speeds.values())), axis=0)
+        per = np.concatenate([[0.0], per])
+        fail = per > vmax
+        w, wi = argworst(per)
+        dof = max(speeds, key=lambda k: speeds[k].max())
+        checks["joint_speed"] = check(FAIL if fail.any() else PASS, threshold={"max_deg_s": vmax}, values=per,
+                                      worst_value=w, worst_frame=wi, fail_mask=fail, unit="deg/s",
+                                      target=f"trajectory:{dof}", priority="P1",
+                                      residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
+        rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
+        rmax = th("geometry", "root_speed_max_m_s")
+        w, wi = argworst(rv)
+        checks["root_speed"] = check(FAIL if (rv > rmax).any() else PASS, threshold={"max_m_s": rmax}, values=rv,
+                                     worst_value=w, worst_frame=wi, fail_mask=rv > rmax, unit="m/s",
+                                     target="trajectory:root", priority="P1", residual=None if w is None else w - rmax)
+        turn = np.concatenate([[0.0], [_angle_between_quats(mo.root_quat[i], mo.root_quat[i + 1]) * mo.fps
+                                       for i in range(n - 1)]])
+        tmax = th("geometry", "root_turn_max_deg_s")
+        w, wi = argworst(turn)
+        checks["root_turn"] = check(FAIL if (turn > tmax).any() else PASS, threshold={"max_deg_s": tmax},
+                                    values=turn, worst_value=w, worst_frame=wi, fail_mask=turn > tmax, unit="deg/s",
+                                    target="trajectory:root", priority="P1", residual=None if w is None else w - tmax)
+    else:
+        na.append("joint_speed, root_speed, root_turn: a single frame")
+
+    if mo.symmetric:
+        smax = th("geometry", "symmetry_max_deg")
+        diffs = {k[:-2]: np.abs(np.asarray(mo.joints[k]) - np.asarray(mo.joints[k[:-2] + ".R"]))
+                 for k in mo.joints if k.endswith(".L")}
+        per = np.max(np.stack(list(diffs.values())), axis=0)
+        fail = per > smax
+        w, wi = argworst(per)
+        dof = max(diffs, key=lambda k: diffs[k].max())
+        checks["symmetry"] = check(FAIL if fail.any() else PASS, threshold={"max_deg": smax}, values=per,
+                                   worst_value=w, worst_frame=wi, fail_mask=fail, unit="deg",
+                                   target=f"symmetry:{dof}", priority="P3",
+                                   residual=None if w is None else w - smax, detail={"worst_dof": dof})
+    else:
+        na.append("symmetry: the motion is not declared symmetric")
+
+    amax, pmax = th("geometry", "loop_angle_max_deg"), th("geometry", "loop_position_max_m")
+    dj = {k: abs(float(v[-1] - v[0])) for k, v in mo.joints.items()}
+    worst_dof = max(dj, key=dj.get)
+    dpos = {"root": float(np.linalg.norm(mo.root_pos[-1] - mo.root_pos[0]))}
+    for k, (p, _) in mo.prop_poses.items():
+        dpos[f"prop.{k}"] = float(np.linalg.norm(p[-1] - p[0]))
+    dturn = _angle_between_quats(mo.root_quat[0], mo.root_quat[-1])
+    worst_pos = max(dpos, key=dpos.get)
+    ang_bad = max(dj[worst_dof], dturn) > amax
+    pos_bad = dpos[worst_pos] > pmax
+    if ang_bad:
+        target, unit, resid = (f"loop:{worst_dof}" if dj[worst_dof] >= dturn else "loop:root_turn"), "deg", \
+            max(dj[worst_dof], dturn) - amax
+    else:
+        target, unit, resid = f"loop:{worst_pos}", "m", dpos[worst_pos] - pmax
+    checks["loop_closure"] = check(
+        FAIL if (ang_bad or pos_bad) else PASS, threshold={"angle_max_deg": amax, "position_max_m": pmax},
+        worst_value=resid + (amax if unit == "deg" else pmax), worst_frame=n - 1, unit=unit,
+        target=target, priority="P3", residual=resid,
+        detail={"worst_dof": worst_dof, "worst_dof_deg": round(dj[worst_dof], 6), "worst_position": worst_pos,
+                "worst_position_m": round(dpos[worst_pos], 6), "root_turn_deg": round(dturn, 6)})
+    return gate(checks, na)

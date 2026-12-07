@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|golden ..."""
 
 import argparse
 import json
@@ -45,6 +45,54 @@ def cmd_resolve(args) -> int:
     return 0
 
 
+def cmd_model(args) -> int:
+    from titere_motion.model import build_model, profile
+    props = json.loads(args.props) if args.props else {}
+    m = build_model(profile(args.profile, args.stature, args.mass), props)
+    if args.info:
+        info = m.identity()
+        info.update({"nq": m.mj.nq, "nv": m.mj.nv, "dofs": len(m.dof_names), "body_mass_kg": round(m.body_mass, 6),
+                     "standing_com_height_m": round(m.standing_com_height, 6)})
+        json.dump(info, sys.stdout, indent=2, sort_keys=True)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(m.xml)
+    return 0
+
+
+def cmd_check(args) -> int:
+    from titere_motion import report
+    from titere_motion.motion import load
+    motion = load(args.motion)
+    rep = report.evaluate(motion, args.gate or None)
+    text = report.dumps(rep)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+    if args.infeasible:
+        with open(args.infeasible, "w", encoding="utf-8") as f:
+            f.write(json.dumps(rep["infeasible"], sort_keys=True, indent=2) + "\n")
+    if args.json:
+        sys.stdout.write(text + "\n")
+    else:
+        sys.stdout.write(report.summary(rep))
+    return 0 if rep["qa_green"] else 2
+
+
+def cmd_golden(args) -> int:
+    from titere_motion import golden
+    from titere_motion.motion import load
+    cur = golden.curves(load(args.motion))
+    if args.action == "save":
+        golden.save(cur, args.golden)
+        print(f"saved {args.golden}")
+        return 0
+    d = golden.diff(golden.load(args.golden), cur)
+    json.dump(d, sys.stdout, indent=2, sort_keys=True)
+    sys.stdout.write("\n")
+    return 0 if d["pass"] else 3
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="titere_motion", description="titere.motion/1 specs")
     ap.add_argument("--version", action="version", version=__version__)
@@ -57,6 +105,26 @@ def main(argv=None) -> int:
     r.add_argument("slug")
     r.add_argument("--specs-dir", help=f"private spec root (default: ${paths.ENV}, then engine/private)")
     r.set_defaults(func=cmd_resolve)
+    mo = sub.add_parser("model", help="print the MJCF of a profile (or --info)")
+    mo.add_argument("--profile", default="male", choices=("male", "female"))
+    mo.add_argument("--stature", type=float, help="stature in m (default: the table's)")
+    mo.add_argument("--mass", type=float, help="body mass in kg (default: the table's)")
+    mo.add_argument("--props", help='props as JSON, e.g. {"bar": {"kind": "barbell", "mass_kg": 60}}')
+    mo.add_argument("--info", action="store_true", help="print the model identity instead of the XML")
+    mo.set_defaults(func=cmd_model)
+    c = sub.add_parser("check", help="run the QA gates on a compiled motion (exit 2 when not qa_green)")
+    c.add_argument("motion")
+    c.add_argument("--gate", action="append", choices=("contact", "rom", "geometry", "balance", "collision",
+                                                         "dynamics"), help="only these gates (repeatable)")
+    c.add_argument("--out", help="write the JSON report here")
+    c.add_argument("--infeasible", help="write the INFEASIBLE report here")
+    c.add_argument("--json", action="store_true", help="print the JSON report instead of the summary")
+    c.set_defaults(func=cmd_check)
+    g = sub.add_parser("golden", help="save or diff golden curves (exit 3 on a diff beyond tolerance)")
+    g.add_argument("action", choices=("save", "diff"))
+    g.add_argument("motion")
+    g.add_argument("golden")
+    g.set_defaults(func=cmd_golden)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

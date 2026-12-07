@@ -1,0 +1,125 @@
+"""Dynamics gate: gravity, declared loads and contacts must explain the motion.
+
+residual          support forces inside the friction pyramids must balance the motion
+                  (inverse dynamics with gravity and the props' loads); what they cannot
+                  supply at the pelvis is the residual. Peak residual force <= 5 % of the
+                  peak net external force and peak residual moment <= 1 % of (quiet-standing
+                  CoM height x that force) (Hicks et al. 2015). A failure means no contact
+                  distribution exists: the motion is INFEASIBLE on those frames.
+end_stops         no DOF past its model end stop by more than the anatomical tolerance:
+                  inverse dynamics with constraints off would silently drop the stop's force
+torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
+                  joint_torque_capacity for the profile's sex: above the mean is WARN,
+                  above mean + 2 SD is FAIL. DOFs without a verified entry are reported
+                  in `not_judged`, never passed silently.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from titere_motion import tables
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, th
+from titere_motion.physics import dynamics
+
+
+def capacity(entry: dict, sex: str, posture_deg: float | None = None) -> tuple[float, float]:
+    """(mean, sd) of an entry; posture-dependent entries are interpolated and clamped."""
+    e = entry[sex]
+    if "at" not in e:
+        return float(e["mean"]), float(e["sd"])
+    pts = sorted(e["at"])
+    xs = [p[0] for p in pts]
+    x = float(np.clip(posture_deg if posture_deg is not None else xs[0], xs[0], xs[-1]))
+    return float(np.interp(x, xs, [p[1] for p in pts])), float(np.interp(x, xs, [p[2] for p in pts]))
+
+
+def run(ctx) -> dict:
+    model, mo, n = ctx.model, ctx.motion, ctx.motion.n
+    sex = model.profile.sex
+    res = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
+                       th("dynamics", "end_stop_capacity_Nm"))
+    ctx.dynamics = res
+    checks = {}
+
+    fext = float(res["required_force"].max()) if n else 0.0
+    h = model.standing_com_height
+    flim = th("dynamics", "residual_force_fraction") * fext
+    mlim = th("dynamics", "residual_moment_fraction") * h * fext
+    rf, rm = res["residual_force"], res["residual_moment"]
+    bad_f, bad_m = rf > flim, rm > mlim
+    fail = bad_f | bad_m
+    ratio = np.maximum(rf / flim if flim > 0 else rf, rm / mlim if mlim > 0 else rm)
+    w, wi = argworst(ratio)
+    checks["residual"] = check(
+        FAIL if fail.any() else PASS,
+        threshold={"force_limit_N": flim, "moment_limit_Nm": mlim, "peak_external_force_N": fext,
+                   "com_height_m": h, "force_fraction": th("dynamics", "residual_force_fraction"),
+                   "moment_fraction": th("dynamics", "residual_moment_fraction")},
+        values=rf, worst_value=None if wi is None else rf[wi], worst_frame=wi, fail_mask=fail, unit="N",
+        target="physics:contact_equilibrium", priority="P2",
+        residual=None if wi is None else max(rf[wi] - flim, 0.0),
+        detail={"peak_residual_force_N": num(rf.max()), "peak_residual_moment_Nm": num(rm.max()),
+                "rms_residual_force_N": num(np.sqrt(np.mean(rf ** 2))),
+                "rms_residual_moment_Nm": num(np.sqrt(np.mean(rm ** 2))),
+                "moment_per_frame": [num(x) for x in rm],
+                "force_frames": int(bad_f.sum()), "moment_frames": int(bad_m.sum())})
+
+    tol = tables.load("anatomical_limits")["tolerance_deg"]
+    past = np.zeros(n)
+    which = [None] * n
+    for name in model.dof_names:
+        lo, hi = model.range_deg[name]
+        v = np.degrees(ctx.qpos[:, model.qadr[name]])
+        ex = np.maximum(lo - v, v - hi)
+        for i in range(n):
+            if ex[i] > past[i]:
+                past[i], which[i] = ex[i], name
+    bad = past > tol
+    w, wi = argworst(past)
+    stops_used = sorted({model.dof_names[j] for j in range(len(model.dof_names))
+                         if np.any(res["stop"][:, model.dadr[model.dof_names[j]]] != 0)})
+    checks["end_stops"] = check(FAIL if bad.any() else PASS, threshold={"tolerance_deg": tol}, values=past,
+                                worst_value=w, worst_frame=wi, fail_mask=bad, unit="deg",
+                                target=f"rom:{which[wi] if wi is not None and bad.any() else ''}", priority="P1",
+                                residual=None if w is None else w - tol,
+                                detail={"dofs_carried_by_a_stop": stops_used})
+
+    cap = tables.load("joint_torque_capacity")
+    fail_sd = th("dynamics", "torque_fail_sd")
+    spine = np.asarray(mo.joints["lumbar_flex"]) + np.asarray(mo.joints["thoracic_flex"])
+    for key, e in cap["entries"].items():
+        dof, sgn = e["dof"], e["direction"]
+        names = [f"{dof}.{s}" for s in ("L", "R")] if f"{dof}.L" in model.dadr else [dof]
+        for nm in names:
+            tq = sgn * res["active"][:, model.dadr[nm]]
+            mean = np.zeros(n)
+            sd = np.zeros(n)
+            for i in range(n):
+                mean[i], sd[i] = capacity(e, sex, spine[i] if "posture" in e else None)
+            failm = tq > mean + fail_sd * sd
+            warnm = (tq > mean) & ~failm
+            ratio = tq / mean
+            w, wi = argworst(ratio)
+            label = f"torque.{nm}{'+' if sgn > 0 else '-'}"
+            checks[label] = check(
+                FAIL if failm.any() else WARN if warnm.any() else PASS,
+                threshold={"warn_above_Nm": float(mean.min()) if "posture" in e else float(mean[0]),
+                           "fail_above_Nm": float((mean + fail_sd * sd).min()) if "posture" in e
+                           else float(mean[0] + fail_sd * sd[0]),
+                           "action": e["action"], "sex": sex, "source": e["source"]},
+                values=tq, worst_value=None if wi is None else tq[wi], worst_frame=wi, fail_mask=failm,
+                warn_mask=warnm, unit="N m", target=f"torque:{nm}:{e['action']}", priority="P2",
+                residual=None if wi is None else tq[wi] - (mean[wi] + fail_sd * sd[wi]),
+                detail={"peak_ratio_to_mean": num(w)})
+    not_judged = {}
+    for d in cap["not_judged"]["dofs"]:
+        positive_only = d.endswith("+")       # e.g. lumbar_flex+: only the flexion direction
+        base = d[:-1] if positive_only else d
+        for nm in ([f"{base}.{s}" for s in ("L", "R")] if f"{base}.L" in model.dadr else [base]):
+            a = res["active"][:, model.dadr[nm]]
+            peak = np.maximum(a, 0.0).max() if positive_only else np.abs(a).max()
+            not_judged[nm + ("+" if positive_only else "")] = num(peak)
+    out = gate(checks)
+    out["not_judged_peak_abs_torque_Nm"] = dict(sorted(not_judged.items()))
+    return out
