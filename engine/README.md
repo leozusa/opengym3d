@@ -46,7 +46,9 @@ Overlay rules:
   not made against.
 * `/contacts` and `/balance` change only through `constraint`.
 * `residual` writes `/residuals/<dof>` as sparse `[[t, delta_deg], ...]`,
-  bounded to ±10°: a last resort, visible in review.
+  bounded to ±10° with strictly increasing times: a last resort, visible in
+  review. The bound is checked again on the resolved spec, so a residual
+  written directly in a spec obeys it too.
 * Video ops must carry the sha256 of the capture they came from.
 
 ## Units
@@ -56,6 +58,14 @@ centres) or `shoulder_half` (half the distance between glenohumeral centres);
 distances as a fraction of stature `H`; time as phase fractions of one rep
 (they must sum to 1) plus `params.rep_duration` in seconds; prop dimensions in
 `m`, loads in `kg`.
+
+Quantities are checked for sign and unit, because gravity and geometry depend
+on them: a `mass` is in `kg` and not negative, and `kg` is for masses only;
+a length (a name ending in `width`, `radius`, `length`, `thickness`, `height`,
+`depth` or `diameter`) is in `H`, `hip_width`, `shoulder_half` or `m` and
+positive, as is any quantity in `hip_width` or `shoulder_half`; prop fields
+are in `m` (positive), `kg` or `deg`. Offsets in `H` and angles in `deg` may
+be signed.
 
 Keypose targets are a number, a reference to a param or prop field
 (`"plate_radius"`), or `{v, w, min, max}` (value, weight in (0, 1], bounds).
@@ -77,11 +87,27 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
 
 `titere_motion/data/tables/<name>@<N>.json`, every value with its source:
 
-* `anatomical_limits` — hard ROM limits; a target more than 2° outside fails.
+* `anatomical_limits` — hard limits; a target more than 2° outside fails.
+  Every degree measure is bounded, and a degree target with no bound fails:
+  * `limits`: joint ROM per measure, with `conditions` that replace a limit
+    where it applies (`palm_support`: a palm flat on the floor or a pad under
+    body weight extends the wrist to ~90°, beyond the 70° active norm);
+  * `orientation`: sanity ranges for segment orientations in the world
+    (`trunk_incl`, `pelvis_tilt`, `shin_incl`, `body_incl`), the geometric
+    range for any posture and a narrower one per `params.posture`
+    (`standing`);
+  * `rules`: knee valgus over 10° fails in the archetypes that load the knees
+    through their range (`squat.barbell_back`, `hinge.barbell_floor`) and is
+    a warning elsewhere.
 * `technique_windows` — corridors per template family and keypose; outside is
   a warning for the physiotherapist, not a failure.
 * `couplings` — scapulohumeral rhythm (~2:1), lumbopelvic rhythm in hinges,
-  pronation by grip type, neutral wrist under load.
+  pronation by grip type, neutral wrist under a loaded grip, wrist extension
+  for a flat palm bearing weight.
+
+Template muscle lists name only the prime movers of the archetype's
+concentric joint actions, from functional anatomy; secondary and stabilizer
+roles belong to each spec.
 
 ## Review and motion keys
 

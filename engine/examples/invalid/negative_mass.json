@@ -1,0 +1,31 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "negative_mass",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Invalid: a prop with a negative mass.",
+  "params": {
+    "stance_width": {
+      "v": 1.15,
+      "unit": "hip_width"
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": -60,
+        "unit": "kg"
+      }
+    }
+  }
+}

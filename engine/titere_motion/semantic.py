@@ -2,12 +2,17 @@
 
 Errors: unknown sites/muscles/targets/props/keyposes/DOFs, phase durations
 that do not sum to 1, holds that do not continue from the previous pose, an
-open loop, keypose targets outside the anatomical limits (hard, with the
-table's tolerance), inconsistent bounds, unresolved string references, a
-missing rep duration, non-draft review recorded for all profiles at once.
+open loop, degree targets outside the anatomical limits or the posture's
+sanity range (hard, with the table's tolerance) or with no bound at all, knee
+valgus over the threshold in an archetype where it fails, inconsistent
+bounds, unresolved string references, a missing rep duration, quantities with
+the wrong sign or unit (negative mass, non-positive widths and prop
+dimensions, a width in kg), residuals beyond the bound or not increasing in
+time (whichever layer wrote them), non-draft review recorded for all profiles
+at once.
 
-Warnings: technique-window breaches (physiotherapist reviews them), unused
-keyposes.
+Warnings: technique-window breaches and knee valgus over the threshold
+elsewhere (the physiotherapist reviews them), unused keyposes.
 """
 
 from dataclasses import dataclass, field
@@ -16,6 +21,14 @@ from titere_motion import muscles as muscle_vocab
 from titere_motion import skeleton, tables
 
 PHASE_SUM_TOL = 1e-6
+RESIDUAL_MAX_DEG = 10.0
+
+# Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
+SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "box"})
+WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
+LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
+LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
+PROP_UNITS = ("deg", "kg", "m")
 
 
 @dataclass
@@ -58,8 +71,7 @@ def _check_contacts(doc, rep):
     props = doc.get("props", {})
     keyposes = doc.get("keyposes", {})
     for i, c in enumerate(doc.get("contacts", []), start=1):
-        sites = c["site"] if isinstance(c["site"], list) else [c["site"]]
-        for s in sites:
+        for s in _sites(c):
             if not skeleton.is_site(s):
                 rep.errors.append(f"contact {i}: unknown site {s!r}")
         prop = _prop_of(c["on"])
@@ -98,6 +110,68 @@ def _check_phases(doc, rep):
             rep.warnings.append(f"keypose {k!r} is not used by any phase")
 
 
+def _sites(c):
+    return c["site"] if isinstance(c["site"], list) else [c["site"]]
+
+
+def _active_in(c, kp) -> bool:
+    phase = c.get("phase", "all")
+    return phase == "all" or kp == phase or (isinstance(phase, list) and kp in phase)
+
+
+def _palm_support(doc, kp) -> set[str]:
+    """Sides ('L', 'R') whose palm bears weight flat on the floor or a pad in keypose kp."""
+    props = doc.get("props", {})
+    sides = set()
+    for c in doc.get("contacts", []):
+        if not _active_in(c, kp):
+            continue
+        prop = _prop_of(c["on"])
+        if prop is None:
+            support = c["on"] == "floor"
+        else:
+            support = props.get(prop, {}).get("kind") in SUPPORT_PROP_KINDS
+        if support:
+            sides |= {s.split(".")[1] for s in _sites(c) if s.startswith("palm_center.")}
+    return sides
+
+
+def _condition(doc, kp, name, measure):
+    """'palm_support' when the wrist target's side(s) bear weight on a flat palm in kp."""
+    if measure not in WRIST_MEASURES:
+        return None
+    sides = _palm_support(doc, kp)
+    side = name.rsplit(".", 1)[1] if name != measure else None
+    wanted = {side} if side else {"L", "R"}
+    return "palm_support" if sides and wanted <= sides else None
+
+
+def _check_degrees(doc, kp, name, measure, t, fields, families, rep):
+    where = f"keypose {kp!r}"
+    posture = doc.get("params", {}).get("posture")
+    posture = posture if isinstance(posture, str) else None
+    condition = _condition(doc, kp, name, measure)
+    n_errors = len(rep.errors)
+    for f, x in fields.items():
+        msg = tables.rom_violation(measure, x, posture=posture, condition=condition)
+        if msg and "no anatomical limit" in msg:
+            rep.errors.append(f"{where}: {name} {msg}")
+            return
+        if msg:
+            label = name if _num(t) else f"{name} {f}"
+            rep.errors.append(f"{where}: {label} {x!r} {msg}")
+    if measure == "knee_valgus" and len(rep.errors) == n_errors:   # the hard limit already reported it
+        worst = fields["max"] if "max" in fields else max(fields.values())   # largest valgus allowed
+        sev = tables.knee_valgus_severity(worst, families)
+        if sev:
+            rule = tables.load("anatomical_limits")["rules"]["knee_valgus_over_threshold"]
+            archetype = next((f for f in families if f in rule["fail_in"]), None)
+            why = f"fails in {archetype}" if sev == "error" else "a warning outside " + ", ".join(rule["fail_in"])
+            msg = (f"{where}: {name} allows {worst!r} deg, over the {rule['above_deg']} deg knee valgus "
+                   f"threshold ({why}; {', '.join(rule['source'])})")
+            (rep.errors if sev == "error" else rep.warnings).append(msg)
+
+
 def _check_target(doc, kp, name, t, families, rep):
     where = f"keypose {kp!r}"
     props = doc.get("props", {})
@@ -131,11 +205,8 @@ def _check_target(doc, kp, name, t, families, rep):
         rep.errors.append(f"{where}: {name} v {fields['v']!r} is outside its own [min, max]")
     if measure is None:
         return
-    for f, x in fields.items():
-        msg = tables.rom_violation(measure, x)
-        if msg:
-            label = name if _num(t) else f"{name} {f}"
-            rep.errors.append(f"{where}: {label} {x!r} {msg}")
+    if skeleton.MEASURES[measure]["unit"] == "deg":
+        _check_degrees(doc, kp, name, measure, t, fields, families, rep)
     hit = tables.window(families, kp, measure)
     if hit:
         fam, w = hit
@@ -177,6 +248,31 @@ def _check_params(doc, rep):
         for path, q in _quantities(root, where):
             if ("min" in q and q["v"] < q["min"]) or ("max" in q and q["v"] > q["max"]):
                 rep.errors.append(f"{path}: v {q['v']!r} is outside its own [min, max]")
+            _check_quantity(path, q, in_props=(where == "props"), rep=rep)
+
+
+def _check_quantity(path, q, in_props, rep):
+    """Sign and unit of a quantity: gravity and geometry are only as right as these."""
+    name = path.rsplit(".", 1)[1]
+    v, unit = q["v"], q["unit"]
+    if name == "mass" or name.endswith("_mass"):
+        if unit != "kg":
+            rep.errors.append(f"{path}: a mass is in kg, not {unit}")
+        elif v < 0:
+            rep.errors.append(f"{path}: mass {v!r} kg is negative")
+        return
+    is_length = any(name == n or name.endswith("_" + n) for n in LENGTH_NAMES)
+    if is_length and unit not in LENGTH_UNITS:
+        rep.errors.append(f"{path}: unit {unit} does not fit a length (expected one of {', '.join(LENGTH_UNITS)})")
+        return
+    if unit == "kg":
+        rep.errors.append(f"{path}: kg is only for masses")
+        return
+    if in_props and unit not in PROP_UNITS:
+        rep.errors.append(f"{path}: prop dimensions are in m, not {unit}")
+        return
+    if (is_length or unit in ("hip_width", "shoulder_half") or (in_props and unit == "m")) and v <= 0:
+        rep.errors.append(f"{path}: {v!r} {unit} must be positive")
 
 
 def _check_review(doc, rep):
@@ -185,10 +281,31 @@ def _check_review(doc, rep):
         rep.errors.append(f"review: a {review['status']} status must be recorded per profile (review.profiles)")
 
 
+def residual_problems(value) -> list[str]:
+    """Why a residual track [[t, delta_deg], ...] is not acceptable (empty list when it is)."""
+    if not isinstance(value, list) or not value:
+        return ["a residual is a non-empty list of [t, delta_deg]"]
+    out, last = [], None
+    for pair in value:
+        if (not isinstance(pair, list) or len(pair) != 2 or not all(_num(x) for x in pair)):
+            return ["a residual is a list of [t, delta_deg] pairs"]
+        t, d = pair
+        if not 0 <= t <= 1:
+            out.append(f"residual time {t} is outside [0, 1]")
+        if last is not None and t <= last and "residual times must be strictly increasing" not in out:
+            out.append("residual times must be strictly increasing")
+        if abs(d) > RESIDUAL_MAX_DEG:
+            out.append(f"residual {d} exceeds the {RESIDUAL_MAX_DEG} deg residual bound")
+        last = t
+    return out
+
+
 def _check_residuals(doc, rep):
-    for dof in doc.get("residuals", {}):
+    """On the resolved document, so a residual is bounded whichever layer wrote it."""
+    for dof, track in doc.get("residuals", {}).items():
         if dof not in skeleton.DOF_NAMES:
             rep.errors.append(f"residuals: unknown DOF {dof!r}")
+        rep.errors += [f"residuals.{dof}: {m}" for m in residual_problems(track)]
 
 
 def check(doc: dict, family=None) -> Report:

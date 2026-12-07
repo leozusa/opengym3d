@@ -11,7 +11,9 @@ Rules:
   against another revision is an error, never silently re-applied.
 * /contacts and /balance (the P0 constraints) change only through 'constraint'.
 * 'residual' writes /residuals/<dof>: sparse [[t, delta_deg], ...], t strictly
-  increasing in [0, 1], |delta| <= RESIDUAL_MAX_DEG.
+  increasing in [0, 1], |delta| <= RESIDUAL_MAX_DEG. The same rule runs again in
+  semantic.check on the resolved document, so a residual written directly in a
+  spec is bounded too.
 * identity, review and provenance are never changed by an overlay.
 """
 
@@ -21,11 +23,11 @@ from datetime import datetime
 from pathlib import Path
 
 from titere_motion import pointer, schema
+from titere_motion.semantic import RESIDUAL_MAX_DEG, residual_problems  # noqa: F401 (re-exported)
 from titere_motion.errors import ConcurrencyError, OverlayError
 from titere_motion.skeleton import DOF_NAMES
 
 RANK = {"template": 0, "spec": 1, "video": 2, "web_editor": 3, "json": 3, "agent": 3, "physio": 3}
-RESIDUAL_MAX_DEG = 10.0
 SET_ROOTS = ("muscles", "params", "props", "keyposes", "phases")
 CONSTRAINT_ROOTS = ("contacts", "balance", "keyposes")
 
@@ -67,22 +69,9 @@ def _check_residual(op: Op, tokens: list[str]):
         raise OverlayError(f"{op.where}: residual ops write /residuals/<dof>, not {op.data['path']}")
     if tokens[1] not in DOF_NAMES:
         raise OverlayError(f"{op.where}: unknown DOF {tokens[1]!r}")
-    value = op.data["value"]
-    if not isinstance(value, list) or not value:
-        raise OverlayError(f"{op.where}: a residual is a non-empty list of [t, delta_deg]")
-    last = -1.0
-    for pair in value:
-        if (not isinstance(pair, list) or len(pair) != 2
-                or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in pair)):
-            raise OverlayError(f"{op.where}: a residual is a list of [t, delta_deg] pairs")
-        t, d = pair
-        if not 0 <= t <= 1:
-            raise OverlayError(f"{op.where}: residual time {t} is outside [0, 1]")
-        if t <= last:
-            raise OverlayError(f"{op.where}: residual times must be strictly increasing")
-        if abs(d) > RESIDUAL_MAX_DEG:
-            raise OverlayError(f"{op.where}: residual {d} exceeds the {RESIDUAL_MAX_DEG} deg residual bound")
-        last = t
+    problems = residual_problems(op.data["value"])
+    if problems:
+        raise OverlayError(f"{op.where}: " + "; ".join(problems))
 
 
 def _check_allowed(op: Op, tokens: list[str]):

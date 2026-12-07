@@ -26,10 +26,18 @@
       "source": ["Greene & Heckman 1994", "Morrey et al. 1981"]
     },
     "neutral_wrist_under_load": {
-      "definition": "wrist window while a hand carries load (grip or floor support)",
+      "applies_to": "grip",
+      "definition": "wrist window while a hand carries load through a closed grip on an implement (bar, dumbbell or kettlebell handle, cable, fixed bar); a palm flat on the floor or a pad is palm_support, see wrist_extension_palm_support",
       "wrist_flex": {"min": -30, "max": 5},
       "wrist_ulnar_dev": {"min": -10, "max": 15},
       "source": ["Palmer et al. 1985"]
+    },
+    "wrist_extension_palm_support": {
+      "applies_to": "palm_support",
+      "definition": "wrist window while the palm bears weight flat on the floor or a pad, fingers forward (push-up, plank): the wrist extension equals 90 deg minus the forearm's lean back from vertical; the hard bound is anatomical_limits conditions.palm_support",
+      "wrist_ext": {"min": 60, "max": 95},
+      "wrist_flex": {"min": -95, "max": -60},
+      "source": ["Freeman et al. 2006", "Boone & Azen 1979"]
     }
   },
   "references": {
@@ -40,6 +48,8 @@
     "McGill 2007": "McGill SM. Low Back Disorders, 2nd ed. Human Kinetics, 2007.",
     "Greene & Heckman 1994": "Greene WB, Heckman JD (eds). The Clinical Measurement of Joint Motion. AAOS, 1994.",
     "Morrey et al. 1981": "Morrey BF, Askew LJ, Chao EY. A biomechanical study of normal functional elbow motion. J Bone Joint Surg Am 63(6), 1981.",
-    "Palmer et al. 1985": "Palmer AK et al. Functional wrist motion: a biomechanical study. J Hand Surg Am 10(1), 1985."
+    "Palmer et al. 1985": "Palmer AK et al. Functional wrist motion: a biomechanical study. J Hand Surg Am 10(1), 1985.",
+    "Freeman et al. 2006": "Freeman S et al. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3), 2006.",
+    "Boone & Azen 1979": "Boone DC, Azen SP. Normal range of motion of joints in male subjects. J Bone Joint Surg Am 61(5), 1979."
   }
 }
