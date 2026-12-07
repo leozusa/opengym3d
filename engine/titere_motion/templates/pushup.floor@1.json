@@ -1,0 +1,116 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "pushup.floor",
+  "version": 1,
+  "$comment": "Prone push-up: hands flat on the floor, toes as pivots, rigid trunk. Muscles: the prime movers of its concentric joint actions (shoulder horizontal adduction, scapular protraction, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "pectoralis_major_clavicular",
+      "deltoid_anterior",
+      "triceps_brachii",
+      "serratus_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "prone_plank",
+    "hand_half_width": {
+      "v": 1.5,
+      "unit": "shoulder_half"
+    },
+    "foot_half_width": {
+      "v": 0.05,
+      "unit": "H"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "orient": {
+        "fingers": "forward"
+      },
+      "phase": "all"
+    },
+    {
+      "site": [
+        "toe_tip.L",
+        "toe_tip.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "max": 10
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.4
+        },
+        "chest_clearance": {
+          "v": 0.04,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.06
+    },
+    {
+      "to": "bottom",
+      "dur": 0.44,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.08
+    },
+    {
+      "to": "top",
+      "dur": 0.36,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.06
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Freeman et al. 2006",
+      "Neumann 2017"
+    ]
+  }
+}

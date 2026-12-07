@@ -1,0 +1,110 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "bridge.supine",
+  "version": 1,
+  "$comment": "Supine hip bridge: feet flat, shoulders and head on the floor, hips driven to neutral extension. Muscles: the prime movers of its concentric joint actions (hip extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "supine",
+    "stance_width": {
+      "v": 1.4,
+      "unit": "hip_width"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "occiput",
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "hip_flex": {
+          "v": 45,
+          "w": 0.4
+        },
+        "knee_flex": {
+          "v": 100,
+          "w": 0.3
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "hip_ext": {
+          "v": 5,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "min": -15,
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    },
+    {
+      "to": "top",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.12
+    },
+    {
+      "to": "bottom",
+      "dur": 0.38,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017",
+      "McGill 2007"
+    ]
+  }
+}

@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:titere:schema:titere.motion-1",
+  "title": "titere.motion/1",
+  "description": "An exercise motion spec or an archetype template. A document with a 'template' member is a template; anything else is a spec. Units: anatomical degrees, distances as a fraction of stature H (or hip_width / shoulder_half for widths), time as a fraction of the rep plus a rep duration in seconds.",
+  "type": "object",
+  "if": {"required": ["template"]},
+  "then": {"$ref": "#/$defs/template"},
+  "else": {"$ref": "#/$defs/spec"},
+  "$defs": {
+    "schema_tag": {"type": "string", "pattern": "^titere\\.motion/1\\.[0-9]+$"},
+    "ident": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "dotted": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"},
+    "slug": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
+    "template_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"},
+    "template_ref": {
+      "description": "A template pinned to a version: name@N.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[1-9][0-9]*$"
+    },
+    "unit": {"enum": ["deg", "H", "hip_width", "shoulder_half", "s", "m", "kg", "ratio"]},
+    "quantity": {
+      "type": "object",
+      "required": ["v", "unit"],
+      "properties": {
+        "v": {"type": "number"},
+        "unit": {"$ref": "#/$defs/unit"},
+        "min": {"type": "number"},
+        "max": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+    "param": {
+      "anyOf": [
+        {"type": "number"},
+        {"type": "string"},
+        {"type": "boolean"},
+        {"$ref": "#/$defs/quantity"},
+        {
+          "type": "object",
+          "minProperties": 1,
+          "not": {"anyOf": [{"required": ["v"]}, {"required": ["unit"]}]},
+          "propertyNames": {"$ref": "#/$defs/ident"},
+          "additionalProperties": {"$ref": "#/$defs/param"}
+        }
+      ]
+    },
+    "params": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/ident"},
+      "additionalProperties": {"$ref": "#/$defs/param"}
+    },
+    "prop": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["barbell", "dumbbell", "kettlebell", "bench", "mat", "box", "fixed_bar", "cable", "band"]}
+      },
+      "propertyNames": {"$ref": "#/$defs/ident"},
+      "additionalProperties": {"$ref": "#/$defs/param"}
+    },
+    "props": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/ident"},
+      "additionalProperties": {"$ref": "#/$defs/prop"}
+    },
+    "muscle_list": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/ident"},
+      "uniqueItems": true
+    },
+    "muscles": {
+      "type": "object",
+      "required": ["primary"],
+      "properties": {
+        "primary": {"allOf": [{"$ref": "#/$defs/muscle_list"}, {"minItems": 1}]},
+        "secondary": {"$ref": "#/$defs/muscle_list"},
+        "stabilizer": {"$ref": "#/$defs/muscle_list"}
+      },
+      "additionalProperties": false
+    },
+    "site": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.(L|R))?$"},
+    "phase_ref": {
+      "oneOf": [
+        {"const": "all"},
+        {"allOf": [{"$ref": "#/$defs/ident"}, {"not": {"const": "all"}}]},
+        {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/ident"}}
+      ]
+    },
+    "contact": {
+      "type": "object",
+      "required": ["site", "on", "phase"],
+      "properties": {
+        "site": {
+          "oneOf": [
+            {"$ref": "#/$defs/site"},
+            {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/site"}}
+          ]
+        },
+        "on": {"type": "string", "pattern": "^(floor|prop\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*)$"},
+        "lock": {
+          "description": "full: position and orientation fixed while active; position: no slip, free to pivot; none: touching only.",
+          "enum": ["full", "position", "none"]
+        },
+        "orient": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"$ref": "#/$defs/ident"},
+          "additionalProperties": {"$ref": "#/$defs/ident"}
+        },
+        "phase": {"$ref": "#/$defs/phase_ref"},
+        "note": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "oneOf": [
+        {"type": "number"},
+        {"$ref": "#/$defs/dotted"},
+        {
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "v": {"type": "number"},
+            "w": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "min": {"type": "number"},
+            "max": {"type": "number"}
+          },
+          "anyOf": [{"required": ["v"]}, {"required": ["min"]}, {"required": ["max"]}],
+          "dependentRequired": {"w": ["v"]},
+          "additionalProperties": false
+        }
+      ]
+    },
+    "keypose": {
+      "type": "object",
+      "required": ["targets"],
+      "properties": {
+        "targets": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"$ref": "#/$defs/dotted"},
+          "additionalProperties": {"$ref": "#/$defs/target"}
+        },
+        "note": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "keyposes": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/ident"},
+      "additionalProperties": {"$ref": "#/$defs/keypose"}
+    },
+    "dur": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+    "phase": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["hold", "dur"],
+          "properties": {"hold": {"$ref": "#/$defs/ident"}, "dur": {"$ref": "#/$defs/dur"}},
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["to", "dur"],
+          "properties": {
+            "to": {"$ref": "#/$defs/ident"},
+            "dur": {"$ref": "#/$defs/dur"},
+            "ease": {"enum": ["linear", "smooth", "eccentric_ctl", "concentric_drive"]}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "phases": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/phase"}},
+    "balance": {
+      "type": "object",
+      "required": ["com_over"],
+      "properties": {
+        "com_over": {"enum": ["midfoot", "base_of_support"]},
+        "tol_H": {"type": "number", "exclusiveMinimum": 0, "maximum": 0.2}
+      },
+      "additionalProperties": false
+    },
+    "residuals": {
+      "description": "Sparse, bounded per-DOF corrections: dof -> [[t, delta_deg], ...]. Last resort; written by overlay 'residual' ops.",
+      "type": "object",
+      "propertyNames": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.(L|R))?$"},
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "array",
+          "prefixItems": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "number"}],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "review_block": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["draft", "qa_green", "physio_approved"]},
+        "reviewer": {"type": "string", "minLength": 1},
+        "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "motion_key": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "notes": {"type": "string"}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"const": "physio_approved"}}, "required": ["status"]},
+          "then": {"required": ["reviewer", "date", "motion_key"]}
+        },
+        {
+          "if": {"properties": {"status": {"const": "qa_green"}}, "required": ["status"]},
+          "then": {"required": ["motion_key"]}
+        }
+      ]
+    },
+    "review": {
+      "description": "Either one block for every profile (draft only) or one block per profile, since a sign-off is bound to a per-profile motion_key.",
+      "oneOf": [
+        {"$ref": "#/$defs/review_block"},
+        {
+          "type": "object",
+          "required": ["profiles"],
+          "properties": {
+            "profiles": {
+              "type": "object",
+              "minProperties": 1,
+              "properties": {
+                "male": {"$ref": "#/$defs/review_block"},
+                "female": {"$ref": "#/$defs/review_block"}
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "authored_by": {"type": "string", "minLength": 1},
+        "sources": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "derived_from": {"type": "string"},
+        "reference_internal": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "spec": {
+      "type": "object",
+      "required": ["schema", "slug", "rev", "review", "provenance"],
+      "properties": {
+        "$comment": {"type": "string"},
+        "schema": {"$ref": "#/$defs/schema_tag"},
+        "slug": {"$ref": "#/$defs/slug"},
+        "rev": {"type": "integer", "minimum": 1},
+        "extends": {"$ref": "#/$defs/template_ref"},
+        "muscles": {"$ref": "#/$defs/muscles"},
+        "params": {"$ref": "#/$defs/params"},
+        "props": {"$ref": "#/$defs/props"},
+        "contacts": {"type": "array", "items": {"$ref": "#/$defs/contact"}},
+        "keyposes": {"$ref": "#/$defs/keyposes"},
+        "phases": {"$ref": "#/$defs/phases"},
+        "balance": {"$ref": "#/$defs/balance"},
+        "residuals": {"$ref": "#/$defs/residuals"},
+        "review": {"$ref": "#/$defs/review"},
+        "provenance": {"$ref": "#/$defs/provenance"}
+      },
+      "patternProperties": {
+        "^x_[a-z][a-z0-9_]*$": {"type": "object", "description": "Extension block, opaque to the engine and excluded from motion_key; a spec root may ship schemas/<name>.schema.json for it."}
+      },
+      "additionalProperties": false
+    },
+    "template": {
+      "type": "object",
+      "required": ["schema", "template", "version", "provenance"],
+      "properties": {
+        "$comment": {"type": "string"},
+        "schema": {"$ref": "#/$defs/schema_tag"},
+        "template": {"$ref": "#/$defs/template_name"},
+        "version": {"type": "integer", "minimum": 1},
+        "extends": {"$ref": "#/$defs/template_ref"},
+        "muscles": {"$ref": "#/$defs/muscles"},
+        "params": {"$ref": "#/$defs/params"},
+        "props": {"$ref": "#/$defs/props"},
+        "contacts": {"type": "array", "items": {"$ref": "#/$defs/contact"}},
+        "keyposes": {"$ref": "#/$defs/keyposes"},
+        "phases": {"$ref": "#/$defs/phases"},
+        "balance": {"$ref": "#/$defs/balance"},
+        "provenance": {"$ref": "#/$defs/provenance"}
+      },
+      "additionalProperties": false
+    },
+    "resolved": {
+      "allOf": [
+        {"$ref": "#/$defs/spec"},
+        {"required": ["muscles", "params", "contacts", "keyposes", "phases"]}
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "knee_valgus_outside_limit",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Invalid: 45 deg of knee valgus, outside the anatomical limit.",
+  "params": {
+    "stance_width": {
+      "v": 1.15,
+      "unit": "hip_width"
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  },
+  "keyposes": {
+    "lockout": {
+      "targets": {
+        "knee_valgus": 45
+      }
+    }
+  }
+}

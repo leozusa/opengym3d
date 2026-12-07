@@ -1,0 +1,136 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "press.bench",
+  "version": 1,
+  "$comment": "Supine barbell press on a flat bench: upper back, sacrum and feet as fixed supports. Muscles: the prime movers of its concentric joint actions (shoulder horizontal adduction and flexion, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "pectoralis_major_clavicular",
+      "deltoid_anterior",
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "supine_bench",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.6,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_path": {
+      "kind": "j_curve",
+      "bottom": "lower_sternum",
+      "top": "over_shoulder"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "pad_height": {
+        "v": 0.43,
+        "unit": "m"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "upper_back",
+        "sacrum"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "max": 10
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 55,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.06
+    },
+    {
+      "to": "bottom",
+      "dur": 0.44,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.08
+    },
+    {
+      "to": "top",
+      "dur": 0.36,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.06
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Green & Comfort 2007",
+      "Neumann 2017"
+    ]
+  }
+}

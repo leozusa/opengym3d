@@ -1,0 +1,30 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "residual_out_of_bound",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Invalid: a spec-authored residual far beyond the 10 deg bound.",
+  "params": {
+    "stance_width": {
+      "v": 1.15,
+      "unit": "hip_width"
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  },
+  "residuals": {
+    "knee_flex.L": [
+      [
+        0.5,
+        80
+      ]
+    ]
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "press.vertical",
+  "version": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Standing overhead press from a front rack to lockout over midfoot; the implement comes from press.vertical.barbell or press.vertical.dumbbell. Muscles: the prime movers of its concentric joint actions (shoulder flexion and abduction, scapular upward rotation, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "deltoid_lateral",
+      "triceps_brachii",
+      "trapezius_upper",
+      "serratus_anterior"
+    ]
+  },
+  "keyposes": {
+    "rack": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "lockout": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 170,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "max": 10
+        },
+        "trunk_incl": {
+          "min": -8,
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.08
+    },
+    {
+      "to": "lockout",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.1
+    },
+    {
+      "to": "rack",
+      "dur": 0.38,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017",
+      "Greene & Heckman 1994"
+    ]
+  }
+}

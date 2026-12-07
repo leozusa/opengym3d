@@ -1,0 +1,4 @@
+[submodule "engine/private"]
+	path = engine/private
+	url = https://github.com/leozusa/titere-motion-specs.git
+	update = none

@@ -1,0 +1,22 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "width_in_kg",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Invalid: a stance width given in kilograms.",
+  "params": {
+    "stance_width": {
+      "v": 30,
+      "unit": "kg"
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  }
+}

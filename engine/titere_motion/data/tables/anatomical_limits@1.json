@@ -1,0 +1,90 @@
+{
+  "table": "anatomical_limits",
+  "version": 1,
+  "description": "Hard anatomical range-of-motion limits, in anatomical degrees (sign conventions in titere_motion.skeleton.MEASURES). A keypose target or compiled frame more than tolerance_deg outside a range is a hard failure. Every degree measure has either a joint limit (limits) or, for segment orientations in the world, a sanity range (orientation); a degree target with neither is a failure. Values are our own choices for a healthy adult, set at or slightly beyond the cited normal ranges; they are pending review by the project physiotherapist.",
+  "tolerance_deg": 2,
+  "limits": {
+    "hip_flex":        {"min": -30, "max": 120, "source": ["Greene & Heckman 1994", "Soucie et al. 2011"]},
+    "hip_ext":         {"min": -120, "max": 30, "source": ["Greene & Heckman 1994"], "note": "negation of hip_flex"},
+    "hip_abd":         {"min": -30, "max": 45, "source": ["Greene & Heckman 1994"]},
+    "knee_flex":       {"min": -5, "max": 150, "source": ["Soucie et al. 2011", "Hemmerich et al. 2006"], "note": "slight hyperextension allowed; deep weight-bearing flexion as measured in squatting"},
+    "knee_valgus":     {"min": -20, "max": 30, "source": ["Willson & Davis 2008", "Munro et al. 2012"], "note": "frontal-plane projection angle (the knee is a 1-DOF hinge here, so valgus is the hip-knee-ankle angle in the frontal plane); bounds sit beyond the largest values measured in single-leg squats and drop landings. Over 10 deg is also a per-archetype warning or failure, see rules"},
+    "ankle_dorsi":     {"min": -50, "max": 40, "source": ["Greene & Heckman 1994", "Hemmerich et al. 2006"], "note": "upper bound is weight-bearing dorsiflexion in squatting, above the non-weight-bearing norm"},
+    "mtp_ext":         {"min": -45, "max": 70, "source": ["Greene & Heckman 1994"]},
+    "lumbar_flex":     {"min": -30, "max": 60, "source": ["Troke et al. 2005"]},
+    "cervical_flex":   {"min": -70, "max": 60, "source": ["Youdas et al. 1992"]},
+    "scap_elev":       {"min": -10, "max": 45, "source": ["Neumann 2017", "Inman et al. 1944"], "note": "sternoclavicular elevation about 45 deg, depression about 10 deg"},
+    "scap_retract":    {"min": -30, "max": 30, "source": ["Neumann 2017"], "note": "sternoclavicular retraction and protraction, 15 to 30 deg each way"},
+    "shoulder_flex":   {"min": -60, "max": 180, "source": ["Greene & Heckman 1994"]},
+    "shoulder_ext":    {"min": -180, "max": 60, "source": ["Greene & Heckman 1994"], "note": "negation of shoulder_flex"},
+    "shoulder_abd":    {"min": 0, "max": 180, "source": ["Greene & Heckman 1994"]},
+    "shoulder_plane":  {"min": -45, "max": 135, "source": ["Greene & Heckman 1994"], "note": "plane of elevation: horizontal abduction 45 deg behind the frontal plane, horizontal adduction 135 deg in front of it"},
+    "shoulder_rot":    {"min": -70, "max": 90, "source": ["Greene & Heckman 1994"]},
+    "elbow_flex":      {"min": -5, "max": 150, "source": ["Greene & Heckman 1994", "Soucie et al. 2011"]},
+    "forearm_pro":     {"min": -80, "max": 80, "source": ["Greene & Heckman 1994"]},
+    "wrist_flex":      {"min": -70, "max": 80, "source": ["Greene & Heckman 1994"], "note": "active range; a palm flat under body weight uses conditions.palm_support"},
+    "wrist_ext":       {"min": -80, "max": 70, "source": ["Greene & Heckman 1994"], "note": "negation of wrist_flex"},
+    "wrist_ulnar_dev": {"min": -20, "max": 30, "source": ["Greene & Heckman 1994"]}
+  },
+  "conditions": {
+    "palm_support": {
+      "description": "The palm bears weight flat on the floor or on a pad (floor, mat, bench, box), fingers forward, as in a push-up or a plank. A flat palm with the forearm vertical is 90 deg of wrist extension; body weight takes the wrist passively past the active norm. Replaces the listed limits for keyposes where such a contact is active. Own bound, an open item for the physiotherapist (loaded closed-chain wrist extension).",
+      "limits": {
+        "wrist_flex": {"min": -95, "max": 80, "source": ["Boone & Azen 1979", "Freeman et al. 2006"], "note": "extension side raised from 70 to 95 deg for weight bearing through a flat palm"},
+        "wrist_ext":  {"min": -80, "max": 95, "source": ["Boone & Azen 1979", "Freeman et al. 2006"], "note": "negation of wrist_flex"}
+      }
+    }
+  },
+  "orientation": {
+    "description": "Sanity ranges for segment orientations in the world (sagittal inclination of a segment or line). They are not joint angles, so the bound depends on the posture (params.posture): 'any' is the geometric range of the angle, a posture entry narrows it to what the joints allow with that posture's contacts.",
+    "measures": {
+      "trunk_incl": {
+        "any": {"min": -180, "max": 180, "source": ["Wu et al. 2002"]},
+        "postures": {
+          "standing": {"min": -60, "max": 130, "source": ["Esola et al. 1996", "Troke et al. 2005", "Greene & Heckman 1994"], "note": "feet on the floor: leaning back is hip extension plus lumbar extension (30 + 30); full standing forward bending reaches about 110-120 deg, plus thoracic flexion"}
+        }
+      },
+      "pelvis_tilt": {
+        "any": {"min": -180, "max": 180, "source": ["Wu et al. 2002"]},
+        "postures": {
+          "standing": {"min": -30, "max": 100, "source": ["Esola et al. 1996", "Greene & Heckman 1994"], "note": "posterior tilt bounded by hip extension; anterior tilt by the pelvic rotation measured in full standing forward bending"}
+        }
+      },
+      "shin_incl": {
+        "any": {"min": -180, "max": 180, "source": ["Wu et al. 2002"]},
+        "postures": {
+          "standing": {"min": -50, "max": 40, "source": ["Greene & Heckman 1994", "Hemmerich et al. 2006"], "note": "soles flat on the floor: the shin inclination is the ankle angle, so the ankle_dorsi limit applies"}
+        }
+      },
+      "body_incl": {
+        "any": {"min": -90, "max": 90, "source": ["Wu et al. 2002"], "note": "a line's inclination to the horizontal cannot leave [-90, 90]"}
+      }
+    }
+  },
+  "rules": {
+    "knee_valgus_over_threshold": {
+      "measure": "knee_valgus",
+      "above_deg": 10,
+      "fail_in": ["squat.barbell_back", "hinge.barbell_floor"],
+      "otherwise": "warning",
+      "definition": "Knee valgus above above_deg in any keypose: a hard failure in the archetypes listed in fail_in (the knees carry an external load through their range), a warning for the physiotherapist elsewhere (design section 7).",
+      "source": ["Hewett et al. 2005", "Willson & Davis 2008"]
+    }
+  },
+  "references": {
+    "Greene & Heckman 1994": "Greene WB, Heckman JD (eds). The Clinical Measurement of Joint Motion. American Academy of Orthopaedic Surgeons, 1994.",
+    "Soucie et al. 2011": "Soucie JM et al. Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3), 2011.",
+    "Hemmerich et al. 2006": "Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 24(4), 2006.",
+    "Troke et al. 2005": "Troke M et al. A normative database of lumbar spine ranges of motion. Man Ther 10(3), 2005.",
+    "Youdas et al. 1992": "Youdas JW et al. Normal range of motion of the cervical spine: an initial goniometric study. Phys Ther 72(11), 1992.",
+    "Willson & Davis 2008": "Willson JD, Davis IS. Utility of the frontal plane projection angle in females with patellofemoral pain. J Orthop Sports Phys Ther 38(10), 2008.",
+    "Munro et al. 2012": "Munro A, Herrington L, Carolan M. Reliability of 2-dimensional video assessment of frontal-plane dynamic knee valgus during common athletic screening tasks. J Sport Rehabil 21(1), 2012.",
+    "Hewett et al. 2005": "Hewett TE et al. Biomechanical measures of neuromuscular control and valgus loading of the knee predict anterior cruciate ligament injury risk in female athletes. Am J Sports Med 33(4), 2005.",
+    "Neumann 2017": "Neumann DA. Kinesiology of the Musculoskeletal System, 3rd ed. Elsevier, 2017.",
+    "Inman et al. 1944": "Inman VT, Saunders JB, Abbott LC. Observations on the function of the shoulder joint. J Bone Joint Surg 26(1), 1944.",
+    "Boone & Azen 1979": "Boone DC, Azen SP. Normal range of motion of joints in male subjects. J Bone Joint Surg Am 61(5), 1979.",
+    "Freeman et al. 2006": "Freeman S et al. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3), 2006.",
+    "Esola et al. 1996": "Esola MA et al. Analysis of lumbar spine and hip motion during forward bending in subjects with and without a history of low back pain. Spine 21(1), 1996.",
+    "Wu et al. 2002": "Wu G et al. ISB recommendation on definitions of joint coordinate system of various joints for the reporting of human joint motion - part I: ankle, hip, and spine. J Biomech 35(4), 2002."
+  }
+}

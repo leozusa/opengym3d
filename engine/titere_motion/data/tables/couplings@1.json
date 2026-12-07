@@ -1,0 +1,55 @@
+{
+  "table": "couplings",
+  "version": 1,
+  "description": "Couplings between DOFs the solver must respect. Own numbers informed by the cited literature; pending physiotherapist review.",
+  "couplings": {
+    "scapulohumeral_rhythm": {
+      "ratio": 2.0,
+      "band": [1.25, 2.5],
+      "applies_above_deg": 30,
+      "definition": "glenohumeral elevation : scapular upward rotation during humerothoracic elevation",
+      "source": ["Inman et al. 1944", "Poppen & Walker 1976", "McClure et al. 2001"]
+    },
+    "lumbopelvic_rhythm_hinge": {
+      "lumbar_share_max": 0.35,
+      "definition": "in loaded hip hinges, at most this fraction of trunk inclination may come from lumbar flexion; the rest is pelvic rotation on the femurs",
+      "source": ["Esola et al. 1996", "McGill 2007"]
+    },
+    "pronation_by_grip": {
+      "definition": "forearm_pro window (deg, + pronation from thumb-up neutral) implied by the grip type",
+      "grips": {
+        "pronated":  {"min": 50, "max": 80},
+        "supinated": {"min": -80, "max": -50},
+        "neutral":   {"min": -15, "max": 15},
+        "mixed":     {"L": "pronated", "R": "supinated"}
+      },
+      "source": ["Greene & Heckman 1994", "Morrey et al. 1981"]
+    },
+    "neutral_wrist_under_load": {
+      "applies_to": "grip",
+      "definition": "wrist window while a hand carries load through a closed grip on an implement (bar, dumbbell or kettlebell handle, cable, fixed bar); a palm flat on the floor or a pad is palm_support, see wrist_extension_palm_support",
+      "wrist_flex": {"min": -30, "max": 5},
+      "wrist_ulnar_dev": {"min": -10, "max": 15},
+      "source": ["Palmer et al. 1985"]
+    },
+    "wrist_extension_palm_support": {
+      "applies_to": "palm_support",
+      "definition": "wrist window while the palm bears weight flat on the floor or a pad, fingers forward (push-up, plank): the wrist extension equals 90 deg minus the forearm's lean back from vertical; the hard bound is anatomical_limits conditions.palm_support",
+      "wrist_ext": {"min": 60, "max": 95},
+      "wrist_flex": {"min": -95, "max": -60},
+      "source": ["Freeman et al. 2006", "Boone & Azen 1979"]
+    }
+  },
+  "references": {
+    "Inman et al. 1944": "Inman VT, Saunders JB, Abbott LC. Observations on the function of the shoulder joint. J Bone Joint Surg 26(1), 1944.",
+    "Poppen & Walker 1976": "Poppen NK, Walker PS. Normal and abnormal motion of the shoulder. J Bone Joint Surg Am 58(2), 1976.",
+    "McClure et al. 2001": "McClure PW et al. Direct 3-dimensional measurement of scapular kinematics during dynamic movements in vivo. J Shoulder Elbow Surg 10(3), 2001.",
+    "Esola et al. 1996": "Esola MA et al. Analysis of lumbar spine and hip motion during forward bending in subjects with and without a history of low back pain. Spine 21(1), 1996.",
+    "McGill 2007": "McGill SM. Low Back Disorders, 2nd ed. Human Kinetics, 2007.",
+    "Greene & Heckman 1994": "Greene WB, Heckman JD (eds). The Clinical Measurement of Joint Motion. AAOS, 1994.",
+    "Morrey et al. 1981": "Morrey BF, Askew LJ, Chao EY. A biomechanical study of normal functional elbow motion. J Bone Joint Surg Am 63(6), 1981.",
+    "Palmer et al. 1985": "Palmer AK et al. Functional wrist motion: a biomechanical study. J Hand Surg Am 10(1), 1985.",
+    "Freeman et al. 2006": "Freeman S et al. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3), 2006.",
+    "Boone & Azen 1979": "Boone DC, Azen SP. Normal range of motion of joints in male subjects. J Bone Joint Surg Am 61(5), 1979."
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "table": "technique_windows",
+  "version": 1,
+  "description": "Technique corridors per template family and keypose. Outside a window is a warning for the physiotherapist to review, never a hard failure. Own numbers informed by the cited literature; pending physiotherapist review.",
+  "windows": {
+    "hinge.barbell_floor": {
+      "floor": {
+        "trunk_incl":  {"min": 40, "max": 75, "source": ["Escamilla et al. 2000"]},
+        "shin_incl":   {"min": 0, "max": 20, "source": ["Escamilla et al. 2000"]},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "lockout": {
+        "trunk_incl":  {"min": -5, "max": 8, "source": ["Escamilla et al. 2000"]},
+        "hip_ext":     {"min": -10, "max": 10, "source": ["Escamilla et al. 2000"]},
+        "knee_flex":   {"min": -5, "max": 10, "source": ["Escamilla et al. 2000"]}
+      }
+    },
+    "squat.barbell_back": {
+      "bottom": {
+        "trunk_incl":  {"min": 15, "max": 50, "source": ["Schoenfeld 2010"]},
+        "knee_flex":   {"min": 90, "max": 140, "source": ["Escamilla 2001"]},
+        "knee_valgus": {"min": -5, "max": 10, "source": ["Hewett et al. 2005"]},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "top": {
+        "knee_flex":   {"min": -5, "max": 15, "source": ["Escamilla 2001"]}
+      }
+    },
+    "press.vertical": {
+      "rack": {
+        "elbow_flex":  {"min": 60, "max": 140, "source": ["Neumann 2017"]}
+      },
+      "lockout": {
+        "shoulder_flex": {"min": 150, "max": 180, "source": ["Greene & Heckman 1994"]},
+        "elbow_flex":    {"min": -5, "max": 15, "source": ["Neumann 2017"]},
+        "trunk_incl":    {"min": -10, "max": 5, "source": ["McGill 2007"]}
+      }
+    },
+    "press.bench": {
+      "bottom": {
+        "shoulder_abd": {"min": 30, "max": 75, "source": ["Green & Comfort 2007"]},
+        "elbow_flex":   {"min": 70, "max": 120, "source": ["Green & Comfort 2007"]}
+      },
+      "top": {
+        "elbow_flex":   {"min": -5, "max": 20, "source": ["Neumann 2017"]}
+      }
+    },
+    "row.barbell_bent": {
+      "hang": {
+        "trunk_incl":  {"min": 30, "max": 70, "source": ["Fenwick et al. 2009"]},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "pull": {
+        "trunk_incl":  {"min": 30, "max": 70, "source": ["Fenwick et al. 2009"]},
+        "elbow_flex":  {"min": 70, "max": 130, "source": ["Fenwick et al. 2009"]}
+      }
+    },
+    "curl.standing": {
+      "bottom": {
+        "elbow_flex":    {"min": -5, "max": 30, "source": ["Morrey et al. 1981"]},
+        "shoulder_flex": {"min": -10, "max": 30, "source": ["Neumann 2017"]}
+      },
+      "top": {
+        "elbow_flex":    {"min": 100, "max": 150, "source": ["Morrey et al. 1981"]},
+        "shoulder_flex": {"min": -10, "max": 30, "source": ["Neumann 2017"]}
+      }
+    },
+    "raise.lateral": {
+      "bottom": {
+        "shoulder_abd":   {"min": 0, "max": 25, "source": ["Escamilla et al. 2009"]}
+      },
+      "top": {
+        "shoulder_abd":   {"min": 70, "max": 95, "source": ["Escamilla et al. 2009"]},
+        "shoulder_plane": {"min": 15, "max": 45, "source": ["Poppen & Walker 1976"]}
+      }
+    },
+    "pushup.floor": {
+      "top": {
+        "elbow_flex":  {"min": -5, "max": 20, "source": ["Freeman et al. 2006"]},
+        "lumbar_flex": {"min": -10, "max": 10, "source": ["Freeman et al. 2006"]}
+      },
+      "bottom": {
+        "elbow_flex":  {"min": 70, "max": 130, "source": ["Freeman et al. 2006"]},
+        "lumbar_flex": {"min": -10, "max": 10, "source": ["Freeman et al. 2006"]}
+      }
+    },
+    "bridge.supine": {
+      "top": {
+        "hip_ext":     {"min": -10, "max": 15, "source": ["Neumann 2017"]},
+        "lumbar_flex": {"min": -15, "max": 5, "source": ["McGill 2007"]}
+      }
+    }
+  },
+  "references": {
+    "Escamilla et al. 2000": "Escamilla RF et al. A three-dimensional biomechanical analysis of sumo and conventional style deadlifts. Med Sci Sports Exerc 32(7), 2000.",
+    "Escamilla 2001": "Escamilla RF. Knee biomechanics of the dynamic squat exercise. Med Sci Sports Exerc 33(1), 2001.",
+    "Schoenfeld 2010": "Schoenfeld BJ. Squatting kinematics and kinetics and their application to exercise performance. J Strength Cond Res 24(12), 2010.",
+    "Hewett et al. 2005": "Hewett TE et al. Biomechanical measures of neuromuscular control and valgus loading of the knee predict anterior cruciate ligament injury risk in female athletes. Am J Sports Med 33(4), 2005.",
+    "McGill 2007": "McGill SM. Low Back Disorders: Evidence-Based Prevention and Rehabilitation, 2nd ed. Human Kinetics, 2007.",
+    "Neumann 2017": "Neumann DA. Kinesiology of the Musculoskeletal System, 3rd ed. Elsevier, 2017.",
+    "Greene & Heckman 1994": "Greene WB, Heckman JD (eds). The Clinical Measurement of Joint Motion. AAOS, 1994.",
+    "Green & Comfort 2007": "Green CM, Comfort P. The affect of grip width on bench press performance and risk of injury. Strength Cond J 29(5), 2007.",
+    "Fenwick et al. 2009": "Fenwick CMJ, Brown SHM, McGill SM. Comparison of different rowing exercises: trunk muscle activation and lumbar spine motion, load, and stiffness. J Strength Cond Res 23(5), 2009.",
+    "Morrey et al. 1981": "Morrey BF, Askew LJ, Chao EY. A biomechanical study of normal functional elbow motion. J Bone Joint Surg Am 63(6), 1981.",
+    "Escamilla et al. 2009": "Escamilla RF et al. Shoulder muscle activity and function in common shoulder rehabilitation exercises. Sports Med 39(8), 2009.",
+    "Poppen & Walker 1976": "Poppen NK, Walker PS. Normal and abnormal motion of the shoulder. J Bone Joint Surg Am 58(2), 1976.",
+    "Freeman et al. 2006": "Freeman S et al. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3), 2006."
+  }
+}

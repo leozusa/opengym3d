@@ -1,0 +1,138 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "squat.barbell_back",
+  "version": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Back squat with the bar on the upper back, bar path vertical over midfoot. Muscles: the prime movers of its concentric joint actions (knee extension, hip extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "stance_width": {
+      "v": 1.5,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 15,
+      "unit": "deg"
+    },
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.8,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_position": "high_bar",
+    "bar_path": {
+      "kind": "vertical",
+      "over": "midfoot"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "max": 5
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 110,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 35,
+          "w": 0.5
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "max": 15
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.06
+    },
+    {
+      "to": "bottom",
+      "dur": 0.44,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    },
+    {
+      "to": "top",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Schoenfeld 2010",
+      "Escamilla 2001",
+      "Neumann 2017"
+    ]
+  }
+}

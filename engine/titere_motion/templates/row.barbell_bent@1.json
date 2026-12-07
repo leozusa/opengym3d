@@ -1,0 +1,119 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "row.barbell_bent",
+  "version": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Bent-over barbell row: fixed hinged trunk, bar pulled from hanging arms to the lower ribs. Muscles: the prime movers of its concentric joint actions (shoulder extension, scapular retraction, elbow flexion), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "deltoid_posterior",
+      "trapezius_middle",
+      "rhomboids",
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.5,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 50,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.7
+        },
+        "knee_flex": {
+          "v": 20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "max": 10
+        }
+      }
+    },
+    "pull": {
+      "targets": {
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 100,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.06
+    },
+    {
+      "to": "pull",
+      "dur": 0.36,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "pull",
+      "dur": 0.12
+    },
+    {
+      "to": "hang",
+      "dur": 0.4,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Fenwick et al. 2009",
+      "Neumann 2017"
+    ]
+  }
+}
