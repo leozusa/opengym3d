@@ -318,3 +318,44 @@ def test_shipped_push_up_template_accepts_a_flat_palm_wrist():
     for kp in doc["keyposes"].values():
         kp["targets"]["wrist_ext"] = {"min": 75, "max": 90}
     assert semantic.check(doc, family=["pushup.floor"]).errors == []
+
+
+# --- a target written as a reference is checked like the value it names ------------------
+
+def test_degree_target_referring_to_a_param_respects_rom():
+    doc = full()
+    doc["params"]["bend"] = {"v": 170, "unit": "deg"}
+    doc["keyposes"]["bottom"]["targets"]["knee_flex"] = "bend"
+    assert "keypose 'bottom': knee_flex v 170 is outside the anatomical limit [-5, 150] deg" in errs(doc)
+    doc["params"]["bend"] = {"v": 100, "unit": "deg", "min": -20}
+    assert "keypose 'bottom': knee_flex min -20 is outside the anatomical limit [-5, 150] deg" in errs(doc)
+    doc["params"]["bend"] = {"v": 100, "unit": "deg"}
+    assert errs(doc) == []
+
+
+def test_reference_target_unit_must_match_the_measure():
+    doc = full()
+    doc["params"]["bend"] = {"v": 0.5, "unit": "m"}
+    doc["keyposes"]["bottom"]["targets"]["knee_flex"] = "bend"
+    assert ("keypose 'bottom': knee_flex refers to 'bend' in m, but knee_flex is in deg" in errs(doc))
+    doc["keyposes"]["bottom"]["targets"]["knee_flex"] = 100
+    doc["keyposes"]["bottom"]["targets"]["hip_height"] = "bend"
+    assert ("keypose 'bottom': hip_height refers to 'bend' in m, but hip_height is in H" in errs(doc))
+    doc["params"]["bend"] = {"v": 0.3, "unit": "H"}
+    assert errs(doc) == []
+
+
+def test_reference_target_must_name_a_quantity():
+    doc = full()
+    doc["keyposes"]["bottom"]["targets"]["knee_flex"] = "grip"
+    assert ("keypose 'bottom': knee_flex refers to 'grip', which is not a quantity {v, unit}" in errs(doc))
+
+
+def test_reference_target_gets_the_technique_window():
+    doc = full()
+    doc["params"]["lean"] = {"v": 70, "unit": "deg"}
+    doc["keyposes"]["bottom"]["targets"]["trunk_incl"] = "lean"
+    rep = semantic.check(doc, family=["squat.barbell_back"])
+    assert rep.errors == []
+    assert any("technique window" in w and "trunk_incl" in w for w in rep.warnings), rep.warnings
+

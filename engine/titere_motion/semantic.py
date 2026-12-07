@@ -5,7 +5,8 @@ that do not sum to 1, holds that do not continue from the previous pose, an
 open loop, degree targets outside the anatomical limits or the posture's
 sanity range (hard, with the table's tolerance) or with no bound at all, knee
 valgus over the threshold in an archetype where it fails, inconsistent
-bounds, unresolved string references, a missing rep duration, quantities with
+bounds, unresolved string references, references from a skeleton measure to
+something that is not a quantity in its unit, a missing rep duration, quantities with
 the wrong sign or unit (negative mass, non-positive widths and prop
 dimensions, a width in kg), residuals beyond the bound or not increasing in
 time (whichever layer wrote them), non-draft review recorded for all profiles
@@ -196,7 +197,18 @@ def _check_target(doc, kp, name, t, families, rep):
             found = _lookup(doc.get("params", {}), t)
         if found is None:
             rep.errors.append(f"{where}: target {name!r} refers to {t!r}, which is not defined")
-        return
+            return
+        if prop_target:
+            return
+        # A skeleton measure named by reference gets the same checks as the value written inline.
+        if not (isinstance(found, dict) and "v" in found and "unit" in found):
+            rep.errors.append(f"{where}: {name} refers to {t!r}, which is not a quantity {{v, unit}}")
+            return
+        unit = skeleton.MEASURES[measure]["unit"]
+        if found["unit"] != unit:
+            rep.errors.append(f"{where}: {name} refers to {t!r} in {found['unit']}, but {name} is in {unit}")
+            return
+        t = found
     fields = {"v": t} if _num(t) else {k: t[k] for k in ("v", "min", "max") if k in t}
     if "min" in fields and "max" in fields and fields["min"] > fields["max"]:
         rep.errors.append(f"{where}: {name} min {fields['min']!r} > max {fields['max']!r}")

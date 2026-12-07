@@ -69,6 +69,9 @@ be signed.
 
 Keypose targets are a number, a reference to a param or prop field
 (`"plate_radius"`), or `{v, w, min, max}` (value, weight in (0, 1], bounds).
+A skeleton measure written as a reference must name a quantity `{v, unit}` in
+the measure's own unit (`deg` for angles, `H` for heights) and gets the same
+limit and technique-window checks as the value written inline.
 Target names are the measures in `titere_motion/skeleton.py` (`knee_flex`,
 `trunk_incl`, ... optionally `.L`/`.R`) or `prop.<name>.<x|y|z|tilt>`.
 
