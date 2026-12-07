@@ -1,0 +1,63 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "press.vertical.dumbbell",
+  "version": 1,
+  "extends": "press.vertical@1",
+  "$comment": "Overhead press with a dumbbell in each hand, palms forward.",
+  "params": {
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

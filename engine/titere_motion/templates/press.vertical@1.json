@@ -3,7 +3,7 @@
   "template": "press.vertical",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Standing overhead press from a front rack to lockout over midfoot.",
+  "$comment": "Standing overhead press from a front rack to lockout over midfoot; the implement comes from press.vertical.barbell or press.vertical.dumbbell.",
   "muscles": {
     "primary": [
       "deltoid_anterior",
@@ -13,51 +13,6 @@
       "serratus_anterior"
     ]
   },
-  "params": {
-    "grip": {
-      "type": "pronated",
-      "half_width": {
-        "v": 1.5,
-        "unit": "shoulder_half"
-      }
-    },
-    "bar_path": {
-      "kind": "vertical",
-      "over": "midfoot"
-    }
-  },
-  "props": {
-    "bar": {
-      "kind": "barbell",
-      "mass": {
-        "v": 40,
-        "unit": "kg"
-      }
-    }
-  },
-  "contacts": [
-    {
-      "site": [
-        "sole.L",
-        "sole.R"
-      ],
-      "on": "floor",
-      "lock": "full",
-      "phase": "all"
-    },
-    {
-      "site": [
-        "palm_center.L",
-        "palm_center.R"
-      ],
-      "on": "prop.bar.shaft",
-      "lock": "full",
-      "orient": {
-        "knuckles": "bar_axis"
-      },
-      "phase": "all"
-    }
-  ],
   "keyposes": {
     "rack": {
       "targets": {

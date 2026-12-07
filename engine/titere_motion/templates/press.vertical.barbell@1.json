@@ -1,0 +1,58 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "press.vertical.barbell",
+  "version": 1,
+  "extends": "press.vertical@1",
+  "$comment": "Overhead press with a barbell, vertical bar path over midfoot.",
+  "params": {
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.5,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_path": {
+      "kind": "vertical",
+      "over": "midfoot"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 40,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

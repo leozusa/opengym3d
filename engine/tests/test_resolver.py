@@ -136,3 +136,15 @@ def test_resolved_doc_validates_as_resolved(make_root):
     root = make_root(templates=[TPL_BASE, TPL_CHILD], specs=[SPEC])
     r = resolve.resolve_slug("demo_squat", roots_for(root))
     assert schema.validate_document(r.doc, kind="resolved") == []
+
+
+def test_implement_variants_do_not_inherit_each_others_props():
+    """press.vertical carries no implement, so a dumbbell press never inherits a barbell's mass."""
+    from titere_motion.templates import TemplateStore
+    store = TemplateStore()
+    db = resolve.resolve_doc({"schema": "titere.motion/1.0", "slug": "db_press", "rev": 1,
+                              "extends": "press.vertical.dumbbell@1", "review": {"status": "draft"},
+                              "provenance": {}})
+    assert set(db.doc["props"]) == {"db_l", "db_r"}
+    assert [t.ref for t in db.templates] == ["press.vertical.dumbbell@1", "press.vertical@1", "stance.standing@1"]
+    assert "props" not in store.get("press.vertical@1").doc
