@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "template": "press.bench",
   "version": 1,
-  "$comment": "Supine barbell press on a flat bench: upper back, sacrum and feet as fixed supports.",
+  "$comment": "Supine barbell press on a flat bench: upper back, sacrum and feet as fixed supports. Muscles: the prime movers of its concentric joint actions (shoulder horizontal adduction and flexion, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "pectoralis_major_sternal",
@@ -129,7 +129,8 @@
   "provenance": {
     "authored_by": "opengym3d",
     "sources": [
-      "Green & Comfort 2007"
+      "Green & Comfort 2007",
+      "Neumann 2017"
     ]
   }
 }

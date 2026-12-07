@@ -3,7 +3,7 @@
   "template": "raise.lateral",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Standing lateral raise in the scapular plane with a dumbbell in each hand.",
+  "$comment": "Standing lateral raise in the scapular plane with a dumbbell in each hand. Muscles: the prime movers of its concentric joint actions (shoulder abduction in the scapular plane (supraspinatus within rotator_cuff), scapular upward rotation), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "deltoid_lateral",
@@ -117,7 +117,8 @@
     "authored_by": "opengym3d",
     "sources": [
       "Poppen & Walker 1976",
-      "Escamilla et al. 2009"
+      "Escamilla et al. 2009",
+      "Neumann 2017"
     ]
   }
 }

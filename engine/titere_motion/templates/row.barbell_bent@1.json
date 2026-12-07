@@ -3,7 +3,7 @@
   "template": "row.barbell_bent",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Bent-over barbell row: fixed hinged trunk, bar pulled from hanging arms to the lower ribs.",
+  "$comment": "Bent-over barbell row: fixed hinged trunk, bar pulled from hanging arms to the lower ribs. Muscles: the prime movers of its concentric joint actions (shoulder extension, scapular retraction, elbow flexion), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "latissimus_dorsi",
@@ -112,7 +112,8 @@
   "provenance": {
     "authored_by": "opengym3d",
     "sources": [
-      "Fenwick et al. 2009"
+      "Fenwick et al. 2009",
+      "Neumann 2017"
     ]
   }
 }

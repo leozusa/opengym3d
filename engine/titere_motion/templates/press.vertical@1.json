@@ -3,7 +3,7 @@
   "template": "press.vertical",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Standing overhead press from a front rack to lockout over midfoot; the implement comes from press.vertical.barbell or press.vertical.dumbbell.",
+  "$comment": "Standing overhead press from a front rack to lockout over midfoot; the implement comes from press.vertical.barbell or press.vertical.dumbbell. Muscles: the prime movers of its concentric joint actions (shoulder flexion and abduction, scapular upward rotation, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "deltoid_anterior",

@@ -3,7 +3,7 @@
   "template": "squat.barbell_back",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Back squat with the bar on the upper back, bar path vertical over midfoot.",
+  "$comment": "Back squat with the bar on the upper back, bar path vertical over midfoot. Muscles: the prime movers of its concentric joint actions (knee extension, hip extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -131,7 +131,8 @@
     "authored_by": "opengym3d",
     "sources": [
       "Schoenfeld 2010",
-      "Escamilla 2001"
+      "Escamilla 2001",
+      "Neumann 2017"
     ]
   }
 }

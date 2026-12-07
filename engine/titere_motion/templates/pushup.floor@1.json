@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "template": "pushup.floor",
   "version": 1,
-  "$comment": "Prone push-up: hands flat on the floor, toes as pivots, rigid trunk.",
+  "$comment": "Prone push-up: hands flat on the floor, toes as pivots, rigid trunk. Muscles: the prime movers of its concentric joint actions (shoulder horizontal adduction, scapular protraction, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "pectoralis_major_sternal",
@@ -109,7 +109,8 @@
   "provenance": {
     "authored_by": "opengym3d",
     "sources": [
-      "Freeman et al. 2006"
+      "Freeman et al. 2006",
+      "Neumann 2017"
     ]
   }
 }

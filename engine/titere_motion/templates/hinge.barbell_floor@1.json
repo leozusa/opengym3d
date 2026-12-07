@@ -3,7 +3,7 @@
   "template": "hinge.barbell_floor",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Barbell lifted from the floor by hip hinge: bar over midfoot, vertical bar path, long arms.",
+  "$comment": "Barbell lifted from the floor by hip hinge: bar over midfoot, vertical bar path, long arms. Muscles: the prime movers of its concentric joint actions (hip extension, knee extension, isometric spinal extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "gluteus_maximus",
@@ -126,7 +126,8 @@
     "authored_by": "opengym3d",
     "sources": [
       "Escamilla et al. 2000",
-      "McGill 2007"
+      "McGill 2007",
+      "Neumann 2017"
     ]
   }
 }

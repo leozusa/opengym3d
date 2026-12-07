@@ -36,3 +36,13 @@ def test_every_json_file_parses():
             for line in p.read_text().splitlines():
                 if line.strip():
                     json.loads(line)
+
+
+def test_public_templates_list_prime_movers_only():
+    """Secondary and stabilizer roles are a product's call and stay in its private specs; a
+    public template names only the prime movers of its joint actions, from cited literature."""
+    for p in (ENGINE / "titere_motion" / "templates").glob("*.json"):
+        doc = json.loads(p.read_text())
+        if "muscles" in doc:
+            assert set(doc["muscles"]) == {"primary"}, p.name
+            assert "prime movers" in doc.get("$comment", ""), p.name

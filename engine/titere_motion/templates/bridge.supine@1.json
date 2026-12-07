@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "template": "bridge.supine",
   "version": 1,
-  "$comment": "Supine hip bridge: feet flat, shoulders and head on the floor, hips driven to neutral extension.",
+  "$comment": "Supine hip bridge: feet flat, shoulders and head on the floor, hips driven to neutral extension. Muscles: the prime movers of its concentric joint actions (hip extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "gluteus_maximus",

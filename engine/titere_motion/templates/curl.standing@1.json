@@ -3,7 +3,7 @@
   "template": "curl.standing",
   "version": 1,
   "extends": "stance.standing@1",
-  "$comment": "Standing elbow-flexion curl with a dumbbell in each hand, upper arms by the sides.",
+  "$comment": "Standing elbow-flexion curl with a dumbbell in each hand, upper arms by the sides. Muscles: the prime movers of its concentric joint actions (elbow flexion), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
   "muscles": {
     "primary": [
       "biceps_brachii",
@@ -113,7 +113,8 @@
   "provenance": {
     "authored_by": "opengym3d",
     "sources": [
-      "Morrey et al. 1981"
+      "Morrey et al. 1981",
+      "Neumann 2017"
     ]
   }
 }
