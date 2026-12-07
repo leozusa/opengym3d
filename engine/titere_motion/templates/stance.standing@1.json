@@ -1,0 +1,38 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "stance.standing",
+  "version": 1,
+  "$comment": "Bilateral standing base: both feet flat and locked on the floor, centre of mass over midfoot.",
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "standing",
+    "stance_width": {
+      "v": 1.2,
+      "unit": "hip_width"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "midfoot",
+    "tol_H": 0.03
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Wu et al. 2002 (ISB joint coordinate systems)"
+    ]
+  }
+}

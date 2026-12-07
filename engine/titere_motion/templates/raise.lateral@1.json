@@ -1,0 +1,123 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "raise.lateral",
+  "version": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Standing lateral raise in the scapular plane with a dumbbell in each hand.",
+  "muscles": {
+    "primary": [
+      "deltoid_lateral",
+      "deltoid_anterior",
+      "rotator_cuff",
+      "trapezius_upper",
+      "serratus_anterior"
+    ]
+  },
+  "params": {
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 5,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 5,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "down"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "down"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 10,
+          "w": 0.5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 85,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 30,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    },
+    {
+      "to": "top",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.1
+    },
+    {
+      "to": "bottom",
+      "dur": 0.4,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Poppen & Walker 1976",
+      "Escamilla et al. 2009"
+    ]
+  }
+}

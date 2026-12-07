@@ -1,0 +1,119 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "curl.standing",
+  "version": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Standing elbow-flexion curl with a dumbbell in each hand, upper arms by the sides.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 10,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 10,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "max": 20
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    },
+    {
+      "to": "top",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.1
+    },
+    {
+      "to": "bottom",
+      "dur": 0.4,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Morrey et al. 1981"
+    ]
+  }
+}

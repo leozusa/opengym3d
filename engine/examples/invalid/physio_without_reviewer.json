@@ -1,0 +1,38 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "physio_without_reviewer",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Public example: a conventional deadlift that only overrides what differs from the template.",
+  "params": {
+    "stance_width": {
+      "v": 1.15,
+      "unit": "hip_width"
+    }
+  },
+  "keyposes": {
+    "floor": {
+      "targets": {
+        "trunk_incl": {
+          "v": 58,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "review": {
+    "profiles": {
+      "male": {
+        "status": "physio_approved",
+        "date": "2026-12-07",
+        "motion_key": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  }
+}

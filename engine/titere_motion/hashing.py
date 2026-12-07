@@ -1,0 +1,71 @@
+"""Content keys (design section 7).
+
+    motion_key = sha256(canonical JSON of {spec, templates, compiler, profile, assets})
+
+* spec      - the resolved spec without its review block, provenance and x_* extension
+              blocks (none of them changes the motion; review holds the key itself)
+* templates - every template in the extends chain as {ref: name@N, sha256 of its file's
+              canonical JSON}, so a published version edited in place is still detected
+* compiler  - engine name + version + the identity (name@N:sha256) of every data table
+* profile   - subject profile (male | female)
+* assets    - asset id -> sha256 (rig, props) once the compiler consumes them
+
+Canonical JSON: UTF-8, sorted keys, no whitespace, integral floats written as
+integers, -0.0 as 0, NaN/Infinity rejected.
+"""
+
+import hashlib
+import json
+import math
+
+from titere_motion import __version__
+
+COMPILER_NAME = "titere_motion"
+COMPILER_VERSION = __version__
+EXCLUDED_KEYS = ("review", "provenance")
+
+
+def _normalise(x):
+    if isinstance(x, bool) or x is None or isinstance(x, (str, int)):
+        return x
+    if isinstance(x, float):
+        if not math.isfinite(x):
+            raise ValueError(f"non-finite number in canonical JSON: {x!r}")
+        if x == 0:
+            return 0
+        return int(x) if x.is_integer() else x
+    if isinstance(x, dict):
+        return {str(k): _normalise(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_normalise(v) for v in x]
+    raise TypeError(f"not JSON-serialisable: {type(x).__name__}")
+
+
+def canonical_json(obj) -> bytes:
+    return json.dumps(_normalise(obj), sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def motion_spec_part(resolved_doc: dict) -> dict:
+    return {k: v for k, v in resolved_doc.items()
+            if k not in EXCLUDED_KEYS and not k.startswith("x_")}
+
+
+def compiler_identity() -> dict:
+    from titere_motion import tables
+    return {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity()}
+
+
+def motion_key_of(spec: dict, templates, compiler: dict, profile: str, assets: dict) -> str:
+    payload = {
+        "spec": spec,
+        "templates": [{"ref": ref, "sha256": sha} for ref, sha in templates],
+        "compiler": compiler,
+        "profile": profile,
+        "assets": assets,
+    }
+    return sha256_hex(canonical_json(payload))

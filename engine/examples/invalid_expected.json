@@ -1,0 +1,17 @@
+{
+  "bad_review_status.json": "'approved' is not one of",
+  "block_review_not_draft.json": "review: a qa_green status must be recorded per profile (review.profiles)",
+  "contact_on_undeclared_prop.json": "contact 2: prop 'plate' is not declared in props",
+  "loop_not_closed.json": "loop not closed: the rep starts at 'lockout' and ends at 'floor'",
+  "missing_review.json": "'review' is a required property",
+  "phase_unknown_keypose.json": "phase 2 refers to unknown keypose 'bottom'",
+  "phases_do_not_sum_to_one.json": "phase durations sum to 0.9, expected 1",
+  "physio_without_reviewer.json": "'reviewer' is a required property",
+  "target_outside_rom.json": "keypose 'floor': knee_flex 170 is outside the anatomical limit [-5, 150] deg",
+  "unknown_muscle.json": "unknown muscle 'pecs'",
+  "unknown_site.json": "contact 2: unknown site 'fingertip.L'",
+  "unknown_template_version.json": "unknown template version hinge.barbell_floor@9 (available: 1)",
+  "unknown_unit.json": "'cm' is not one of",
+  "unpinned_extends.json": "'hinge.barbell_floor' does not match",
+  "weight_without_value.json": "'v' is a dependency of 'w'"
+}

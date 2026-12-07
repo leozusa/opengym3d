@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:titere:schema:titere.overlay-1",
+  "title": "titere.overlay/1 operation",
+  "description": "One line of corrections/<slug>.jsonl. Every correction route (web editor, hand-written JSON, phone video fit, agent, physiotherapist) writes these same operations.",
+  "type": "object",
+  "required": ["op", "path", "value", "base_rev", "source", "author", "ts", "evidence_sha"],
+  "properties": {
+    "op": {
+      "description": "set: change a parameter or target; constraint: the only op allowed on /contacts and /balance; residual: sparse bounded per-DOF timeline correction under /residuals/<dof>.",
+      "enum": ["set", "constraint", "residual"]
+    },
+    "path": {
+      "description": "RFC 6901 JSON Pointer into the resolved spec.",
+      "type": "string",
+      "pattern": "^(/([^/~]|~[01])*)+$"
+    },
+    "value": true,
+    "base_rev": {"type": "integer", "minimum": 1},
+    "source": {"enum": ["template", "spec", "video", "web_editor", "json", "agent", "physio"]},
+    "author": {"type": "string", "minLength": 1},
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "evidence_sha": {
+      "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
+    },
+    "note": {"type": "string"}
+  },
+  "additionalProperties": false,
+  "if": {"properties": {"source": {"const": "video"}}, "required": ["source"]},
+  "then": {"properties": {"evidence_sha": {"type": "string"}}}
+}

@@ -1,0 +1,32 @@
+{
+  "table": "anatomical_limits",
+  "version": 1,
+  "description": "Hard anatomical range-of-motion limits, in anatomical degrees (sign conventions in titere_motion.skeleton.MEASURES). A keypose target or compiled frame more than tolerance_deg outside a range is a hard failure. Values are our own choices for a healthy adult, set at or slightly beyond the cited normal ranges; they are pending review by the project physiotherapist.",
+  "tolerance_deg": 2,
+  "limits": {
+    "hip_flex":        {"min": -30, "max": 120, "source": ["Greene & Heckman 1994", "Soucie et al. 2011"]},
+    "hip_ext":         {"min": -120, "max": 30, "source": ["Greene & Heckman 1994"], "note": "negation of hip_flex"},
+    "hip_abd":         {"min": -30, "max": 45, "source": ["Greene & Heckman 1994"]},
+    "knee_flex":       {"min": -5, "max": 150, "source": ["Soucie et al. 2011", "Hemmerich et al. 2006"], "note": "slight hyperextension allowed; deep weight-bearing flexion as measured in squatting"},
+    "ankle_dorsi":     {"min": -50, "max": 40, "source": ["Greene & Heckman 1994", "Hemmerich et al. 2006"], "note": "upper bound is weight-bearing dorsiflexion in squatting, above the non-weight-bearing norm"},
+    "mtp_ext":         {"min": -45, "max": 70, "source": ["Greene & Heckman 1994"]},
+    "lumbar_flex":     {"min": -30, "max": 60, "source": ["Troke et al. 2005"]},
+    "cervical_flex":   {"min": -70, "max": 60, "source": ["Youdas et al. 1992"]},
+    "shoulder_flex":   {"min": -60, "max": 180, "source": ["Greene & Heckman 1994"]},
+    "shoulder_ext":    {"min": -180, "max": 60, "source": ["Greene & Heckman 1994"], "note": "negation of shoulder_flex"},
+    "shoulder_abd":    {"min": 0, "max": 180, "source": ["Greene & Heckman 1994"]},
+    "shoulder_rot":    {"min": -70, "max": 90, "source": ["Greene & Heckman 1994"]},
+    "elbow_flex":      {"min": -5, "max": 150, "source": ["Greene & Heckman 1994", "Soucie et al. 2011"]},
+    "forearm_pro":     {"min": -80, "max": 80, "source": ["Greene & Heckman 1994"]},
+    "wrist_flex":      {"min": -70, "max": 80, "source": ["Greene & Heckman 1994"]},
+    "wrist_ext":       {"min": -80, "max": 70, "source": ["Greene & Heckman 1994"], "note": "negation of wrist_flex"},
+    "wrist_ulnar_dev": {"min": -20, "max": 30, "source": ["Greene & Heckman 1994"]}
+  },
+  "references": {
+    "Greene & Heckman 1994": "Greene WB, Heckman JD (eds). The Clinical Measurement of Joint Motion. American Academy of Orthopaedic Surgeons, 1994.",
+    "Soucie et al. 2011": "Soucie JM et al. Range of motion measurements: reference values and a database for comparison studies. Haemophilia 17(3), 2011.",
+    "Hemmerich et al. 2006": "Hemmerich A et al. Hip, knee, and ankle kinematics of high range of motion activities of daily living. J Orthop Res 24(4), 2006.",
+    "Troke et al. 2005": "Troke M et al. A normative database of lumbar spine ranges of motion. Man Ther 10(3), 2005.",
+    "Youdas et al. 1992": "Youdas JW et al. Normal range of motion of the cervical spine: an initial goniometric study. Phys Ther 72(11), 1992."
+  }
+}
