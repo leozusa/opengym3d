@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from s0_myofullbody import poses, spine
+from s0_myofullbody import contacts, poses, spine
 
 
 def test_feet_stay_flat_and_fixed_when_the_knees_bend(body):
@@ -39,12 +39,42 @@ def test_balance_puts_the_com_over_the_midfoot(body):
     assert com[1] == pytest.approx(poses.midfoot(body)[1], abs=1e-4)
 
 
-def test_hanging_arms_are_vertical(body):
-    q = poses.balanced(body, {"knee": 60.0, "hip": 80.0, "arms": "hang"})
+HANG_ANGLES = ({}, {"knee": 60.0, "hip": 80.0}, {"knee": 100.0, "hip": 115.0, "lumbar": 25.0},
+               {"knee": 60.0, "hip": 80.0, "elbow": 5.0})
+
+
+@pytest.mark.parametrize("angles", HANG_ANGLES)
+def test_hanging_load_line_is_vertical(body, angles):
+    """The line from the glenohumeral centre to the palm centre (the load line of a
+    hanging load) is vertical; the humerus itself is not (elbow carrying angle)."""
+    q = poses.balanced(body, dict(angles, arms="hang"))
     for side in ("r", "l"):
-        u = body.point(q, f"ulna_{side}") - body.point(q, f"humerus_{side}")
-        u /= np.linalg.norm(u)
-        assert u[2] < -0.999
+        u = poses.grip_point(body, q, side) - body.point(q, f"humerus_{side}")
+        assert np.hypot(u[0], u[1]) < 1e-5, u
+
+
+@pytest.mark.parametrize("angles", HANG_ANGLES)
+def test_hanging_load_makes_no_glenohumeral_moment(body, angles):
+    """30 kg hanging from each palm: its line passes through the glenohumeral centre, so
+    its generalized force on the three glenohumeral joints is zero."""
+    q = poses.balanced(body, dict(angles, arms="hang"))
+    m = body.model
+    for side in ("r", "l"):
+        d = body.kinematics(q)
+        f = contacts.generalized_force(m, d, m.body(f"thirdmc_{side}").id, poses.grip_point(body, q, side),
+                                       [0.0, 0.0, -9.81 * 30.0])
+        for j in ("elv_angle", "shoulder_elv", "shoulder_rot"):
+            assert abs(f[body.dofadr(f"{j}_{side}")]) < 1e-3, (j, f[body.dofadr(f"{j}_{side}")])
+
+
+@pytest.mark.parametrize("angles", HANG_ANGLES)
+def test_hanging_arms_stay_inside_the_shoulder_ranges(body, angles):
+    q = poses.balanced(body, dict(angles, arms="hang"))
+    m = body.model
+    for side in ("r", "l"):
+        for j in ("elv_angle", "shoulder_elv", "shoulder_rot"):
+            lo, hi = m.jnt_range[m.joint(f"{j}_{side}").id]
+            assert lo + np.radians(1.0) <= q[body.qadr(f"{j}_{side}")] <= hi - np.radians(1.0), j
 
 
 def test_contact_points_are_on_the_sole(body):

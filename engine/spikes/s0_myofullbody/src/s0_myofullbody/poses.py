@@ -163,26 +163,50 @@ def grip_point(body: Body, q: np.ndarray, side: str) -> np.ndarray:
     return 0.5 * (body.point(q, f"thirdmc_{side}", check=False) + body.point(q, f"3proxph_{side}", check=False))
 
 
-def _set_shoulder(body: Body, q: np.ndarray, side: str, plane_deg: float, elev_deg: float) -> None:
+def _set_shoulder(body: Body, q: np.ndarray, side: str, plane_deg: float, elev_deg: float,
+                  rot_deg: float = 0.0) -> None:
     q[body.qadr(f"elv_angle_{side}")] = math.radians(plane_deg)
     q[body.qadr(f"shoulder_elv_{side}")] = math.radians(elev_deg)
-    q[body.qadr(f"shoulder_rot_{side}")] = 0.0
+    q[body.qadr(f"shoulder_rot_{side}")] = math.radians(rot_deg)
+
+
+# Humerus axial rotation of a hanging arm. The elbow's carrying angle puts the palm about
+# 7 cm lateral to the glenohumeral centre when the humerus itself hangs vertically; to
+# bring the palm under the shoulder the arm must swing medially, which at small elevation
+# needs a plane of elevation past the joint's 130 deg limit unless the humerus is rotated.
+# At -75 deg the load line is vertical from upright to the deadlift bottom with every
+# shoulder angle at least 1 deg inside its range (tested).
+HANG_SHOULDER_ROT_DEG = -75.0
+RANGE_MARGIN_DEG = 1.0
 
 
 def _hang_arms(body: Body, q: np.ndarray) -> np.ndarray:
-    """Solve plane of elevation and elevation so each humerus points straight down."""
+    """Solve plane of elevation and elevation so the load line hangs vertically.
+
+    The load line runs from the glenohumeral centre (the humerus frame origin, where
+    the three shoulder joints intersect) to the palm centre. With it vertical, a load
+    hanging from the palm makes no moment about the glenohumeral joint, which is how an
+    arm hangs under a load. The shoulder rotation is fixed (``HANG_SHOULDER_ROT_DEG``).
+    """
     q = q.copy()
+    m = body.model
+    mg = math.radians(RANGE_MARGIN_DEG)
     for side in SIDES:
+        lo, hi = [], []
+        for j in ("elv_angle", "shoulder_elv"):
+            r = m.jnt_range[m.joint(f"{j}_{side}").id]
+            lo.append(math.degrees(r[0] + mg))
+            hi.append(math.degrees(r[1] - mg))
+
         def resid(x, side=side):
             qq = q.copy()
-            _set_shoulder(body, qq, side, x[0], x[1])
+            _set_shoulder(body, qq, side, x[0], x[1], HANG_SHOULDER_ROT_DEG)
             body.project(qq)
-            u = body.point(qq, f"ulna_{side}") - body.point(qq, f"humerus_{side}")
+            u = grip_point(body, qq, side) - body.point(qq, f"humerus_{side}")
             u /= np.linalg.norm(u)
             return u[:2]
-        sol = least_squares(resid, x0=[90.0, 20.0], bounds=([-95.0, 0.0], [130.0, 180.0]),
-                            xtol=1e-14, ftol=1e-14, gtol=1e-14)
-        _set_shoulder(body, q, side, sol.x[0], sol.x[1])
+        sol = least_squares(resid, x0=[90.0, 20.0], bounds=(lo, hi), xtol=1e-15, ftol=1e-15, gtol=1e-15)
+        _set_shoulder(body, q, side, sol.x[0], sol.x[1], HANG_SHOULDER_ROT_DEG)
         body.project(q)
     return q
 

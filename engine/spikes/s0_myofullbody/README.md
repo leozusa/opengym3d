@@ -16,8 +16,8 @@ as a strict `xfail` with the finding in its reason, never relaxed.
 cd engine/spikes/s0_myofullbody
 export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
 uv sync
-uv run pytest                                          # all criteria (about 2-3 min)
-uv run python -m s0_myofullbody.report --out numbers.json   # every number as JSON (about 4 min)
+uv run pytest                                          # all criteria (about 30 s)
+uv run python -m s0_myofullbody.report --out numbers.json   # every number as JSON (about 40 s)
 ```
 
 ## Layout
@@ -28,10 +28,10 @@ uv run python -m s0_myofullbody.report --out numbers.json   # every number as JS
 | `spine.py` | 2. lumbar flexion commanded through the `mjEQ_JOINT` couplings, measured from sacrum/L1/thorax frames |
 | `shoulder.py` | 3. humerothoracic elevation and scapular upward rotation, measured geometrically |
 | `muscles.py` | 4. one anatomical group per model muscle; generic totality check for any product mapping |
-| `collision.py` | 5. barbell capsule (r = 1.4 cm) vs leg proxies with `mj_geomDistance`; proxy inventory and rest overlaps |
+| `collision.py` | 5. barbell capsule (r = 1.4 cm) vs leg proxies with `mj_geomDistance`, per frame of a rep; proxy inventory and rest overlaps |
 | `contacts.py`, `dynamics.py` | 6. `mj_inverse` (constraints off), barbell load at the palms, 4 points per foot, NNLS in a 4-edge friction pyramid (mu = 0.8), Hicks et al. 2015 residual gate |
-| `poses.py` | feet flat and fixed (closed-chain solve of pelvis + hip/subtalar), ankle solved for balance |
-| `static_opt.py`, `reps.py` | 7. static optimization `min sum a^2 + w sum r^2`, passive forces included, two synthetic 4 s reps at 30 Hz |
+| `poses.py` | feet flat and fixed (closed-chain solve of pelvis + hip/subtalar), ankle solved for balance, hanging arms with the shoulder-to-palm load line vertical |
+| `static_opt.py`, `reps.py` | 7. static optimization `min sum a^2 + w sum r^2` (dual semismooth Newton, KKT-checked), passive forces and end-stop reactions included, two synthetic 4 s reps at 30 Hz, reserves per joint group |
 | `reps.py` (`RepResult.sha256`) | 8. bitwise determinism across processes and timing |
 | `licences.py` | 9. upstream provenance and licence text of every model part |
 
@@ -47,6 +47,10 @@ uv run python -m s0_myofullbody.report --out numbers.json   # every number as JS
   off its couplings.
 - Joint torques and muscle moment arms are reduced to independent coordinates
   by virtual work (`tau_ind = G^T tau`).
+- `mj_inverse` runs with constraints disabled, which drops joint-limit reactions
+  as well as contacts. Poses never go past a joint limit (tested); a joint held
+  on a range end (locked knee or elbow) gets a one-sided end-stop torque in the
+  static optimization instead of loading the muscles.
 
 ## Licences
 

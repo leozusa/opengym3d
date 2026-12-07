@@ -17,21 +17,12 @@ from . import collision, dynamics, licences, model as fb, muscles, poses, reps, 
 LUMBAR_EXTENSORS = ("erector_spinae", "multifidus")
 
 
-def _bar_clearance(scene: collision.BarScene, res: reps.RepResult) -> dict:
-    worst = None
-    for i, (q, bar) in enumerate(zip(res.qpos, res.bar)):
-        c = scene.bar_clearance(q, bar)
-        if worst is None or c["min_m"] < worst["min_m"]:
-            worst = dict(c, frame=i, bar_z=float(bar[2]))
-    return worst
-
-
 def _rep_block(res: reps.RepResult, scene: collision.BarScene | None) -> dict:
     s = dict(res.summary)
     s["sha256"] = res.sha256()
     s["ankle_bottom_deg"] = res.keyposes["bottom"].get("ankle")
     if scene is not None:
-        s["bar_leg_clearance"] = _bar_clearance(scene, res)
+        s["bar_leg_clearance"] = collision.rep_clearance(scene, res.qpos, res.bar)
     return s
 
 
@@ -95,12 +86,16 @@ def measure() -> dict:
                           "identical": again.sha256() == out["reps"]["deadlift"]["sha256"]}
 
     # what-if: sensitivity runs, never used for a verdict
-    arms_side = reps.RepSpec("squat_arms_at_side", top={"arms": "side"},
-                             bottom={"knee": 100.0, "hip": 95.0, "lumbar": 10.0, "arms": "side"})
+    sq = reps.REPS["squat"]
+    arms_side = reps.RepSpec("squat_arms_at_side", top=dict(sq.top, arms="side"),
+                             bottom=dict(sq.bottom, arms="side"))
+    # the squat bottom first used (hip 95 deg): its balanced ankle is past the 30 deg limit
+    hip95 = reps.RepSpec("squat_hip95_ankle_past_limit", top=sq.top, bottom=dict(sq.bottom, hip=95.0))
     out["what_if"] = {
         "deadlift_lumbar_extensors_x3": _rep_block(
             reps.run(body, reps.REPS["deadlift"], {g: 3.0 for g in LUMBAR_EXTENSORS}), None),
         "squat_arms_at_side": _rep_block(reps.run(body, arms_side), None),
+        "squat_hip95_ankle_past_limit": _rep_block(reps.run(body, hip95), None),
     }
     floor = []
     for hip, lumbar, knee in ((115, 25, 100), (118, 25, 115), (115, 30, 115), (120, 30, 120)):

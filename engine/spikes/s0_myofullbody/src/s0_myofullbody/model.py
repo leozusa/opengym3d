@@ -103,6 +103,31 @@ class Body:
         if err > COUPLING_TOL:
             raise ValueError(f"pose is off its joint couplings by {err:.3g}; project it first")
 
+    def range_violations(self, qpos: np.ndarray, margin_deg: float = 0.0, margin_m: float = 0.0) -> list[dict]:
+        """Independent limited joints (hinge or slide) closer than the margin to, or past, a range end.
+
+        Coupled and locked joints are left out: their ranges are the image of their
+        master's range through the coupling polynomial, not end stops of their own.
+        """
+        m = self.model
+        dependent = set(self.couplings.dep_qpos.tolist()) | set(self.couplings.locked_qpos.tolist())
+        out = []
+        for j in range(m.njnt):
+            t = m.jnt_type[j]
+            if not m.jnt_limited[j] or t not in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
+                continue
+            if int(m.jnt_qposadr[j]) in dependent:
+                continue
+            hinge = t == mujoco.mjtJoint.mjJNT_HINGE
+            mg = np.radians(margin_deg) if hinge else margin_m
+            lo, hi = m.jnt_range[j]
+            v = float(qpos[m.jnt_qposadr[j]])
+            if v < lo + mg or v > hi - mg:
+                k = np.degrees if hinge else (lambda x: x)
+                out.append({"joint": m.joint(j).name, "value": float(k(v)), "range": [float(k(lo)), float(k(hi))],
+                            "unit": "deg" if hinge else "m"})
+        return out
+
     # ------------------------------------------------------- kinematics
     def kinematics(self, qpos: np.ndarray, check: bool = True) -> mujoco.MjData:
         """Forward kinematics (body/geom poses, CoM, com-based jacobian data) of ``qpos``."""

@@ -101,6 +101,17 @@ class BarScene:
                 "closest_body": m.body(m.geom_bodyid[best[1]]).name}
 
 
+def rep_clearance(scene: BarScene, qpos: np.ndarray, bar: np.ndarray) -> dict:
+    """Smallest bar-to-leg distance over a motion (bar centre per frame); the worst frame."""
+    worst = None
+    for i, (q, centre) in enumerate(zip(qpos, bar)):
+        c = scene.bar_clearance(q, centre)
+        if worst is None or c["min_m"] < worst["min_m"]:
+            worst = dict(c, frame=i, bar_z=float(centre[2]))
+    n_through = sum(scene.bar_clearance(q, centre)["min_m"] < 0.0 for q, centre in zip(qpos, bar))
+    return dict(worst, frames_penetrating=int(n_through), frames=len(qpos))
+
+
 def rest_penetrations(body: fb.Body, qpos: np.ndarray, threshold: float = -0.01) -> list[dict]:
     """Collision-geom pairs on non-adjacent bodies that overlap more than |threshold| in ``qpos``."""
     m = body.model

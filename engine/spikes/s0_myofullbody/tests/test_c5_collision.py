@@ -59,3 +59,13 @@ def test_whole_body_com_ignores_the_bar_body(scene):
     m = scene.body.model
     assert m.body(fb.root_body(m)).name == "Full Body"
     assert abs(scene.body.com(q)[2] - 0.94) < 0.05
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: with the load line vertical the grips hang beside the thighs and the "
+                   "straight bar runs through the legs on every frame of the synthetic deadlift (worst -9.2 cm, "
+                   "thigh, near lockout; -1.5 cm into the shins at the bottom); needs the F1 bar-path constraint")
+def test_deadlift_bar_clears_the_legs_on_every_frame(scene, results):
+    """Owner policy: the bar never passes through the legs. Checked on every frame of the rep."""
+    r = results["deadlift"]
+    worst = collision.rep_clearance(scene, r.qpos, r.bar)
+    assert worst["min_m"] >= 0.0, worst

@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 
-from s0_myofullbody import reps
+import pytest
 
 SCRIPT = (
     "import json; from s0_myofullbody import model, reps; "
@@ -20,9 +20,12 @@ def _run_in_fresh_process():
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
-def test_two_runs_are_bitwise_identical_and_fast(body):
-    first = reps.run(body, reps.REPS["deadlift"])
+def test_two_runs_are_bitwise_identical_and_fast(results):
     second = _run_in_fresh_process()
-    assert first.sha256() == second["sha"]
-    assert first.summary["inverse_plus_so_s"] <= 60.0
+    assert results["deadlift"].sha256() == second["sha"]
     assert second["secs"] <= 60.0
+
+
+@pytest.mark.parametrize("name", ["squat", "deadlift"])
+def test_one_rep_of_inverse_dynamics_and_static_optimization_takes_at_most_60_s(results, name):
+    assert results[name].summary["inverse_plus_so_s"] <= 60.0
