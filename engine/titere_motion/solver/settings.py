@@ -11,6 +11,12 @@ FD_EPS = 1.0e-6
 # direction is not taken out of the null space of the lower levels
 DAMPING = 0.03
 RANK_TOL = 1.0e-5
+# the cost of moving a DOF in the damping term of every level (1 for the root and the rest): a
+# level with only inequalities (balance, non-penetration, limits) moves the cheapest DOFs first,
+# so a centre of mass drifting to the edge of the feet is brought back by the hips, knees and
+# ankles rather than by the toes, the neck or the arms of a closed loop
+DAMPING_WEIGHTS = {"mtp_ext": 10.0, "subtalar_inv": 5.0, "cervical": 5.0, "wrist": 3.0, "forearm_pro": 2.0,
+                   "scap": 3.0, "thoracic": 2.0, "lumbar": 2.0}
 # largest step per iteration (norm of the tangent-space step, mixed rad and m)
 MAX_STEP = 0.2
 # iterations: fixed counts, no random seeds, no early stop
@@ -20,10 +26,19 @@ FRAME_ITERS = 12
 # the solver keeps these margins inside what the gates allow
 PENETRATION_MARGIN_M = 0.002     # bar clear of the legs, proxies clear of forbidden overlaps
 LIMIT_MARGIN_DEG = 0.25          # inside every anatomical limit
-BALANCE_BUFFER_M = 0.005         # CoM inside the support polygon by the gate margin plus this
+BALANCE_BUFFER_M = 0.015         # CoM inside the support polygon by the gate margin plus this: room for the
+                                 # dynamic centre of pressure of a moving load (a 10 kg curl at the controlled
+                                 # tempo pushed it 1 cm past the toes with 5 mm)
 SELF_ACTIVATION_M = 0.03         # proxy pairs closer than this get a non-penetration row
 ORIENT_TOLERANCE_DEG = 30.0      # a flat palm's fingers (a foot's toes) point forward within this
 COMFORT_FRACTION = 0.1           # P4 style: each hinge stays out of the outer 10 % of its range
+BENCH_SACRUM_FROM_END_M = 0.10   # lying on a bench: the sacrum this far from the pad's foot end
+BEARING_CLEARANCE_M = 0.003      # a load-bearing patch point this far above the bar's surface (inside the band)
+BEARING_TILT_DEG = 30.0          # a bar rests on top of its bearing patch, its contact normal within this of
+                                 # the segment's long axis
+COM_PATH_WEIGHT = 50.0           # objective on a transition frame: the centre of mass on its path (the eased
+                                 # blend of its keyposes' centres of mass, leaning against the dynamic centre of
+                                 # pressure of the first pass): balance looked ahead over the phase
 TORQUE_BOUND_FRACTION = 0.95     # P2: quasi-static active torque <= 95 % of the gate's fail line
 TORQUE_ACTIVATION = 0.8          # a torque row enters once the pose is above 80 % of its bound
 

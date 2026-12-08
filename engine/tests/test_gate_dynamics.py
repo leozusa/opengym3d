@@ -132,7 +132,12 @@ def test_bar_on_the_back_loads_the_back_not_the_hands():
     assert g["checks"]["prop_equilibrium.bar.moment"]["status"] == "PASS"
     hands = Context(hb.bar_on_back("male", hands=True, back=False))
     dynamics.run(hands)
-    assert _elbow_peak(hands) > 20.0
+    # with the bar on the upper trapezius the forearms stand nearly upright, so the hands-only
+    # load shows most at the shoulders (54 N m of elevation torque against 6 with the back)
+    assert _elbow_peak(hands) > 10.0 and _elbow_peak(hands) > 20.0 * _elbow_peak(ctx)
+    gh = [ctx.model.dadr[f"gh_elevation.{s}"] for s in ("L", "R")]
+    assert float(np.abs(hands.dynamics["active"][:, gh]).max()) > 40.0
+    assert float(np.abs(ctx.dynamics["active"][:, gh]).max()) < 10.0
 
 
 def test_bar_floating_above_the_back_is_not_carried():

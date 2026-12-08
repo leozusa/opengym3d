@@ -75,6 +75,18 @@ distances as a fraction of stature `H`; time as phase fractions of one rep
 (they must sum to 1) plus `params.rep_duration` in seconds; prop dimensions in
 `m`, loads in `kg`.
 
+A quantity may differ per subject profile: `{"v": 40, "unit": "kg", "by_profile":
+{"male": 40, "female": 25}}` (`titere_motion/quantities.py`). `v` stays the value of a
+profile not listed; the engine resolves the map once per profile before the solver reads
+the spec, and every per-profile value gets the checks `v` gets. Reference loads use it
+(intermediate-moderate loads per profile; barbells with standard-size plates, radius
+0.225 m whatever the load, bumper plates for the light loads).
+
+Tempo: every spec moves at a controlled didactic tempo, an eccentric phase of about 2 s, a
+short pause and a concentric phase of about 1-1.5 s (`titere_motion/tempo.py`,
+`tempo_problems`; the public example specs use a 4 s rep: 2 s, 0.3 s, 1.3 s, holds of 0.2 s).
+The designed-to-fail specs keep the tempo they are built to fail with.
+
 Quantities are checked for sign and unit, because gravity and geometry depend
 on them: a `mass` is in `kg` and not negative, and `kg` is for masses only;
 a length (a name ending in `width`, `radius`, `length`, `thickness`, `height`,
@@ -162,9 +174,25 @@ git submodule update --init --checkout engine/private
 
 ## Examples
 
-* `examples/specs/example_deadlift.json` + `examples/corrections/example_deadlift.jsonl`
-* `examples/specs/example_pushup.json` — the `pushup.floor@1` template's values
-  only; compiles qa_green for both profiles.
+* `examples/specs/example_deadlift.json` + `examples/corrections/example_deadlift.jsonl` —
+  resolves and validates, but does **not** compile: INFEASIBLE for both profiles (exit 4).
+  Its floor keypose ends in a deep squat against the hip flexion limit (knee about 112 deg)
+  with the bar 4 to 7 cm ahead of the midfoot and the shin and lumbar bounds missed by about
+  1 deg, and the frames snap onto it (root peaks of about 59 m/s^2 male, 189 m/s^2 female).
+  A barbell pulled from the floor is therefore not a proven capability; its qa_green test in
+  `tests/test_capabilities.py` is a strict expected failure.
+* `examples/specs/example_pushup.json` — the `pushup.floor@1` template's values at
+  the controlled tempo; compiles qa_green for both profiles.
+* Capability examples, each compiling qa_green for both profiles (`tests/test_capabilities.py`):
+  `example_bench_press` (flat bench, supine seed, back and sacrum on the pad),
+  `example_back_squat` (bar resting on the upper back and held in both hands),
+  `example_glute_bridge` (supine floor seed, the sacrum on the floor in the bottom keypose only),
+  `example_overhead_press` (standing barbell from the front rack),
+  `example_dumbbell_curl` (standing dumbbells, hanging),
+  `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
+  `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
+  `example_bent_over_row` (barbell held from straight arms in a hinged posture), all with
+  per-profile loads.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -177,8 +205,9 @@ git submodule update --init --checkout engine/private
 (MJCF text, `mujoco==3.9.0`) of the canonical skeleton for a subject profile:
 
 * **Profiles** `male` and `female`: stature and body mass are parameters
-  (defaults 1.79 m / 74 kg and 1.68 m / 59 kg, the youngest groups of Harbo et
-  al. 2012, whose strength data the torque gate uses). Segment lengths, mass
+  (defaults 1.79 m / 80 kg and 1.68 m / 63 kg, `anthropometry@2`: athletic reference
+  profiles; statures of the youngest groups of Harbo et al. 2012, whose strength data the
+  torque gate uses, unchanged; `anthropometry@1` keeps that population's 74 and 59 kg). Segment lengths, mass
   fractions, centres of mass and radii of gyration are de Leva (1996) Table 4,
   per sex (`data/tables/anthropometry@1.json`); the trunk is pelvis (omphalion
   to mid-hip), lumbar (xiphion to omphalion), thorax (cervicale to xiphion) and
@@ -307,8 +336,8 @@ torque, P3 symmetry, posture, effector, prop and loop targets, P4 style. Items
 are sorted by priority. Every item blocks except a weighted keypose target (w < 1)
 the solver traded away beyond its tolerance: a P3 item with `"weighted": true`,
 listed with its residual for the reviewer and never blocking; `status` is
-INFEASIBLE only when an item blocks. (Whether weighted targets should block is an
-open question for the owner.)
+INFEASIBLE only when an item blocks. Weighted targets stay non-blocking warnings
+(weighted P3 items) and hard targets block, by decision of the project owner.
 
 ## Golden curves
 
@@ -365,12 +394,12 @@ space of every level above and may never make their inequalities worse:
 
 | Level | Rows |
 |---|---|
-| P0 | contacts: every point of a `full` lock on its anchor (position and orientation: no heel or palm lifts), the site of a `position` lock, the first keypose placing them flat at the params' offsets (`stance_width`, `hand_half_width`, `hands_forward_of_origin`, `foot_half_width`) with fingers or toes forward within 30 deg; grips (the bar through both palm centres at `grip.half_width`, each grip axis along it; a dumbbell on its palm); non-penetration: held props never into a body proxy (the barbell not into a thigh or shank at all, hard inequality with a 2 mm margin), proxies without a contact no deeper into the floor or mat, and proxy pairs no deeper into each other, than the collision gate allows |
+| P0 | contacts active on the pose: every point of a `full` lock on its anchor (position and orientation: no heel or palm lifts), the site of a `position` lock, the lowest point of a `none` lock (touching only) on its surface, the keypose that first activates a contact placing it flat at the params' offsets (`stance_width`, `toe_out`, `hand_half_width`, `hands_forward_of_origin`, `foot_half_width`, `sacrum_from_pad_end`) with fingers or toes forward within 30 deg (each foot turned out by `toe_out`); a load-bearing contact on the barbell (the bar on the upper back: placed with its bearing patch on the shaft, then every patch point fixed in the bar's frame); grips (the bar through both palm centres at `grip.half_width`, each grip axis along it; a dumbbell on its palm); non-penetration: held props never into a body proxy (the barbell not into a thigh or shank at all, hard inequality with a 2 mm margin), proxies without a contact no deeper into the floor, the mat or the bench pad, and proxy pairs no deeper into each other, than the collision gate allows |
 | P1 | model end stops and every anatomical limit of the ROM gate (palm-support condition included); on transition frames joint speed and joint acceleration of every hinge, and the root's speed, turn, acceleration and angular acceleration, under the geometry gate's caps (90 % of each, from the two frames before; the root's per axis) |
-| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 5 mm; within `tol_H` of the midfoot when `balance.com_over: midfoot` (an octagon inscribed in that circle; refused without `tol_H` or without both soles on the floor); on keyposes only, joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
-| P3 | first symmetry (symmetric specs) and the alignment the posture declares (`postures@1`: a `prone_plank` keeps hips, knees and upper back straight), then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, and the bar path |
+| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 15 mm (room for the dynamic centre of pressure of a moving load); within `tol_H` of the midfoot when `balance.com_over: midfoot` (an octagon inscribed in that circle; refused without `tol_H` or without both soles on the floor); on keyposes only, joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
+| P3 | first symmetry (symmetric specs), the alignment the posture declares (`postures@2`: a `prone_plank` keeps hips, knees and upper back straight; `standing` keeps the spine near neutral, lumbar -10..20, thoracic -15..20, cervical -20..25 deg) and, on a transition frame, the arms of a closed loop (a bar on the back held in both hands) at the blend of their keyposes; then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, and the bar path |
 | P4 | style: technique windows of the keypose, couplings (wrist under a flat palm or a loaded grip, pronation by grip type, scapulohumeral rhythm), each hinge out of the outer 10 % of its range unless a contact shapes it |
-| objective | weighted targets (w < 1: P3 targets of the spec that their weight declares negotiable) and a weak posture prior, one weighted least-squares objective below every level: a negotiable target cannot drive the free joints to their limits |
+| objective | weighted targets (w < 1: P3 targets of the spec that their weight declares negotiable) and a weak posture prior, one weighted least-squares objective below every level: a negotiable target cannot drive the free joints to their limits; on a transition frame, the centre of mass on its look-ahead path (weight 50) |
 
 The torque rows are keypose rows: bound on a transition frame, with only the
 frame's speed and acceleration caps above them, they made the frame chatter (a
@@ -385,21 +414,52 @@ the transition); it is not small: in the concentric phase of `example_pushup`
 result. Contact-force equilibrium is not a solver row.
 
 **Keyposes, then frames.** Each keypose is solved once, in order of first
-appearance, from a posture seed (`standing`: rest pose; `prone_plank`: a straight
-plank fitted by least squares) and then from the previous keypose; the first one
-places the contacts and fixes their anchors for the whole rep. Each transition
-frame is re-solved from the previous frame (P0-P3 without the torque rows, plus the
-trajectory rows, and the objective with the interpolated targets and the blended
-prior), a fixed number of iterations, no random seed;
-hold frames are the keypose itself. Same input, same bytes (tested across
-processes).
+appearance, from a posture seed and then from the previous keypose, and polished with
+the frames' gains so it meets its equalities as exactly as the frames will. Seeds
+(`solver/run.py`): `standing` with nothing held, the rest pose; a barbell hanging from
+straight arms in front of an upright body, the F1b preset; any other standing load, the
+knees and the trunk incline of the first keypose's targets, the arms (girdle, shoulder,
+elbow, forearm, wrist, mirrored) fitted by least squares within every anatomical limit so
+the palms hold the load where it starts (bar on the upper back, bar or dumbbells at the
+shoulders when the first keypose bends the elbows 60 deg or more, else hanging), and the
+body leaned at the ankles so the bar (or the centre of mass) starts over the midfoot;
+`prone_plank`, a straight plank fitted by least squares; `supine_bench`, lying on the
+bench, head toward +Y, the sacrum `sacrum_from_pad_end` from the pad's foot end, knees bent
+to the floor and the arms raised to the bar; `supine`, lying on the floor or a mat with
+hips and knees from the first keypose's targets. Each contact is placed and anchored by
+the first keypose it is active in. Each transition frame is re-solved from the previous
+frame (P0-P3 without the torque rows, plus the trajectory rows, and the objective with
+the interpolated targets and the blended prior), a fixed number of iterations, no random
+seed, in two passes: the second toward the blend plus a smooth fit (s^2 (1 - s)^2 times a
+cubic in the phase time) of how far the first pass had to leave it, so a frame starts
+leaving the blend before an inequality binds (the look-ahead), and with the centre of
+mass on a path: the eased blend of its keyposes' centres of mass, plus the smooth shift S
+whose effect on the centre of pressure, S - (z / g) S'', moves the first pass's dynamic
+centre of pressure (centre of mass minus its height over g times its acceleration) back
+inside the feet by the balance margin and buffer wherever it left them (balance looked
+ahead over the phase: the body leans against a load the arms accelerate). On a frame a hard value
+target follows the eased interpolation of its keyposes' measured values, a weighted one
+is a weighted target, and a bound in both keyposes keeps their envelope; a bound in one
+keypose only is that keypose's. A target whose measure is undefined at the pose (the plane
+of elevation with the arm below 20 deg) adds no row there, as the gates do not judge it, and
+one undefined in either keypose has no path on the frames between them. Hold frames are the
+keypose itself. Same input, same bytes (tested across processes).
+
+A contact listed for some keyposes (`phase: [kp, ...]`) is active on the hold frames of
+those keyposes, on the last frame of a transition into one of them and on every frame of
+a transition between two of them; the compiled motion carries those frame ranges.
 
 **Each iteration** linearizes every row by finite differences on a batch of
 poses (`solver/kin.py`: the pose and its 51 tangent perturbations through
 `mj_kinematics`) and solves the levels in order (`solver/hqp.py`):
 inequality-constrained least squares per level (Lawson & Hanson's LSI -> LDP ->
 NNLS with `scipy.optimize.nnls`), the slack a level is left with frozen for the
-levels below. Measures come from `titere_motion.measures`, the same code the gates
+levels below (never asked to improve on where it stands: roundoff left held rows a few
+1e-12 past their bound on directions no lower level could move, the LSI judged that
+infeasible and the weighted targets were never pursued); a level whose reduction ends a
+hair outside its constraints backs off toward its feasible start instead of taking no
+step. The damping term weighs the toes, subtalar joint, neck, wrists, forearm, scapulae
+and spine above the hips, knees and ankles (`settings.DAMPING_WEIGHTS`). Measures come from `titere_motion.measures`, the same code the gates
 use.
 
 **Why not mink.** `mink` (Apache-2.0) solves one weighted QP per step: priorities
@@ -464,6 +524,15 @@ barbell grip (P0: the knuckle line, each hand's grip axis, along the bar), and
 `palm: forward|down` on a grip, realized through the declared grip type's
 pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
-Not supported yet (the compile stops with a clear error): contacts on a subset of
-the phases, a bench's placement, load-bearing contacts on a movable prop without a
-grip (bar on the upper back), props other than barbell, dumbbell, mat and bench.
+Not supported yet (the compile stops with a clear error): two contacts on one site, a
+movable prop borne without a grip (a barbell on the back is held in both hands too),
+more than one static pad, props other than barbell, dumbbell, mat and bench. A bar path
+other than vertical over the midfoot, and fields of it beyond `kind` and `over`, are
+listed as params the solver does not use.
+
+A barbell resting on the upper back (`upper_back` on `prop.bar.shaft`, lock `full`) uses
+the bearing patch of `upper_back` (`model_geometry@2` `contact_patches.upper_back_bar`: the
+upper trapezius, about 0.015 H above and 0.035 H behind the glenohumeral centres), in the
+solver, the contact gate and the dynamics; lying on a pad uses the mid-thoracic patch. In
+the solver the pronation-by-grip coupling and the comfort band leave the arms of that
+closed loop to the bar's place (an overhand grip behind the neck is a near-neutral forearm).

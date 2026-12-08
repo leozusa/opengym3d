@@ -26,7 +26,14 @@
         "v": {"type": "number"},
         "unit": {"$ref": "#/$defs/unit"},
         "min": {"type": "number"},
-        "max": {"type": "number"}
+        "max": {"type": "number"},
+        "by_profile": {
+          "description": "The value for a subject profile, when it differs from v (e.g. the reference load of the female profile); v stays the value of any profile not listed. Same unit, sign and bounds as v.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"enum": ["male", "female"]},
+          "additionalProperties": {"type": "number"}
+        }
       },
       "additionalProperties": false
     },

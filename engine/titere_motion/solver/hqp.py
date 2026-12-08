@@ -45,9 +45,11 @@ class Level:
         return cls(np.zeros((0, nv)), np.zeros(0), np.zeros((0, nv)), np.zeros(0), max_step)
 
 
-def lsi(E: np.ndarray, f: np.ndarray, C: np.ndarray, d: np.ndarray) -> np.ndarray:
+def lsi(E: np.ndarray, f: np.ndarray, C: np.ndarray, d: np.ndarray, candidate: list | None = None) -> np.ndarray:
     """argmin ||E x - f|| subject to C x >= d, for E of full column rank (Lawson & Hanson);
-    None when no feasible point is found."""
+    None when no feasible point is found. ``candidate``: a list that receives the point the
+    reduction ended on (the unconstrained optimum when it judged the problem infeasible), for
+    a caller that can back off from it toward a feasible point."""
     n = E.shape[1]
     U, S, Vt = np.linalg.svd(E, full_matrices=False)
     K = Vt.T / S                                    # x = K (y + U^T f)
@@ -64,17 +66,45 @@ def lsi(E: np.ndarray, f: np.ndarray, C: np.ndarray, d: np.ndarray) -> np.ndarra
     u, _ = nnls(E2, f2, maxiter=50 * E2.shape[1] + 100)
     r = E2 @ u - f2
     if abs(r[-1]) < 1e-12:
+        if candidate is not None:
+            candidate.append(x0)
         return None                                 # infeasible (numerically): no step
     y = -r[:n] / r[-1]
     x = K @ y + x0
     if C.shape[0] and np.min(C @ x - d) < -1e-6 * (1.0 + np.abs(d).max()):
+        if candidate is not None:
+            candidate.append(x)
         return None                                 # NNLS did not reach a feasible point
     return x
 
 
-def solve(levels: list, nv: int, lam: float = settings.DAMPING, tol: float = settings.RANK_TOL) -> np.ndarray:
-    """The step of the whole hierarchy (tangent space, nv)."""
+def back_off(base: np.ndarray, cand: np.ndarray, C: np.ndarray, d: np.ndarray) -> np.ndarray:
+    """The point of the segment from a feasible ``base`` (C base >= d) toward ``cand`` farthest
+    along it that keeps C x >= d: base + alpha (cand - base), alpha in [0, 1]."""
+    step = cand - base
+    cs = C @ step
+    slack = C @ base - d
+    lim = cs < -1e-15
+    alpha = 1.0 if not lim.any() else float(np.clip(np.min(np.maximum(slack[lim], 0.0) / -cs[lim]), 0.0, 1.0))
+    return base + alpha * step
+
+
+def held_rhs(G: np.ndarray, dq: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """Right-hand side d of a held inequality G (dq + N z) <= h for the next level, written
+    -G N z >= d: no worse than its frozen bound h or than where it stands now, whichever is
+    larger, d = min(G dq - h, 0). Roundoff in the steps of the levels between can leave a held
+    row a hair past h; asking the next level to bring it back would make an LSI with a zero row
+    (a direction no lower level can move) infeasible, and the level would take no step."""
+    return np.minimum(G @ dq - h, 0.0)
+
+
+def solve(levels: list, nv: int, lam: float = settings.DAMPING, tol: float = settings.RANK_TOL,
+          weights: np.ndarray | None = None) -> np.ndarray:
+    """The step of the whole hierarchy (tangent space, nv). ``weights`` (nv,): the cost of moving
+    each direction in the damping term (1 by default); a level with only inequalities moves
+    the cheapest directions first."""
     dq = np.zeros(nv)
+    W = np.eye(nv) if weights is None else np.diag(np.asarray(weights, float))
     N = np.eye(nv)
     held_G, held_h = [], []                         # inequalities of the levels above, with slack
     for lv in levels:
@@ -96,7 +126,7 @@ def solve(levels: list, nv: int, lam: float = settings.DAMPING, tol: float = set
         if m:
             E[:m, :nv] = lv.A @ N
             f[:m] = lv.b - lv.A @ dq
-        E[m:m + nv, :nv] = lam * np.eye(nv)
+        E[m:m + nv, :nv] = lam * W
         if p:
             E[m + nv:, nv:] = np.sqrt(SLACK_WEIGHT) * np.eye(p)
         rows, rhs = [], []
@@ -108,14 +138,19 @@ def solve(levels: list, nv: int, lam: float = settings.DAMPING, tol: float = set
             rhs.append(np.zeros(p))
         if HG.shape[0]:
             rows.append(np.hstack([-HG @ N, np.zeros((HG.shape[0], p))]))
-            rhs.append(HG @ dq - Hh)
+            rhs.append(held_rhs(HG, dq, Hh))
         C = np.vstack(rows) if rows else np.zeros((0, nv + p))
         d = np.concatenate(rhs) if rhs else np.zeros(0)
-        x = lsi(E, f, C, d)
+        cand = []
+        x = lsi(E, f, C, d, cand)
         if x is None:
-            # z = 0 with the slack at the current violation is always feasible: take no step
-            # rather than one that ignores the levels above
-            x = np.zeros(nv + p)
+            # z = 0 with the slack at the current violation is always feasible: back off from the
+            # point the reduction ended on toward it, as far as the inequalities allow (no step
+            # at worst), rather than take one that ignores the levels above
+            base = np.zeros(nv + p)
+            if p:
+                base[nv:] = np.maximum(own_viol, 0.0)
+            x = back_off(base, cand[0], C, d) if cand else base
         step = N @ x[:nv]
         n = float(np.linalg.norm(step))
         if n > lv.max_step:

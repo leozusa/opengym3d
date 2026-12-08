@@ -156,9 +156,20 @@ class Model:
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]
+        for name, e in cp.items():
+            # where a movable prop rests on a site without a grip (the bar on the upper back)
+            if isinstance(e, dict) and "of_site" in e:
+                sid = self.sites[e["of_site"]]
+                out[f"{e['of_site']}:bearing"] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
+                                                 for o in e["points"]]
         return out
 
-    def patch(self, site: str) -> list:
+    def patch(self, site: str, bearing: bool = False) -> list:
+        """[(body id, local point)] of a site's contact patch. ``bearing``: the patch on which a
+        movable prop rests on that site without a grip (model_geometry contact_patches with
+        of_site, e.g. the bar on the upper trapezius for upper_back), when the table has one."""
+        if bearing and f"{site}:bearing" in self._patches:
+            return self._patches[f"{site}:bearing"]
         if site not in self._patches:
             sid = self.sites[site]
             return [(int(self.mj.site_bodyid[sid]), self.mj.site_pos[sid].copy())]

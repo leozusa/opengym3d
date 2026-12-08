@@ -38,7 +38,7 @@ def test_deadlift_props_placements_and_targets_in_solver_units():
     assert floor["trunk_incl"].v == 60 and floor["trunk_incl"].w == 0.6 and not floor["trunk_incl"].hard
     assert floor["shin_incl"].hi == 15 and floor["shin_incl"].hard
     assert p.bar_path == {"kind": "vertical", "over": "midfoot"} and p.symmetric
-    assert p.timing.n == 91 and p.unused_params == []
+    assert p.timing.n == 121 and p.unused_params == []          # a 4 s rep (the controlled tempo)
     assert H == pytest.approx(1.79)
 
 
@@ -53,11 +53,39 @@ def test_a_param_the_solver_does_not_use_is_reported_not_ignored():
     assert p.unused_params == ["tempo_hint"]
 
 
-def test_contacts_on_a_subset_of_phases_are_refused_until_supported():
+def test_a_contact_listed_for_some_keyposes_is_active_on_their_frames_only():
+    """Active on the holds of its keyposes and on the last frame of a transition into one of them
+    (that frame is the keypose); released on the first frame of a transition out of them."""
     def edit(d):
-        d["contacts"][0]["phase"] = ["top"]
-    with pytest.raises(pm.ProblemError, match="only phase 'all'"):
+        d["contacts"][1]["phase"] = ["bottom"]          # toe tips on the mat at the bottom only
+    p = build("example_pushup", edit=edit)
+    toe = next(c for c in p.contacts if c.site == "toe_tip.L")
+    palm = next(c for c in p.contacts if c.site == "palm_center.L")
+    assert toe.keyposes == frozenset({"bottom"}) and palm.keyposes is None
+    spans = {(sp.name, sp.keypose): sp for sp in p.timing.spans}
+    down, hold, up = spans[("to", "bottom")], spans[("hold", "bottom")], spans[("to", "top")]
+    assert p.active_frames(palm) == [(0, p.timing.n - 1)]
+    assert p.active_frames(toe) == [(down.end, hold.end)]
+    assert not p.contact_active(toe, down.end - 1) and not p.contact_active(toe, up.start)
+
+
+def test_two_contacts_on_one_site_are_refused_until_supported():
+    def edit(d):
+        d["contacts"].append({"site": "toe_tip.L", "on": "floor", "lock": "none", "phase": ["top"]})
+    with pytest.raises(pm.ProblemError, match="two contacts on one site"):
         build("example_pushup", edit=edit)
+
+
+def test_a_bar_path_the_solver_does_not_keep_is_reported_as_unused():
+    def curve(d):
+        d["params"]["bar_path"] = {"kind": "j_curve", "bottom": "lower_sternum"}
+    assert "bar_path" in build("example_deadlift", edit=curve).unused_params
+    assert build("example_deadlift", edit=curve).bar_path is None
+
+    def extra(d):
+        d["params"]["bar_path"]["forward_of_ankle"] = {"v": 0.05, "unit": "H"}
+    p = build("example_deadlift", edit=extra)
+    assert p.unused_params == ["bar_path.forward_of_ankle"] and p.bar_path == {"kind": "vertical", "over": "midfoot"}
 
 
 def test_residuals_are_refused_rather_than_dropped():
@@ -119,8 +147,9 @@ def test_posture_and_easing_tables_are_cited_or_own_and_in_the_identity():
     ident = hashing.compiler_identity()
     assert set(tables.SOLVER_TABLES) == {"easing", "postures"} <= set(ident["solver_tables"])
     assert ident["solver"]["LEVELS"] == ("P0", "P1", "P2", "P3a", "P3", "P4", "objective")
-    for name, band in tables.load("postures")["postures"]["prone_plank"]["bands"].items():
-        assert band["basis"] == "own" and band["min"] < band["max"], name
+    for posture in ("prone_plank", "standing"):
+        for name, band in tables.load("postures")["postures"][posture]["bands"].items():
+            assert (band.get("basis") == "own" or band.get("source")) and band["min"] < band["max"], name
     for name, e in tables.load("easing")["eases"].items():
         assert "basis" in e or e["source"], name
 
@@ -152,3 +181,31 @@ def test_a_midfoot_balance_the_solver_could_not_keep_is_refused():
             bad.doc["contacts"] = contacts
         with pytest.raises(ProblemError, match=msg):
             pm.build(bad, "male")
+
+
+def test_a_standing_posture_keeps_the_spine_near_neutral_in_the_solver_rows():
+    """postures@2 standing: lumbar flexion -10..20 and thoracic flexion -15..20 are hard P3a bands,
+    so a held load is balanced by the hips and ankles, not by rounding the back."""
+    bands = tables.load("postures")["postures"]["standing"]["bands"]
+    assert bands["lumbar_flex"]["min"] == -10.0 and bands["lumbar_flex"]["max"] == 20.0
+    assert bands["thoracic_flex"]["min"] == -15.0 and bands["thoracic_flex"]["max"] == 20.0
+    assert bands["cervical_flex"]["min"] == -20.0 and bands["cervical_flex"]["max"] == 25.0
+    p = build("example_deadlift")
+    assert p.posture == "standing"
+    s = Solver(p)
+    q = s.model.rest_qpos()
+    rows = [r for r in s.rows(q, {"kp": "lockout", "targets": [], "prior": q}) if r.name == "posture:standing"]
+    assert rows and rows[0].level == "P3a" and rows[0].kind == "le"
+
+
+def test_toe_out_turns_each_foot_out_toward_its_own_side():
+    """params.toe_out (deg): the first keypose places each sole turned out from forward by it, a
+    P0 row; without it the feet only stay within 30 deg of forward."""
+    p = build("example_back_squat")
+    assert "toe_out" not in p.unused_params
+    assert p.placement["sole.L"]["yaw"] == pytest.approx(10.0) and p.placement["sole.R"]["yaw"] == pytest.approx(-10.0)
+    s = Solver(p)
+    q = s.model.rest_qpos()
+    s.set_active(frozenset(c.key for c in p.contacts))
+    names = {r.name for r in s.rows(q, {"kp": "top", "targets": [], "prior": q})}
+    assert {"contact:sole.L@floor:yaw", "contact:sole.R@floor:yaw"} <= names

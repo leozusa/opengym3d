@@ -1,0 +1,38 @@
+"""The project owner's decision of 2026-12-08: every spec moves at a controlled didactic tempo, an
+eccentric phase of about 2 s, a short pause, a concentric phase of about 1-1.5 s. The public
+example specs follow it (the designed-to-fail specs keep the tempo they are built to fail with)."""
+
+import json
+
+import pytest
+
+from conftest import EXAMPLES
+from titere_motion import paths, resolve
+from titere_motion.tempo import phase_seconds, tempo_problems
+
+ROOTS = paths.discover(None, env={})
+SPECS = sorted(p.stem for p in (EXAMPLES / "specs").glob("*.json"))
+
+
+def test_phase_seconds_of_a_rep():
+    phases = [{"hold": "top", "dur": 0.05}, {"to": "bottom", "dur": 0.5, "ease": "eccentric_ctl"},
+              {"hold": "bottom", "dur": 0.075}, {"to": "top", "dur": 0.325, "ease": "concentric_drive"},
+              {"hold": "top", "dur": 0.05}]
+    out = phase_seconds({"params": {"rep_duration": {"v": 4.0, "unit": "s"}}, "phases": phases})
+    assert out["eccentric"] == pytest.approx([2.0]) and out["concentric"] == pytest.approx([1.3])
+    assert out["pause"] == pytest.approx([0.3])
+    assert tempo_problems({"params": {"rep_duration": {"v": 4.0, "unit": "s"}}, "phases": phases}) == []
+
+
+def test_a_fast_rep_breaks_the_controlled_tempo():
+    phases = [{"hold": "top", "dur": 0.06}, {"to": "bottom", "dur": 0.44, "ease": "eccentric_ctl"},
+              {"hold": "bottom", "dur": 0.08}, {"to": "top", "dur": 0.36, "ease": "concentric_drive"},
+              {"hold": "top", "dur": 0.06}]
+    probs = tempo_problems({"params": {"rep_duration": {"v": 3.0, "unit": "s"}}, "phases": phases})
+    assert any("eccentric" in p for p in probs)
+
+
+@pytest.mark.parametrize("slug", SPECS)
+def test_public_example_specs_move_at_the_controlled_tempo(slug):
+    doc = resolve.resolve_slug(slug, ROOTS).doc
+    assert tempo_problems(doc) == []

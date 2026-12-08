@@ -40,7 +40,7 @@ class QuasiStatic:
         self.m = self.model.mj
         self.d = mujoco.MjData(self.m)
         self.mu = th("dynamics", "friction_mu")
-        self.band = th("dynamics", "end_stop_band_deg")
+        self.band_deg = th("dynamics", "end_stop_band_deg")
         self.stop_cap = th("dynamics", "end_stop_capacity_Nm")
         self.fail_sd = th("dynamics", "torque_fail_sd")
         self.sex = self.model.profile.sex
@@ -57,7 +57,7 @@ class QuasiStatic:
             for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in self.model.dadr else [dof]):
                 self.entries.append((f"torque:{nm}:{e['action']}", self.model.dadr[nm], sgn, e, "at" in e[self.sex]))
         # support patches and their surface normals (floor: +Z; a static pad: its own Z)
-        self.patches = []
+        self.patches = {}
         for c in solver.supports:
             if c.on == "floor":
                 normal = np.array([0.0, 0.0, 1.0])
@@ -66,43 +66,66 @@ class QuasiStatic:
                 R = np.zeros(9)
                 mujoco.mju_quat2Mat(R, np.asarray(quat, float))
                 normal = R.reshape(3, 3)[:, 2].copy()
-            self.patches.append((self.model.patch(c.site), normal))
-        # held movable props: (mass, [(site, body)] of its grips, barbell?)
-        self.held = []
-        for pname, cfg in sorted(solver.p.props.items()):
+            self.patches[c.key] = (self.model.patch(c.site), normal)
+        self.band = (th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
+
+    def active(self, q: np.ndarray) -> np.ndarray:
+        """(nv,) active joint torque of pose q held still (root rows 0), with the solver's active
+        contacts: each held prop's weight shared over its load-bearing contacts first (the bar on
+        the upper back: the patch points within the contact band of the shaft, pushing in their
+        friction pyramids toward its axis), then its grips; the support patches carry the rest."""
+        m, d = self.m, self.d
+        s = self.s
+        qfrc = contacts.inverse_dynamics(m, d, q, np.zeros(m.nv), np.zeros(m.nv))     # kinematics in d
+        ext = np.zeros(m.nv)
+        grips_all, bearing_all = s.active_grips(), s.active_bearing()
+        for pname, cfg in sorted(s.p.props.items()):
             prop = self.model.props[pname]
             if not prop.movable:
                 continue
-            grips = [(c.site, int(self.m.site_bodyid[self.model.sites[c.site]])) for c in solver.grips
-                     if c.prop == pname]
-            if grips:
-                self.held.append((prop.mass_kg, grips, cfg["kind"] == "barbell"))
-
-    def active(self, q: np.ndarray) -> np.ndarray:
-        """(nv,) active joint torque of pose q held still (root rows 0)."""
-        m, d = self.m, self.d
-        qfrc = contacts.inverse_dynamics(m, d, q, np.zeros(m.nv), np.zeros(m.nv))     # kinematics in d
-        ext = np.zeros(m.nv)
-        for mass, grips, barbell in self.held:
+            grips = [(c.site, int(self.m.site_bodyid[self.model.sites[c.site]])) for c in grips_all if c.prop == pname]
+            bearing = [c for c in bearing_all if c.prop == pname]
+            if not grips and not bearing:
+                continue
             pts = [d.site_xpos[self.model.sites[site]].copy() for site, _ in grips]
+            barbell = cfg["kind"] == "barbell"
             centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
-            wrench = np.array([0.0, 0.0, mass * 9.81, 0.0, 0.0, 0.0])
-            sol = contacts.distribute_prop(centre, [(site, body, p) for (site, body), p in zip(grips, pts)], [],
+            bear = []
+            if bearing:
+                axis = pts[0] - pts[1]
+                axis /= np.linalg.norm(axis)
+                r = prop.data["geoms"][0][3]
+                for c in bearing:
+                    for body, local in self.model.patch(c.site, bearing=True):
+                        w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
+                        rel = w - centre
+                        radial = rel - (rel @ axis) * axis
+                        dist = float(np.linalg.norm(radial)) - r
+                        if self.band[0] <= dist <= self.band[1]:
+                            bear.append((c.site, body, w, -radial / np.linalg.norm(radial)))
+            wrench = np.array([0.0, 0.0, prop.mass_kg * 9.81, 0.0, 0.0, 0.0])
+            sol = contacts.distribute_prop(centre, [(site, body, p) for (site, body), p in zip(grips, pts)], bear,
                                            self.mu, wrench)
             for _, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)
             for _, body, tau in sol["moments"]:
                 ext += contacts.generalized_moment(m, d, body, -tau)
         points = []
-        for patch, normal in self.patches:
+        for c in s.active_supports():
+            # the load-bearing patch points: within the contact band of their surface (as the
+            # dynamics gate), so a lifted heel or shoulder carries nothing
+            patch, normal = self.patches[c.key]
+            surf = s.surface_z(c)
             for body, local in patch:
-                points.append((body, d.xpos[body] + d.xmat[body].reshape(3, 3) @ local, normal))
+                w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
+                if self.band[0] <= w[2] - surf <= self.band[1]:
+                    points.append((body, w, normal))
         b = qfrc - ext
         tau = b - contacts.distribute(m, d, points, self.mu, b)["generalized"]
         ang = np.degrees(q[self.qadr])
         t = tau[self.dofs]
-        stop = np.where((ang >= self.hi - self.band) & (t < 0), np.maximum(t, -self.stop_cap),
-                        np.where((ang <= self.lo + self.band) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
+        stop = np.where((ang >= self.hi - self.band_deg) & (t < 0), np.maximum(t, -self.stop_cap),
+                        np.where((ang <= self.lo + self.band_deg) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
         act = tau.copy()
         act[self.dofs] = t - stop
         act[self.root] = 0.0

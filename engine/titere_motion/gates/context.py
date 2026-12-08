@@ -174,7 +174,7 @@ class Context:
         """Patch points of a non-grip contact with a movable prop on frame i, with their signed
         distance to the prop part and push direction: [(body, local, world, distance, push)]."""
         out = []
-        for body, local in self.model.patch(contact.site):
+        for body, local in self.model.patch(contact.site, bearing=True):
             w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
             dist, push = self.prop_distance(contact, i, w)
             out.append((body, local, w, dist, push))

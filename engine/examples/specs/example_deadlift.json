@@ -3,11 +3,15 @@
   "slug": "example_deadlift",
   "rev": 1,
   "extends": "hinge.barbell_floor@1",
-  "$comment": "Public example: a conventional deadlift that only overrides what differs from the template.",
+  "$comment": "Public example: a conventional deadlift that only overrides what differs from the template, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s).",
   "params": {
     "stance_width": {
       "v": 1.15,
       "unit": "hip_width"
+    },
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
     }
   },
   "keyposes": {
@@ -20,6 +24,30 @@
       }
     }
   },
+  "phases": [
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    },
+    {
+      "to": "floor",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "floor",
+      "dur": 0.075
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    }
+  ],
   "review": {
     "status": "draft"
   },

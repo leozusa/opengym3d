@@ -3,7 +3,37 @@
   "slug": "example_pushup",
   "rev": 1,
   "extends": "pushup.floor@1",
-  "$comment": "Public example: a push-up on the floor with the template's values only.",
+  "$comment": "Public example: a push-up on the floor with the template's values, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s).",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
   "review": {
     "status": "draft"
   },

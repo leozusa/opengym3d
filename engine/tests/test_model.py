@@ -18,9 +18,18 @@ from titere_motion.gates import collision
 PROFILES = ("male", "female")
 
 
-def test_profile_defaults_come_from_the_table():
-    assert (profile("male").stature_m, profile("male").mass_kg) == (1.79, 74.0)
-    assert (profile("female").stature_m, profile("female").mass_kg) == (1.68, 59.0)
+def test_profile_defaults_are_the_owners_reference_profiles():
+    """The project owner's athletic reference profiles (2026-12-08), male 1.79 m / 80 kg and
+    female 1.68 m / 63 kg, in a new anthropometry version; version 1 stays as published."""
+    assert (profile("male").stature_m, profile("male").mass_kg) == (1.79, 80.0)
+    assert (profile("female").stature_m, profile("female").mass_kg) == (1.68, 63.0)
+    assert tables.load("anthropometry")["version"] == 2
+    old = tables.load("anthropometry", 1)["profiles"]
+    assert (old["male"]["mass_kg"], old["female"]["mass_kg"]) == (74.0, 59.0)
+    # only the profiles changed: segment rows and geometry are the same data
+    new = tables.load("anthropometry")
+    v1 = tables.load("anthropometry", 1)
+    assert new["segments"] == v1["segments"] and new["geometry"] == v1["geometry"]
     with pytest.raises(ValueError):
         profile("other")
     with pytest.raises(ValueError):
@@ -218,3 +227,22 @@ def test_dumbbell_bench_and_unknown_props():
     assert top == pytest.approx(0.45)
     with pytest.raises(ValueError):
         prop_geometry("x", {"kind": "kettlebell"})
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_a_bar_rests_on_the_upper_trapezius_not_on_the_mid_back(prof):
+    """upper_back bearing a bar uses its own patch (model_geometry contact_patches.upper_back_bar):
+    two points either side of the spine, about 0.015 H above the glenohumeral centres and 0.035 H
+    behind them; lying on a pad uses the mid-thoracic patch, 0.065 H behind them."""
+    m = build_model(prof)
+    H = m.profile.stature_m
+    d = m.forward(m.rest_qpos())
+    sjc = m.anth.landmarks["sjc"]
+    bar = np.array([m.world(d, b, p) for b, p in m.patch("upper_back", bearing=True)])
+    back = np.array([m.world(d, b, p) for b, p in m.patch("upper_back")])
+    assert len(bar) == 2 and bar[0][0] == pytest.approx(-bar[1][0])
+    assert np.all(np.abs(bar[:, 2] - sjc[2] - 0.015 * H) < 0.003 * H)
+    assert np.all(np.abs(bar[:, 1] - sjc[1] - 0.035 * H) < 0.003 * H)
+    assert np.all(np.abs(back[:, 1] - sjc[1] - 0.065 * H) < 0.001 * H)
+    assert m.patch("sacrum", bearing=True) == m.patch("sacrum")
+    assert tables.load("model_geometry")["version"] == 2
