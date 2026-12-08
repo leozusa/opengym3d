@@ -261,18 +261,19 @@ and PASS / WARN / FAIL. Thresholds live in versioned tables
 solver's tables (`easing`, `postures`) and its numerical settings
 (`solver/settings.py`) are part of it too. F1b added `gate_thresholds@2` (barbell
 against the legs 0, target tolerances, lock and Hicks notes) and
-`collision_allowlist@2` (an exercise mat allows what the floor allows); the `@1`
-files stay as published.
+`collision_allowlist@2` (an exercise mat allows what the floor allows), then
+`gate_thresholds@3` (root acceleration caps, linear and angular); earlier
+versions stay as published.
 
 | Gate | Checks |
 |---|---|
 | `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis), a locked grip slips <= 5 mm (along the axis, and the hand's roll about it as an arc on the grip surface); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, every patch point over the pad (1 cm edge tolerance); lock `full` fixes position and orientation: every patch point in that band, the patch flat (its point heights within 5 mm of each other on every frame, so a heel lifted from the first frame fails) and within 5 mm of where the contact started in any direction; lock `position` lets the patch pivot, its site slips <= 5 mm; load-bearing contact on a movable prop without a grip (bar on the upper back): closest patch point within [-1.0, +1.5] cm of the prop part, locked points slip <= 5 mm on the prop |
 | `rom` | every degree measure, both sides, measured from frames: anatomical limit (FAIL beyond 2 deg; `palm_support` condition while the palm bears weight on the floor or a static pad), technique windows as corridors over every frame of their phases (WARN; a hold stays in its keypose's window, a transition in the envelope of the windows it leaves and enters), knee valgus over 10 deg (FAIL in loaded squats and hinges, WARN elsewhere) |
-| `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), joint acceleration <= 10 000 deg/s^2 (one-frame pops under the speed cap, a phase starting or stopping at speed in one frame), root speed and turn, bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
-| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
+| `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), joint acceleration <= 10 000 deg/s^2 (one-frame pops under the speed cap, a phase starting or stopping at speed in one frame), root speed (2 m/s) and turn (600 deg/s), root acceleration <= 30 m/s^2 and root angular acceleration <= 10 000 deg/s^2 (a pelvis popping or thrashing with the feet locked), bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
+| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails); with the spec's `balance {com_over: midfoot, tol_H}` (carried by the compiled motion) and both soles on the floor, that centre of mass within tol_H x stature of the midfoot, horizontally (FAIL P2); barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact, a barbell part into a thigh or shank proxy at all (0 overlap, whatever is scheduled: project QA policy), props below the floor |
 | `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force; 1 % of the body's CoM height on that frame x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
-| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a non-blocking P5 item) |
+| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a weighted P3 item that does not block) |
 
 The **collision allow-list** is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs
@@ -300,12 +301,14 @@ Every failed hard check also lands in the **INFEASIBLE report**
             "blocking": true}]}
 ```
 
-Priorities follow the solver: P0 contacts and non-penetration, P1 joint limits
-and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3
-effector, prop and loop targets, P4 style, P5 weighted keypose targets. Items are
-sorted by priority. Every P0-P4 item blocks; a P5 item (a weighted target the
-solver traded away, beyond its tolerance) is listed with its residual for the
-reviewer and never blocks: `status` is INFEASIBLE only when an item blocks.
+Priorities follow the design (section 5): P0 contacts and non-penetration, P1
+joint limits and trajectory sanity, P2 balance, contact equilibrium and joint
+torque, P3 symmetry, posture, effector, prop and loop targets, P4 style. Items
+are sorted by priority. Every item blocks except a weighted keypose target (w < 1)
+the solver traded away beyond its tolerance: a P3 item with `"weighted": true`,
+listed with its residual for the reviewer and never blocking; `status` is
+INFEASIBLE only when an item blocks. (Whether weighted targets should block is an
+open question for the owner.)
 
 ## Golden curves
 
@@ -363,13 +366,18 @@ space of every level above and may never make their inequalities worse:
 | Level | Rows |
 |---|---|
 | P0 | contacts: every point of a `full` lock on its anchor (position and orientation: no heel or palm lifts), the site of a `position` lock, the first keypose placing them flat at the params' offsets (`stance_width`, `hand_half_width`, `hands_forward_of_origin`, `foot_half_width`) with fingers or toes forward within 30 deg; grips (the bar through both palm centres at `grip.half_width`, each grip axis along it; a dumbbell on its palm); non-penetration: held props never into a body proxy (the barbell not into a thigh or shank at all, hard inequality with a 2 mm margin), proxies without a contact no deeper into the floor or mat, and proxy pairs no deeper into each other, than the collision gate allows |
-| P1 | model end stops and every anatomical limit of the ROM gate (palm-support condition included), joint speed and joint acceleration under the geometry gate's caps (90 % of each, from the two frames before) |
-| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 5 mm; over the midfoot when `balance.com_over: midfoot` gives `tol_H`; joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
+| P1 | model end stops and every anatomical limit of the ROM gate (palm-support condition included); on transition frames joint speed and joint acceleration of every hinge, and the root's speed, turn, acceleration and angular acceleration, under the geometry gate's caps (90 % of each, from the two frames before; the root's per axis) |
+| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 5 mm; within `tol_H` of the midfoot when `balance.com_over: midfoot` (an octagon inscribed in that circle; refused without `tol_H` or without both soles on the floor); on keyposes only, joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
 | P3 | first symmetry (symmetric specs) and the alignment the posture declares (`postures@1`: a `prone_plank` keeps hips, knees and upper back straight), then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, and the bar path |
 | P4 | style: technique windows of the keypose, couplings (wrist under a flat palm or a loaded grip, pronation by grip type, scapulohumeral rhythm), each hinge out of the outer 10 % of its range unless a contact shapes it |
-| P5 | weighted targets (w < 1) and a weak posture prior, one weighted least-squares objective: a negotiable target cannot drive the free joints to their limits |
+| objective | weighted targets (w < 1: P3 targets of the spec that their weight declares negotiable) and a weak posture prior, one weighted least-squares objective below every level: a negotiable target cannot drive the free joints to their limits |
 
-The torque rows see one pose at a time (no velocities or accelerations): they bound
+The torque rows are keypose rows: bound on a transition frame, with only the
+frame's speed and acceleration caps above them, they made the frame chatter (a
+40 kg curl swung the lumbar and thoracic spine about 20 deg within two frames at
+the acceleration cap and drove the pelvis at up to 59 m/s^2 with the feet
+locked). Between keyposes the torque is judged, not chased: the audit lists any
+frame beyond the fail line. The torque rows see one pose at a time (no velocities or accelerations): they bound
 the static part of the torque only. The inertial part is not a solver row (a row on
 it would make a frame lag the phase's ease and jump into the fixed keypose that ends
 the transition); it is not small: in the concentric phase of `example_pushup`
@@ -380,8 +388,9 @@ result. Contact-force equilibrium is not a solver row.
 appearance, from a posture seed (`standing`: rest pose; `prone_plank`: a straight
 plank fitted by least squares) and then from the previous keypose; the first one
 places the contacts and fixes their anchors for the whole rep. Each transition
-frame is re-solved from the previous frame (P0-P3 and P5 with the interpolated
-targets and the blended prior), a fixed number of iterations, no random seed;
+frame is re-solved from the previous frame (P0-P3 without the torque rows, plus the
+trajectory rows, and the objective with the interpolated targets and the blended
+prior), a fixed number of iterations, no random seed;
 hold frames are the keypose itself. Same input, same bytes (tested across
 processes).
 
@@ -400,11 +409,17 @@ outside the licences this project accepts (MIT, BSD, Apache, CC0). The engine
 keeps to `mujoco`, `numpy` and `scipy`.
 
 **INFEASIBLE.** After solving, the solver audits every frame with the gates'
-thresholds (P0 contacts and held-prop penetration, P1 limits, joint speed and
-acceleration, P2 balance and quasi-static joint torque, P3 hard
-targets and the bar path, P5 weighted targets) and lists what it could not meet
-(`gate: "solver"`); the gates add every failed check measured on the frames.
-Anything left unmet is an item; only a weighted target (P5) does not block.
+thresholds against every blocking row family it builds (`solver/run.py`
+`ROW_AUDIT`; a test fails when a row family has no audit item): P0 contacts
+(anchors, height band, flatness, the pad, placement and direction on the first
+keypose, grip width, centre and axis) and non-penetration (held props, plates,
+floor or mat, proxy pairs), P1 end stops, anatomical limits and the joint and
+root trajectory caps, P2 balance (support polygon and midfoot) and quasi-static
+joint torque on every frame, P3 symmetry, posture bands, hard targets on their
+keyposes, the eased interpolation on transition frames and the bar path, and
+weighted targets. It lists what it could not meet (`gate: "solver"`); the gates
+add every failed check measured on the frames. Anything left unmet is an item;
+only a weighted target does not block.
 
 ## Compile
 
@@ -419,17 +434,29 @@ something is unmet, `<slug>.<profile>.infeasible.json` (`titere.infeasible/1`;
 written with status FEASIBLE when only weighted targets are unmet).
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not meet a blocking row of
 the spec); 2 not green otherwise (the solver met its rows but a gate fails on what
-it does not model, e.g. the inertial part of the joint torque). Non-blocking P5 items never change the exit code.
+it does not model, e.g. the inertial part of the joint torque). Weighted items never change the exit code.
+A tempo too fast to sample (a phase shorter than one frame) has no motion: the
+compile writes only the INFEASIBLE report, with a blocking P1 `trajectory:tempo`
+item, and exits 4. A spec the solver cannot compile at all is an error (exit 1).
 
 Public designed-to-fail specs, each with the item its test asserts
 (`examples/infeasible/expected.json`):
 
 | Spec | Exit | Reported |
 |---|---|---|
-| `fail_lean` (rigid forward lean of the whole body) | 4 | `target:lean.shin_incl` P3: balance (P2) wins |
-| `fail_hands_out_of_reach` (palms on the floor 0.9 H ahead of the feet) | 4 | `contact:palm_center.L@floor` P0 |
-| `fail_heavy_curl` (40 kg dumbbells) | 2 | `torque:elbow_flex.L:elbow flexion` P2 (dynamics gate): the solver keeps the quasi-static torque at its bound by swinging the upper arm, the accelerations carry the load past capacity |
+| `fail_lean` (rigid forward lean of the whole body; CoM outside the feet) | 4 | `target:lean.shin_incl` P3: balance (P2) wins |
 | `fail_bar_through_knees` (bar below the knees over the midfoot, shins 25 deg forward) | 4 | `prop.bar.path` P3: the bar stays out of the shins (P0) |
+| `fail_grip_wider_than_arms` (barbell grip half-width 5.5 shoulder_half, about 2 m between the hands) | 4 | `contact:grip@prop.bar` P0, about 0.36 m short |
+| `fail_keypose_past_spine_limit` (straight knees, vertical shins, hips flexed 90 deg, trunk upright: each target within its limit, together past the lumbar limit) | 4 | `target:tilt.trunk_incl` P3: the limits (P1) win, the ROM gate passes |
+| `fail_fast_squat` (bodyweight squat to 100 deg and back in 0.3 s) | 4 | `trajectory:joint_acceleration.knee_flex.L` P1 (and joint speed items) |
+| `fail_hands_out_of_reach` (palms on the floor 0.9 H ahead of the feet) | 4 | `contact:palm_center.L@floor` P0 |
+| `fail_heavy_curl` (40 kg dumbbells) | 4 | `torque:elbow_flex.L:elbow flexion` P2 (solver audit, quasi-static, and dynamics gate): the keyposes keep the torque rows, the transition through a horizontal forearm cannot |
+
+The first five are the acceptance cases (bar through the knees, centre of mass
+outside the feet, grip wider than the arm span, keypose past an anatomical limit,
+impossible tempo). A tempo too fast even to sample (a phase shorter than one
+frame) is reported as `trajectory:tempo` P1 without a motion (tested from
+`fail_fast_squat` at 0.02 s).
 
 Contact orientations (`orient`) the solver imposes: `fingers: forward` on a flat
 palm and `toes: forward` on a sole (P0, within 30 deg), `knuckles: bar_axis` on a
