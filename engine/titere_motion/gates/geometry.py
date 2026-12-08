@@ -28,6 +28,19 @@ CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
         ("humerus", "ulna"), ("ulna", "hand"), ("femur", "tibia"), ("tibia", "talus"), ("calcaneus", "toes"))]
 
 
+def joint_centre(model, xpos: np.ndarray, xmat: np.ndarray, segment: str) -> np.ndarray:
+    """(n, 3) world position of the point a segment's first joint turns about, per frame: the
+    body origin plus the joint's offset in the body frame (zero unless a calibrated table moves a
+    spine joint's pivot, ``model.mjcf.central_pivot_offset``)."""
+    m = model.mj
+    b = model.segments[segment]
+    p = xpos[:, b]
+    adr = int(m.body_jntadr[b])
+    if adr < 0 or not np.any(m.jnt_pos[adr]):
+        return p
+    return p + xmat[:, b].reshape(-1, 3, 3) @ m.jnt_pos[adr]
+
+
 def bone_length_check(lengths: np.ndarray, rest: np.ndarray, names: list) -> dict:
     """lengths (n, k) of k joint-centre distances against their rest values (k,)."""
     lim = th("geometry", "bone_length_drift_max")
@@ -74,12 +87,18 @@ def run(ctx) -> dict:
     mo, model, n = ctx.motion, ctx.model, ctx.motion.n
     checks, na = {}, []
 
-    # bone lengths from joint centres (body origins are the joint centres)
+    # bone lengths from joint centres: where each body's first joint turns (its origin, unless a
+    # calibrated table moves a spine joint's pivot off it)
     names = [f"{a}-{b}" for a, b in CHAINS]
     rest_d = model.forward(model.rest_qpos())
-    rest = np.array([np.linalg.norm(rest_d.xpos[model.segments[b]] - rest_d.xpos[model.segments[a]])
+    rest_xpos = rest_d.xpos.copy()
+    rest_xmat = rest_d.xmat.copy()
+    rest = np.array([np.linalg.norm(joint_centre(model, rest_xpos[None], rest_xmat[None], b)[0]
+                                    - joint_centre(model, rest_xpos[None], rest_xmat[None], a)[0])
                      for a, b in CHAINS])
-    lengths = np.stack([np.linalg.norm(ctx.body_pos(b) - ctx.body_pos(a), axis=1) for a, b in CHAINS], axis=1)
+    lengths = np.stack([np.linalg.norm(joint_centre(model, ctx.xpos, ctx.xmat, b)
+                                       - joint_centre(model, ctx.xpos, ctx.xmat, a), axis=1) for a, b in CHAINS],
+                       axis=1)
     checks["bone_length"] = bone_length_check(lengths, rest, names)
 
     vmax = th("geometry", "joint_speed_max_deg_s")
