@@ -416,3 +416,75 @@ def test_the_balance_gate_fails_a_bench_bar_off_the_chest_or_off_its_path():
     off.prop_poses["bar"] = (pos, off.prop_poses["bar"][1])
     g = balance.run(Context(off))
     assert g["checks"]["bar_path.bar"]["status"] == "FAIL" and g["checks"]["bar_path.bar"]["worst_frame"] == i
+
+
+SCAPULA_DOFS = ("scap_abduction", "scap_elevation", "scap_upward_rot", "scap_winging")
+
+
+def _transitions(mo):
+    """(frame the transition leaves, its frames) of every 'to' phase."""
+    return [(max(ph.frames[0] - 1, 0), range(ph.frames[0], ph.frames[1] + 1)) for ph in mo.phases
+            if ph.name == "to"]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_bench_press_shoulder_blades_stay_set_between_the_keyposes(profile):
+    """The example bounds the shoulder-blade set (scap_retract, scap_elev) in both keyposes. Between
+    them every scapulothoracic DOF stays within its two keyposes' values, half the targets gate's
+    angle tolerance outside, and the targets gate judges it on the frames. Free, the blades swung
+    mid-descent to about 15 deg of winging and to the retraction end stop, and came back at the
+    keyposes."""
+    res = compiled("example_bench_press", profile)
+    mo = res.motion
+    assert mo.targets["top"]["scap_retract"].get("min") is not None
+    for start, frames in _transitions(mo):
+        end = frames[-1]
+        for d in SCAPULA_DOFS:
+            for s in ("L", "R"):
+                v = np.asarray(mo.joints[f"{d}.{s}"])
+                lo, hi = min(v[start], v[end]), max(v[start], v[end])
+                seg = v[list(frames)]
+                assert np.all(seg >= lo - 1.0 - 1e-6) and np.all(seg <= hi + 1.0 + 1e-6), (d, s, lo, hi, seg.min(), seg.max())
+    checks = res.qa["gates"]["targets"]["checks"]
+    keys = sorted(k for k in checks if k.startswith("scapula_set."))
+    assert keys == sorted(f"scapula_set.{d}.{s}" for d in SCAPULA_DOFS for s in ("L", "R"))
+    assert all(checks[k]["status"] == "PASS" for k in keys)
+    assert checks["scapula_set.scap_winging.L"]["threshold"]["tolerance"] == 2.0
+
+
+def test_the_targets_gate_fails_shoulder_blades_that_leave_their_set_mid_transition():
+    """The gate judges the frames, not the solver's word: 15 deg of winging added mid-descent fails
+    scapula_set.scap_winging.L at that frame (P3), and a motion whose keyposes do not bound the set
+    has no such check."""
+    import copy
+    from titere_motion.gates import targets
+    mo = compiled("example_bench_press", "male").motion
+    kf = mo.keypose_frames()
+    i = (kf["top"][0] + kf["bottom"][0]) // 2 + 10
+    bad = copy.deepcopy(mo)
+    w = np.array(bad.joints["scap_winging.L"])
+    w[i] += 15.0
+    bad.joints["scap_winging.L"] = w
+    c = targets.run(Context(bad))["checks"]["scapula_set.scap_winging.L"]
+    assert c["status"] == "FAIL" and c["worst_frame"] == i
+    assert c["infeasible"]["priority"] == "P3" and c["infeasible"]["target"] == "scapula:set.scap_winging.L"
+    free = copy.deepcopy(mo)
+    free.targets = {kp: {n: t for n, t in ts.items() if not n.startswith("scap_")} for kp, ts in mo.targets.items()}
+    assert not [k for k in targets.run(Context(free))["checks"] if k.startswith("scapula_set.")]
+
+
+def test_only_a_transition_between_two_set_keyposes_keeps_the_blades_in_their_envelope():
+    """frame_modes gives a transition frame the shoulder-blade envelope only when both keyposes bound
+    the set; the push-up, which does not, has none."""
+    from solved import problem
+    from titere_motion.solver.solve import Solver
+    for slug, want in (("example_bench_press", True), ("example_pushup", False)):
+        p = problem(slug, "male")
+        solver = Solver(p)
+        q = run.seed(solver)
+        order = p.timing.keypose_order()
+        names = sorted(set().union(*(p.keyposes.get(kp, {}) for kp in order)))
+        measured = {kp: run._measured(solver, q, names) for kp in order}
+        modes = run.frame_modes(solver, {kp: q for kp in order}, measured)
+        assert modes
+        assert all(("scap_set" in md) is want for md in modes.values()), slug

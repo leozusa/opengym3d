@@ -787,6 +787,10 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             path = _through(com[a], com_via[(a, bkp)], com[bkp], via[0], alpha)
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
                   "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path}
+        if skeleton.sets_blades(ta) and skeleton.sets_blades(tb):
+            # both keyposes set the shoulder blades: between them each scapulothoracic DOF stays
+            # within its two keyposes' values (Solver._target_rows, rows "scapula:set")
+            out[i]["scap_set"] = (np.minimum(Q[a], Q[bkp]), np.maximum(Q[a], Q[bkp]))
     return out
 
 
@@ -1061,6 +1065,9 @@ ROW_AUDIT = {
     "posture": "posture:<posture>.<dof>: outside the posture's band",
     "loop:arms": "loop:arms.<dof>: on a transition frame, an arm of a closed loop (bar on the back) "
                  "off the blend of its keyposes by more than the targets gate's angle tolerance",
+    "scapula:set": "scapula:set.<dof>: on a transition frame between two keyposes that bound the shoulder-blade "
+                   "set, a scapulothoracic DOF outside its keyposes' values by more than the targets gate's angle "
+                   "tolerance",
     "target": "target:<kp>.<name>: a hard keypose target on the frames of its keypose",
     "target:transition": "target:transition.<row>: a transition frame off the eased interpolation of a hard "
                          "value, or outside the envelope of bounds both keyposes declare",
@@ -1149,6 +1156,16 @@ def audit(solver: Solver, sol: Solution) -> list:
         for i in fr:
             kf.setdefault(i, set()).add(sp.keypose)
     anchored_at = sol.diagnostics.get("anchored_at", {})
+    # transition frames between two keyposes that set the shoulder blades: frame -> (lo, hi) qpos
+    # envelope of the keyposes' frames (the frame the phase leaves and its last frame)
+    scap_env = {}
+    for sp in p.timing.spans:
+        if sp.name != "to" or not (skeleton.sets_blades(p.keyposes.get(sp.source, {}))
+                                   and skeleton.sets_blades(p.keyposes.get(sp.keypose, {}))):
+            continue
+        qa, qb = frames[sp.origin], frames[sp.end]
+        for i in range(sp.start, sp.end):
+            scap_env[i] = (np.minimum(qa, qb), np.maximum(qa, qb))
     loop_modes = sol.diagnostics.get("frame_priors", {}) if len(solver.loop_dofs) else {}
 
     first_active = {}
@@ -1395,6 +1412,13 @@ def audit(solver: Solver, sol: Solution) -> list:
                 if dv > ang_tol:
                     nm = next(n for n in names if model.qadr[n] == qa)
                     add(f"loop:arms.{nm}", "P3", "deg", i, dv - ang_tol)
+        if i in scap_env:
+            lo, hi = scap_env[i]
+            for nm in solver.scap_names:
+                k = model.qadr[nm]
+                ex = float(np.degrees(max(lo[k] - q[k], q[k] - hi[k])))
+                if ex > ang_tol:
+                    add(f"scapula:set.{nm}", "P3", "deg", i, ex - ang_tol)
         for dof, bd in sorted(bands.items()):
             for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in model.dadr else [dof]):
                 v = float(np.degrees(q[model.qadr[nm]]))

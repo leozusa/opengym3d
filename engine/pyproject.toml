@@ -1,6 +1,6 @@
 [project]
 name = "titere-motion"
-version = "0.5.0"
+version = "0.6.0"
 description = "Declarative, deterministic exercise-motion specs: schema, template resolver, correction overlays, canonical skeleton and versioned anatomical tables."
 readme = "README.md"
 license = "MIT"

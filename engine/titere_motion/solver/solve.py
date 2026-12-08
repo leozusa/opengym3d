@@ -25,7 +25,9 @@ can never undo them; hqp.solve):
        under 95 % of the gate's fail line (mean + 2 SD)
   P3   first bilateral symmetry of symmetric specs and the alignment the posture declares
        (P3a), then the hard keypose targets (bounds; values without a weight below 1), each
-       met within half the targets gate's tolerance, and the bar path: an unreachable target
+       met within half the targets gate's tolerance, the bar path and, on a transition frame
+       between two keyposes that bound the shoulder-blade set, every scapulothoracic DOF within
+       its two keyposes' values (skeleton.SCAPULA_SET_MEASURES): an unreachable target
        can neither break the symmetry nor bend the posture
   P4   style: technique windows of the keypose, couplings (wrist under a flat palm or a
        loaded grip, pronation by grip type, scapulohumeral rhythm), and every hinge out of
@@ -175,6 +177,7 @@ class Solver:
                 "scap_abduction", "scap_elevation", "scap_upward_rot", "scap_winging", "gh_plane_of_elevation",
                 "gh_elevation", "gh_axial_rot", "elbow_flex", "forearm_pro", "wrist_flex", "wrist_dev")}
             shaped |= loop
+        self.scap_names = [f"{d}.{s}" for s in SIDES for d in skeleton.SCAPULA_DOFS]
         self.loop_dofs = np.array(sorted(self.model.dadr[n] for n in loop), int)
         self.loop_q = np.array([self.model.qadr[n] for n in sorted(loop, key=lambda n: self.model.dadr[n])], int)
         self.contact_shaped = {k for k, n in enumerate(self.model.dof_names) if n in shaped}
@@ -845,6 +848,23 @@ class Solver:
             G[np.arange(len(self.loop_dofs)), self.loop_dofs] = 1.0
             r = q[self.loop_q] - mode["prior"][self.loop_q]
             out.append(Rows("P3a", "eq", G * ANG, r * ANG, "loop:arms"))
+        if mode.get("kp") is None and mode.get("scap_set") is not None:
+            # on a transition frame between two keyposes that set the shoulder blades (a bound on
+            # scap_retract or scap_elev in both), every scapulothoracic DOF stays within its two
+            # keyposes' values, half the targets gate's angle tolerance outside, like a hard target.
+            # Free, the blades were the arms' cheapest redundancy: a bench press swung them to about 15 deg
+            # of winging and to the retraction end stop mid-descent and back at the keyposes
+            lo, hi = mode["scap_set"]
+            q = b.qpos[0]
+            band = np.radians(0.5 * th("targets", "angle_tolerance_deg"))
+            G, r = [], []
+            for nm in self.scap_names:
+                qa, da = self.model.qadr[nm], self.model.dadr[nm]
+                row = np.zeros(self.nv)
+                row[da] = 1.0
+                G += [row, -row]
+                r += [q[qa] - hi[qa] - band, lo[qa] - band - q[qa]]
+            out.append(Rows("P3", "le", np.array(G) * ANG, np.array(r) * ANG, "scapula:set"))
         bands = (tables.load("postures")["postures"].get(self.p.posture) or {}).get("bands", {})
         if bands:
             q = b.qpos[0]

@@ -1,9 +1,9 @@
 {
   "schema": "titere.motion/1.0",
   "slug": "example_bench_press",
-  "rev": 2,
+  "rev": 3,
   "extends": "press.bench@1",
-  "$comment": "Public example: a flat-bench barbell press, the template's values with a moderate load per profile, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows the bench placement, the supine seed, the back and sacrum supported on the pad, and the bar's J with its optional fields: locked out a little toward the feet of the shoulder joints and a slight arc between the ends.",
+  "$comment": "Public example: a flat-bench barbell press, the template's values with a moderate load per profile, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows the bench placement, the supine seed, the back and sacrum supported on the pad, and the bar's J with its optional fields: locked out a little toward the feet of the shoulder joints and a slight arc between the ends, and the shoulder blades set in both keyposes (retracted at least 10 deg, elevated at most 8 deg; own values), which keeps them set between the keyposes.",
   "params": {
     "rep_duration": {
       "v": 4.0,
@@ -36,6 +36,28 @@
         "by_profile": {
           "male": 50,
           "female": 30
+        }
+      }
+    }
+  },
+  "keyposes": {
+    "top": {
+      "targets": {
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "max": 8
         }
       }
     }
