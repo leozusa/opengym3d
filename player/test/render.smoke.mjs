@@ -127,6 +127,17 @@ try {
   assert.match(nav.cubeT, /^matrix3d\(/, "cube is synced");
   console.log("navigation smoke OK", JSON.stringify(nav));
 
+  const cleared = await page.evaluate(async (json) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    player.load(parseScene(json));
+    const before = []; player.three.scene.traverse((o) => { if (o.isMesh) before.push(o); });
+    player.clear();
+    const after = []; player.three.scene.traverse((o) => { if (o.isMesh) after.push(o); });
+    return { before: before.length, after: after.length, bounds: player.bounds() };
+  }, scene);
+  assert.ok(cleared.before > 0 && cleared.after === 0 && cleared.bounds === null, `clear() removes the meshes ${JSON.stringify(cleared)}`);
+
   assert.deepEqual(errors, [], "page errors");
   assert.equal(res.n, res.geoms, "one mesh per geom");
   assert.ok(res.frac > 0.02, `non-background pixels ${res.frac}`);

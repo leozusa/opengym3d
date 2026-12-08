@@ -23,6 +23,8 @@ export type PlayerOptions = { theme?: "light" | "dark"; quality?: Quality };
 
 export type Player = {
   load(s: SceneBundle): void;
+  /** Remove the loaded bundle's meshes and draw an empty stage. */
+  clear(): void;
   setFrame(i: number): void;
   readonly frame: number;
   play(): void;
@@ -281,6 +283,15 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       pose(0);
       draw();
       for (const cb of [...loadListeners]) cb();
+    },
+    clear() {
+      playing = false;
+      cancelAnimationFrame(raf);
+      clearMeshes();
+      bundle = null;
+      hl = null;
+      frame = 0;
+      draw();
     },
     setFrame,
     get frame() {
