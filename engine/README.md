@@ -426,6 +426,12 @@ Public designed-to-fail specs, each with the item its test asserts
 | `fail_heavy_curl` (40 kg dumbbells) | 2 | `torque:elbow_flex.L:elbow flexion` P2 (dynamics gate) |
 | `fail_bar_through_knees` (bar below the knees over the midfoot, shins 25 deg forward) | 4 | `prop.bar.path` P3: the bar stays out of the shins (P0) |
 
+Contact orientations (`orient`) the solver imposes: `fingers: forward` on a flat
+palm and `toes: forward` on a sole (P0, within 30 deg), `knuckles: bar_axis` on a
+barbell grip (P0: the knuckle line, each hand's grip axis, along the bar), and
+`palm: forward|down` on a grip, realized through the declared grip type's
+pronation window (P4 coupling). Any other orientation is refused, never dropped.
+
 Not supported yet (the compile stops with a clear error): contacts on a subset of
 the phases, a bench's placement, load-bearing contacts on a movable prop without a
 grip (bar on the upper back), props other than barbell, dumbbell, mat and bench.

@@ -65,6 +65,22 @@ def test_residuals_are_refused_rather_than_dropped():
         build("example_pushup", edit=lambda d: d.update({"residuals": {"elbow_flex.L": [[0.5, 2.0]]}}))
 
 
+@pytest.mark.parametrize("orient", [{"knuckles": "up"}, {"thumb": "forward"}, {"fingers": "backward"}])
+def test_a_contact_orientation_the_solver_does_not_impose_is_refused_rather_than_dropped(orient):
+    def edit(d):
+        d["contacts"][0]["orient"] = orient
+    with pytest.raises(pm.ProblemError, match="orient"):
+        build("example_pushup", edit=edit)
+
+
+def test_the_orientations_the_templates_declare_are_accepted():
+    p = build("example_deadlift")
+    grips = [c for c in p.contacts if c.site.startswith("palm_center.")]
+    assert grips and all(c.orient == {"knuckles": "bar_axis"} for c in grips)
+    assert [c.orient for c in build("example_pushup").contacts if c.site.startswith("palm_center.")] == \
+        [{"fingers": "forward"}] * 2
+
+
 def test_a_one_sided_contact_makes_the_problem_asymmetric():
     def edit(d):
         d["contacts"] = [{"site": ["toe_tip.L", "toe_tip.R"], "on": "floor", "lock": "position", "phase": "all"},

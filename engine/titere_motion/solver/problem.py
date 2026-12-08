@@ -30,6 +30,23 @@ class ProblemError(ValueError):
     """The spec uses something the solver cannot compile yet."""
 
 
+# Contact orientations the solver imposes, by contact kind: (orient key, values, how).
+#   support palm   fingers: forward  P0, the first keypose places the flat palm with the
+#                                    fingers forward within 30 deg (solve.py)
+#   support sole   toes: forward     P0, same for the toes
+#   barbell grip   knuckles: bar_axis P0, each hand's grip axis (the knuckle line) along the bar
+#   any grip       palm: forward|down the way the palm faces is the grip type's pronation
+#                                    window (couplings@1 pronation_by_grip, P4): accepted only
+#                                    with params.grip.type declared
+# Anything else would be dropped silently, so the spec is refused.
+ORIENT_SUPPORTED = {
+    "support_palm": {"fingers": {"forward"}},
+    "support_sole": {"toes": {"forward"}},
+    "barbell_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
+    "dumbbell_grip": {"palm": {"forward", "down"}},
+}
+
+
 @dataclasses.dataclass
 class Target:
     name: str                # measure (with .L/.R) or prop.<p>.<axis>
@@ -155,6 +172,7 @@ def build(resolved, profile: str) -> Problem:
             kind = model.props[prop].kind
             if not (c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell")):
                 raise ProblemError(f"contact {c.site} on {c.on}: only grips are supported on a movable prop yet")
+        _check_orient(c, model, params)
 
     placement: dict = {}
     used = {"rep_duration", "posture", "bar_path"}
@@ -208,6 +226,30 @@ def build(resolved, profile: str) -> Problem:
                    bar_path=params.get("bar_path"), balance=doc.get("balance"),
                    residuals=dict(doc.get("residuals", {})), unused_params=unused, params=dict(params),
                    motion_key=resolved.motion_key(profile))
+
+
+def _check_orient(c, model, params) -> None:
+    if not c.orient:
+        return
+    prop = c.prop
+    movable = prop is not None and model.props[prop].movable
+    if movable:
+        kind = f"{model.props[prop].kind}_grip"
+    elif c.site.startswith("palm_center."):
+        kind = "support_palm"
+    elif c.site.startswith("sole."):
+        kind = "support_sole"
+    else:
+        kind = None
+    allowed = ORIENT_SUPPORTED.get(kind, {})
+    for k, v in sorted(c.orient.items()):
+        if v not in allowed.get(k, set()):
+            ok = ", ".join(f"{a}: {'|'.join(sorted(b))}" for a, b in sorted(allowed.items())) or "none"
+            raise ProblemError(f"contact {c.site} on {c.on}: orient {k}: {v} is not imposed by the solver "
+                               f"(supported here: {ok}); the spec cannot be compiled without losing it")
+        if k == "palm" and not (isinstance(params.get("grip"), dict) and params["grip"].get("type")):
+            raise ProblemError(f"contact {c.site} on {c.on}: orient palm: {v} is realized through the grip "
+                               "type's pronation window; declare params.grip.type")
 
 
 def _symmetric(contacts, keyposes) -> bool:
