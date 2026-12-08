@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene ..."""
 
 import argparse
 import json
@@ -109,6 +109,24 @@ def cmd_compile(args) -> int:
     return res.exit_code
 
 
+def cmd_scene(args) -> int:
+    from titere_motion import scene
+    from titere_motion.motion import load
+    motion = load(args.motion)
+    qa = None
+    if args.qa:
+        with open(args.qa, encoding="utf-8") as f:
+            qa = json.load(f)
+        if qa.get("motion_key") != motion.motion_key:
+            print(f"error: the QA file {args.qa} is for motion_key {qa.get('motion_key')!r}, but the motion "
+                  f"{args.motion} has motion_key {motion.motion_key!r}", file=sys.stderr)
+            return 2
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(scene.dumps_scene(scene.export_scene(motion, qa)) + "\n")
+    print(f"wrote {args.out}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="titere_motion", description="titere.motion/1 specs")
     ap.add_argument("--version", action="version", version=__version__)
@@ -153,6 +171,12 @@ def main(argv=None) -> int:
     sh.add_argument("--out", required=True, help="PNG file to write")
     sh.add_argument("--frames", help="comma-separated frames instead of the default eight (e.g. 0,66)")
     sh.set_defaults(func=cmd_sheet)
+    sc = sub.add_parser("scene", help="export a compiled motion as a scene bundle for the player (exit 2 when the "
+                                      "QA file belongs to another motion)")
+    sc.add_argument("motion", help="compiled motion (titere.compiled/1)")
+    sc.add_argument("--qa", help="QA report of this motion (python -m titere_motion check --out): adds its issues")
+    sc.add_argument("--out", required=True, help="scene bundle (JSON) to write")
+    sc.set_defaults(func=cmd_scene)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

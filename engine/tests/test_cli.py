@@ -131,3 +131,37 @@ def test_extension_blocks_are_checked_against_the_roots_schemas(tmp_path):
          "properties": {"code": {"type": "string"}}, "required": ["code"]}))
     out = run("validate", root / "specs" / "demo_squat.json")
     assert out.returncode == 1 and "x_vendor" in out.stdout and "is not of type 'string'" in out.stdout
+
+
+# ------------------------------------------------------------------ scene
+
+HANG_MOTION = EXAMPLES / "motions" / "hang_female.json"
+
+
+def test_cli_scene_writes_a_bundle(tmp_path):
+    out = tmp_path / "scene.json"
+    r = run("scene", HANG_MOTION, "--out", out)
+    assert r.returncode == 0, r.stderr
+    doc = json.loads(out.read_text())
+    assert doc["format"] == "titere.scene/1" and doc["issues"] == [] and "series" in doc
+
+
+def test_cli_scene_with_its_own_qa(tmp_path):
+    qa = tmp_path / "qa.json"
+    run("check", HANG_MOTION, "--out", qa)
+    out = tmp_path / "scene.json"
+    r = run("scene", HANG_MOTION, "--qa", qa, "--out", out)
+    assert r.returncode == 0, r.stderr
+    key = json.loads(qa.read_text())["motion_key"]
+    assert json.loads(out.read_text())["motion_key"] == key
+
+
+def test_cli_scene_refuses_mismatched_qa(tmp_path):
+    qa = tmp_path / "qa.json"
+    qa.write_text(json.dumps({"motion_key": "sha256:other", "gates": {}, "infeasible": {"items": []}}))
+    out = tmp_path / "scene.json"
+    r = run("scene", HANG_MOTION, "--qa", qa, "--out", out)
+    assert r.returncode == 2
+    key = json.loads(HANG_MOTION.read_text()).get("motion_key", "")
+    assert "sha256:other" in r.stderr and "motion_key" in r.stderr and key in r.stderr
+    assert not out.exists()
