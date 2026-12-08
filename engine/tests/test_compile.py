@@ -240,6 +240,22 @@ def test_a_param_the_solver_ignores_blocks_qa_green():
     report.validate_infeasible(res.infeasible)
 
 
+def test_a_param_marked_descriptive_is_reported_and_does_not_block():
+    """A param the spec marks purely descriptive (``descriptive: true``) is listed in the QA report's
+    solver block and the compile summary, never applied and never blocking: the push-up stays
+    qa_green with the same motion as without it."""
+    import copy
+    from titere_motion import paths, resolve
+    roots = paths.discover(None, env={})
+    doc = copy.deepcopy(resolve.resolve_slug("example_pushup", roots).doc)
+    doc["params"]["gaze"] = {"text": "down, a hand's width ahead", "descriptive": True}
+    res = compile_mod.compile_resolved(resolve.resolve_doc(doc, roots), "male")
+    assert res.qa["solver"]["descriptive_params"] == ["gaze"] and res.qa["solver"]["unused_params"] == []
+    assert not [it for it in res.qa["solver"]["items"] if it["target"].startswith("param:")]
+    assert res.exit_code == 0 and res.qa["qa_green"]
+    assert "params marked descriptive (not applied, not blocking): gaze" in compile_mod.summary(res)
+
+
 def test_the_designed_heavy_curl_jerk_is_bounded_and_reported():
     """The 40 kg curl (male) deflects its dumbbells past the thighs mid-transition. Per-frame IK
     left a jerk there: 45 m/s^2 in F1b, 27 m/s^2 with one look-ahead pass; with a second look-ahead

@@ -38,6 +38,26 @@ def chest_points(model):
     return int(m.geom_bodyid[g]), c - half * ax, c + half * ax, float(m.geom_size[g][0])
 
 
+def bench_bar(model, xpos, xmat, centre, bar_radius: float) -> dict:
+    """Where a bar is over a body lying on a bench, per pose (B,): ``along``, its centre's distance
+    from the midpoint of the shoulder joints along the body's long axis (the thorax axis made
+    horizontal; positive toward the head), ``level``, its centre's height along the thorax above
+    the xiphoid's level (the thorax origin), and ``gap``, its surface's distance to the chest
+    proxy's surface (m). ``xpos`` (B, nbody, 3), ``xmat`` (B, nbody, 9), ``centre`` (B, 3)."""
+    seg = model.segments
+    body, a, e, r = chest_points(model)
+    R = xmat[:, body].reshape(-1, 3, 3)
+    local = np.einsum("bji,bj->bi", R, centre - xpos[:, body])
+    ab = e - a
+    u = np.clip((local - a) @ ab / (ab @ ab), 0.0, 1.0)
+    gap = np.linalg.norm(local - (a[None] + u[:, None] * ab[None]), axis=1) - r - bar_radius
+    sh = 0.5 * (xpos[:, seg["humerus.L"]] + xpos[:, seg["humerus.R"]])
+    ax = xmat[:, seg["thorax"]].reshape(-1, 3, 3)[:, :, 2].copy()
+    ax[:, 2] = 0.0
+    ax /= np.maximum(np.linalg.norm(ax, axis=1, keepdims=True), 1e-9)
+    return {"along": np.sum((centre - sh) * ax, axis=1), "level": local[:, 2], "gap": gap}
+
+
 def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_min_elevation_deg=20.0) -> dict:
     """measure name (with .L/.R for sided ones) -> (B,) values, degrees or H.
 

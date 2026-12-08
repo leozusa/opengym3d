@@ -191,3 +191,22 @@ def test_video_ops_must_carry_evidence_hash():
     assert schema.validate_overlay_op(op)
     op["evidence_sha"] = "0" * 64
     assert schema.validate_overlay_op(op) == []
+
+
+def test_a_param_may_be_marked_descriptive():
+    doc = copy.deepcopy(SPEC)
+    doc["params"]["cue_depth"] = {"v": 0.1, "unit": "H", "descriptive": True}
+    doc["params"]["cue"] = {"text": "eyes up", "descriptive": True}
+    doc["params"]["path"] = {"kind": "arc", "lead": {"v": 0.8, "unit": "ratio", "descriptive": True}}
+    assert errs(doc) == []
+
+
+@pytest.mark.parametrize("value", [False, "yes", 1])
+def test_the_descriptive_mark_is_true_or_absent(value):
+    doc = copy.deepcopy(SPEC)
+    doc["params"]["cue_depth"] = {"v": 0.1, "unit": "H", "descriptive": value}
+    assert errs(doc)
+    doc["params"]["cue_depth"] = {"text": "x", "descriptive": value}
+    assert errs(doc)
+
+

@@ -365,3 +365,126 @@ def test_a_target_undefined_in_one_keypose_has_no_path_on_the_frames():
         for row, t, v, hard in md["targets"]:
             assert v is None or np.isfinite(v), row
             assert not row.startswith("shoulder_plane"), row
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_bench_press_bar_keeps_the_declared_lockout_offset_and_arc(profile):
+    """The example's J fields reach the motion: locked out 0.02 H toward the feet of the shoulder
+    joints, and between the ends the bar's progress along the body is its progress in height to
+    the power 0.75 (a slight arc, ahead of the straight line on the way down), as the balance gate
+    judges it."""
+    from titere_motion import measures
+    res = compiled("example_bench_press", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    H = ctx.model.profile.stature_m
+    bar = np.asarray(mo.prop_poses["bar"][0])
+    at = measures.bench_bar(ctx.model, ctx.xpos, ctx.xmat, bar, ctx.model.props["bar"].data["geoms"][0][3])
+    kf = mo.keypose_frames()
+    assert at["along"][kf["top"][0]] == pytest.approx(-0.02 * H, abs=0.003)
+    t, b = kf["top"][0], kf["bottom"][0]
+    mid = [i for i in range(t, b) if 0.3 < (bar[t, 2] - bar[i, 2]) / (bar[t, 2] - bar[b, 2]) < 0.7]
+    assert mid
+    for i in mid:
+        depth = (bar[t, 2] - bar[i, 2]) / (bar[t, 2] - bar[b, 2])
+        want = bar[t, 1] + depth ** 0.75 * (bar[b, 1] - bar[t, 1])
+        assert bar[i, 1] == pytest.approx(want, abs=0.005)
+        assert abs(bar[i, 1] - (bar[t, 1] + depth * (bar[b, 1] - bar[t, 1]))) > 0.002   # not the straight line
+    checks = res.qa["gates"]["balance"]["checks"]
+    assert checks["bar_path.bar"]["status"] == "PASS" and checks["bar_path.bar"]["threshold"]["kind"] == "j_curve"
+    assert checks["bar_chest.bar"]["status"] == "PASS" and abs(checks["bar_chest.bar"]["worst"]) <= 0.003
+
+
+def test_the_balance_gate_fails_a_bench_bar_off_the_chest_or_off_its_path():
+    """The gate judges the J on the frames, not the solver's word: a bar held 5 cm above the chest
+    at the bottom fails bar_chest (P0); a bar 10 cm off its arc mid-descent fails bar_path."""
+    import copy
+    from titere_motion.gates import balance
+    mo = compiled("example_bench_press", "male").motion
+    kf = mo.keypose_frames()
+    lifted = copy.deepcopy(mo)
+    pos = np.array(lifted.prop_poses["bar"][0])
+    pos[kf["bottom"], 2] += 0.05
+    lifted.prop_poses["bar"] = (pos, lifted.prop_poses["bar"][1])
+    g = balance.run(Context(lifted))
+    assert g["checks"]["bar_chest.bar"]["status"] == "FAIL"
+    assert g["checks"]["bar_chest.bar"]["worst"] > 0.03          # the chest curves away under the bar
+    off = copy.deepcopy(mo)
+    pos = np.array(off.prop_poses["bar"][0])
+    i = (kf["top"][0] + kf["bottom"][0]) // 2 + 10
+    pos[i, 1] += 0.10
+    off.prop_poses["bar"] = (pos, off.prop_poses["bar"][1])
+    g = balance.run(Context(off))
+    assert g["checks"]["bar_path.bar"]["status"] == "FAIL" and g["checks"]["bar_path.bar"]["worst_frame"] == i
+
+
+SCAPULA_DOFS = ("scap_abduction", "scap_elevation", "scap_upward_rot", "scap_winging")
+
+
+def _transitions(mo):
+    """(frame the transition leaves, its frames) of every 'to' phase."""
+    return [(max(ph.frames[0] - 1, 0), range(ph.frames[0], ph.frames[1] + 1)) for ph in mo.phases
+            if ph.name == "to"]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_bench_press_shoulder_blades_stay_set_between_the_keyposes(profile):
+    """The example bounds the shoulder-blade set (scap_retract, scap_elev) in both keyposes. Between
+    them every scapulothoracic DOF stays within its two keyposes' values, half the targets gate's
+    angle tolerance outside, and the targets gate judges it on the frames. Free, the blades swung
+    mid-descent to about 15 deg of winging and to the retraction end stop, and came back at the
+    keyposes."""
+    res = compiled("example_bench_press", profile)
+    mo = res.motion
+    assert mo.targets["top"]["scap_retract"].get("min") is not None
+    for start, frames in _transitions(mo):
+        end = frames[-1]
+        for d in SCAPULA_DOFS:
+            for s in ("L", "R"):
+                v = np.asarray(mo.joints[f"{d}.{s}"])
+                lo, hi = min(v[start], v[end]), max(v[start], v[end])
+                seg = v[list(frames)]
+                assert np.all(seg >= lo - 1.0 - 1e-6) and np.all(seg <= hi + 1.0 + 1e-6), (d, s, lo, hi, seg.min(), seg.max())
+    checks = res.qa["gates"]["targets"]["checks"]
+    keys = sorted(k for k in checks if k.startswith("scapula_set."))
+    assert keys == sorted(f"scapula_set.{d}.{s}" for d in SCAPULA_DOFS for s in ("L", "R"))
+    assert all(checks[k]["status"] == "PASS" for k in keys)
+    assert checks["scapula_set.scap_winging.L"]["threshold"]["tolerance"] == 2.0
+
+
+def test_the_targets_gate_fails_shoulder_blades_that_leave_their_set_mid_transition():
+    """The gate judges the frames, not the solver's word: 15 deg of winging added mid-descent fails
+    scapula_set.scap_winging.L at that frame (P3), and a motion whose keyposes do not bound the set
+    has no such check."""
+    import copy
+    from titere_motion.gates import targets
+    mo = compiled("example_bench_press", "male").motion
+    kf = mo.keypose_frames()
+    i = (kf["top"][0] + kf["bottom"][0]) // 2 + 10
+    bad = copy.deepcopy(mo)
+    w = np.array(bad.joints["scap_winging.L"])
+    w[i] += 15.0
+    bad.joints["scap_winging.L"] = w
+    c = targets.run(Context(bad))["checks"]["scapula_set.scap_winging.L"]
+    assert c["status"] == "FAIL" and c["worst_frame"] == i
+    assert c["infeasible"]["priority"] == "P3" and c["infeasible"]["target"] == "scapula:set.scap_winging.L"
+    free = copy.deepcopy(mo)
+    free.targets = {kp: {n: t for n, t in ts.items() if not n.startswith("scap_")} for kp, ts in mo.targets.items()}
+    assert not [k for k in targets.run(Context(free))["checks"] if k.startswith("scapula_set.")]
+
+
+def test_only_a_transition_between_two_set_keyposes_keeps_the_blades_in_their_envelope():
+    """frame_modes gives a transition frame the shoulder-blade envelope only when both keyposes bound
+    the set; the push-up, which does not, has none."""
+    from solved import problem
+    from titere_motion.solver.solve import Solver
+    for slug, want in (("example_bench_press", True), ("example_pushup", False)):
+        p = problem(slug, "male")
+        solver = Solver(p)
+        q = run.seed(solver)
+        order = p.timing.keypose_order()
+        names = sorted(set().union(*(p.keyposes.get(kp, {}) for kp in order)))
+        measured = {kp: run._measured(solver, q, names) for kp in order}
+        modes = run.frame_modes(solver, {kp: q for kp in order}, measured)
+        assert modes
+        assert all(("scap_set" in md) is want for md in modes.values()), slug

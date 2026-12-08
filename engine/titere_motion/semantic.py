@@ -247,6 +247,14 @@ def _quantities(node, path):
                 yield from _quantities(v, f"{path}.{k}")
 
 
+def _descriptive_marks(node, path):
+    if isinstance(node, dict):
+        if "descriptive" in node:
+            yield path
+        for k, v in node.items():
+            yield from _descriptive_marks(v, f"{path}.{k}")
+
+
 def _check_params(doc, rep):
     params = doc.get("params", {})
     rd = params.get("rep_duration")
@@ -256,6 +264,9 @@ def _check_params(doc, rep):
         rep.errors.append(f"params.rep_duration must be in s, not {rd['unit']}")
     elif rd["v"] <= 0:
         rep.errors.append("params.rep_duration must be positive")
+    for path in _descriptive_marks(doc.get("props", {}), "props"):
+        rep.errors.append(f"{path}: only a param may be marked descriptive; a prop's fields shape the "
+                          "model and the gates")
     for where, root in (("params", params), ("props", doc.get("props", {}))):
         for path, q in _quantities(root, where):
             # a per-profile value (by_profile) gets every check v gets

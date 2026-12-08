@@ -24,13 +24,20 @@ Contacts may be active in every phase (``phase: all``) or only in the keyposes t
 (``phase: [kp, ...]``): see ``ContactSpec.active_in`` and ``Problem.active_frames``.
 
 A param the solver does not use is listed in ``unused_params`` and becomes a blocking P3
-solver item ``param:<name>`` (run.param_items): never silent, never qa_green. Used: the
+solver item ``param:<name>`` (run.param_items): never silent, never qa_green, unless the spec
+marks it purely descriptive (``descriptive: true`` on the quantity, or on an object param or
+one of its fields): then it is listed in ``descriptive_params`` (the QA report shows it) and does
+not block; a param marked descriptive that the solver does apply is refused. Used: the
 placement params above, ``rep_duration``, ``posture``, ``grip.half_width`` and ``grip.type``
 (with a palm on a held prop: the pronation-by-grip coupling), ``bar_position: high_bar`` (with a
 bar on the upper back: its bearing patch), ``bar_path`` of a kind the solver keeps (its other
 fields are listed one by one, ``bar_path.<field>``): vertical over the midfoot (a P3 row on
 every frame), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
-(keypose 'bottom'), P3 rows on those keyposes.
+(keypose 'bottom'), P3 rows on those keyposes, with its optional fields
+``top_toward_feet_of_shoulder`` and ``bottom_toward_feet_of_shoulder`` (H or m: the bar's
+centre that far toward the feet of the midpoint of the shoulder joints, along the body) and
+``horizontal_exponent`` (ratio: on the frames between the ends the bar's progress along the
+body is its progress in height to this power, a slight arc; 1 or absent, a straight line).
 """
 
 from __future__ import annotations
@@ -134,6 +141,7 @@ class Problem:
     balance: dict | None
     residuals: dict
     unused_params: list
+    descriptive_params: list = dataclasses.field(default_factory=list)
     params: dict = dataclasses.field(default_factory=dict)
     motion_key: str = ""
 
@@ -337,13 +345,35 @@ def build(resolved, profile: str) -> Problem:
             any(cfg["kind"] == "barbell" for cfg in props.values()) and {"top", "bottom"} <= set(doc.get("keyposes", {})):
         # a bench press's J: on the keypose 'bottom' the bar rests on the chest level with the
         # xiphoid, on 'top' it is over the shoulder joints (P3 keypose rows and audit); the J between
-        # them comes from the keyposes' interpolation. Extra fields are reported as not used
-        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "bottom", "top")]
-        bp = {"kind": "j_curve", "bottom": "lower_sternum", "top": "over_shoulder"}
+        # them comes from the keyposes' interpolation. Optional fields: where along the body each end
+        # lies, toward the feet of the shoulder joints (the bottom still on the chest), and the
+        # arc between them (the horizontal progress is the vertical progress to this power). Other
+        # fields are reported as not used
+        j = {"kind": "j_curve", "bottom": "lower_sternum", "top": "over_shoulder"}
+        for end in ("top", "bottom"):
+            k = f"{end}_toward_feet_of_shoulder"
+            if k in bp:
+                j[f"{k}_m"] = _q(bp[k], {"H": H, "m": 1.0}, f"params.bar_path.{k}")
+        if "horizontal_exponent" in bp:
+            e = _q(bp["horizontal_exponent"], {"ratio": 1.0}, "params.bar_path.horizontal_exponent")
+            if not e > 0:
+                raise ProblemError(f"params.bar_path.horizontal_exponent: must be positive, got {e!r}")
+            j["horizontal_exponent"] = e
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in (
+            "kind", "bottom", "top", "top_toward_feet_of_shoulder", "bottom_toward_feet_of_shoulder",
+            "horizontal_exponent")]
+        bp = j
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None
+    extra = [k for k in extra if not k.endswith(".descriptive")]
     unused = sorted([k for k in params if k not in used] + extra)
+    descriptive = descriptive_params(params)
+    applied = sorted(d for d in descriptive if d not in unused and d.split(".")[0] not in unused)
+    if applied:
+        raise ProblemError(f"params {', '.join(applied)}: marked descriptive, but the solver applies "
+                           f"{'it' if len(applied) == 1 else 'them'}; drop the mark")
+    unused = [k for k in unused if k not in descriptive]
 
     keyposes = {}
     for kp, pose in doc.get("keyposes", {}).items():
@@ -366,8 +396,26 @@ def build(resolved, profile: str) -> Problem:
                    posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
                    contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
                    bar_path=bp, balance=doc.get("balance"),
-                   residuals=dict(doc.get("residuals", {})), unused_params=unused, params=dict(params),
+                   residuals=dict(doc.get("residuals", {})), unused_params=unused,
+                   descriptive_params=sorted(descriptive), params=dict(params),
                    motion_key=resolved.motion_key(profile))
+
+
+def is_descriptive(value) -> bool:
+    """A param marked purely descriptive: a quantity or an object carrying ``descriptive: true``."""
+    return isinstance(value, dict) and value.get("descriptive") is True
+
+
+def descriptive_params(params: dict) -> set:
+    """Names of the params marked descriptive, as the unused list names them: a top-level param
+    (``name``) or a field of an object param (``name.field``)."""
+    out = set()
+    for k, v in params.items():
+        if is_descriptive(v):
+            out.add(k)
+        elif isinstance(v, dict) and not ("v" in v and "unit" in v):
+            out |= {f"{k}.{f}" for f, fv in v.items() if is_descriptive(fv)}
+    return out
 
 
 def _check_orient(c, model, params) -> None:

@@ -496,10 +496,17 @@ def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
     d = model.forward(q)
     body, a, _, r = measures_mod.chest_points(model)
     rb = model.props[solver.bar].data["geoms"][0][3]
-    # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y)
-    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - float(a[2]) ** 2, 0.0)))
     R = d.xmat[body].reshape(3, 3)
-    centre = d.xpos[body] + R @ np.array([0.0, y, 0.0])
+    # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y);
+    # with bottom_toward_feet_of_shoulder, at that distance toward the feet of the shoulder joints
+    # (lying on the bench the thorax axis is the body's long axis)
+    z = 0.0
+    off = (solver.p.bar_path or {}).get("bottom_toward_feet_of_shoulder_m")
+    if off is not None:
+        sh = 0.5 * (d.xpos[model.segments["humerus.L"]] + d.xpos[model.segments["humerus.R"]])
+        z = float((R.T @ (sh - d.xpos[body]))[2]) - off
+    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - (float(a[2]) - z) ** 2, 0.0)))
+    centre = d.xpos[body] + R @ np.array([0.0, y, z])
     hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
     joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     joints.update(_fit_arms(solver, joints, q[0:3].copy(), q[3:7].copy(), centre + hw * R[:, 0]))
@@ -573,7 +580,8 @@ def solve(problem: Problem) -> Solution:
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
     sol = Solution(frames=frames, keyposes=Q, anchors=dict(solver.anchors), measured=measured, items=[],
-                   diagnostics={"unused_params": problem.unused_params, "frame_targets": frame_targets,
+                   diagnostics={"unused_params": problem.unused_params,
+                                "descriptive_params": problem.descriptive_params, "frame_targets": frame_targets,
                                 "anchored_at": dict(solver.anchored_at), "frame_priors": frame_priors,
                                 "vias": {f"{a}>{b}": (al, qs) for (a, b), (al, qs, _) in solver.vias.items()}})
     sol.items = audit(solver, sol)
@@ -756,12 +764,20 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         if j_curve and {a, bkp} == {"top", "bottom"}:
             # between the ends of a bench J the bar's centre follows the eased straight line from one
             # end to the other in the sagittal plane (hard): a blend of the arms' joints moved it at a
-            # very uneven speed (the plane of elevation turns about 110 deg)
+            # very uneven speed (the plane of elevation turns about 110 deg). With a horizontal
+            # exponent the line bends into a slight arc: the progress along the body (y) is the
+            # progress in height (the depth, 0 at the top, 1 at the bottom) to that power, the same
+            # path down and up
             have = {r[0] for r in rows}
+            ex = problem.bar_path.get("horizontal_exponent")
             for k, axis in ((1, "y"), (2, "z")):
                 row = f"prop.{solver.bar}.{axis}"
                 if row not in have:
-                    v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                    if ex is None or k == 2:
+                        v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                    else:
+                        depth = alpha if bkp == "bottom" else 1.0 - alpha
+                        v = float(bar_at["top"][k] + depth ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
                     rows.append((row, Target(row, "m", v=v), v, True))
         if via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
@@ -771,6 +787,10 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             path = _through(com[a], com_via[(a, bkp)], com[bkp], via[0], alpha)
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
                   "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path}
+        if skeleton.sets_blades(ta) and skeleton.sets_blades(tb):
+            # both keyposes set the shoulder blades: between them each scapulothoracic DOF stays
+            # within its two keyposes' values (Solver._target_rows, rows "scapula:set")
+            out[i]["scap_set"] = (np.minimum(Q[a], Q[bkp]), np.maximum(Q[a], Q[bkp]))
     return out
 
 
@@ -1045,6 +1065,9 @@ ROW_AUDIT = {
     "posture": "posture:<posture>.<dof>: outside the posture's band",
     "loop:arms": "loop:arms.<dof>: on a transition frame, an arm of a closed loop (bar on the back) "
                  "off the blend of its keyposes by more than the targets gate's angle tolerance",
+    "scapula:set": "scapula:set.<dof>: on a transition frame between two keyposes that bound the shoulder-blade "
+                   "set, a scapulothoracic DOF outside its keyposes' values by more than the targets gate's angle "
+                   "tolerance",
     "target": "target:<kp>.<name>: a hard keypose target on the frames of its keypose",
     "target:transition": "target:transition.<row>: a transition frame off the eased interpolation of a hard "
                          "value, or outside the envelope of bounds both keyposes declare",
@@ -1133,6 +1156,16 @@ def audit(solver: Solver, sol: Solution) -> list:
         for i in fr:
             kf.setdefault(i, set()).add(sp.keypose)
     anchored_at = sol.diagnostics.get("anchored_at", {})
+    # transition frames between two keyposes that set the shoulder blades: frame -> (lo, hi) qpos
+    # envelope of the keyposes' frames (the frame the phase leaves and its last frame)
+    scap_env = {}
+    for sp in p.timing.spans:
+        if sp.name != "to" or not (skeleton.sets_blades(p.keyposes.get(sp.source, {}))
+                                   and skeleton.sets_blades(p.keyposes.get(sp.keypose, {}))):
+            continue
+        qa, qb = frames[sp.origin], frames[sp.end]
+        for i in range(sp.start, sp.end):
+            scap_env[i] = (np.minimum(qa, qb), np.maximum(qa, qb))
     loop_modes = sol.diagnostics.get("frame_priors", {}) if len(solver.loop_dofs) else {}
 
     first_active = {}
@@ -1379,6 +1412,13 @@ def audit(solver: Solver, sol: Solution) -> list:
                 if dv > ang_tol:
                     nm = next(n for n in names if model.qadr[n] == qa)
                     add(f"loop:arms.{nm}", "P3", "deg", i, dv - ang_tol)
+        if i in scap_env:
+            lo, hi = scap_env[i]
+            for nm in solver.scap_names:
+                k = model.qadr[nm]
+                ex = float(np.degrees(max(lo[k] - q[k], q[k] - hi[k])))
+                if ex > ang_tol:
+                    add(f"scapula:set.{nm}", "P3", "deg", i, ex - ang_tol)
         for dof, bd in sorted(bands.items()):
             for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in model.dadr else [dof]):
                 v = float(np.degrees(q[model.qadr[nm]]))

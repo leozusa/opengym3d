@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet ..."""
 
 import argparse
 import json
@@ -93,6 +93,15 @@ def cmd_golden(args) -> int:
     return 0 if d["pass"] else 3
 
 
+def cmd_sheet(args) -> int:
+    from titere_motion import sheet
+    from titere_motion.motion import load
+    frames = [int(f) for f in args.frames.split(",")] if args.frames else None
+    out = sheet.write(load(args.motion), args.out, frames)
+    print(f"wrote {out}")
+    return 0
+
+
 def cmd_compile(args) -> int:
     from titere_motion import compile as compile_mod
     res = compile_mod.compile_target(args.target, args.profile, args.specs_dir, args.out or ".")
@@ -139,6 +148,11 @@ def main(argv=None) -> int:
     g.add_argument("motion")
     g.add_argument("golden")
     g.set_defaults(func=cmd_golden)
+    sh = sub.add_parser("sheet", help="draw an 8-frame stick-figure contact sheet (front and side) as PNG")
+    sh.add_argument("motion", help="compiled motion (titere.compiled/1)")
+    sh.add_argument("--out", required=True, help="PNG file to write")
+    sh.add_argument("--frames", help="comma-separated frames instead of the default eight (e.g. 0,66)")
+    sh.set_defaults(func=cmd_sheet)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

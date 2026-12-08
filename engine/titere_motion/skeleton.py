@@ -188,3 +188,24 @@ def measure_of(target: str):
     m = _SIDED_MEASURE.match(target)
     base = m.group(1) if m else target
     return base if base in MEASURES else None
+
+
+# The shoulder-blade set: a transition whose two keyposes both bound one of these measures (a
+# min or a max) keeps every scapulothoracic DOF within the envelope of its two keyposes' values on
+# its frames (solver rows and the targets gate), so the blades stay where the keyposes set them
+# instead of swinging to a joint limit mid-transition and back.
+SCAPULA_SET_MEASURES = ("scap_retract", "scap_elev")
+SCAPULA_DOFS = ("scap_abduction", "scap_elevation", "scap_upward_rot", "scap_winging")
+
+
+def sets_blades(targets: dict) -> bool:
+    """Whether a keypose's targets ({name: Target or {min, max, ...}}) bound the shoulder-blade set."""
+    for name in SCAPULA_SET_MEASURES:
+        for key in (name, f"{name}.L", f"{name}.R"):
+            t = targets.get(key)
+            if t is None:
+                continue
+            lo, hi = (t.get("min"), t.get("max")) if isinstance(t, dict) else (t.lo, t.hi)
+            if lo is not None or hi is not None:
+                return True
+    return False
