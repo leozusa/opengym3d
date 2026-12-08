@@ -377,3 +377,26 @@ def pull_through_knees(prof="male", n=21):
         frames.append((j, root, {"bar": bar}))
     return custom(prof, frames, contacts=grip_contacts(n), props=BAR60, symmetric=True, slug="pull_through_knees",
                   families=["hinge.barbell_floor", "stance.standing"], bar_path={"kind": "vertical", "over": "midfoot"})
+
+
+# ------------------------------------------------------------------ plank on an exercise mat
+
+MAT = {"mat": {"kind": "mat", "thickness_m": 0.012, "length_m": 2.05, "width_m": 0.82}}
+
+
+@lru_cache(maxsize=None)
+def plank_on_mat(prof="male", n=8, lift=0.0):
+    """The plank of ``plank`` raised onto a 12 mm mat centred under it (mat moved up by
+    ``lift`` above where the palms and toes rest)."""
+    m = build_model(prof, MAT)
+    joints = flat_plank_joints(build_model(prof))
+    pos, quat = plank_root(m, joints)
+    t = MAT["mat"]["thickness_m"]
+    pos = pos + np.array([0.0, 0.0, t])
+    d = m.forward(m.qpos(pos, quat, {**compose.zero_joints(), **joints}))
+    y = 0.5 * (d.site_xpos[m.sites["palm_center.L"]][1] + d.site_xpos[m.sites["toe_tip.L"]][1])
+    mat = (np.array([0.0, y, t + lift]), compose.IDENTITY)
+    contacts = [Contact(f"{site}.{s}", "prop.mat.surface", lock, [(0, n - 1)])
+                for site, lock in (("palm_center", "full"), ("toe_tip", "position")) for s in SIDES]
+    return custom(prof, [(joints, (pos, quat), {"mat": mat}) for _ in range(n)], contacts=contacts, props=MAT,
+                  symmetric=True, slug="plank_on_mat", posture=None, families=["pushup.floor"])

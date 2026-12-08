@@ -187,6 +187,16 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "pad",
                 "normal": (0.0, 0.0, 1.0), "pad_height_m": p["pad_height_m"], "pad_width_m": p["pad_width_m"],
                 "pad_length_m": p["pad_length_m"]}
+    if kind == "mat":
+        missing = [k for k in ("thickness_m", "length_m", "width_m") if k not in cfg]
+        if missing:
+            raise ValueError(f"prop {name}: a mat needs {', '.join(missing)} (from the spec's prop dimensions)")
+        t, ln, w = (float(cfg[k]) for k in ("thickness_m", "length_m", "width_m"))
+        if min(t, ln, w) <= 0:
+            raise ValueError(f"prop {name}: mat dimensions must be positive")
+        geoms = [("surface", "box", (0.0, 0.0, -t / 2), (w / 2, ln / 2, t / 2))]
+        return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "surface",
+                "normal": (0.0, 0.0, 1.0), "pad_height_m": t, "pad_width_m": w, "pad_length_m": ln}
     raise ValueError(f"prop {name}: unknown kind {kind!r}")
 
 
