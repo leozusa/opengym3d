@@ -85,3 +85,23 @@ def test_each_transition_frame_starts_from_the_previous_frame(monkeypatch):
         assert np.array_equal(prev, sol.frames[i - 1]), i
         assert iters == settings.FRAME_ITERS
         assert np.array_equal(out, sol.frames[i]), i
+
+
+def test_a_frame_starting_from_rest_moves_no_faster_than_the_acceleration_cap_allows():
+    """From rest (the two frames before are the same pose) toward an elbow target 40 deg away:
+    the joint speed row alone would let a hinge move 18 deg in one frame (0.9 x 600 deg/s);
+    the P1 acceleration row keeps every hinge within 0.9 x 10 000 deg/s^2 / 30^2 = 10 deg."""
+    from titere_motion.gates.common import th
+    from titere_motion.solver.problem import Target
+
+    p, sol = solved.problem(SLUG), solved.solution(SLUG)
+    s = Solver(p)
+    s.anchors, s.placing = dict(sol.anchors), False
+    top = sol.keyposes["top"]
+    v = sol.measured["top"]["elbow_flex.L"] + 40.0
+    mode = {"targets": [("elbow_flex", Target("elbow_flex", "deg", v=v), v, True)], "prior": top.copy(),
+            "prev": top.copy(), "prev2": top.copy(), "bounds": False, "prior_weight": settings.FRAME_PRIOR_WEIGHT}
+    q = s.solve_pose(top.copy(), mode, settings.FRAME_ITERS)
+    step = np.degrees(np.abs(q[s.hinge_q] - top[s.hinge_q])).max()
+    cap = 0.9 * th("geometry", "joint_acceleration_max_deg_s2") / p.timing.fps ** 2
+    assert 0.5 * cap < step <= cap + 0.05, step

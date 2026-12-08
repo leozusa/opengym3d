@@ -3,6 +3,9 @@
 bone_length           joint-centre distances along each chain stay within 0.5 % of the
                       model's rest lengths (catches a retarget or a solver that stretches)
 joint_speed           no DOF moves faster than the speed cap between frames (a flip or wrap)
+joint_acceleration    no DOF's second difference over the frames exceeds the acceleration
+                      cap (a one-frame pop below the speed cap, a phase starting or stopping
+                      at speed in one frame)
 root_speed/root_turn  the pelvis does not jump or spin between frames
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
 loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
@@ -30,6 +33,22 @@ def bone_length_check(lengths: np.ndarray, rest: np.ndarray, names: list) -> dic
     return check(FAIL if fail.any() else PASS, threshold={"drift_max": lim}, values=per_frame, worst_value=w,
                  worst_frame=wi, fail_mask=fail, unit="fraction", target=f"bone_length:{worst_bone}",
                  priority="P1", residual=None if w is None else w - lim, detail={"worst_bone": worst_bone})
+
+
+def acceleration_check(joints: dict, fps: float) -> dict:
+    """Largest |second difference| x fps^2 of any DOF on each frame (0 on the first and last)."""
+    amax = th("geometry", "joint_acceleration_max_deg_s2")
+    acc = {k: np.abs(np.diff(np.asarray(v, float), 2)) * fps ** 2 for k, v in joints.items()}
+    n = len(next(iter(joints.values())))
+    per = np.zeros(n)
+    if n > 2:
+        per[1:-1] = np.max(np.stack(list(acc.values())), axis=0)
+    fail = per > amax
+    w, wi = argworst(per)
+    dof = max(acc, key=lambda k: acc[k].max() if acc[k].size else 0.0)
+    return check(FAIL if fail.any() else PASS, threshold={"max_deg_s2": amax}, values=per, worst_value=w,
+                 worst_frame=wi, fail_mask=fail, unit="deg/s^2", target=f"trajectory:{dof}", priority="P1",
+                 residual=None if w is None else w - amax, detail={"fastest_dof": dof})
 
 
 def _angle_between_quats(q1, q2) -> float:
@@ -61,6 +80,7 @@ def run(ctx) -> dict:
                                       worst_value=w, worst_frame=wi, fail_mask=fail, unit="deg/s",
                                       target=f"trajectory:{dof}", priority="P1",
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
+        checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = th("geometry", "root_speed_max_m_s")
         w, wi = argworst(rv)
@@ -75,7 +95,7 @@ def run(ctx) -> dict:
                                     values=turn, worst_value=w, worst_frame=wi, fail_mask=turn > tmax, unit="deg/s",
                                     target="trajectory:root", priority="P1", residual=None if w is None else w - tmax)
     else:
-        na.append("joint_speed, root_speed, root_turn: a single frame")
+        na.append("joint_speed, joint_acceleration, root_speed, root_turn: a single frame")
 
     if mo.symmetric:
         smax = th("geometry", "symmetry_max_deg")

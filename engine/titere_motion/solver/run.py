@@ -132,7 +132,7 @@ def solve(problem: Problem) -> Solution:
         measured[kp] = _measured(solver, Q[kp], sorted(names))
 
     frames = []
-    prev = None
+    prev = prev2 = None
     for i in range(tm.n):
         a, bkp, alpha, span = tm.frame(i)
         if alpha >= 1.0:
@@ -151,11 +151,11 @@ def solve(problem: Problem) -> Solution:
                 w = 1.0 if hard else max(float(t.w) for t in base)
                 rows.append((row, Target(row, base[0].unit, v=v, w=None if hard else w), v, hard))
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
-            mode = {"targets": rows, "prior": prior, "prev": prev, "bounds": False,
+            mode = {"targets": rows, "prior": prior, "prev": prev, "prev2": prev2, "bounds": False,
                     "prior_weight": settings.FRAME_PRIOR_WEIGHT}
             q = solver.solve_pose(prev.copy(), mode, settings.FRAME_ITERS)
         frames.append(q)
-        prev = q
+        prev2, prev = prev, q
     sol = Solution(frames=frames, keyposes=Q, anchors=dict(solver.anchors), measured=measured, items=[],
                    diagnostics={"unused_params": problem.unused_params})
     sol.items = audit(solver, sol)
@@ -193,6 +193,11 @@ def audit(solver: Solver, sol: Solution) -> list:
         it["residual"] = max(it["residual"], float(excess))
 
     slip = th("contact", "slip_max_m")
+    vmax = th("geometry", "joint_speed_max_deg_s")
+    amax = th("geometry", "joint_acceleration_max_deg_s2")
+    fps = p.timing.fps
+    joints = np.degrees(np.array([q[solver.hinge_q] for q in sol.frames]))       # (n, hinges)
+    names = solver.model.dof_names
     lo_band = th("contact", "support_height_min_m")
     flat = th("contact", "support_flatness_max_m")
     tol_rom = 2.0
@@ -247,6 +252,14 @@ def audit(solver: Solver, sol: Solution) -> list:
                 j = int(np.argmax(over))
                 if over[j] > 0:
                     add(f"collision:{name}|{solver.geoms[j][1]}", "P0", "m", i, over[j])
+        if i > 0:
+            sp_ = np.abs(joints[i] - joints[i - 1]) * fps
+            for k in np.flatnonzero(sp_ > vmax):
+                add(f"trajectory:joint_speed.{names[k]}", "P1", "deg/s", i, sp_[k] - vmax)
+        if 0 < i < n - 1:
+            ac = np.abs(joints[i + 1] - 2.0 * joints[i] + joints[i - 1]) * fps ** 2
+            for k in np.flatnonzero(ac > amax):
+                add(f"trajectory:joint_acceleration.{names[k]}", "P1", "deg/s^2", i, ac[k] - amax)
         for nm, lo, hi in solver.limits:
             v = float(meas[nm][0])
             if np.isnan(v):

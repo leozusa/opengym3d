@@ -58,6 +58,11 @@
       "basis": "own",
       "note": "a controlled lift stays far below; a larger step between frames is a flip or a wrap"
     },
+    "joint_acceleration_max_deg_s2": {
+      "value": 10000.0,
+      "basis": "own",
+      "note": "second difference of each DOF over the frames (deg / frame^2 x fps^2): a sanity cap, not a technique limit. A controlled lift with a minimum-jerk phase peaks at 5.77 x range / duration^2 (150 deg in 0.4 s: about 5400 deg/s^2); 10 000 deg/s^2 is the speed cap reached from rest in 60 ms (two frames at 30 fps). It catches one-frame pops of 6-20 deg that the speed cap lets through and a phase that starts or stops at more than about 330 deg/s in one frame"
+    },
     "root_speed_max_m_s": {
       "value": 2.0,
       "basis": "own"

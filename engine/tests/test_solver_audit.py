@@ -63,3 +63,18 @@ def test_an_unmet_weighted_target_is_a_non_blocking_p5_item():
     assert it["unit"] == "m" and it["residual"] > 0.0
     assert all(x["blocking"] is False for x in items) and all(x["priority"] == "P5" for x in items)
     assert not [x for x in items if x["target"] == "target:bottom.elbow_flex"]      # met within tolerance
+
+
+def test_a_one_frame_pop_is_an_unmet_trajectory_row():
+    """An elbow popping 8 deg for one frame and back: joint speed 240 deg/s is under the cap,
+    its acceleration (14 400 deg/s^2) is not: a P1 item on that frame."""
+    s = pushup_solver()
+    q = solved.solution().keyposes["top"].copy()
+    sol = frames_of(s, q, n=5)
+    for side in ("L", "R"):
+        sol.frames[2][s.model.qadr[f"elbow_flex.{side}"]] += np.radians(8.0)
+    items = run.audit(s, sol)
+    acc = [it for it in items if it["target"] == "trajectory:joint_acceleration.elbow_flex.L"]
+    assert acc and acc[0]["priority"] == "P1" and acc[0]["blocking"] and acc[0]["frame_ranges"] == [[2, 2]]
+    assert abs(acc[0]["residual"] - (16.0 * 900.0 - 10000.0)) < 1.0
+    assert not [it for it in items if it["target"].startswith("trajectory:joint_speed.")]

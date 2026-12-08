@@ -13,7 +13,8 @@ can never undo them; hqp.solve):
        deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
        collision gate allows (less a 2 mm margin), plates not into the floor
   P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
-       included), joint speed under the geometry gate's cap between frames
+       included), joint speed and joint acceleration under the geometry gate's caps between
+       frames (each at 90 % of its cap)
   P2   centre of mass of body and held props inside the support polygon by the balance
        gate's margin (plus a buffer), CoM over the midfoot when the spec asks for it
   P3   first bilateral symmetry of symmetric specs and the alignment the posture declares
@@ -476,6 +477,17 @@ class Solver:
                 G[2 * k, dof], r[2 * k] = 1.0, (dprev[k] - step) * DEG
                 G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (-step - dprev[k]) * DEG
             out.append(Rows("P1", "le", G * ANG, r * ANG, "trajectory:joint_speed"))
+            # joint acceleration: the second difference with the two frames before
+            prev2 = mode.get("prev2")
+            if prev2 is not None:
+                step2 = th("geometry", "joint_acceleration_max_deg_s2") / self.p.timing.fps ** 2 * 0.9
+                dd = np.degrees(q[self.hinge_q] - 2.0 * prev[self.hinge_q] + prev2[self.hinge_q])
+                G = np.zeros((2 * len(self.hinge_dof), nv))
+                r = np.zeros(2 * len(self.hinge_dof))
+                for k, dof in enumerate(self.hinge_dof):
+                    G[2 * k, dof], r[2 * k] = 1.0, (dd[k] - step2) * DEG
+                    G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (-step2 - dd[k]) * DEG
+                out.append(Rows("P1", "le", G * ANG, r * ANG, "trajectory:joint_acceleration"))
         return out
 
     def support_points(self, b) -> np.ndarray:
