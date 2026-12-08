@@ -53,6 +53,36 @@ def test_a_param_the_solver_does_not_use_is_reported_not_ignored():
     assert p.unused_params == ["tempo_hint"]
 
 
+def test_a_param_marked_descriptive_is_listed_not_blocking():
+    """A param the solver does not apply blocks qa_green unless the spec marks it purely
+    descriptive (design 5.3: nothing unmet is silent): then it is listed apart, never dropped."""
+    def edit(d):
+        d["params"]["tempo_hint"] = {"v": 2, "unit": "s", "descriptive": True}
+        d["params"]["cue"] = {"text": "brace", "descriptive": True}
+        d["params"]["hand_path"] = {"kind": "arc", "lead": {"v": 0.8, "unit": "ratio", "descriptive": True}}
+    p = build("example_pushup", edit=edit)
+    assert p.unused_params == ["hand_path"]                 # the object itself is not descriptive
+    assert p.descriptive_params == ["cue", "hand_path.lead", "tempo_hint"]
+
+
+def test_a_field_marked_descriptive_inside_a_kept_bar_path_is_listed_apart():
+    def edit(d):
+        d["params"]["bar_path"]["forward_of_ankle"] = {"v": 0.05, "unit": "H", "descriptive": True}
+    p = build("example_deadlift", edit=edit)
+    assert p.unused_params == [] and p.descriptive_params == ["bar_path.forward_of_ankle"]
+    assert p.bar_path == {"kind": "vertical", "over": "midfoot"}
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["params"]["grip"].update({"descriptive": True}),
+    lambda d: d["params"]["grip"]["half_width"].update({"descriptive": True}),
+    lambda d: d["params"]["stance_width"].update({"descriptive": True}),
+], ids=["object", "field", "quantity"])
+def test_a_param_marked_descriptive_that_the_solver_applies_is_refused(edit):
+    with pytest.raises(pm.ProblemError, match="marked descriptive, but the solver applies"):
+        build("example_deadlift", edit=edit)
+
+
 def test_a_contact_listed_for_some_keyposes_is_active_on_their_frames_only():
     """Active on the holds of its keyposes and on the last frame of a transition into one of them
     (that frame is the keypose); released on the first frame of a transition out of them."""
@@ -279,3 +309,42 @@ def test_the_bound_of_a_weighted_target_is_a_hard_row():
     rows = s.rows(q, {"kp": "floor", "targets": [("trunk_incl", t, t.v, t.hard)], "prior": q})
     mine = [(r.level, r.kind) for r in rows if r.name == "target:floor.trunk_incl"]
     assert ("objective", "eq") in mine and ("P3", "le") in mine
+
+
+def test_the_fields_of_a_bench_j_are_applied_in_metres():
+    """A bench J's optional fields are solver input, not ignored params: where each end lies along
+    the body (H or m, toward the feet of the shoulder joints) and the arc between them."""
+    def edit(d):
+        d["params"]["bar_path"]["bottom_toward_feet_of_shoulder"] = {"v": 0.09, "unit": "H"}
+        d["params"]["bar_path"]["top_toward_feet_of_shoulder"] = {"v": 0.05, "unit": "m"}
+    p = build("example_bench_press", "female", edit=edit)
+    assert p.unused_params == []
+    assert p.bar_path == {"kind": "j_curve", "bottom": "lower_sternum", "top": "over_shoulder",
+                          "top_toward_feet_of_shoulder_m": pytest.approx(0.05),
+                          "bottom_toward_feet_of_shoulder_m": pytest.approx(0.09 * 1.68),
+                          "horizontal_exponent": pytest.approx(0.75)}
+    with pytest.raises(pm.ProblemError, match="horizontal_exponent"):
+        build("example_bench_press", edit=lambda d: d["params"]["bar_path"]["horizontal_exponent"].update(v=0))
+    p = build("example_bench_press", edit=lambda d: d["params"]["bar_path"].update(lead={"v": 1, "unit": "H"}))
+    assert p.unused_params == ["bar_path.lead"]
+
+
+def test_the_ends_of_a_bench_j_are_placed_where_its_fields_say():
+    """Keyposes only (no frames): the top over the shoulders less its offset toward the feet; the
+    bottom on the chest (gap 0) at its offset toward the feet of the shoulder joints."""
+    from titere_motion.solver import run
+    off_top, off_bottom = 0.03, 0.09
+    p = build("example_bench_press", edit=lambda d: d["params"]["bar_path"].update(
+        top_toward_feet_of_shoulder={"v": off_top, "unit": "H"},
+        bottom_toward_feet_of_shoulder={"v": off_bottom, "unit": "H"}))
+    s = Solver(p)
+    Q = run.solve_keyposes(s)
+    H = p.model.profile.stature_m
+    rb = p.model.props["bar"].data["geoms"][0][3]
+    for kp, off in (("top", off_top), ("bottom", off_bottom)):
+        s.set_active(run.keypose_active(p, kp))
+        b = s.kin.batch(Q[kp], perturb=False)
+        at = measures.bench_bar(p.model, b.xpos, b.xmat, s.grip_frame(b)[0], rb)
+        assert at["along"][0] == pytest.approx(-off * H, abs=0.003), kp
+        if kp == "bottom":
+            assert abs(at["gap"][0]) < 0.003

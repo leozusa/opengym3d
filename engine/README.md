@@ -23,6 +23,7 @@ uv run python -m titere_motion check examples/motions/squat_male.json   # QA gat
 uv run python -m titere_motion golden save examples/motions/squat_male.json /tmp/squat.golden.json
 uv run python -m titere_motion compile example_pushup --profile female --out /tmp/out     # exit 0: qa_green
 uv run python -m titere_motion compile examples/infeasible/specs/fail_lean.json --profile male --out /tmp/out   # exit 4
+uv run python -m titere_motion sheet /tmp/out/example_pushup.female.compiled.json --out /tmp/pushup.png   # contact sheet
 ```
 
 Numeric work is light (one 3 s rep at 30 fps checks in about 0.2 s and
@@ -182,8 +183,9 @@ git submodule update --init --checkout engine/private
 * `examples/specs/example_pushup.json` — the `pushup.floor@1` template's values at
   the controlled tempo; compiles qa_green for both profiles.
 * Capability examples, each compiling qa_green for both profiles (`tests/test_capabilities.py`):
-  `example_bench_press` (flat bench, supine seed, back and sacrum on the pad, the bar from over
-  the shoulders to the lower sternum: `bar_path` j_curve),
+  `example_bench_press` (flat bench, supine seed, back and sacrum on the pad, the bar from a lockout
+  0.02 H toward the feet of the shoulders to the lower sternum along a slight arc: `bar_path` j_curve
+  with `top_toward_feet_of_shoulder` and `horizontal_exponent`),
   `example_back_squat` (bar resting on the upper back and held in both hands),
   `example_glute_bridge` (supine floor seed, the sacrum on the floor in the bottom keypose only),
   `example_overhead_press` (standing barbell from the front rack),
@@ -298,7 +300,7 @@ versions stay as published.
 | `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis), a locked grip slips <= 5 mm (along the axis, and the hand's roll about it as an arc on the grip surface); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, every patch point over the pad (1 cm edge tolerance); lock `full` fixes position and orientation: every patch point in that band, the patch flat (its point heights within 5 mm of each other on every frame, so a heel lifted from the first frame fails) and within 5 mm of where the contact started in any direction; lock `position` lets the patch pivot, its site slips <= 5 mm; load-bearing contact on a movable prop without a grip (bar on the upper back): closest patch point within [-1.0, +1.5] cm of the prop part, locked points slip <= 5 mm on the prop |
 | `rom` | every degree measure, both sides, measured from frames: anatomical limit (FAIL beyond 2 deg; `palm_support` condition while the palm bears weight on the floor or a static pad), technique windows as corridors over every frame of their phases (WARN; a hold stays in its keypose's window, a transition in the envelope of the windows it leaves and enters), knee valgus over 10 deg (FAIL in loaded squats and hinges, WARN elsewhere) |
 | `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), joint acceleration <= 10 000 deg/s^2 (one-frame pops under the speed cap, a phase starting or stopping at speed in one frame), root speed (2 m/s) and turn (600 deg/s), root acceleration <= 30 m/s^2 and root angular acceleration <= 10 000 deg/s^2 (a pelvis popping or thrashing with the feet locked), bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
-| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails); with the spec's `balance {com_over: midfoot, tol_H}` (carried by the compiled motion) and both soles on the floor, that centre of mass within tol_H x stature of the midfoot, horizontally (FAIL P2); barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
+| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails); with the spec's `balance {com_over: midfoot, tol_H}` (carried by the compiled motion) and both soles on the floor, that centre of mass within tol_H x stature of the midfoot, horizontally (FAIL P2); barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H; a bench J (`j_curve`, keyposes `top` and `bottom`) judged on the frames: the bar's place along the body at its ends (from the midpoint of the shoulder joints, by the declared offsets; else over the shoulders at the top and level with the xiphoid at the bottom) and its arc between them within 0.03 H (`bar_path.<bar>`, P3), and on the bottom keypose the bar resting on the chest proxy, its gap within the contact band [-1.0, +1.5] cm (`bar_chest.<bar>`, P0: neither above the chest nor into it) |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact, a barbell part into a thigh or shank proxy at all (0 overlap, whatever is scheduled: project QA policy), props below the floor |
 | `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force; 1 % of the body's CoM height on that frame x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
 | `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a weighted P3 item that does not block) |
@@ -463,7 +465,14 @@ at their end stop and the bar 7 cm ahead of the midfoot, and the frames snapped 
 bench, keyposes `top` and `bottom`): on `bottom` the bar rests on the chest proxy level with the
 xiphoid, on `top` it is over the shoulder joints (P3 keypose rows and audit); the bottom starts
 from the arms refitted to hold the bar there; between them the bar's centre follows the eased
-straight line. Its other fields are not used (and block, see Compile).
+straight line. Optional fields: `top_toward_feet_of_shoulder` and `bottom_toward_feet_of_shoulder`
+(`H` or `m`) put that end's bar centre so far toward the feet of the midpoint of the shoulder
+joints along the body (the bottom still resting on the chest: the offset replaces the xiphoid
+level); `horizontal_exponent` (`ratio`, positive) bends the line into an arc, the bar's progress
+along the body being its progress in height (0 at the top, 1 at the bottom) to that power, the
+same path down and up (below 1 the bar leads toward the chest on the way down). The balance gate
+judges the ends, the arc and the bar on the chest on the frames. Its other fields are not used
+(and block, see Compile).
 
 A contact listed for some keyposes (`phase: [kp, ...]`) is active on the hold frames of
 those keyposes, on the last frame of a transition into one of them and on every frame of
@@ -505,6 +514,7 @@ only a weighted target does not block.
 
 ```sh
 uv run python -m titere_motion compile <slug|path> --profile male|female [--specs-dir DIR] [--out DIR]
+uv run python -m titere_motion sheet <compiled.json> --out <png> [--frames 0,66]
 ```
 
 writes `<slug>.<profile>.compiled.json` (the motion), `<slug>.<profile>.qa.json`
@@ -513,10 +523,28 @@ does not use, the measured keypose values, the contact anchors) and, when
 something is unmet, `<slug>.<profile>.infeasible.json` (`titere.infeasible/1`;
 written with status FEASIBLE when only weighted targets are unmet).
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not meet a blocking row of
-the spec, or the spec declares a param the solver does not apply: a blocking P3 item
-`param:<name>`, so a motion that ignores part of its spec is never qa_green, and the QA
-report's `qa_green` is false whenever a solver item blocks); 2 not green otherwise (the solver met its rows but a gate fails on what
+the spec, or the spec declares a param the solver does not apply and does not mark descriptive:
+a blocking P3 item `param:<name>`, so a motion that ignores part of its spec is never qa_green,
+and the QA report's `qa_green` is false whenever a solver item blocks); 2 not green otherwise (the solver met its rows but a gate fails on what
 it does not model, e.g. the inertial part of the joint torque). Weighted items never change the exit code.
+**Descriptive params.** A param that documents the exercise without driving the motion (a cue, a
+reference measurement) is marked `"descriptive": true`: on a quantity (`{"v": 0.1, "unit": "H",
+"descriptive": true}`), on an object param (`{"text": "...", "descriptive": true}`, the whole
+object) or on one field of one (`bar_path.<field>`). The solver does not apply it and lists it in
+the QA report's `solver.descriptive_params` and in the compile summary, so the reviewer sees it;
+it does not block. Every other param the solver does not apply blocks (`param:<name>`). A param
+marked descriptive that the solver does apply is refused (exit 1: the mark would hide what
+shapes the motion), and only params may carry the mark (a prop's fields shape the model).
+
+**Contact sheet.** `sheet` draws a compiled motion as an 8-frame stick figure (frame 0, every
+keypose reached, then the frames farthest from those chosen; `--frames` picks others) in two
+rows, front (camera on -Y) and side (camera on -X, the subject's right), orthographic at one
+scale: the collision proxies coloured by side (left blue, right red), the skeleton through the
+joint centres, the props (plates see-through), the floor, a stand under a bench pad (drawn for
+orientation only), the active contact sites (green) and the path of every movable prop's centre
+over the rep (orange). Pure numpy and zlib: the same motion gives the same bytes. Builders and
+reviewers look at it next to the QA report: gates passing is not the same as correct form.
+
 A tempo too fast to sample (a phase shorter than one frame) has no motion: the
 compile writes only the INFEASIBLE report, with a blocking P1 `trajectory:tempo`
 item, and exits 4. A spec the solver cannot compile at all is an error (exit 1).
@@ -549,8 +577,8 @@ pronation window (P4 coupling). Any other orientation is refused, never dropped.
 Not supported yet (the compile stops with a clear error): two contacts on one site, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
 more than one static pad, props other than barbell, dumbbell, mat and bench. A bar path
-other than vertical over the midfoot, and fields of it beyond `kind` and `over`, are
-listed as params the solver does not use.
+other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
+are listed as params the solver does not use.
 
 A barbell resting on the upper back (`upper_back` on `prop.bar.shaft`, lock `full`) uses
 the bearing patch of `upper_back` (`model_geometry@2` `contact_patches.upper_back_bar`: the

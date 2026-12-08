@@ -365,3 +365,54 @@ def test_a_target_undefined_in_one_keypose_has_no_path_on_the_frames():
         for row, t, v, hard in md["targets"]:
             assert v is None or np.isfinite(v), row
             assert not row.startswith("shoulder_plane"), row
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_bench_press_bar_keeps_the_declared_lockout_offset_and_arc(profile):
+    """The example's J fields reach the motion: locked out 0.02 H toward the feet of the shoulder
+    joints, and between the ends the bar's progress along the body is its progress in height to
+    the power 0.75 (a slight arc, ahead of the straight line on the way down), as the balance gate
+    judges it."""
+    from titere_motion import measures
+    res = compiled("example_bench_press", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    H = ctx.model.profile.stature_m
+    bar = np.asarray(mo.prop_poses["bar"][0])
+    at = measures.bench_bar(ctx.model, ctx.xpos, ctx.xmat, bar, ctx.model.props["bar"].data["geoms"][0][3])
+    kf = mo.keypose_frames()
+    assert at["along"][kf["top"][0]] == pytest.approx(-0.02 * H, abs=0.003)
+    t, b = kf["top"][0], kf["bottom"][0]
+    mid = [i for i in range(t, b) if 0.3 < (bar[t, 2] - bar[i, 2]) / (bar[t, 2] - bar[b, 2]) < 0.7]
+    assert mid
+    for i in mid:
+        depth = (bar[t, 2] - bar[i, 2]) / (bar[t, 2] - bar[b, 2])
+        want = bar[t, 1] + depth ** 0.75 * (bar[b, 1] - bar[t, 1])
+        assert bar[i, 1] == pytest.approx(want, abs=0.005)
+        assert abs(bar[i, 1] - (bar[t, 1] + depth * (bar[b, 1] - bar[t, 1]))) > 0.002   # not the straight line
+    checks = res.qa["gates"]["balance"]["checks"]
+    assert checks["bar_path.bar"]["status"] == "PASS" and checks["bar_path.bar"]["threshold"]["kind"] == "j_curve"
+    assert checks["bar_chest.bar"]["status"] == "PASS" and abs(checks["bar_chest.bar"]["worst"]) <= 0.003
+
+
+def test_the_balance_gate_fails_a_bench_bar_off_the_chest_or_off_its_path():
+    """The gate judges the J on the frames, not the solver's word: a bar held 5 cm above the chest
+    at the bottom fails bar_chest (P0); a bar 10 cm off its arc mid-descent fails bar_path."""
+    import copy
+    from titere_motion.gates import balance
+    mo = compiled("example_bench_press", "male").motion
+    kf = mo.keypose_frames()
+    lifted = copy.deepcopy(mo)
+    pos = np.array(lifted.prop_poses["bar"][0])
+    pos[kf["bottom"], 2] += 0.05
+    lifted.prop_poses["bar"] = (pos, lifted.prop_poses["bar"][1])
+    g = balance.run(Context(lifted))
+    assert g["checks"]["bar_chest.bar"]["status"] == "FAIL"
+    assert g["checks"]["bar_chest.bar"]["worst"] > 0.03          # the chest curves away under the bar
+    off = copy.deepcopy(mo)
+    pos = np.array(off.prop_poses["bar"][0])
+    i = (kf["top"][0] + kf["bottom"][0]) // 2 + 10
+    pos[i, 1] += 0.10
+    off.prop_poses["bar"] = (pos, off.prop_poses["bar"][1])
+    g = balance.run(Context(off))
+    assert g["checks"]["bar_path.bar"]["status"] == "FAIL" and g["checks"]["bar_path.bar"]["worst_frame"] == i

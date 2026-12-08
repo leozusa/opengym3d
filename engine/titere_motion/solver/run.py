@@ -496,10 +496,17 @@ def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
     d = model.forward(q)
     body, a, _, r = measures_mod.chest_points(model)
     rb = model.props[solver.bar].data["geoms"][0][3]
-    # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y)
-    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - float(a[2]) ** 2, 0.0)))
     R = d.xmat[body].reshape(3, 3)
-    centre = d.xpos[body] + R @ np.array([0.0, y, 0.0])
+    # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y);
+    # with bottom_toward_feet_of_shoulder, at that distance toward the feet of the shoulder joints
+    # (lying on the bench the thorax axis is the body's long axis)
+    z = 0.0
+    off = (solver.p.bar_path or {}).get("bottom_toward_feet_of_shoulder_m")
+    if off is not None:
+        sh = 0.5 * (d.xpos[model.segments["humerus.L"]] + d.xpos[model.segments["humerus.R"]])
+        z = float((R.T @ (sh - d.xpos[body]))[2]) - off
+    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - (float(a[2]) - z) ** 2, 0.0)))
+    centre = d.xpos[body] + R @ np.array([0.0, y, z])
     hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
     joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     joints.update(_fit_arms(solver, joints, q[0:3].copy(), q[3:7].copy(), centre + hw * R[:, 0]))
@@ -573,7 +580,8 @@ def solve(problem: Problem) -> Solution:
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
     sol = Solution(frames=frames, keyposes=Q, anchors=dict(solver.anchors), measured=measured, items=[],
-                   diagnostics={"unused_params": problem.unused_params, "frame_targets": frame_targets,
+                   diagnostics={"unused_params": problem.unused_params,
+                                "descriptive_params": problem.descriptive_params, "frame_targets": frame_targets,
                                 "anchored_at": dict(solver.anchored_at), "frame_priors": frame_priors,
                                 "vias": {f"{a}>{b}": (al, qs) for (a, b), (al, qs, _) in solver.vias.items()}})
     sol.items = audit(solver, sol)
@@ -756,12 +764,20 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         if j_curve and {a, bkp} == {"top", "bottom"}:
             # between the ends of a bench J the bar's centre follows the eased straight line from one
             # end to the other in the sagittal plane (hard): a blend of the arms' joints moved it at a
-            # very uneven speed (the plane of elevation turns about 110 deg)
+            # very uneven speed (the plane of elevation turns about 110 deg). With a horizontal
+            # exponent the line bends into a slight arc: the progress along the body (y) is the
+            # progress in height (the depth, 0 at the top, 1 at the bottom) to that power, the same
+            # path down and up
             have = {r[0] for r in rows}
+            ex = problem.bar_path.get("horizontal_exponent")
             for k, axis in ((1, "y"), (2, "z")):
                 row = f"prop.{solver.bar}.{axis}"
                 if row not in have:
-                    v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                    if ex is None or k == 2:
+                        v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                    else:
+                        depth = alpha if bkp == "bottom" else 1.0 - alpha
+                        v = float(bar_at["top"][k] + depth ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
                     rows.append((row, Target(row, "m", v=v), v, True))
         if via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]

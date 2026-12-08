@@ -6,8 +6,9 @@ writes, in --out (default: the current directory):
 
     <slug>.<profile>.compiled.json     titere.compiled/1 (the motion; canonical JSON)
     <slug>.<profile>.qa.json           titere.qa/1 report of every gate, plus the solver's own
-                                       audit ("solver": unmet rows, unused params, the measured
-                                       keypose values, the anchors of the contacts); qa_green
+                                       audit ("solver": unmet rows, unused params, params marked
+                                       descriptive, the measured keypose values, the anchors of
+                                       the contacts); qa_green
                                        only when every gate passes and no solver item blocks
     <slug>.<profile>.infeasible.json   titere.infeasible/1, only when something is unmet: the
                                        solver's items (what it could not satisfy, gate "solver")
@@ -18,8 +19,8 @@ writes, in --out (default: the current directory):
 
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not satisfy a blocking row of the
 spec: a contact, a limit, a trajectory cap, balance, joint torque, symmetry, the posture or a
-hard target, at its priority; or the spec declares a param the solver does not apply, a P3
-item ``param:<name>``); 2 not green otherwise (the solver met its rows but a gate it
+hard target, at its priority; or the spec declares a param the solver does not apply and does
+not mark descriptive, a P3 item ``param:<name>``); 2 not green otherwise (the solver met its rows but a gate it
 does not model fails, e.g. the full inverse dynamics or contact-force equilibrium, or a gate
 disagrees with it). Weighted items never change the exit code.
 
@@ -109,6 +110,7 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     rep["solver"] = {
         "items": sol.items,
         "unused_params": sol.diagnostics.get("unused_params", []),
+        "descriptive_params": sol.diagnostics.get("descriptive_params", []),
         "measured": {kp: {k: round(v, 6) for k, v in sorted(m.items())} for kp, m in sorted(sol.measured.items())},
         "anchors": {k: [[round(float(x), 6) for x in row] for row in (v.reshape(-1, 3))]
                     for k, v in sorted(sol.anchors.items())},
@@ -157,6 +159,9 @@ def summary(res: CompileResult) -> str:
                      f"{items[0]['priority']} {items[0]['target']}")
     if res.qa["solver"]["unused_params"]:
         lines.append(f"  params not used by the solver: {', '.join(res.qa['solver']['unused_params'])}")
+    if res.qa["solver"].get("descriptive_params"):
+        lines.append("  params marked descriptive (not applied, not blocking): "
+                     f"{', '.join(res.qa['solver']['descriptive_params'])}")
     lines.append(f"  exit {res.exit_code}: " + {0: "qa_green", 2: "not green", 4: "INFEASIBLE"}[res.exit_code])
     for k, p in sorted(res.files.items()):
         lines.append(f"  wrote {p}")

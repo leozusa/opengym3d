@@ -869,24 +869,21 @@ class Solver:
 
     def j_curve_offsets(self, b, kp: str) -> np.ndarray:
         """(B, k) how far the bar is from the end of its bench J on keypose kp (m): on 'bottom', its
-        centre's height along the thorax above the xiphoid's level and its gap to the chest proxy's
-        surface (resting on it); on 'top', its centre's distance along the body's long axis
-        (horizontal) from the midpoint of the shoulder joints (over them)."""
+        gap to the chest proxy's surface (resting on it) and either its centre's place along the
+        body (``bottom_toward_feet_of_shoulder``: that far toward the feet of the midpoint of the
+        shoulder joints) or, without it, its height along the thorax above the xiphoid's level; on
+        'top', its centre's place along the body's long axis (horizontal) from the midpoint of the
+        shoulder joints: over them, or ``top_toward_feet_of_shoulder`` toward the feet."""
+        bp = self.p.bar_path or {}
         c = self.grip_frame(b)[0]
+        at = measures_mod.bench_bar(self.model, b.xpos, b.xmat, c, self.model.props[self.bar].data["geoms"][0][3])
         if kp == "bottom":
-            body, a, e, r = measures_mod.chest_points(self.model)
-            R = b.xmat[:, body].reshape(-1, 3, 3)
-            local = np.einsum("bji,bj->bi", R, c - b.xpos[:, body])
-            ab = e - a
-            u = np.clip((local - a) @ ab / (ab @ ab), 0.0, 1.0)
-            gap = np.linalg.norm(local - (a[None] + u[:, None] * ab[None]), axis=1) - r - \
-                self.model.props[self.bar].data["geoms"][0][3]
-            return np.stack([local[:, 2], gap], axis=1)
-        sh = 0.5 * (b.xpos[:, self.model.segments["humerus.L"]] + b.xpos[:, self.model.segments["humerus.R"]])
-        ax = b.xmat[:, self.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 2].copy()
-        ax[:, 2] = 0.0
-        ax /= np.maximum(np.linalg.norm(ax, axis=1, keepdims=True), 1e-9)
-        return np.sum((c - sh) * ax, axis=1)[:, None]
+            if "bottom_toward_feet_of_shoulder_m" in bp:
+                return np.stack([at["along"] + bp["bottom_toward_feet_of_shoulder_m"], at["gap"]], axis=1)
+            return np.stack([at["level"], at["gap"]], axis=1)
+        if "top_toward_feet_of_shoulder_m" in bp:
+            return (at["along"] + bp["top_toward_feet_of_shoulder_m"])[:, None]
+        return at["along"][:, None]
 
     def _style_rows(self, q, b, meas, mode) -> list:
         out = []

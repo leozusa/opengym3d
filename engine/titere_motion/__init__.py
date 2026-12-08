@@ -9,4 +9,4 @@ it came from; `hashing.motion_key` names the result; `semantic` and `schema`
 check it; `skeleton` and `tables` hold the canonical anatomy it is measured on.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"

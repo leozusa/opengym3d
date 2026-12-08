@@ -37,17 +37,36 @@
       },
       "additionalProperties": false
     },
+    "descriptive": {
+      "description": "Marks a param (a quantity or an object of fields) as purely descriptive: it documents the exercise and does not drive the motion. The solver lists it in the QA report instead of blocking on it, and refuses the spec if it does apply it.",
+      "const": true
+    },
+    "param_quantity": {
+      "description": "A quantity in params: a quantity that may be marked descriptive.",
+      "type": "object",
+      "required": ["v", "unit"],
+      "properties": {
+        "v": {"type": "number"},
+        "unit": {"$ref": "#/$defs/unit"},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "by_profile": {"$ref": "#/$defs/quantity/properties/by_profile"},
+        "descriptive": {"$ref": "#/$defs/descriptive"}
+      },
+      "additionalProperties": false
+    },
     "param": {
       "anyOf": [
         {"type": "number"},
         {"type": "string"},
         {"type": "boolean"},
-        {"$ref": "#/$defs/quantity"},
+        {"$ref": "#/$defs/param_quantity"},
         {
           "type": "object",
           "minProperties": 1,
           "not": {"anyOf": [{"required": ["v"]}, {"required": ["unit"]}]},
           "propertyNames": {"$ref": "#/$defs/ident"},
+          "properties": {"descriptive": {"$ref": "#/$defs/descriptive"}},
           "additionalProperties": {"$ref": "#/$defs/param"}
         }
       ]

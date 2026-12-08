@@ -393,3 +393,10 @@ def test_overlay_file_outside_the_spec_root_is_the_one_checked(make_root, tmp_pa
                         [make_op(path="/keyposes/bottom/targets/knee_flex", value=171)])
     rep = validate_file(probe, [SpecRoot(spec_root)])
     assert "keypose 'bottom': knee_flex 171 is outside the anatomical limit [-5, 150] deg" in rep.errors, rep.errors
+
+
+def test_only_a_param_may_be_marked_descriptive():
+    props = {"bar": {"kind": "barbell", "mass": {"v": 40, "unit": "kg", "descriptive": True}}}
+    assert any("only a param may be marked descriptive" in e for e in errs(full(props=props)))
+    params = dict(full()["params"], cue_depth={"v": 0.1, "unit": "H", "descriptive": True})
+    assert errs(full(params=params)) == []

@@ -12,7 +12,11 @@ com_midfoot    when the motion carries the spec's balance {com_over: midfoot, to
                frame (the solver keeps it as a P2 row); beyond it is FAIL, P2
 bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
 bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
-               0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held
+               0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held;
+               with a bench J (kind j_curve, keyposes top and bottom), its place along the body
+               at the ends and its arc between them within 0.03 H (see _j_curve)
+bar_chest.<p>  with a bench J, the bar rests on the chest on the bottom keypose: its gap to the
+               chest proxy within the contact height band [-1.0, +1.5] cm (P0)
 """
 
 from __future__ import annotations
@@ -159,6 +163,65 @@ def run(ctx) -> dict:
                                                  values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m",
                                                  target=f"prop.{p.name}.path", priority="P3",
                                                  residual=None if w is None else w - tol)
+        elif bp.get("kind") == "j_curve" and {"top", "bottom"} <= set(mo.keypose_frames()):
+            checks.update(_j_curve(ctx, p, bp, tol))
         else:
             na.append(f"bar_path.{p.name}: no checkable bar_path declared ({bp.get('kind', 'none')})")
     return gate(checks, na)
+
+
+def _j_curve(ctx, p, bp: dict, tol: float) -> dict:
+    """A bench J judged on the frames (the solver's rows are not trusted): on the keyposes 'top'
+    and 'bottom' the bar centre's place along the body (from the midpoint of the shoulder joints;
+    toward the feet by the declared offsets, else over the shoulders at the top and level with the
+    xiphoid at the bottom) within the bar path tolerance; between them, while held, its place
+    along the body within that tolerance of the declared path (progress along the body = progress
+    in height to the horizontal exponent, 1 when absent); on the bottom keypose its gap to the
+    chest proxy within the contact height band (resting on the chest: neither above it nor into
+    it)."""
+    from titere_motion import measures
+    mo = ctx.motion
+    n = mo.n
+    kf = mo.keypose_frames()
+    centre = ctx.xpos[:, p.body]
+    at = measures.bench_bar(ctx.model, ctx.xpos, ctx.xmat, centre, p.data["geoms"][0][3])
+    held = np.array([p.name in held_props(ctx, i) for i in range(n)])
+    dev = np.full(n, np.nan)
+    top_off = bp.get("top_toward_feet_of_shoulder_m", 0.0)
+    for i in kf["top"]:
+        dev[i] = abs(at["along"][i] + top_off)
+    for i in kf["bottom"]:
+        dev[i] = abs(at["along"][i] + bp["bottom_toward_feet_of_shoulder_m"]) \
+            if "bottom_toward_feet_of_shoulder_m" in bp else abs(at["level"][i])
+    t0, b0 = kf["top"][0], kf["bottom"][0]
+    ex = bp.get("horizontal_exponent", 1.0)
+    zt, zb, yt, yb = centre[t0, 2], centre[b0, 2], centre[t0, 1], centre[b0, 1]
+    ends = set(kf["top"]) | set(kf["bottom"])
+    for i in range(n):
+        if i in ends or not held[i] or abs(zt - zb) < 1e-9:
+            continue
+        depth = float(np.clip((zt - centre[i, 2]) / (zt - zb), 0.0, 1.0))
+        dev[i] = abs(centre[i, 1] - (yt + depth ** ex * (yb - yt)))
+    bad = ~np.isnan(dev) & (dev > tol)
+    w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
+    out = {f"bar_path.{p.name}": check(
+        FAIL if bad.any() else PASS, threshold={"tolerance_m": tol, "kind": "j_curve", "horizontal_exponent": ex,
+                                                "top_toward_feet_of_shoulder_m": top_off,
+                                                **({"bottom_toward_feet_of_shoulder_m":
+                                                    bp["bottom_toward_feet_of_shoulder_m"]}
+                                                   if "bottom_toward_feet_of_shoulder_m" in bp else
+                                                   {"bottom": "level with the xiphoid"})},
+        values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m", target=f"prop.{p.name}.path",
+        priority="P3", residual=None if w is None else w - tol)}
+    lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
+    gap = np.full(n, np.nan)
+    for i in kf["bottom"]:
+        gap[i] = at["gap"][i]
+    off = np.where(np.isnan(gap), -np.inf, np.maximum(lo - gap, gap - hi))
+    bad = off > 0
+    w, wi = argworst(off)
+    out[f"bar_chest.{p.name}"] = check(
+        FAIL if bad.any() else PASS, threshold={"min_m": lo, "max_m": hi, "keypose": "bottom"}, values=gap,
+        worst_value=None if wi is None else float(gap[wi]), worst_frame=wi, fail_mask=bad, unit="m",
+        target=f"prop.{p.name}.chest", priority="P0", residual=None if w is None else max(w, 0.0))
+    return out
