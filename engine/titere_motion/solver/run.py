@@ -1506,7 +1506,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
-                          balance=_balance_of(problem))
+                          balance=_balance_of(problem), calibration=model.calibration)
 
 
 def _balance_of(problem: Problem):

@@ -17,7 +17,8 @@ One rep of one exercise for one profile, sampled at a fixed rate:
       "contacts": [{"site": "sole.L", "on": "floor", "lock": "full", "frames": [[0, 89]]}, ...],
       "phases": [{"name": "hold", "keypose": "lockout", "frames": [0, 6]},
                  {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
-      "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}}   # optional
+      "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}},  # optional
+      "calibration": "mpfb2@1"                                   # optional, see below
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
@@ -28,6 +29,9 @@ skeleton measure, m or deg for a prop), judged from the frames by the targets ga
 ``balance`` (optional, the spec's own block) is judged by the balance gate: with com_over
 "midfoot" the centre of mass stays within tol_H x stature of the midfoot (horizontally);
 "base_of_support" adds nothing to the support-polygon check every motion gets.
+``calibration`` (written only when the calibration switch was on at the compile) names the
+calibration set whose skeleton the motion was solved on; absent means the default tables. The
+gates refuse to judge a motion on a model built under another set (``CalibrationMismatch``).
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -95,6 +99,7 @@ class CompiledMotion:
     bar_path: dict | None = None
     balance: dict | None = None
     targets: dict = dataclasses.field(default_factory=dict)   # keypose -> {target: {unit, v, w, min, max}}
+    calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
 
     @property
     def n(self) -> int:
@@ -141,6 +146,7 @@ class CompiledMotion:
                          for c in self.contacts],
             "phases": [{"name": p.name, "keypose": p.keypose, "frames": list(p.frames)} for p in self.phases],
             **({"targets": self.targets} if self.targets else {}),
+            **({"calibration": self.calibration} if self.calibration is not None else {}),
         }
 
     @classmethod
@@ -190,10 +196,20 @@ class CompiledMotion:
                    profile=doc.get("profile", "male"), families=list(doc.get("families", [])),
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
-                   targets=_targets(doc.get("targets") or {}, phases))
+                   targets=_targets(doc.get("targets") or {}, phases),
+                   calibration=_calibration(doc.get("calibration")))
 
 
 BALANCE_OVER = ("midfoot", "base_of_support")
+
+
+def _calibration(c):
+    """The calibration set a motion was compiled under: absent (the default tables) or a set id."""
+    if c is None:
+        return None
+    if not isinstance(c, str) or not c:
+        raise MotionFormatError(f"calibration must be a calibration set id such as 'mpfb2@1', got {c!r}")
+    return c
 
 
 def _balance(b):

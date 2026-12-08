@@ -44,7 +44,11 @@ class Model:
     """
 
     def __init__(self, prof: Profile, props: dict | None = None):
+        from titere_motion.calibration import switch
         self.profile = prof
+        # the calibration set the tables were read under (None: the default tables); a compiled
+        # motion records it and is judged only on a model built under the same set
+        self.calibration = switch.active()
         self.props_config = {k: dict(v) for k, v in sorted((props or {}).items())}
         self.anth = anthropometry(prof)
         self.xml = mjcf.build_xml(self.anth, self.props_config)
