@@ -253,7 +253,7 @@ and PASS / WARN / FAIL. Thresholds live in versioned tables
 | `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), root speed and turn, bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
 | `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact (the barbell has no allow-list entry for the legs), props below the floor |
-| `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force, 1 % CoM height x force), two checks with their own excess in N and N m; each held prop in equilibrium on its contacts (same fractions); no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
+| `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force, 1 % CoM height x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
 
 The **collision allow-list** is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs
@@ -307,7 +307,10 @@ is shared over the prop's contacts by a lexicographic NNLS: load-bearing
 contacts without a grip (bar on the upper back: the patch points touching the
 bar, in friction pyramids) carry what they can, then grips (palms: bilateral
 force and moment) the rest, so a back-loaded bar does not hang from the
-hands. What no contact can supply fails `prop_equilibrium`. Tendon elasticity
+hands. A prop with no body contact on a frame rests on the floor (its lowest
+points within the contact band push up inside their friction pyramids; that
+force never reaches the body) or on nothing. What no contact can supply fails
+`prop_equilibrium`. Tendon elasticity
 is not modelled (slow gym lifts). Velocities and accelerations are central finite differences of the
 frames, so the rep's tempo matters: the same curl passes at 3 s and fails the
 residual gate at 2 s when its centre of pressure would have to leave the feet.

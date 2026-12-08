@@ -105,6 +105,37 @@ def hang(prof="male", n=10, offset=(0.0, 0.0, 0.0), tilt_deg=0.0, joints=None, b
                   bar_path=None if bar_path is None else dict(bar_path))
 
 
+PROP_GEOMETRY = {"barbell": BAR60["bar"], "dumbbell": {"kind": "dumbbell", "mass_kg": 10}}
+
+
+@lru_cache(maxsize=None)
+def loose_prop(prof="male", kind="barbell", pos=(0.0, -0.5, 1.5), n=5):
+    """A standing body and a prop (named "bar", a 60 kg barbell or a 10 kg dumbbell) that no
+    contact touches, at ``pos`` with its axis along X on every frame."""
+    props = {"bar": PROP_GEOMETRY[kind]}
+    m = build_model(prof, props)
+    frames = [({}, compose.feet_anchor(m, compose.zero_joints()), {"bar": (np.asarray(pos, float), compose.IDENTITY)})
+              for _ in range(n)]
+    return custom(prof, frames, props=props, symmetric=True, slug="loose_prop", families=["stance.standing"])
+
+
+def floor_rest_height(kind="barbell") -> float:
+    """Axis height of a barbell or dumbbell lying on the floor on its plates or heads."""
+    from titere_motion import tables
+    g = tables.load("model_geometry")["props"][kind]
+    return g["plate_radius_m"] if kind == "barbell" else g["head_radius_m"]
+
+
+@lru_cache(maxsize=None)
+def released_hang(prof="male", n=10, release=5):
+    """Barbell hang whose grips end at frame ``release``: the bar stays where the palms held it."""
+    m = build_model(prof, BAR60)
+    contacts = compose.feet_contacts(n) + [Contact(f"palm_center.{s}", "prop.bar.shaft", "full", [(0, release - 1)])
+                                           for s in SIDES]
+    return custom(prof, bar_frames(m, n, HANG), contacts=contacts, props=BAR60, symmetric=True,
+                  slug="released_hang", families=["hinge.barbell_floor", "stance.standing"])
+
+
 @lru_cache(maxsize=None)
 def bar_through_knees(prof="male", n=5):
     """The bar is not held: it sits at knee height, centred between the legs."""

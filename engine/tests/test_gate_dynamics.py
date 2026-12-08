@@ -145,3 +145,64 @@ def test_bar_floating_above_the_back_is_not_carried():
     assert c["worst"] == pytest.approx(60.0 * 9.81, rel=1e-3) and c["infeasible"]["priority"] == "P2"
     assert c["infeasible"]["residual"] == pytest.approx(0.95 * 60.0 * 9.81, rel=1e-3)
     assert np.allclose(ctx.dynamics["support_force"], ctx.model.body_mass * 9.81, rtol=1e-3)
+
+
+# ------------------------------------------------------------------ props nobody holds
+
+def _only_failures(rep):
+    return sorted(f"{g}.{k}" for g, r in rep["gates"].items() for k, c in r["checks"].items()
+                  if c["status"] == "FAIL")
+
+
+def test_unheld_bar_floating_in_mid_air_fails_prop_equilibrium():
+    """A 60 kg barbell 1.5 m up and 0.5 m in front with no contact on it: nothing supports it."""
+    from titere_motion import report
+    rep = report.evaluate(hb.loose_prop("male"))
+    assert rep["verdict"] == "FAIL" and not rep["qa_green"]
+    assert _only_failures(rep) == ["dynamics.prop_equilibrium.bar.force"]
+    c = rep["gates"]["dynamics"]["checks"]["prop_equilibrium.bar.force"]
+    assert c["fail_frames"] == [[0, 4]] and c["unit"] == "N"
+    assert c["worst"] == pytest.approx(60.0 * 9.81, rel=1e-6)
+    assert c["infeasible"]["priority"] == "P2"
+    assert c["infeasible"]["target"] == "physics:prop_equilibrium.bar.force"
+    assert c["infeasible"]["residual"] == pytest.approx(0.95 * 60.0 * 9.81, rel=1e-6)
+    assert c["detail"]["unsupported_frames"] == 5 and c["detail"]["floor_frames"] == 0
+    item = next(it for it in rep["infeasible"]["items"] if it["check"] == "prop_equilibrium.bar.force")
+    assert item["frame_ranges"] == [[0, 4]]
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+@pytest.mark.parametrize("kind", ("barbell", "dumbbell"))
+@pytest.mark.parametrize("lift", (0.0, -0.005, 0.012))
+def test_unheld_prop_resting_on_the_floor_passes(prof, kind, lift):
+    """A barbell on its plates or a dumbbell on its heads, lowest points within the contact band
+    [-1.0, +1.5] cm of the floor: the floor carries it and every gate passes."""
+    from titere_motion import report
+    rep = report.evaluate(hb.loose_prop(prof, kind, (0.0, -0.5, hb.floor_rest_height(kind) + lift)))
+    assert rep["verdict"] == "PASS", _only_failures(rep)
+    for part in ("force", "moment"):
+        c = rep["gates"]["dynamics"]["checks"][f"prop_equilibrium.bar.{part}"]
+        assert c["status"] == "PASS" and c["worst"] < 1e-4         # NNLS round-off on 589 N
+        assert c["detail"]["floor_frames"] == 5 and c["detail"]["held_frames"] == 0
+    assert np.allclose(rep["gates"]["dynamics"]["checks"]["prop_equilibrium.bar.force"]["threshold"]
+                       ["peak_required_force_N"], hb.PROP_GEOMETRY[kind]["mass_kg"] * 9.81)
+
+
+@pytest.mark.parametrize("lift", (0.02, -0.02))
+def test_unheld_bar_just_off_or_into_the_floor_is_not_supported(lift):
+    """2 cm above the floor, or 2 cm into it: outside the contact band, the floor carries nothing."""
+    g = run(hb.loose_prop("male", "barbell", (0.0, -0.5, hb.floor_rest_height() + lift)))
+    c = g["checks"]["prop_equilibrium.bar.force"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[0, 4]]
+    assert c["worst"] == pytest.approx(60.0 * 9.81, rel=1e-6)
+
+
+def test_bar_released_by_the_hands_falls_out_of_equilibrium_on_the_released_frames():
+    ctx = Context(hb.released_hang("male"))
+    g = dynamics.run(ctx)
+    c = g["checks"]["prop_equilibrium.bar.force"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[5, 9]]
+    assert c["detail"]["held_frames"] == 5 and c["detail"]["unsupported_frames"] == 5
+    # the body carries the bar only while it holds it
+    assert np.allclose(ctx.dynamics["support_force"][:5], (ctx.model.body_mass + 60.0) * 9.81, rtol=1e-6)
+    assert np.allclose(ctx.dynamics["support_force"][5:], ctx.model.body_mass * 9.81, rtol=1e-6)

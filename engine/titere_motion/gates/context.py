@@ -185,6 +185,40 @@ class Context:
         lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
         return [pt for pt in self.prop_contact_points(contact, i) if lo <= pt[3] <= hi]
 
+    def prop_floor_points(self, prop_name: str, i: int) -> list:
+        """World points of a movable prop that can rest on the floor on frame i: the lowest
+        points of each part (the bottom of each end sphere of a capsule, the lowest rim point
+        of each end face of a cylinder, four rim points of a face lying flat, the corners of a
+        box) whose height is within the contact band [support_height_min_m,
+        support_height_max_m] of the floor."""
+        lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
+        p = self.model.props[prop_name]
+        R = self.xmat[i, p.body].reshape(3, 3)
+        o = self.xpos[i, p.body]
+        up = np.array([0.0, 0.0, 1.0])
+        cands = []
+        for _, kind, geom, size in p.data["geoms"]:
+            if kind == "box":
+                c, h = np.asarray(geom, float), np.asarray(size, float)
+                cands += [o + R @ (c + h * np.array(s)) for s in
+                          ((sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1))]
+                continue
+            ends = [o + R @ np.asarray(e, float) for e in geom]
+            if kind == "capsule":
+                cands += [e - size * up for e in ends]
+                continue
+            u = ends[1] - ends[0]
+            u /= np.linalg.norm(u)
+            down = (up @ u) * u - up                  # toward the lowest rim point of an end face
+            if np.linalg.norm(down) < 1e-6:           # axis vertical: the face lies flat
+                e1 = np.cross(u, [1.0, 0.0, 0.0])
+                e1 /= np.linalg.norm(e1)
+                e2 = np.cross(u, e1)
+                cands += [e + size * s for e in ends for s in (e1, -e1, e2, -e2)]
+            else:
+                cands += [e + size * down / np.linalg.norm(down) for e in ends]
+        return [w for w in cands if lo <= w[2] <= hi]
+
     def patch_points(self, site: str, i: int) -> np.ndarray:
         out = []
         for body, local in self.model.patch(site):

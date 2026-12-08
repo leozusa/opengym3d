@@ -8,11 +8,13 @@ residual_moment   (inverse dynamics with gravity and the props' loads); what the
                   its own check with its own frames and excess. A failure means no contact
                   distribution exists: the motion is INFEASIBLE on those frames.
 prop_equilibrium.<prop>.force, .moment
-                  a held prop's contacts (grips, load-bearing contacts) must supply the
-                  wrench it needs (m (a - g), no moment about its centre): residual force
-                  and moment within the same fractions of the prop's peak required force
-                  (and of CoM height x that force). A prop resting on nothing it touches
-                  fails here.
+                  on every frame a movable prop needs the wrench m (a - g), no moment about
+                  its centre: from its contacts (grips, load-bearing contacts) while the body
+                  holds it, else from the floor under it (its lowest points within the
+                  contact band [-1.0, +1.5] cm). Residual force and moment within the same
+                  fractions of the prop's peak required force (and of CoM height x that
+                  force). A prop resting on nothing it touches (floating, released in the
+                  air, held by a contact that does not reach it) fails here.
 end_stops         no DOF past its model end stop by more than the anatomical tolerance:
                   inverse dynamics with constraints off would silently drop the stop's force
 torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
@@ -70,20 +72,21 @@ def run(ctx) -> dict:
 
     for pname in sorted(res["prop_residual_force"]):
         req = res["prop_required_force"][pname]
-        if np.all(np.isnan(req)):
-            continue
+        support = res["prop_support"][pname]
+        counts = {f"{k}_frames": sum(1 for s in support if s == v)
+                  for k, v in (("held", "body"), ("floor", "floor"), ("unsupported", "none"))}
         pext = float(np.nanmax(req))
         thr = {"force_limit_N": ffrac * pext, "moment_limit_Nm": mfrac * h * pext, "peak_required_force_N": pext,
                "force_fraction": ffrac, "moment_fraction": mfrac, "com_height_m": h}
         for part, unit, lim in (("force", "N", thr["force_limit_N"]), ("moment", "N m", thr["moment_limit_Nm"])):
             vals = res[f"prop_residual_{part}"][pname]
-            held = ~np.isnan(vals)
-            bad = held & (np.nan_to_num(vals) > lim)
-            w, wi = argworst(np.where(held, vals, -np.inf))
+            judged = ~np.isnan(vals)
+            bad = judged & (np.nan_to_num(vals) > lim)
+            w, wi = argworst(np.where(judged, vals, -np.inf))
             checks[f"prop_equilibrium.{pname}.{part}"] = check(
                 FAIL if bad.any() else PASS, threshold=thr, values=vals, worst_value=w, worst_frame=wi,
                 fail_mask=bad, unit=unit, target=f"physics:prop_equilibrium.{pname}.{part}", priority="P2",
-                residual=None if w is None else w - lim, detail={"held_frames": int(held.sum())})
+                residual=None if w is None else w - lim, detail=dict(counts))
 
     tol = tables.load("anatomical_limits")["tolerance_deg"]
     past = np.zeros(n)

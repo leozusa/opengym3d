@@ -12,7 +12,12 @@ Per frame:
      upper back) pushes through the patch points touching the prop part, inside their
      friction pyramids. Load-bearing contacts take what they can first, grips the rest.
      The body receives the opposite forces and moments (J^T f moved to the right-hand
-     side); what no contact can supply is the prop's residual;
+     side); what no contact can supply is the prop's residual. A movable prop with no
+     body contact on a frame (set down, released) needs the same wrench from what it
+     rests on: its lowest points within the floor's contact band
+     (gates.context.Context.prop_floor_points) push up inside their friction pyramids,
+     and the floor's forces never reach the body. A prop resting on nothing keeps the
+     whole m (a - g) as its residual;
   4. support contacts (floor, bench pad) on their load-bearing patch points (in the
      height band and over the pad), friction pyramid, two-stage NNLS
      (physics.contacts.distribute); the remainder on the root rows is the residual;
@@ -30,6 +35,7 @@ import numpy as np
 from titere_motion.physics import contacts
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
+FLOOR_NORMAL = np.array([0.0, 0.0, 1.0])
 
 
 def finite_differences(m: mujoco.MjModel, qpos: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
@@ -79,6 +85,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         "prop_residual_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_residual_moment": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_required_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
+        # what carries each movable prop per frame: "body" (a contact on it is active), "floor"
+        # (no body contact; resting points on the floor) or "none" (no body contact, nothing under it)
+        "prop_support": {k: [None] * n for k, p in model.props.items() if p.movable},
     }
     dof_idx = {name: model.dadr[name] for name in model.dof_names}
     lo = {name: model.range_deg[name][0] for name in model.dof_names}
@@ -93,8 +102,16 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             if not prop.movable:
                 continue
             held = [c for c in active if c.prop == pname]
+            wrench = np.concatenate([prop.mass_kg * (prop_acc[pname][i] - GRAVITY), np.zeros(3)])
+            out["prop_required_force"][pname][i] = float(np.linalg.norm(wrench[:3]))
             if not held:
+                floor = [("floor", -1, w, FLOOR_NORMAL) for w in ctx.prop_floor_points(pname, i)]
+                sol = contacts.distribute_prop(d.xpos[prop.body].copy(), [], floor, mu, wrench)
+                out["prop_residual_force"][pname][i] = sol["residual_force"]
+                out["prop_residual_moment"][pname][i] = sol["residual_moment"]
+                out["prop_support"][pname][i] = "floor" if floor else "none"
                 continue
+            out["prop_support"][pname][i] = "body"
             grips, bearing = [], []
             for c in held:
                 sid = model.sites[c.site]
@@ -102,7 +119,6 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                     grips.append((c.site, int(m.site_bodyid[sid]), d.site_xpos[sid].copy()))
                 else:
                     bearing += [(c.site, body, w, push) for body, _, w, _, push in ctx.prop_bearing_points(c, i)]
-            wrench = np.concatenate([prop.mass_kg * (prop_acc[pname][i] - GRAVITY), np.zeros(3)])
             sol = contacts.distribute_prop(d.xpos[prop.body].copy(), grips, bearing, mu, wrench)
             on_body = {}
             for site, body, point, f in sol["forces"]:
@@ -114,7 +130,6 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                 moments[site] = (-tau).tolist()
             out["prop_residual_force"][pname][i] = sol["residual_force"]
             out["prop_residual_moment"][pname][i] = sol["residual_moment"]
-            out["prop_required_force"][pname][i] = float(np.linalg.norm(wrench[:3]))
             loads[pname] = {"force_on_body": {k: v.tolist() for k, v in sorted(on_body.items())},
                             "moment_on_body": dict(sorted(moments.items())),
                             "sites": sorted({c.site for c in held}),
