@@ -101,9 +101,20 @@ try {
     const back = player.three.camera.isPerspectiveCamera;
     await navigation.goView("top");
     const topY = player.three.camera.position.y - target.y;
+    await navigation.goView("front");
+    const frontZ = player.three.camera.position.z - target.z;
+    const midSamples = [];
+    const p = navigation.goView("back");
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      midSamples.push(player.three.camera.position.clone().sub(target).length());
+    }
+    await p;
+    const backZ = player.three.camera.position.z - target.z;
+    const distSpread = Math.max(...midSamples) - Math.min(...midSamples);
     navigation.fit();
     const cubeT = document.querySelector("#cube .cube").style.transform;
-    return { faces, buttons, rightX, isOrtho: ortho.isOrthographicCamera, kept, back, topY, cubeT };
+    return { faces, buttons, rightX, isOrtho: ortho.isOrthographicCamera, kept, back, topY, frontZ, backZ, distSpread, cubeT };
   }, scene);
   assert.equal(nav.faces.length, 6, "six cube faces");
   assert.ok(nav.buttons >= 5, "toolbar buttons");
@@ -111,6 +122,8 @@ try {
   assert.ok(nav.isOrtho && nav.kept < 1e-6, "orthographic keeps the view direction");
   assert.ok(nav.back, "back to perspective");
   assert.ok(nav.topY > 0.5, "top view");
+  assert.ok(nav.frontZ > 0.5 && nav.backZ < -0.5, `back view after front (${nav.frontZ}, ${nav.backZ})`);
+  assert.ok(nav.distSpread < 1e-6, `distance constant during front->back (${nav.distSpread})`);
   assert.match(nav.cubeT, /^matrix3d\(/, "cube is synced");
   console.log("navigation smoke OK", JSON.stringify(nav));
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Player } from "./player.ts";
-import { buildCube, cubeCssMatrix, DEFAULT_CUBE_LABELS, viewDirection, type CubeLabels, type ViewName } from "./viewcube.ts";
+import { buildCube, cubeCssMatrix, DEFAULT_CUBE_LABELS, slerpDirection, viewDirection, type CubeLabels, type ViewName } from "./viewcube.ts";
 
 export type NavMode = "rotate" | "pan" | "zoom";
 export type Projection = "perspective" | "orthographic";
@@ -159,16 +159,16 @@ export function attachNavigation(player: Player, ui: NavigationUi): Navigation {
     },
     goView(v) {
       cancelAnimationFrame(anim);
-      const dir = new THREE.Vector3(...viewDirection(v)).normalize();
+      const toDir = viewDirection(v);
       const cam = active();
       const dist = distance();
-      const from = cam.position.clone();
-      const to = controls.target.clone().addScaledVector(dir, dist);
+      const fromDir = currentDir().toArray() as [number, number, number];
       const t0 = performance.now();
       running = new Promise<void>((resolve) => {
         const step = (now: number) => {
           const k = Math.min(1, (now - t0) / 350);
-          cam.position.lerpVectors(from, to, ease(k)).sub(controls.target).setLength(dist).add(controls.target);
+          const d = slerpDirection(fromDir, toDir, ease(k));
+          cam.position.set(d[0], d[1], d[2]).multiplyScalar(dist).add(controls.target);
           cam.lookAt(controls.target);
           player.render();
           if (k >= 1) resolve();

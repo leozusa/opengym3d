@@ -71,3 +71,40 @@ export function buildCube(
   }
   return { inner, dispose: () => cleanups.forEach((c) => c()) };
 }
+
+type V3 = [number, number, number];
+
+/**
+ * Unit direction at fraction k (0..1) of the great-circle arc from a to b.
+ * Antipodal inputs rotate about the up axis (or X when a is vertical) so the
+ * path is defined and never crosses the origin.
+ */
+export function slerpDirection(a: V3, b: V3, k: number): V3 {
+  const norm = (v: V3): V3 => {
+    const l = Math.hypot(v[0], v[1], v[2]);
+    return [v[0] / l, v[1] / l, v[2] / l];
+  };
+  const cross = (u: V3, v: V3): V3 => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const dot = (u: V3, v: V3) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const A = norm(a);
+  const B = norm(b);
+  const d = Math.max(-1, Math.min(1, dot(A, B)));
+  let axis = cross(A, B);
+  let angle = Math.acos(d);
+  if (Math.hypot(axis[0], axis[1], axis[2]) < 1e-6) {
+    if (d > 0) return A;
+    axis = Math.abs(A[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
+    angle = Math.PI;
+  }
+  axis = norm(axis);
+  const th = angle * k;
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const x = cross(axis, A);
+  const p = dot(axis, A);
+  return norm([
+    A[0] * c + x[0] * s + axis[0] * p * (1 - c),
+    A[1] * c + x[1] * s + axis[1] * p * (1 - c),
+    A[2] * c + x[2] * s + axis[2] * p * (1 - c),
+  ]);
+}
