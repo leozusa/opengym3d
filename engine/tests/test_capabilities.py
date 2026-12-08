@@ -45,7 +45,7 @@ def test_capability_example_compiles_qa_green(slug, profile):
 
 @pytest.mark.parametrize("profile", PROFILES)
 def test_the_reference_loads_are_the_profiles(profile):
-    """Per-profile loads (owner decision T15) reach the compiled motion and its dynamics."""
+    """Per-profile loads reach the compiled motion and its dynamics."""
     want = {"male": (50.0, 55.0, 35.0, 8.0), "female": (30.0, 30.0, 22.0, 5.0)}[profile]
     got = (compiled("example_bench_press", profile).motion.props["bar"]["mass_kg"],
            compiled("example_back_squat", profile).motion.props["bar"]["mass_kg"],

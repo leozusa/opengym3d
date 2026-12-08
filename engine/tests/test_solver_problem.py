@@ -38,7 +38,7 @@ def test_deadlift_props_placements_and_targets_in_solver_units():
     assert floor["trunk_incl"].v == 60 and floor["trunk_incl"].w == 0.6 and not floor["trunk_incl"].hard
     assert floor["shin_incl"].hi == 15 and floor["shin_incl"].hard
     assert p.bar_path == {"kind": "vertical", "over": "midfoot"} and p.symmetric
-    assert p.timing.n == 121 and p.unused_params == []          # a 4 s rep (owner decision T16)
+    assert p.timing.n == 121 and p.unused_params == []          # a 4 s rep (the controlled tempo)
     assert H == pytest.approx(1.79)
 
 

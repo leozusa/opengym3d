@@ -1,7 +1,7 @@
 """Quantities that differ per subject profile.
 
 A quantity ``{v, unit}`` may carry ``by_profile: {male: x, female: y}``: the value for that
-profile (owner decision T15: reference loads per profile). ``v`` stays the value of any profile
+profile (reference loads per profile). ``v`` stays the value of any profile
 not listed. The engine resolves it once per profile, before the solver reads the spec, so every
 consumer sees a plain ``{v, unit}``; the motion key hashes the resolved spec with the map and the
 profile, so the two profiles' keys stay distinct.

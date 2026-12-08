@@ -109,7 +109,7 @@ def test_a_phase_shorter_than_one_frame_is_an_infeasible_tempo_not_a_traceback(t
 
 
 @pytest.mark.parametrize("profile", ["male", pytest.param("female", marks=pytest.mark.xfail(strict=True, reason=(
-    "63 kg female profile (owner decision T12): the top keypose's P2 elbow torque row binds at 40 kg, and the "
+    "63 kg female reference profile: the top keypose's P2 elbow torque row binds at 40 kg, and the "
     "solver rounds the lumbar spine about 21 deg, smoothly (240 deg/s^2), up to the standing band's 20, to "
     "bring the forearm toward vertical; the 15 deg range this test pins is not met (reported in F1c-0)")))])
 def test_a_heavy_curl_does_not_thrash_the_trunk_or_the_pelvis(profile):
@@ -166,7 +166,7 @@ def test_public_pushup_compiles_qa_green_from_its_spec(profile):
         ("P3", "target:bottom.chest_clearance", True, False)]
     assert [it["target"] for it in res.infeasible["items"]] == ["target:bottom.chest_clearance"]
     mo = res.motion
-    # a 4 s rep at the controlled tempo of every spec (owner decision T16)
+    # a 4 s rep at the controlled tempo of every spec
     assert mo.n == 121 and mo.fps == 30 and mo.symmetric and mo.families[0] == "pushup.floor"
     assert [(p.name, p.keypose, p.frames) for p in mo.phases] == [
         ("hold", "top", (0, 6)), ("to", "bottom", (7, 66)), ("hold", "bottom", (67, 75)), ("to", "top", (76, 114)),

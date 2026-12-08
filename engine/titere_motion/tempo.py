@@ -1,4 +1,4 @@
-"""The controlled didactic tempo of the owner's decision T16 (2026-12-08): an eccentric phase of
+"""The controlled didactic tempo the project owner set on 2026-12-08: an eccentric phase of
 about 2 s, a short pause, a concentric phase of about 1-1.5 s.
 
 A 'to' phase with ease ``eccentric_ctl`` is eccentric, one with ``concentric_drive`` concentric;

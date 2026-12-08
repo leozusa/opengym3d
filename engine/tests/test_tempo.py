@@ -1,4 +1,4 @@
-"""Owner decision T16 (2026-12-08): every spec moves at a controlled didactic tempo, an
+"""The project owner's decision of 2026-12-08: every spec moves at a controlled didactic tempo, an
 eccentric phase of about 2 s, a short pause, a concentric phase of about 1-1.5 s. The public
 example specs follow it (the designed-to-fail specs keep the tempo they are built to fail with)."""
 

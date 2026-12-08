@@ -1,5 +1,5 @@
 """Per-profile quantities: a load (or any quantity) may differ between the male and female
-reference profiles (owner decision T15: intermediate-moderate loads per profile)."""
+reference profiles (the project owner's intermediate-moderate loads per profile)."""
 
 import copy
 

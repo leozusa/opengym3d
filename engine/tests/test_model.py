@@ -19,7 +19,7 @@ PROFILES = ("male", "female")
 
 
 def test_profile_defaults_are_the_owners_reference_profiles():
-    """Owner decision T12 (2026-12-08): athletic reference profiles, male 1.79 m / 80 kg and
+    """The project owner's athletic reference profiles (2026-12-08), male 1.79 m / 80 kg and
     female 1.68 m / 63 kg, in a new anthropometry version; version 1 stays as published."""
     assert (profile("male").stature_m, profile("male").mass_kg) == (1.79, 80.0)
     assert (profile("female").stature_m, profile("female").mass_kg) == (1.68, 63.0)
