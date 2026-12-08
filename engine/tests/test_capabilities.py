@@ -15,7 +15,12 @@ from titere_motion.solver import run
 
 PROFILES = ("male", "female")
 EXAMPLES = ("example_bench_press", "example_back_squat", "example_glute_bridge", "example_overhead_press",
-            "example_dumbbell_curl")
+            "example_dumbbell_curl", "example_dumbbell_press", "example_lateral_raise", "example_bent_over_row",
+            pytest.param("example_deadlift", marks=pytest.mark.xfail(strict=True, reason=(
+                "a barbell pulled from the floor is not a proven capability: the floor keypose ends "
+                "in a deep squat against the hip flexion limit with the bar ahead of the midfoot and "
+                "the shin and lumbar bounds missed, and the frames snap onto it (INFEASIBLE, root "
+                "peaks of about 59 m/s^2 male and 189 m/s^2 female)"))))
 G = 9.81
 
 
@@ -130,6 +135,70 @@ def test_a_standing_barbell_starts_in_the_front_rack_and_ends_overhead(profile):
 
 
 @pytest.mark.parametrize("profile", PROFILES)
+def test_standing_dumbbells_press_from_the_shoulders_to_overhead(profile):
+    """The front-rack branch of the standing seed with dumbbells: the first keypose bends the
+    elbows, so the seed holds the dumbbells at the shoulders; the press ends with them overhead."""
+    from solved import problem
+    p = problem("example_dumbbell_press", profile)
+    assert run._rack(p.keyposes[p.timing.keypose_order()[0]])
+    res = compiled("example_dumbbell_press", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    H = ctx.model.profile.stature_m
+    meas = ctx.measures()
+    lock = [p.frames for p in mo.phases if p.keypose == "lockout" and p.name == "hold"][0]
+    for side, name in (("L", "db_l"), ("R", "db_r")):
+        db = mo.prop_poses[name][0]
+        sh = ctx.body_pos(f"humerus.{side}")
+        assert sh[0, 2] < db[0, 2] < sh[0, 2] + 0.2 * H              # at the shoulders, above the joint
+        assert abs(db[0, 1] - sh[0, 1]) < 0.1 * H                    # neither far ahead nor behind
+        assert db[lock[0], 2] > 1.1 * H                               # overhead
+        assert meas[f"elbow_flex.{side}"][lock[0]] < 15.0
+    gates = res.qa["gates"]
+    assert gates["dynamics"]["checks"]["residual_moment"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_standing_dumbbells_rise_from_hanging_to_shoulder_height(profile):
+    """The lateral raise: dumbbells hanging at the sides, raised in the scapular plane to about
+    shoulder height with the elbows nearly straight."""
+    res = compiled("example_lateral_raise", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    H = ctx.model.profile.stature_m
+    meas = ctx.measures()
+    top = [p.frames for p in mo.phases if p.keypose == "top" and p.name == "hold"][0]
+    for side, name in (("L", "db_l"), ("R", "db_r")):
+        db = mo.prop_poses[name][0]
+        sh = ctx.body_pos(f"humerus.{side}")
+        assert db[0, 2] < sh[0, 2] - 0.25 * H                         # hanging
+        # about shoulder height: the handle hangs a little below the arm's axis (palm down, the
+        # elbows slightly bent), never above the glenohumeral centre
+        assert sh[top[0], 2] - 0.1 * H < db[top[0], 2] < sh[top[0], 2]
+        assert 75.0 < meas[f"shoulder_abd.{side}"][top[0]] < 95.0
+        assert 15.0 < meas[f"shoulder_plane.{side}"][top[0]] < 45.0   # scapular plane
+        assert meas[f"elbow_flex.{side}"][top[0]] < 25.0
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_barbell_held_in_a_hinge_rows_from_straight_arms(profile):
+    """The hinged first keypose seeds the trunk from its target; the bar hangs from straight
+    arms there and is pulled up toward the trunk while the trunk holds its incline."""
+    res = compiled("example_bent_over_row", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    meas = ctx.measures()
+    bar = mo.prop_poses["bar"][0]
+    hang = [p.frames for p in mo.phases if p.keypose == "hang" and p.name == "hold"][0]
+    pull = [p.frames for p in mo.phases if p.keypose == "pull" and p.name == "hold"][0]
+    assert np.all((meas["trunk_incl"] > 35.0) & (meas["trunk_incl"] < 55.0))
+    assert meas["elbow_flex.L"][hang[0]] < 15.0 and meas["elbow_flex.L"][pull[0]] > 80.0
+    assert bar[pull[0], 2] - bar[hang[0], 2] > 0.2
+    knee = ctx.body_pos("tibia.L")[:, 2]
+    assert np.all(bar[:, 2] > knee + 0.1)                             # never down at the knees
+
+
+@pytest.mark.parametrize("profile", PROFILES)
 def test_standing_dumbbells_curl_up_and_down(profile):
     res = compiled("example_dumbbell_curl", profile)
     meas = Context(res.motion).measures()
@@ -159,3 +228,46 @@ def test_the_look_ahead_pass_smooths_a_loaded_transition(monkeypatch):
     res = {k: r.qa["gates"]["dynamics"]["checks"]["residual_force"] for k, r in (("one", one), ("two", two))}
     assert acc["two"] < 0.7 * acc["one"], acc
     assert res["one"]["worst"] > 1.0 and res["two"]["worst"] < 1e-3, (res["one"]["worst"], res["two"]["worst"])
+
+
+def test_a_target_on_a_measure_undefined_at_the_pose_adds_no_row():
+    """The plane of elevation is undefined (NaN) with the arm below 20 deg of elevation, as
+    the gates treat it. Solving a lateral raise's top keypose from hanging arms, its plane
+    target must not enter the solver as a NaN row (it stopped the male solve with an SVD that
+    did not converge); it joins once the arm is raised."""
+    from solved import problem
+    from titere_motion.solver.solve import Solver
+    p = problem("example_lateral_raise", "male")
+    solver = Solver(p)
+    q = run.seed(solver)
+    b = solver.kin.batch(q, perturb=False)
+    assert np.isnan(solver.measures(b)["shoulder_plane.L"][0])
+    solver.set_active(run.keypose_active(p, "top"))
+    targets = p.keyposes["top"]
+    mode = {"kp": "top", "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
+            "prior_weight": 1.0}
+    rows = solver.rows(q, mode)
+    assert all(np.all(np.isfinite(r.J)) and np.all(np.isfinite(r.r)) for r in rows)
+    assert not [r for r in rows if "shoulder_plane" in r.name]
+
+
+def test_a_target_undefined_in_one_keypose_has_no_path_on_the_frames():
+    """A transition frame interpolates the keyposes' measured values; where one keypose leaves
+    the measure undefined (the lateral raise's plane of elevation with the arms down) there is
+    no path to follow, and no NaN target reaches the frames."""
+    from solved import problem
+    from titere_motion.solver.solve import Solver
+    p = problem("example_lateral_raise", "male")
+    solver = Solver(p)
+    q = run.seed(solver)
+    order = p.timing.keypose_order()
+    names = sorted(set().union(*(p.keyposes.get(kp, {}) for kp in order)))
+    measured = {kp: run._measured(solver, q, names) for kp in order}
+    assert np.isnan(measured["bottom"]["shoulder_plane.L"])
+    measured["top"]["shoulder_plane.L"] = measured["top"]["shoulder_plane.R"] = 30.0
+    modes = run.frame_modes(solver, {kp: q for kp in order}, measured)
+    assert modes
+    for md in modes.values():
+        for row, t, v, hard in md["targets"]:
+            assert v is None or np.isfinite(v), row
+            assert not row.startswith("shoulder_plane"), row

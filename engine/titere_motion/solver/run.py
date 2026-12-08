@@ -411,6 +411,9 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             base = _target_of(row, ta, tb)
             if base is None:
                 continue
+            if np.isnan(measured[a][row]) or np.isnan(measured[bkp][row]):
+                # undefined in a keypose (a plane of elevation with the arm down): no path
+                continue
             v = (1.0 - alpha) * measured[a][row] + alpha * measured[bkp][row]
             values = [t for t in base if t.v is not None]
             if any(t.hard for t in values):

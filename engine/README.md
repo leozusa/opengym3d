@@ -174,7 +174,13 @@ git submodule update --init --checkout engine/private
 
 ## Examples
 
-* `examples/specs/example_deadlift.json` + `examples/corrections/example_deadlift.jsonl`
+* `examples/specs/example_deadlift.json` + `examples/corrections/example_deadlift.jsonl` —
+  resolves and validates, but does **not** compile: INFEASIBLE for both profiles (exit 4).
+  Its floor keypose ends in a deep squat against the hip flexion limit (knee about 112 deg)
+  with the bar 4 to 7 cm ahead of the midfoot and the shin and lumbar bounds missed by about
+  1 deg, and the frames snap onto it (root peaks of about 59 m/s^2 male, 189 m/s^2 female).
+  A barbell pulled from the floor is therefore not a proven capability; its qa_green test in
+  `tests/test_capabilities.py` is a strict expected failure.
 * `examples/specs/example_pushup.json` — the `pushup.floor@1` template's values at
   the controlled tempo; compiles qa_green for both profiles.
 * Capability examples, each compiling qa_green for both profiles (`tests/test_capabilities.py`):
@@ -182,7 +188,11 @@ git submodule update --init --checkout engine/private
   `example_back_squat` (bar resting on the upper back and held in both hands),
   `example_glute_bridge` (supine floor seed, the sacrum on the floor in the bottom keypose only),
   `example_overhead_press` (standing barbell from the front rack),
-  `example_dumbbell_curl` (standing dumbbells), all with per-profile loads.
+  `example_dumbbell_curl` (standing dumbbells, hanging),
+  `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
+  `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
+  `example_bent_over_row` (barbell held from straight arms in a hinged posture), all with
+  per-profile loads.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -430,8 +440,10 @@ inside the feet by the balance margin and buffer wherever it left them (balance 
 ahead over the phase: the body leans against a load the arms accelerate). On a frame a hard value
 target follows the eased interpolation of its keyposes' measured values, a weighted one
 is a weighted target, and a bound in both keyposes keeps their envelope; a bound in one
-keypose only is that keypose's. Hold frames are the keypose itself. Same input, same
-bytes (tested across processes).
+keypose only is that keypose's. A target whose measure is undefined at the pose (the plane
+of elevation with the arm below 20 deg) adds no row there, as the gates do not judge it, and
+one undefined in either keypose has no path on the frames between them. Hold frames are the
+keypose itself. Same input, same bytes (tested across processes).
 
 A contact listed for some keyposes (`phase: [kp, ...]`) is active on the hold frames of
 those keyposes, on the last frame of a transition into one of them and on every frame of

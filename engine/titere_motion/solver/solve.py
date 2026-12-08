@@ -768,6 +768,10 @@ class Solver:
         out = []
         for name, t, val, hard in mode["targets"]:
             for row, v in self.target_values(b, meas, name):
+                if np.isnan(v).any():
+                    # undefined at the pose or its finite-difference neighbours (a plane of
+                    # elevation with the arm down): not pursued, as the gates do not judge it
+                    continue
                 k = ANG * DEG if t.unit == "deg" else 1.0
                 key = f"target:{mode.get('kp', 'frame')}.{row}"
                 if not hard:
