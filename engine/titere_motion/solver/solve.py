@@ -16,7 +16,11 @@ can never undo them; hqp.solve):
        included), joint speed and joint acceleration under the geometry gate's caps between
        frames (each at 90 % of its cap)
   P2   centre of mass of body and held props inside the support polygon by the balance
-       gate's margin (plus a buffer), CoM over the midfoot when the spec asks for it
+       gate's margin (plus a buffer), CoM over the midfoot when the spec asks for it, and
+       joint torque within capacity: the quasi-static active torque of every DOF and
+       direction the capacity table judges (solver.torque: gravity, the held props' weight,
+       support forces in friction pyramids, end stops; the dynamics gate's computation with
+       the pose held still) at or under 95 % of the gate's fail line (mean + 2 SD)
   P3   first bilateral symmetry of symmetric specs and the alignment the posture declares
        (P3a), then the hard keypose targets (bounds; values without a weight below 1), each
        met within half the targets gate's tolerance, and the bar path: an unreachable target
@@ -49,8 +53,11 @@ Each iteration linearizes every row by finite differences on a batch of poses (k
 solves the levels in order (hqp.py: inequality-constrained least squares per level, exact
 inequalities, the slack a level is left with frozen for the levels below).
 
-Torque within capacity and contact-force equilibrium are not solver rows: the dynamics gate
-judges them on the result, and a failure there is reported, never hidden.
+Joint torque enters as a quasi-static row (no velocities or accelerations: the solver sees
+one pose at a time), so it bounds the static part only; the inertial part (tens of N m at
+the shoulders in a push-up's concentric phase) and contact-force equilibrium are not solver
+rows. The dynamics gate judges both on the result with the full inverse dynamics, and a
+failure there is reported, never hidden.
 """
 
 from __future__ import annotations
@@ -66,6 +73,7 @@ from titere_motion.gates.common import th
 from titere_motion.solver import geometry, hqp, settings
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.problem import Problem
+from titere_motion.solver.torque import QuasiStatic
 
 LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
 PRIORITY = {name: name[:2] for name in settings.LEVELS}      # P3a and P3 are both P3
@@ -148,6 +156,7 @@ class Solver:
         self.contact_shaped = {k for k, n in enumerate(self.model.dof_names) if n in shaped}
         self.pairs_lr = [(self.model.dadr[n], self.model.dadr[n[:-2] + ".R"], self.model.qadr[n],
                           self.model.qadr[n[:-2] + ".R"]) for n in self.model.dof_names if n.endswith(".L")]
+        self.torque = QuasiStatic(self)
 
     # ------------------------------------------------------------ setup helpers
 
@@ -321,6 +330,7 @@ class Solver:
         out += self._penetration_rows(b)
         out += self._limit_rows(q, b, meas, mode)
         out += self._balance_rows(b)
+        out += self._torque_rows(b)
         out += self._target_rows(b, meas, mode)
         out += self._style_rows(q, b, meas, mode)
         return out
@@ -524,6 +534,21 @@ class Solver:
             d = com - mid[None]
             out.append(self._le("P2", b, np.concatenate([d - tol, -d - tol], axis=1), "balance:com_over_midfoot"))
         return out
+
+    def _torque_rows(self, b) -> list:
+        """P2: every judged joint torque near or above its bound gets a row; its Jacobian by
+        finite differences over the batch (the support forces re-shared on every pose)."""
+        q0 = b.qpos[0]
+        v0 = self.torque.values(self.torque.active(q0))
+        bound = settings.TORQUE_BOUND_FRACTION * self.torque.fail_lines(q0)
+        sel = self._pick("torque", lambda: np.flatnonzero(v0 > settings.TORQUE_ACTIVATION * bound))
+        if not len(sel):
+            return []
+        V = np.empty((b.size, len(sel)))
+        V[0] = v0[sel]
+        for i in range(1, b.size):
+            V[i] = self.torque.values(self.torque.active(b.qpos[i]))[sel]
+        return [self._le("P2", b, settings.TORQUE_SCALE_M_PER_NM * (V - bound[sel][None]), "torque")]
 
     def _target_rows(self, b, meas, mode) -> list:
         out = []

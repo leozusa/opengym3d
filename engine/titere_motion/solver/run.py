@@ -267,6 +267,10 @@ def audit(solver: Solver, sol: Solution) -> list:
             ex = max(lo - v, v - hi)
             if ex > tol_rom:
                 add(f"rom:{nm}", "P1", "deg", i, ex - tol_rom)
+        tq = solver.torque.values(solver.torque.active(q))
+        for (label, _, _, _, _), v, line in zip(solver.torque.entries, tq, solver.torque.fail_lines(q)):
+            if v > line:
+                add(label, "P2", "N m", i, v - line)
         sp = solver.support_points(b)
         if len(sp) >= 3:
             from titere_motion.gates.balance import signed_distance

@@ -364,13 +364,17 @@ space of every level above and may never make their inequalities worse:
 |---|---|
 | P0 | contacts: every point of a `full` lock on its anchor (position and orientation: no heel or palm lifts), the site of a `position` lock, the first keypose placing them flat at the params' offsets (`stance_width`, `hand_half_width`, `hands_forward_of_origin`, `foot_half_width`) with fingers or toes forward within 30 deg; grips (the bar through both palm centres at `grip.half_width`, each grip axis along it; a dumbbell on its palm); non-penetration: held props never into a body proxy (the barbell not into a thigh or shank at all, hard inequality with a 2 mm margin), proxies without a contact no deeper into the floor or mat, and proxy pairs no deeper into each other, than the collision gate allows |
 | P1 | model end stops and every anatomical limit of the ROM gate (palm-support condition included), joint speed and joint acceleration under the geometry gate's caps (90 % of each, from the two frames before) |
-| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 5 mm; over the midfoot when `balance.com_over: midfoot` gives `tol_H` |
+| P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 5 mm; over the midfoot when `balance.com_over: midfoot` gives `tol_H`; joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
 | P3 | first symmetry (symmetric specs) and the alignment the posture declares (`postures@1`: a `prone_plank` keeps hips, knees and upper back straight), then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, and the bar path |
 | P4 | style: technique windows of the keypose, couplings (wrist under a flat palm or a loaded grip, pronation by grip type, scapulohumeral rhythm), each hinge out of the outer 10 % of its range unless a contact shapes it |
 | P5 | weighted targets (w < 1) and a weak posture prior, one weighted least-squares objective: a negotiable target cannot drive the free joints to their limits |
 
-Joint torque and contact-force equilibrium are not solver rows: the dynamics gate
-judges them on the result.
+The torque rows see one pose at a time (no velocities or accelerations): they bound
+the static part of the torque only. The inertial part is not a solver row (a row on
+it would make a frame lag the phase's ease and jump into the fixed keypose that ends
+the transition); it is not small: in a push-up's concentric phase it adds about
+30 N m at the shoulders. The dynamics gate judges the full inverse dynamics on the
+result. Contact-force equilibrium is not a solver row.
 
 **Keyposes, then frames.** Each keypose is solved once, in order of first
 appearance, from a posture seed (`standing`: rest pose; `prone_plank`: a straight
@@ -397,7 +401,7 @@ keeps to `mujoco`, `numpy` and `scipy`.
 
 **INFEASIBLE.** After solving, the solver audits every frame with the gates'
 thresholds (P0 contacts and held-prop penetration, P1 limits, joint speed and
-acceleration, P2 balance, P3 hard
+acceleration, P2 balance and quasi-static joint torque, P3 hard
 targets and the bar path, P5 weighted targets) and lists what it could not meet
 (`gate: "solver"`); the gates add every failed check measured on the frames.
 Anything left unmet is an item; only a weighted target (P5) does not block.
@@ -414,8 +418,8 @@ does not use, the measured keypose values, the contact anchors) and, when
 something is unmet, `<slug>.<profile>.infeasible.json` (`titere.infeasible/1`;
 written with status FEASIBLE when only weighted targets are unmet).
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not meet a blocking row of
-the spec); 2 not green otherwise (the solver met its rows but a gate it does not
-model fails). Non-blocking P5 items never change the exit code.
+the spec); 2 not green otherwise (the solver met its rows but a gate fails on what
+it does not model, e.g. the inertial part of the joint torque). Non-blocking P5 items never change the exit code.
 
 Public designed-to-fail specs, each with the item its test asserts
 (`examples/infeasible/expected.json`):
@@ -424,7 +428,7 @@ Public designed-to-fail specs, each with the item its test asserts
 |---|---|---|
 | `fail_lean` (rigid forward lean of the whole body) | 4 | `target:lean.shin_incl` P3: balance (P2) wins |
 | `fail_hands_out_of_reach` (palms on the floor 0.9 H ahead of the feet) | 4 | `contact:palm_center.L@floor` P0 |
-| `fail_heavy_curl` (40 kg dumbbells) | 2 | `torque:elbow_flex.L:elbow flexion` P2 (dynamics gate) |
+| `fail_heavy_curl` (40 kg dumbbells) | 2 | `torque:elbow_flex.L:elbow flexion` P2 (dynamics gate): the solver keeps the quasi-static torque at its bound by swinging the upper arm, the accelerations carry the load past capacity |
 | `fail_bar_through_knees` (bar below the knees over the midfoot, shins 25 deg forward) | 4 | `prop.bar.path` P3: the bar stays out of the shins (P0) |
 
 Contact orientations (`orient`) the solver imposes: `fingers: forward` on a flat

@@ -24,9 +24,12 @@ BALANCE_BUFFER_M = 0.005         # CoM inside the support polygon by the gate ma
 SELF_ACTIVATION_M = 0.03         # proxy pairs closer than this get a non-penetration row
 ORIENT_TOLERANCE_DEG = 30.0      # a flat palm's fingers (a foot's toes) point forward within this
 COMFORT_FRACTION = 0.1           # P4 style: each hinge stays out of the outer 10 % of its range
+TORQUE_BOUND_FRACTION = 0.95     # P2: quasi-static active torque <= 95 % of the gate's fail line
+TORQUE_ACTIVATION = 0.8          # a torque row enters once the pose is above 80 % of its bound
 
 # weights inside a level (rows of different units are scaled to comparable sizes)
 ANGLE_SCALE_M_PER_RAD = 0.3      # 1 rad of a measure weighs like 0.3 m of a point
+TORQUE_SCALE_M_PER_NM = 0.001    # 1 N m of torque beyond its bound weighs like 1 mm of the CoM
 PRIOR_WEIGHT = 0.005             # posture prior (P5), per DOF: the previous keypose, a blend on frames
 SEED_PRIOR_WEIGHT = 0.2         # the first keypose stays nearer its posture seed
 FRAME_PRIOR_WEIGHT = 0.5        # a transition frame stays near the eased blend of its keyposes
