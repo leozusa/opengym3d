@@ -1,0 +1,15 @@
+{
+  "calibration": "mpfb2@1",
+  "description": "One-time calibration of the canonical skeleton against the MPFB2 athletes (design section 5.1): the anthropometry fitted to the MPFB2 2.0.16 rig and skin of each subject, measured in Blender 5.3 by tools/mpfb2_measure.py. Opt-in: TITERE_CALIBRATION=mpfb2@1 makes the engine read the tables listed here instead of the defaults.",
+  "tables": {"anthropometry": "anthropometry_mpfb@1"},
+  "base_tables": {"anthropometry": "anthropometry@2"},
+  "measurements": {"male": "mpfb2_athlete.male.json", "female": "mpfb2_athlete.female.json"},
+  "gate": {
+    "joint_residual_max_m": {"value": 0.015, "basis": "policy", "note": "design sections 5.1 and 7: residual of every canonical joint against the MPFB2 rig's joint, the canonical skeleton standing in the MPFB2 rest pose (titere_motion.calibration.residual), at the profile's stature"}
+  },
+  "commands": {
+    "measure": "Blender --background --factory-startup --threads 6 --python engine/tools/mpfb2_measure.py -- --subject male|female --out engine/titere_motion/data/calibration/mpfb2_athlete.<subject>.json",
+    "fit": "uv run python -m titere_motion.calibration fit [--check]",
+    "gate": "uv run python -m titere_motion.calibration gate"
+  }
+}
