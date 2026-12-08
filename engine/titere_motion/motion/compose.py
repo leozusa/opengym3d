@@ -65,27 +65,41 @@ def feet_anchor(model: Model, joints: dict, body: str = "calcaneus.L", shift=(0.
     return anchor_root(model, joints, body, p + np.asarray(shift, float), R)
 
 
+def _hand_up(model: Model, d, side: str) -> np.ndarray:
+    """The hand's long axis (its local z, up at rest) in the world."""
+    return d.xmat[model.segments[f"hand.{side}"]].reshape(3, 3)[:, 2].copy()
+
+
+def _roll_reference(x: np.ndarray, ref: np.ndarray) -> np.ndarray:
+    """Unit vector of ``ref`` normal to the unit axis ``x`` (world up if ``ref`` is along it)."""
+    z = ref - (ref @ x) * x
+    if np.linalg.norm(z) < 1e-6:
+        up = np.array([0.0, 0.0, 1.0]) if abs(x[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        z = up - (up @ x) * x
+    return z / np.linalg.norm(z)
+
+
 def bar_between_palms(model: Model, qpos, offset=(0.0, 0.0, 0.0)) -> tuple[np.ndarray, np.ndarray]:
-    """Barbell pose with its axis through both palm centres (centre midway), plus an offset."""
+    """Barbell pose with its axis through both palm centres (centre midway), plus an offset.
+    Its roll about the axis follows the hands (local z along their mean long axis), so a bar
+    in a locked grip turns with the palms instead of slipping in them."""
     d = model.forward(qpos, d=mujoco.MjData(model.mj))
     pl = d.site_xpos[model.sites["palm_center.L"]].copy()
     pr = d.site_xpos[model.sites["palm_center.R"]].copy()
     x = pl - pr
     x /= np.linalg.norm(x)
-    z = np.array([0.0, 0.0, 1.0]) - x[2] * x
-    z /= np.linalg.norm(z)
+    z = _roll_reference(x, _hand_up(model, d, "L") + _hand_up(model, d, "R"))
     y = np.cross(z, x)
     return 0.5 * (pl + pr) + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
 
 
 def dumbbell_in_palm(model: Model, qpos, side: str, offset=(0.0, 0.0, 0.0)) -> tuple[np.ndarray, np.ndarray]:
-    """Dumbbell pose with its handle along the hand's grip axis, centred on the palm centre."""
+    """Dumbbell pose with its handle along the hand's grip axis, centred on the palm centre,
+    turning with the hand about the handle (local z along the hand's long axis)."""
     d = model.forward(qpos, d=mujoco.MjData(model.mj))
     p = d.site_xpos[model.sites[f"palm_center.{side}"]].copy()
     x = model.grip_axis_world(d, side)
-    ref = np.array([0.0, 0.0, 1.0]) if abs(x[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
-    z = ref - (ref @ x) * x
-    z /= np.linalg.norm(z)
+    z = _roll_reference(x, _hand_up(model, d, side))
     y = np.cross(z, x)
     return p + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
 

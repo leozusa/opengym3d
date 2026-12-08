@@ -78,8 +78,8 @@ def bar_frames(m, n, joints, offset=(0.0, 0.0, 0.0), tilt_deg=0.0):
         root = compose.feet_anchor(m, {**compose.zero_joints(), **joints})
         q = m.qpos(*root, {**compose.zero_joints(), **joints})
         pos, quat = compose.bar_between_palms(m, q, offset)
-        if tilt_deg:
-            quat = _mulq(quat, compose.axis_angle_quat((0, 1, 0), tilt_deg))
+        if tilt_deg:   # about the world's antero-posterior axis: the bar's left end goes up
+            quat = _mulq(compose.axis_angle_quat((0, 1, 0), tilt_deg), quat)
         frames.append((joints, root, {"bar": (pos, quat)}))
     return frames
 
@@ -103,6 +103,29 @@ def hang(prof="male", n=10, offset=(0.0, 0.0, 0.0), tilt_deg=0.0, joints=None, b
     return custom(prof, bar_frames(m, n, j, offset, tilt_deg), contacts=grip_contacts(n), props=BAR60,
                   symmetric=True, slug="hang", families=["hinge.barbell_floor", "stance.standing"],
                   bar_path=None if bar_path is None else dict(bar_path))
+
+
+@lru_cache(maxsize=None)
+def hang_slip(prof="male", n=61, slide=0.0, roll_deg=0.0):
+    """Barbell hang with the palms still while the bar moves in them, out and back over the rep
+    (smooth cosine): up to ``slide`` metres along its axis and ``roll_deg`` degrees about it."""
+    m = build_model(prof, BAR60)
+    j = {**compose.zero_joints(), **HANG}
+    root = compose.feet_anchor(m, j)
+    pos, quat = compose.bar_between_palms(m, m.qpos(*root, j))
+    axis = quat2mat(quat)[:, 0]
+    frames = [(HANG, root, {"bar": (pos + float(s) * axis, _mulq(quat, compose.axis_angle_quat((1, 0, 0), float(r)))
+                                    )})
+              for s, r in zip(compose.cosine(0.0, slide, n), compose.cosine(0.0, roll_deg, n))]
+    return custom(prof, frames, contacts=grip_contacts(n), props=BAR60, symmetric=True, slug="hang_slip",
+                  families=["hinge.barbell_floor", "stance.standing"])
+
+
+def quat2mat(q) -> np.ndarray:
+    w, x, y, z = np.asarray(q, float) / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
 PROP_GEOMETRY = {"barbell": BAR60["bar"], "dumbbell": {"kind": "dumbbell", "mass_kg": 10}}

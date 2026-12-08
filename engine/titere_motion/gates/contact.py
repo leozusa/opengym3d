@@ -3,7 +3,11 @@ contacts on a movable prop without a grip.
 
 grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis point on the
                         grip segment (shaft between the inner collars, dumbbell handle); the
-                        prop axis across the palm (angle to the hand's grip axis)
+                        prop axis across the palm (angle to the hand's grip axis); with lock
+                        'full', the grip slips <= 5 mm from where the contact started: the
+                        palm centre's coordinate along the prop axis, and the hand's roll
+                        about it as an arc on the grip part's surface (radius x angle; the
+                        palm centre sits on the axis, so its own roll would not show it)
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
@@ -34,8 +38,13 @@ def _grip(ctx, c) -> dict:
     dist = np.full(n, np.nan)
     along = np.full(n, np.nan)
     angle = np.full(n, np.nan)
+    slip = np.full(n, np.nan)
+    slip_max = th("contact", "slip_max_m")
+    radius = next(size for part, _, _, size in prop.data["geoms"] if part == prop.data["grip_part"])
+    anchor = None
     for i in range(n):
         if not c.active(i):
+            anchor = None
             continue
         pc = ctx.site_xpos[i, model.sites[c.site]]
         o = ctx.xpos[i, prop.body]
@@ -44,13 +53,23 @@ def _grip(ctx, c) -> dict:
         t = rel @ ax
         dist[i] = np.linalg.norm(rel - t * ax)
         along[i] = abs(t)
-        g = ctx.site_xmat[i, model.sites[f"grip_axis.{side}"]].reshape(3, 3)[:, 2]
+        G = ctx.site_xmat[i, model.sites[f"grip_axis.{side}"]].reshape(3, 3)
+        g = G[:, 2]
         angle[i] = np.degrees(np.arccos(min(1.0, abs(float(g @ ax)))))
+        if c.lock == "full":
+            # the hand's direction normal to its grip axis, in the prop frame about the prop axis
+            loc = ctx.xmat[i, prop.body].reshape(3, 3).T @ G[:, 0]
+            roll = float(np.arctan2(loc[2], loc[1]))
+            if anchor is None:
+                anchor = (t, roll)
+            droll = (roll - anchor[1] + np.pi) % (2 * np.pi) - np.pi
+            slip[i] = float(np.hypot(t - anchor[0], radius * droll))
     act = ~np.isnan(dist)
     bad_d = act & (dist > dmax)
     bad_seg = act & (along > half)
     bad_a = act & (angle > amax)
-    fail = bad_d | bad_seg | bad_a
+    bad_s = ~np.isnan(slip) & (slip > slip_max)
+    fail = bad_d | bad_seg | bad_a | bad_s
     w, wi = argworst(np.where(act, dist, -np.inf))
     status = FAIL if fail.any() else PASS
     resid = None
@@ -60,11 +79,16 @@ def _grip(ctx, c) -> dict:
         resid = float(np.nanmax(np.where(bad_seg, along, np.nan)) - half)
     elif bad_a.any():
         resid = float(np.nanmax(np.where(bad_a, angle, np.nan)) - amax)
-    return check(status, threshold={"axis_distance_max_m": dmax, "grip_half_length_m": half, "axis_angle_max_deg": amax},
+    elif bad_s.any():
+        resid = float(np.nanmax(slip) - slip_max)
+    return check(status, threshold={"axis_distance_max_m": dmax, "grip_half_length_m": half, "axis_angle_max_deg": amax,
+                                    "slip_max_m": slip_max},
                  values=dist, worst_value=w, worst_frame=wi, fail_mask=fail, unit="m",
                  target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
                  detail={"axis_off_grip_frames": int(bad_seg.sum()), "axis_angle_max_deg": _nmax(angle),
-                         "axis_distance_frames": int(bad_d.sum()), "axis_angle_frames": int(bad_a.sum())})
+                         "axis_distance_frames": int(bad_d.sum()), "axis_angle_frames": int(bad_a.sum()),
+                         "grip_radius_m": radius, "slip_max_m": _nmax(slip), "slip_frames": int(bad_s.sum()),
+                         "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
 
 
 def _support(ctx, c) -> dict:

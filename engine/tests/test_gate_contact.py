@@ -126,3 +126,53 @@ def test_bar_sliding_along_the_back_fails_on_slip():
     c = run(hb.bar_on_back("male", n=6, slide=0.01))["checks"]["prop_contact.upper_back@prop.bar.shaft"]
     assert c["status"] == "FAIL" and c["detail"]["slip_max_m"] == pytest.approx(0.01, abs=1e-9)
     assert c["detail"]["distance_frames"] == 0 and c["detail"]["slip_frames"] == 3
+
+
+# ------------------------------------------------------------------ grip slip (lock 'full')
+
+GRIP_L = "grip.palm_center.L@prop.bar.shaft"
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_still_grip_has_no_slip(prof):
+    c = run(hb.hang(prof))["checks"][GRIP_L]
+    assert c["status"] == "PASS" and c["detail"]["slip_max_m"] < 1e-9 and c["detail"]["slip_frames"] == 0
+    assert len(c["detail"]["slip_per_frame"]) == 10
+
+
+def test_bar_sliding_ten_centimetres_through_locked_palms_fails_on_slip():
+    """The palms stay still while a 60 kg bar slides 10 cm along its axis and back over a 2 s rep."""
+    from titere_motion import report
+    rep = report.evaluate(hb.hang_slip("male", slide=0.10))
+    for side in ("L", "R"):
+        c = rep["gates"]["contact"]["checks"][f"grip.palm_center.{side}@prop.bar.shaft"]
+        assert c["status"] == "FAIL" and c["unit"] == "m"
+        assert c["detail"]["slip_max_m"] == pytest.approx(0.10, abs=1e-6)
+        slip = np.array(c["detail"]["slip_per_frame"])
+        assert slip[0] == 0.0 and c["detail"]["slip_frames"] == int((slip > 0.005).sum()) > 0
+        over = np.flatnonzero(slip > 0.005)                   # out and back over the rep
+        assert c["fail_frames"] == [[int(over[0]), int(over[-1])]] and 0 < over[0] < 30 < over[-1] < 60
+        assert c["infeasible"]["priority"] == "P0"
+        assert c["infeasible"]["residual"] == pytest.approx(0.095, abs=1e-6)
+        assert c["detail"]["axis_distance_frames"] == 0      # on the axis all along: only the slip fails
+    assert rep["verdict"] == "FAIL"
+    targets = {it["target"] for it in rep["infeasible"]["items"]}
+    assert "contact:palm_center.L@prop.bar.shaft" in targets
+
+
+@pytest.mark.parametrize("roll, fails", ((15.0, False), (40.0, True)))
+def test_bar_rolling_in_locked_palms_fails_past_five_millimetres_of_surface_slip(roll, fails):
+    """The bar turns about its own axis in still palms: the shaft surface (radius 1.4 cm) slips
+    under the skin by radius x angle: 3.7 mm at 15 deg, 9.8 mm at 40 deg."""
+    c = run(hb.hang_slip("male", roll_deg=roll))["checks"][GRIP_L]
+    assert c["detail"]["slip_max_m"] == pytest.approx(0.014 * np.radians(roll), abs=1e-6)
+    assert c["status"] == ("FAIL" if fails else "PASS")
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_dumbbell_curl_handles_turn_with_the_hands(prof):
+    """The elbow flexes 110 deg: the hand turns about the handle and the handle with it."""
+    g = run(hb.curl(prof, 10.0, n=61))
+    for s, db in (("L", "db_l"), ("R", "db_r")):
+        c = g["checks"][f"grip.palm_center.{s}@prop.{db}.handle"]
+        assert c["status"] == "PASS" and c["detail"]["slip_max_m"] < 1e-6
