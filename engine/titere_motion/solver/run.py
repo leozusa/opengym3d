@@ -191,6 +191,7 @@ def audit(solver: Solver, sol: Solution) -> list:
 
     slip = th("contact", "slip_max_m")
     lo_band = th("contact", "support_height_min_m")
+    flat = th("contact", "support_flatness_max_m")
     tol_rom = 2.0
     margin = th("balance", "com_margin_m")
     kf = {}
@@ -213,6 +214,8 @@ def audit(solver: Solver, sol: Solution) -> list:
             h = pts[:, 2] - s
             if h.min() < lo_band:
                 add(key, "P0", "m", i, lo_band - h.min())
+            if c.lock == "full" and np.ptp(h) > flat:
+                add(key, "P0", "m", i, float(np.ptp(h)) - flat)       # a full lock keeps the patch flat
         if solver.bar and solver.grips:
             c, ax, wdt = solver.grip_frame(b)
             if p.grip_half_width_m is not None and abs(wdt[0] - 2 * p.grip_half_width_m) > 2 * slip:

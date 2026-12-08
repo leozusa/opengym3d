@@ -200,3 +200,28 @@ def test_heels_rising_during_the_rep_fail_a_full_lock_on_drift():
 def test_heels_rising_pass_a_position_lock_that_lets_the_foot_pivot():
     c = run(hb.heel_raise("male", degs=(0.0, 1.0, 2.0, 3.0), lock="position"))["checks"]["support.sole.R@floor"]
     assert c["status"] == "PASS", c["detail"]
+
+
+@pytest.mark.parametrize("deg", (4.0, 5.0))
+def test_a_static_heel_lift_of_four_or_five_degrees_fails_a_full_lock_on_flatness(deg):
+    """Heels lifted from the first frame (no drift to catch) and every point inside the height
+    band (heels 11-14 mm up): the spread of the patch heights shows the foot is not flat."""
+    c = run(hb.heel_raise("male", degs=(deg,) * 4))["checks"]["support.sole.L@floor"]
+    assert c["detail"]["drift_max_m"] < 1e-9 and c["detail"]["flat_frames"] == 0
+    assert c["status"] == "FAIL" and c["detail"]["spread_frames"] == 4
+    assert c["threshold"]["flatness_max_m"] == 0.005
+    assert c["detail"]["patch_spread_max_m"] > 0.01
+    assert c["infeasible"]["priority"] == "P0"
+    assert c["infeasible"]["residual"] == pytest.approx(c["detail"]["patch_spread_max_m"] - 0.005, abs=1e-6)
+
+
+def test_a_one_degree_heel_lift_stays_within_the_flatness_tolerance():
+    c = run(hb.heel_raise("male", degs=(1.0,) * 4))["checks"]["support.sole.L@floor"]
+    assert c["status"] == "PASS" and c["detail"]["spread_frames"] == 0
+    assert 0.002 < c["detail"]["patch_spread_max_m"] < 0.005
+
+
+def test_a_static_heel_lift_passes_a_position_lock():
+    """Lock 'position' lets the patch pivot: no flatness check."""
+    c = run(hb.heel_raise("male", degs=(5.0,) * 4, lock="position"))["checks"]["support.sole.L@floor"]
+    assert c["status"] == "PASS" and c["detail"]["spread_frames"] == 0

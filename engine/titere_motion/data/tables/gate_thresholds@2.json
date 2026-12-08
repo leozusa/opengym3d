@@ -1,7 +1,7 @@
 {
   "table": "gate_thresholds",
   "version": 2,
-  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases.",
+  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases; a support patch under lock 'full' must be flat (height spread within 5 mm); joint acceleration is capped like joint speed.",
   "contact": {
     "grip_axis_distance_max_m": {
       "value": 0.01,
@@ -27,6 +27,11 @@
       "value": 0.005,
       "basis": "policy",
       "note": "drift of a locked contact point since the contact started: tangential (on the surface for a support, in the prop frame for a load-bearing prop contact) for lock 'position', and in every direction for lock 'full' (position and orientation fixed, so a heel or a palm that lifts off moves its points along the normal too)"
+    },
+    "support_flatness_max_m": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "lock 'full' keeps a support patch flat on its surface: the spread of its points' heights above the surface (highest minus lowest) on every frame; beyond it the patch is tilted (a heel lifted with the metatarsal heads down, a palm on its heel). Absolute, not relative to the first frame, so a patch tilted from the start fails too. Same 5 mm a locked point may move; on the sole (heel to metatarsal heads about 16 cm) it allows a tilt of about 1.8 deg, a 4 deg heel lift (11 mm) fails"
     },
     "support_pad_edge_tolerance_m": {
       "value": 0.01,

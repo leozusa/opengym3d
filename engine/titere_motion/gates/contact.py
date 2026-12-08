@@ -13,10 +13,13 @@ support.<site>@<surf>  lowest support point of the patch (sole: heel medial and 
                         surface; on a static prop every patch point over the pad's rectangle
                         (within 1 cm of its edge: the pad's plane is not the pad). Lock
                         'full' fixes position and orientation: every patch point (not only
-                        the lowest) lies in the height band, so the patch is flat on its
-                        surface (a lifted heel fails), and each point drifts <= 5 mm in any
-                        direction from where the contact started. Lock 'position' lets the
-                        patch pivot: the contact site drifts <= 5 mm along the surface
+                        the lowest) lies in the height band; the patch is flat on its
+                        surface, the spread of its point heights (highest minus lowest)
+                        <= 5 mm on every frame, so a heel lifted with the metatarsal heads
+                        down fails even when it was lifted from the first frame; and each
+                        point drifts <= 5 mm in any direction from where the contact
+                        started. Lock 'position' lets the patch pivot: the contact site
+                        drifts <= 5 mm along the surface
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
@@ -98,6 +101,7 @@ def _support(ctx, c) -> dict:
     mo = ctx.motion
     lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
     slip_max = th("contact", "slip_max_m")
+    flat_max = th("contact", "support_flatness_max_m")
     edge = th("contact", "support_pad_edge_tolerance_m")
     n = mo.n
     height = np.full(n, np.nan)
@@ -132,10 +136,13 @@ def _support(ctx, c) -> dict:
             slip[i] = drift[i] = float(np.linalg.norm(delta - (delta @ normal) * normal))
     act = ~np.isnan(height)
     bad_h = act & ((height < lo) | (height > hi))
-    bad_f = act & (top > hi) if c.lock == "full" else np.zeros(n, bool)
+    full = c.lock == "full"
+    spread = top - height
+    bad_f = act & (top > hi) if full else np.zeros(n, bool)
+    bad_t = act & (spread > flat_max) if full else np.zeros(n, bool)
     bad_o = act & (overhang > edge)
     bad_s = ~np.isnan(drift) & (drift > slip_max)
-    fail = bad_h | bad_f | bad_o | bad_s
+    fail = bad_h | bad_f | bad_t | bad_o | bad_s
     status = FAIL if fail.any() else PASS
     dev = np.where(height < lo, lo - height, np.where(height > hi, height - hi, 0.0))
     resid = None
@@ -143,17 +150,23 @@ def _support(ctx, c) -> dict:
         resid = float(np.nanmax(np.where(bad_h, dev, np.nan)))
     elif bad_f.any():
         resid = float(np.nanmax(np.where(bad_f, top, np.nan)) - hi)
+    elif bad_t.any():
+        resid = float(np.nanmax(np.where(bad_t, spread, np.nan)) - flat_max)
     elif bad_o.any():
         resid = float(np.nanmax(overhang) - edge)
     elif bad_s.any():
         resid = float(np.nanmax(drift) - slip_max)
     w, wi = argworst(np.where(act, np.abs(height - 0.5 * (lo + hi)), -np.inf))
-    return check(status, threshold={"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max,
-                                    "pad_edge_tolerance_m": edge, "lock": c.lock},
+    thr = {"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max, "pad_edge_tolerance_m": edge,
+           "lock": c.lock}
+    if full:
+        thr["flatness_max_m"] = flat_max
+    return check(status, threshold=thr,
                  values=height, worst_value=None if wi is None else height[wi], worst_frame=wi, fail_mask=fail,
                  unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
                  detail={"slip_max_m": _nmax(slip), "drift_max_m": _nmax(drift), "height_frames": int(bad_h.sum()),
                          "patch_top_max_m": _nmax(top), "flat_frames": int(bad_f.sum()),
+                         "patch_spread_max_m": _nmax(spread), "spread_frames": int(bad_t.sum()),
                          "slip_frames": int(bad_s.sum()),
                          "off_pad_max_m": _nmax(overhang), "off_pad_frames": int(bad_o.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in drift]})

@@ -229,7 +229,9 @@ def plank_root(m, joints, incline_deg: float = 0.0):
 
 def flat_plank_joints(m) -> dict:
     """PLANK with the arm elevation, pronation and wrist extension that lay the palm patch
-    flat once the body pivots level on palms and toes (least squares on the corner heights)."""
+    flat once the body pivots level on palms and toes (least squares on the corner heights;
+    corner spread about 4 mm, inside the contact gate's 5 mm flatness). The wrist stays
+    extended at least 76 deg, beyond the 70 deg limit without a palm support."""
     from scipy.optimize import least_squares
 
     def joints(x):
@@ -241,7 +243,7 @@ def flat_plank_joints(m) -> dict:
         z = np.array([m.world(d, b, p)[2] for b, p in m.patch("palm_center.L")])
         return z - z.mean()
 
-    x = least_squares(spread, [80.0, 75.0, -88.0], bounds=([50.0, 60.0, -94.0], [95.0, 79.0, -85.0])).x
+    x = least_squares(spread, [80.0, 75.0, -88.0], bounds=([50.0, 60.0, -94.0], [95.0, 79.0, -76.0])).x
     return joints(np.round(x, 3))
 
 
