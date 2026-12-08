@@ -17,6 +17,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
 from titere_motion.gates.common import runs, th
@@ -103,6 +104,8 @@ def seed(solver: Solver) -> np.ndarray:
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
     if p.posture in ("supine", "supine_bench"):
         return _supine_seed(solver, targets)
+    if p.posture == "seated":
+        return _seated_seed(solver, targets)
     if solver.bar and not solver.bearing and not _rack(targets) and _value(targets, "trunk_incl", 0.0) < 15.0:
         # a barbell hanging from straight arms in front of an upright body
         j.update(SEED_JOINTS["grip_barbell"])
@@ -166,7 +169,14 @@ def _standing_seed(solver: Solver, targets: dict) -> np.ndarray:
     elif _rack(targets):
         mid = 0.5 * (sh["L"] + sh["R"])
         fwd = -d.xmat[model.segments["thorax"]].reshape(3, 3)[:, 1]            # anterior
-        if solver.bar:
+        dp = solver.p.dumbbell_path or {}
+        first = solver.p.timing.keypose_order()[0]
+        if dp and first == dp["rack"]:
+            # dumbbells where the press path starts (each from its own shoulder joint, world axes)
+            palms = {s: sh[s] + np.array([sg * dp.get("rack_lateral_of_shoulder_m", 0.04 * H),
+                                          -dp.get("rack_forward_m", 0.03 * H), dp.get("rack_above_shoulder_m", 0.03 * H)])
+                     for s, sg in (("L", 1.0), ("R", -1.0))}
+        elif solver.bar:
             centre = mid + 0.06 * H * fwd + 0.01 * H * up
             palms = {s: centre + sg * (hw or 1.5 * abs(sh["L"][0])) * np.array([1.0, 0.0, 0.0])
                      for s, sg in (("L", 1.0), ("R", -1.0))}
@@ -182,7 +192,7 @@ def _standing_seed(solver: Solver, targets: dict) -> np.ndarray:
                 palms[s][0] = sg * hw
         base = {k: v for k, v in SEED_JOINTS["grip_barbell"].items()} if solver.bar else {}
     j.update(base)
-    j.update(_fit_arms(solver, j, pos, quat, palms["L"]))
+    j.update(_fit_arms(solver, j, pos, quat, palms["L"], targets))
     return _lean_over_midfoot(solver, j)
 
 
@@ -226,14 +236,22 @@ ARM_STARTS = ((0.0, 0.0, 90.0, 45.0, -90.0, 100.0, 75.0, 0.0, 0.0),
               (0.0, 0.0, 60.0, 50.0, -40.0, 120.0, 70.0, -40.0, 0.0))
 
 
-def _fit_arms(solver: Solver, joints: dict, pos, quat, palm_target) -> dict:
+# arm measures a seed's arm fit keeps within their limits, and the first keypose's hard targets on
+ARM_MEASURES = ("shoulder_rot", "shoulder_plane", "shoulder_flex", "shoulder_abd", "elbow_flex", "forearm_pro",
+                "wrist_flex", "wrist_ext", "wrist_ulnar_dev", "scap_retract", "scap_elev", "forearm_incl")
+
+
+def _fit_arms(solver: Solver, joints: dict, pos, quat, palm_target, targets: dict | None = None) -> dict:
     """Both arms (mirrored) by least squares: the left palm centre at ``palm_target`` and its grip
     axis (the knuckle line) across the body, along X, as a barbell or a pronated dumbbell grip
     needs; shoulder girdle, shoulder, elbow, forearm and wrist, with a 2:1 scapulohumeral share
     of upward rotation; every anatomical limit of the arm and the girdle kept (a degree beyond
     one weighs like 5 cm off the target). Started from the given joints and from fixed arm
     postures (ARM_STARTS); the best fit wins, ties to the earliest start, so the seed is
-    deterministic."""
+    deterministic. With ``targets`` (the first keypose's, a standing seed) its hard targets on the
+    left arm's measures (bounds, values without a weight below 1) weigh like the limits: a seed
+    that only holds the load where it starts left a forearm 25 deg from the vertical its keypose
+    bounds, and the keypose leaned the trunk back 9 deg to keep the arms near their seed."""
     from scipy.optimize import least_squares
 
     model = solver.model
@@ -242,9 +260,15 @@ def _fit_arms(solver: Solver, joints: dict, pos, quat, palm_target) -> dict:
     x0 = np.clip(np.array([joints.get(f"{k}.L", 0.0) for k in ARM_DOFS], float), lo, hi)
     target = np.asarray(palm_target, float)
     arm_measures = [(nm, a, b_) for nm, a, b_ in solver.limits
-                    if nm.endswith(".L") and nm.split(".")[0] in (
-                        "shoulder_rot", "shoulder_plane", "shoulder_flex", "shoulder_abd", "elbow_flex", "forearm_pro",
-                        "wrist_flex", "wrist_ext", "wrist_ulnar_dev", "scap_retract", "scap_elev")]
+                    if nm.endswith(".L") and nm.split(".")[0] in ARM_MEASURES]
+    hard = []
+    for name, t in sorted((targets or {}).items()):
+        base = skeleton.measure_of(name)
+        if base not in ARM_MEASURES or not t.hard or name.endswith(".R"):
+            continue
+        t_lo = t.v if t.v is not None else t.lo
+        t_hi = t.v if t.v is not None else t.hi
+        hard.append((f"{base}.L", -np.inf if t_lo is None else t_lo, np.inf if t_hi is None else t_hi))
 
     def arm(x):
         out = both(**dict(zip(ARM_DOFS, (float(v) for v in x))))
@@ -274,6 +298,9 @@ def _fit_arms(solver: Solver, joints: dict, pos, quat, palm_target) -> dict:
         for nm, a, b_ in arm_measures:
             v = float(meas[nm][0])
             lim.append(0.0 if np.isnan(v) else 0.05 * (max(0.0, v - b_ + 1.0) + max(0.0, a + 1.0 - v)))
+        for nm, a, b_ in hard:
+            v = float(meas[nm][0])
+            lim.append(0.0 if np.isnan(v) else 0.05 * (max(0.0, v - b_) + max(0.0, a - v)))
         for nm, a, b_ in windows:
             v = float(meas[f"{nm}.L"][0])
             lim.append(0.0 if np.isnan(v) else 0.005 * (max(0.0, v - b_) + max(0.0, a - v)))
@@ -334,6 +361,92 @@ def _supine_seed(solver: Solver, targets: dict) -> np.ndarray:
         shift[1] = -0.5 * (head + heel)
     q[0:3] += shift
     return q
+
+
+# where a seated seed holds dumbbells at the shoulders (the first keypose bends the elbows 60 deg or
+# more): the upper arm abducted SEAT_RACK_ABD_DEG in a plane SEAT_RACK_PLANE_DEG forward of the
+# frontal plane (the plane of the scapula), the forearm vertical above the elbow
+SEAT_RACK_ABD_DEG = 80.0
+SEAT_RACK_PLANE_DEG = 20.0
+
+
+def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
+    """Sitting (posture seated): the sitting bones (ischia) on a static pad (an adjustable bench's
+    seat), the upper back flat on another (its backrest) when the spec puts it there, feet flat on
+    the floor in front. A least-squares fit of the root's fore-aft place, height and pitch, the
+    lumbar and thoracic spine (sharing the trunk's recline equally, the pelvis kept level where the
+    rest allows), the hips and the ankles, with the knees at the first keypose's value (90 deg
+    without one); then, with dumbbells at the shoulders (the first keypose bends the elbows 60 deg or
+    more), the arms fitted (_fit_arms, with the first keypose's hard arm targets) to hold the
+    dumbbells beside the head over vertical forearms (or where a press path's rack offsets put
+    them). Deterministic: one fit from a fixed start."""
+    from scipy.optimize import least_squares
+
+    p, model = solver.p, solver.model
+    seat = next((c for c in solver.supports if c.site == "ischia" and c.on != "floor"), None)
+    back = next((c for c in solver.supports if c.site == "upper_back" and c.on != "floor"), None)
+    if seat is None:
+        raise ValueError("posture seated: the solver seats the body by its sitting bones (contact ischia on a "
+                         "support pad); none is declared")
+    knee = _value(targets, "knee_flex", 90.0)
+    trunk = _value(targets, "trunk_incl", 0.0)
+    soles = [c for c in solver.supports if c.site.startswith("sole.") and c.on == "floor"]
+
+    def joints(x):
+        _, _, _, lum, tho, hip, ank = (float(v) for v in x)
+        return {**compose.zero_joints(), **both(hip_flex=hip, knee_flex=knee, ankle_dorsi=ank),
+                "lumbar_flex": lum, "thoracic_flex": tho}
+
+    def pose(x):
+        return model.qpos(np.array([0.0, float(x[0]), float(x[1])]),
+                          compose.axis_angle_quat((1.0, 0.0, 0.0), float(x[2])), joints(x))
+
+    def heights(c, d):
+        pts = np.array([model.world(d, bd, lp) for bd, lp in model.patch(c.site)])
+        return solver.support_heights(c, pts)
+
+    def residual(x):
+        d = model.forward(pose(x))
+        out = [heights(seat, d)]
+        if back is not None:
+            out.append(heights(back, d))
+        else:
+            thor = d.xmat[model.segments["thorax"]].reshape(3, 3)[:, 2]
+            out.append([0.3 * (np.degrees(np.arctan2(-thor[1], thor[2])) - trunk) * np.pi / 180.0])
+        for c in soles[:1]:
+            out.append(heights(c, d))
+        out.append([0.05 * np.radians(x[3] - x[4]), 0.02 * np.radians(x[2])])
+        return np.concatenate([np.atleast_1d(np.asarray(o, float)) for o in out])
+
+    h = solver.support_frame(seat)[1][2]
+    lo = [-1.0, h, -30.0, -10.0, -15.0, 40.0, -30.0]
+    hi = [1.0, h + 0.3, 30.0, 20.0, 20.0, 115.0, 30.0]
+    x0 = [0.0, h + 0.045 * solver.H, 0.0, 0.0, 0.0, 90.0, 0.0]
+    x0[0] = float(solver.support_frame(seat)[1][1])
+    x = np.round(least_squares(residual, x0, bounds=(lo, hi), max_nfev=400).x, 6)
+    j = joints(x)
+    pos = np.array([0.0, float(x[0]), float(x[1])])
+    quat = compose.axis_angle_quat((1.0, 0.0, 0.0), float(x[2]))
+    if solver.dumbbells and _rack(targets):
+        d = model.forward(model.qpos(pos, quat, j))
+        sh = d.xpos[model.segments["humerus.L"]].copy()
+        el = d.xpos[model.segments["ulna.L"]].copy()
+        upper = float(np.linalg.norm(el - sh))
+        fore = float(np.linalg.norm(d.site_xpos[model.sites["palm_center.L"]] - el))
+        dp = p.dumbbell_path or {}
+        if dp and p.timing.keypose_order()[0] == dp["rack"] and \
+                any(k.startswith("rack_") for k in dp):
+            H = solver.H
+            palm = sh + np.array([dp.get("rack_lateral_of_shoulder_m", 0.04 * H), -dp.get("rack_forward_m", 0.03 * H),
+                                  dp.get("rack_above_shoulder_m", 0.03 * H)])
+        else:
+            a, pl = np.radians(SEAT_RACK_ABD_DEG), np.radians(SEAT_RACK_PLANE_DEG)
+            elbow = sh + upper * np.array([np.sin(a) * np.cos(pl), -np.sin(a) * np.sin(pl), -np.cos(a)])
+            palm = elbow + fore * np.array([0.0, 0.0, 1.0])
+        j.update(both(gh_plane_of_elevation=60.0, gh_elevation=50.0, scap_upward_rot=20.0, gh_axial_rot=-40.0,
+                      elbow_flex=100.0, forearm_pro=70.0))
+        j.update(_fit_arms(solver, j, pos, quat, palm, targets))
+    return model.qpos(pos, quat, j)
 
 
 def _bar_height_target(solver: Solver, targets: dict):
@@ -721,6 +834,14 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         for kp, q in Q.items():
             solver.set_active(keypose_active(problem, kp))
             bar_at[kp] = solver.grip_frame(solver.kin.batch(q, perturb=False))[0][0]
+    dp = problem.dumbbell_path
+    db_at = {}
+    if dp:
+        for kp in (dp["rack"], dp["lockout"]):
+            solver.set_active(keypose_active(problem, kp))
+            b = solver.kin.batch(Q[kp], perturb=False)
+            db_at[kp] = {dn: np.array([float(solver.prop_value(b, f"prop.{dn}.{ax}")[0]) for ax in "xyz"])
+                         for dn in dp["sides"].values()}
     com_via = {}
     for key, (_, qs, _) in vias.items():
         solver.set_active(keypose_active(problem, key[1]))
@@ -779,12 +900,38 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                         depth = alpha if bkp == "bottom" else 1.0 - alpha
                         v = float(bar_at["top"][k] + depth ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
                     rows.append((row, Target(row, "m", v=v), v, True))
+        if dp and {a, bkp} == {dp["rack"], dp["lockout"]}:
+            # between the ends of a dumbbell press path each dumbbell's centre follows its path
+            # (hard, the same path up and down): the height by the eased progress h, the horizontal
+            # place in step with h to the horizontal exponent (lateral and fore-aft alike: a straight
+            # line in the horizontal plane, the arm's plane kept) or, with a lateral exponent, the
+            # lateral place with h to that power and the fore-aft place with h; with neither, the
+            # fore-aft place with h and the lateral place left to the arms. A blend of the arms'
+            # joints alone pulled arms raised near the frontal plane forward at shoulder height (a
+            # forward loop of the dumbbells)
+            have = {r[0] for r in rows}
+            h = alpha if bkp == dp["lockout"] else 1.0 - alpha
+            r0, r1 = db_at[dp["rack"]], db_at[dp["lockout"]]
+            for dn in sorted(dp["sides"].values()):
+                for k, axis in enumerate("xyz"):
+                    row = f"prop.{dn}.{axis}"
+                    p_ax = measures_mod.dumbbell_path_progress(dp, axis, h)
+                    if row in have or p_ax is None:
+                        continue
+                    v = float(r0[dn][k] + p_ax * (r1[dn][k] - r0[dn][k]))
+                    rows.append((row, Target(row, "m", v=v), v, True))
         if via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
             path = (1.0 - alpha) * com[a] + alpha * com[bkp]
         else:
             prior = _blend(Q[a], via[1], Q[bkp], via[0], alpha)
             path = _through(com[a], com_via[(a, bkp)], com[bkp], via[0], alpha)
+        if problem.posture == "seated":
+            # sitting with the trunk held by the seat and the backrest the body does not balance its
+            # centre of mass over the feet: no centre-of-mass path (it is what a standing body leans
+            # with). Kept, the head was the cheapest DOF left to follow it: a seated press swung the
+            # neck from 25 deg of flexion to 20 of extension while the arms rose
+            path = None
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
                   "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path}
         if skeleton.sets_blades(ta) and skeleton.sets_blades(tb):
@@ -995,13 +1142,16 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
         for i, q in retraced.items():
             solver.set_active(frame_active(solver.p, i))
             modes[i]["prior"] = modes[i]["start"] = q
-            modes[i]["com"] = solver.system_com(solver.kin.batch(q, perturb=False))[0]
+            if modes[i]["com"] is not None:
+                modes[i]["com"] = solver.system_com(solver.kin.batch(q, perturb=False))[0]
         first = _pass(solver, Q, modes, keep=first, only=set(retraced))
     priors = look_ahead_priors(solver, first, modes)
     # balance looked ahead over the phase: the centre-of-mass path of the second pass leans
     # against the dynamic centre of pressure the first pass would have put outside the feet
     shift = com_shift(solver, modes, *zmp_shifts(solver, first, modes))
     for i, md in modes.items():
+        if md["com"] is None:
+            continue
         md["com"] = md["com"].copy()
         md["com"][:2] += shift[i]
     frames = _pass(solver, Q, modes, priors)
@@ -1184,7 +1334,6 @@ def audit(solver: Solver, sol: Solution) -> list:
     bands = (tables.load("postures")["postures"].get(p.posture) or {}).get("bands", {})
     bal = p.balance or {}
     mat = next((pn for pn in p.static_poses if model.props[pn].kind == "mat"), None)
-    bench = next((pn for pn in p.static_poses if model.props[pn].kind == "bench"), None)
     hi_band = th("contact", "support_height_max_m")
     frame_targets = sol.diagnostics.get("frame_targets", {})
     root_turn = geometry.turns(frames[:-1, 3:7], frames[1:, 3:7]) if n > 1 else np.zeros((0, 3))
@@ -1211,10 +1360,9 @@ def audit(solver: Solver, sol: Solution) -> list:
         # them the params' placement and the patch direction (active contacts only)
         for c in solver.active_supports():
             key = f"contact:{c.site}@{c.on}"
-            s = solver.surface_z(c)
             pts = np.stack([b.points(body, local)[0] for body, local in model.patch(c.site)])
             site = b.site_xpos[0, model.sites[c.site]]
-            h = pts[:, 2] - s
+            h = solver.support_heights(c, pts)
             if c.lock == "none":
                 if h.min() > hi_band:
                     add(key, "P0", "m", i, h.min() - hi_band)          # touching only: it must touch
@@ -1229,10 +1377,7 @@ def audit(solver: Solver, sol: Solution) -> list:
             if c.lock == "full" and np.ptp(h) > flat:
                 add(key, "P0", "m", i, float(np.ptp(h)) - flat)       # a full lock keeps the patch flat
             if c.prop is not None:
-                pd = model.props[c.prop].data
-                cx, cy = p.static_poses[c.prop][0][:2]
-                out = max(float(np.max(np.abs(pts[:, 0] - cx) - 0.5 * pd["pad_width_m"])),
-                          float(np.max(np.abs(pts[:, 1] - cy) - 0.5 * pd["pad_length_m"])))
+                out = float(np.max(solver.pad_excess(c, pts)))
                 if out > pad_tol:
                     add(key + ":on_pad", "P0", "m", i, out - pad_tol)
             if placing(c.site, i):
@@ -1304,14 +1449,27 @@ def audit(solver: Solver, sol: Solution) -> list:
                 tol = th("balance", "bar_path_tolerance_H") * solver.H
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)
+        dp = p.dumbbell_path or {}
+        for kp in sorted(kf.get(i, ())) if dp else ():
+            if kp not in (dp["rack"], dp["lockout"]):
+                continue
+            # the ends of a dumbbell press path: each declared offset within the bar path's tolerance
+            for dn in sorted(dp["sides"].values()):
+                off = solver.dumbbell_path_offsets(b, kp, dn)
+                if off is None or not off.shape[1]:
+                    continue
+                dev = float(np.max(np.abs(off[0]))) - th("balance", "bar_path_tolerance_H") * solver.H
+                if dev > 0:
+                    add(f"prop.{dn}.path", "P3", "m", i, dev)
         # P0 non-penetration: held props, the floor (or the mat), proxy pairs
         P1, P2 = geometry.capsule_ends(b.geom_xpos[:, solver.geom_ids], b.geom_xmat[:, solver.geom_ids],
                                        solver.geom_half)
         parts = solver.held_parts(b)
         if parts:
             lim = solver.prop_limits(parts)
-            for k, (name, pa, pb, r, _, _) in enumerate(parts):
-                d = geometry.seg_dist(pa[0][None], pb[0][None], P1[0], P2[0]) - r - solver.geom_r
+            dist = solver.held_distances(parts, P1, P2)[0]
+            for k, (name, *_) in enumerate(parts):
+                d = dist[k]
                 over = -d - lim[k]
                 j = int(np.argmax(over))
                 if over[j] > 0:
@@ -1329,11 +1487,13 @@ def audit(solver: Solver, sol: Solution) -> list:
             ex = surf[k] - low[k] - overlap
             if seg not in floor_allowed and ex > 0:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
-        if bench:
-            depth = solver.bench_depths(P1, P2)[0]
+        for box in solver.pad_boxes:
+            # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
+            allow = solver.pad_allowance(model.props[box[0]].kind)
+            depth = solver.pad_depths(P1, P2, box)[0]
             for k, (_, seg) in enumerate(solver.geoms):
-                if seg not in solver.allowed["bench"] and depth[k] - overlap > 0:
-                    add(f"collision:prop.{bench}|{seg}", "P0", "m", i, float(depth[k] - overlap))
+                if depth[k] - allow[k] > 0:
+                    add(f"collision:prop.{box[0]}|{seg}", "P0", "m", i, float(depth[k] - allow[k]))
         if solver.self_pairs:
             ia, ib = solver.self_pairs_arr[:, 0], solver.self_pairs_arr[:, 1]
             d = geometry.seg_dist(P1[0, ia], P2[0, ia], P1[0, ib], P2[0, ib]) - solver.geom_r[ia] - solver.geom_r[ib]
@@ -1501,12 +1661,13 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
             out[name] = d
         targets[kp] = out
     bp = problem.bar_path if isinstance(problem.bar_path, dict) else None
+    dp = {k: v for k, v in problem.dumbbell_path.items()} if problem.dumbbell_path else None
     return CompiledMotion(fps=float(problem.timing.fps), root_pos=root_pos, root_quat=root_quat, joints=joints,
                           prop_poses=prop_poses, props={k: dict(v) for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
-                          balance=_balance_of(problem))
+                          balance=_balance_of(problem), dumbbell_path=dp)
 
 
 def _balance_of(problem: Problem):

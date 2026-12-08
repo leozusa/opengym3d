@@ -245,4 +245,4 @@ def test_a_bar_rests_on_the_upper_trapezius_not_on_the_mid_back(prof):
     assert np.all(np.abs(bar[:, 1] - sjc[1] - 0.035 * H) < 0.003 * H)
     assert np.all(np.abs(back[:, 1] - sjc[1] - 0.065 * H) < 0.001 * H)
     assert m.patch("sacrum", bearing=True) == m.patch("sacrum")
-    assert tables.load("model_geometry")["version"] == 2
+    assert tables.load("model_geometry")["version"] >= 2       # the patch came with version 2

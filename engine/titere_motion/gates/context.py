@@ -12,11 +12,12 @@ import mujoco
 import numpy as np
 
 from titere_motion import measures, skeleton
+from titere_motion.model import pads
 from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
-SUPPORT_KINDS = ("bench", "mat")
+SUPPORT_KINDS = ("bench", "mat", "adjustable_bench")
 GRIP_KINDS = ("barbell", "dumbbell")
 VALGUS_MIN_PROJECTION = 0.5
 SDF_STEP = 1.0e-6
@@ -109,6 +110,14 @@ class Context:
         return (p is not None and p.movable and p.kind in GRIP_KINDS
                 and contact.site.startswith("palm_center."))
 
+    def pad_frame(self, contact, i: int):
+        """(pad, world origin, world axes) of the static pad a support contact names on frame i
+        (model.pads: a flat bench's pad, a mat, an adjustable bench's seat or backrest)."""
+        p = self.model.props[contact.prop]
+        _, pad = pads.pad_of(p.data, contact.part)
+        o, R = pads.frame(pad, self.xpos[i, p.body], self.xmat[i, p.body])
+        return pad, o, R
+
     def support_normal(self, contact, i: int):
         """Surface normal of a support contact (floor or a static prop's pad) on frame i; None
         for a contact with a movable prop."""
@@ -117,27 +126,24 @@ class Context:
         p = self.model.props.get(contact.prop)
         if p is None or p.movable:
             return None
-        return self.xmat[i, p.body].reshape(3, 3)[:, 2].copy()
+        return self.pad_frame(contact, i)[2][:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
-        """Signed height of a world point above the contact's support surface."""
+        """Signed height of a world point above the contact's support surface (along its normal)."""
         if contact.on == "floor":
             return float(point[2])
-        p = self.model.props[contact.prop]
-        R = self.xmat[i, p.body].reshape(3, 3)
-        o = self.xpos[i, p.body]
+        _, o, R = self.pad_frame(contact, i)
         return float((np.asarray(point) - o) @ R[:, 2])
 
     def pad_overhang(self, contact, i: int, point) -> float:
         """How far a world point's projection on a static prop's pad lies outside the pad's
-        rectangle (pad_width_m x pad_length_m in the prop frame); 0 on the pad or the floor."""
+        rectangle (its width x length in the pad's frame); 0 on the pad or the floor."""
         if contact.on == "floor":
             return 0.0
-        p = self.model.props[contact.prop]
-        R = self.xmat[i, p.body].reshape(3, 3)
-        loc = R.T @ (np.asarray(point, float) - self.xpos[i, p.body])
-        dx = max(abs(loc[0]) - 0.5 * p.data["pad_width_m"], 0.0)
-        dy = max(abs(loc[1]) - 0.5 * p.data["pad_length_m"], 0.0)
+        pad, o, R = self.pad_frame(contact, i)
+        loc = R.T @ (np.asarray(point, float) - o)
+        dx = max(abs(loc[0]) - 0.5 * pad["width_m"], 0.0)
+        dy = max(abs(loc[1]) - 0.5 * pad["length_m"], 0.0)
         return float(np.hypot(dx, dy))
 
     def support_points(self, contact, i: int) -> list:

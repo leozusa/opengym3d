@@ -1,0 +1,153 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "press.seated.dumbbell",
+  "version": 1,
+  "extends": "seat.upright_bench@1",
+  "$comment": "Seated overhead press with a dumbbell in each hand, palms forward, back on an upright backrest: from the dumbbells at about shoulder height beside the head, forearms vertical under them (rack), up to the elbows nearly straight with the dumbbells over the shoulders (lockout: each dumbbell's centre straight above its shoulder joint, path.lockout_half_width 1 shoulder half-width from the midline; between them each dumbbell on the straight line from its rack, path.lateral_exponent 1: left to the arms, the dumbbells came in late and braked at 8 m/s^2 into the lockout), and back. Muscles: the prime movers of its concentric joint actions (shoulder abduction and flexion, scapular upward rotation, elbow extension), from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "deltoid_lateral",
+      "triceps_brachii",
+      "trapezius_upper",
+      "serratus_anterior"
+    ]
+  },
+  "params": {
+    "grip": {
+      "type": "pronated"
+    },
+    "path": {
+      "lockout_half_width": {
+        "v": 1.0,
+        "unit": "shoulder_half"
+      },
+      "lockout_forward": {
+        "v": 0.0,
+        "unit": "H"
+      },
+      "lateral_exponent": {
+        "v": 1.0,
+        "unit": "ratio"
+      }
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.bench.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bench.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "orient": {
+        "palm": "forward"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "rack": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "shoulder_abd": {
+          "v": 75,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": 30,
+          "w": 0.4
+        },
+        "forearm_incl": {
+          "max": 10
+        },
+        "scap_elev": {
+          "min": 0
+        }
+      }
+    },
+    "lockout": {
+      "targets": {
+        "elbow_flex": {
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.08
+    },
+    {
+      "to": "lockout",
+      "dur": 0.38,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.1
+    },
+    {
+      "to": "rack",
+      "dur": 0.38,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.06
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -25,6 +25,11 @@ def _sag_incl(v):
     return np.degrees(np.arctan2(-v[:, 1], v[:, 2]))
 
 
+def _from_up(v):
+    """Angle (deg) of v (B, 3) from the upward vertical, in 3-D: 0 up, 90 horizontal, 180 down."""
+    return np.degrees(np.arctan2(np.linalg.norm(v[:, :2], axis=1), v[:, 2]))
+
+
 def chest_points(model):
     """(body id, end a, end b, radius) of the chest proxy, in the thorax body frame."""
     m = model.mj
@@ -56,6 +61,45 @@ def bench_bar(model, xpos, xmat, centre, bar_radius: float) -> dict:
     ax[:, 2] = 0.0
     ax /= np.maximum(np.linalg.norm(ax, axis=1, keepdims=True), 1e-9)
     return {"along": np.sum((centre - sh) * ax, axis=1), "level": local[:, 2], "gap": gap}
+
+
+DUMBBELL_PATH_FIELDS = {
+    # a dumbbell press path (solver.problem, params.path):
+    # field -> (end of the path, units it accepts, the dumbbell_offsets key it sets)
+    "rack_lateral_of_shoulder": ("rack", ("H", "m"), "lateral"),
+    "rack_forward": ("rack", ("H", "m"), "forward"),
+    "rack_above_shoulder": ("rack", ("H", "m"), "above"),
+    "lockout_half_width": ("lockout", ("shoulder_half", "H", "m"), "half_width"),
+    "lockout_forward": ("lockout", ("H", "m"), "forward"),
+}
+
+
+def dumbbell_path_progress(dp: dict, axis: str, h: float):
+    """Progress (0 at the rack, 1 at the lockout) of a dumbbell's centre along one world axis of
+    its press path at progress in height h, or None where the path leaves that axis to the arms
+    (lateral, without an exponent for it). Shared by the solver's frame rows
+    and the balance gate."""
+    if axis == "z":
+        return h
+    if "horizontal_exponent" in dp:
+        return h ** dp["horizontal_exponent"]
+    if axis == "x":
+        return h ** dp["lateral_exponent"] if "lateral_exponent" in dp else None
+    return h
+
+
+def dumbbell_offsets(model, xpos, centre, side: str) -> dict:
+    """Where a dumbbell held on one side is from that side's glenohumeral centre, per pose (B,), in
+    world axes (m): ``lateral`` away from the midline, ``forward`` (-Y), ``above`` (+Z), and
+    ``half_width``, its centre's distance from the midline (the midpoint of the two shoulder
+    joints), away from it. ``xpos`` (B, nbody, 3), ``centre`` (B, 3), ``side`` 'L' or 'R'."""
+    seg = model.segments
+    lat = 1.0 if side == "L" else -1.0
+    sh = xpos[:, seg[f"humerus.{side}"]]
+    mid = 0.5 * (xpos[:, seg["humerus.L"]] + xpos[:, seg["humerus.R"]])
+    d = centre - sh
+    return {"lateral": lat * d[:, 0], "forward": -d[:, 1], "above": d[:, 2],
+            "half_width": lat * (centre[:, 0] - mid[:, 0])}
 
 
 def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_min_elevation_deg=20.0) -> dict:
@@ -120,7 +164,8 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
                           # Euler angles both turn the arm about its long axis, so neutral is
                           # axial = -plane
                           (f"shoulder_rot.{s}", lambda: -(J(f"gh_plane_of_elevation.{s}") + J(f"gh_axial_rot.{s}"))),
-                          (f"shin_incl.{s}", lambda: _sag_incl(pos(f"tibia.{s}") - pos(f"talus.{s}")))):
+                          (f"shin_incl.{s}", lambda: _sag_incl(pos(f"tibia.{s}") - pos(f"talus.{s}"))),
+                          (f"forearm_incl.{s}", lambda: _from_up(pos(f"hand.{s}") - pos(f"ulna.{s}")))):
             if want(name):
                 out[name] = val()
         if want(f"knee_valgus.{s}"):

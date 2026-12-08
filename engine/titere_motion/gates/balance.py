@@ -17,6 +17,9 @@ bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre sta
                at the ends and its arc between them within 0.03 H (see _j_curve)
 bar_chest.<p>  with a bench J, the bar rests on the chest on the bottom keypose: its gap to the
                chest proxy within the contact height band [-1.0, +1.5] cm (P0)
+dumbbell_path.<p>  with a dumbbell press path (the motion's dumbbell_path), each dumbbell
+               at its declared offsets from its shoulder joint on the rack and lockout keyposes
+               and, between them, within 0.03 H (horizontally) of its path (see _dumbbell_path)
 """
 
 from __future__ import annotations
@@ -167,7 +170,56 @@ def run(ctx) -> dict:
             checks.update(_j_curve(ctx, p, bp, tol))
         else:
             na.append(f"bar_path.{p.name}: no checkable bar_path declared ({bp.get('kind', 'none')})")
+    dp = mo.dumbbell_path
+    if dp and {dp["rack"], dp["lockout"]} <= set(mo.keypose_frames()):
+        for side, name in sorted(dp["sides"].items()):
+            if name in ctx.model.props:
+                checks[f"dumbbell_path.{name}"] = _dumbbell_path(ctx, ctx.model.props[name], side, dp, tol)
     return gate(checks, na)
+
+
+def _dumbbell_path(ctx, p, side: str, dp: dict, tol: float):
+    """A dumbbell press path judged on the frames (the solver's rows are not trusted): on
+    the rack and lockout keyposes every offset the path declares (measures.dumbbell_offsets: from
+    the glenohumeral centre of the side holding it, world axes) within the bar path tolerance;
+    between them, while held, the dumbbell centre's horizontal distance from its path at its
+    progress in height from rack to lockout (measures.dumbbell_path_progress, from the keyposes'
+    own places) within it."""
+    from titere_motion import measures
+    mo = ctx.motion
+    n = mo.n
+    kf = mo.keypose_frames()
+    centre = ctx.xpos[:, p.body]
+    at = measures.dumbbell_offsets(ctx.model, ctx.xpos, centre, side)
+    held = np.array([p.name in held_props(ctx, i) for i in range(n)])
+    dev = np.full(n, np.nan)
+    declared = {}
+    for field, (end, _, measure) in measures.DUMBBELL_PATH_FIELDS.items():
+        if f"{field}_m" in dp:
+            declared[field] = dp[f"{field}_m"]
+            for i in kf[dp[end]]:
+                d = abs(float(at[measure][i]) - dp[f"{field}_m"])
+                dev[i] = d if np.isnan(dev[i]) else max(dev[i], d)
+    r0, l0 = kf[dp["rack"]][0], kf[dp["lockout"]][0]
+    zr, zl = centre[r0, 2], centre[l0, 2]
+    ends = set(kf[dp["rack"]]) | set(kf[dp["lockout"]])
+    for i in range(n):
+        if i in ends or not held[i] or abs(zl - zr) < 1e-9:
+            continue
+        h = float(np.clip((centre[i, 2] - zr) / (zl - zr), 0.0, 1.0))
+        want = []
+        for k, axis in ((0, "x"), (1, "y")):
+            pk = measures.dumbbell_path_progress(dp, axis, h)
+            want.append(centre[i, k] if pk is None else centre[r0, k] + pk * (centre[l0, k] - centre[r0, k]))
+        dev[i] = float(np.hypot(centre[i, 0] - want[0], centre[i, 1] - want[1]))
+    bad = ~np.isnan(dev) & (dev > tol)
+    w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
+    return check(FAIL if bad.any() else PASS,
+                 threshold={"tolerance_m": tol, "kind": "dumbbell_press", "side": side,
+                            **{k: dp[k] for k in ("lateral_exponent", "horizontal_exponent") if k in dp},
+                            **{f"{k}_m": v for k, v in sorted(declared.items())}},
+                 values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m", target=f"prop.{p.name}.path",
+                 priority="P3", residual=None if w is None else w - tol)
 
 
 def _j_curve(ctx, p, bp: dict, tol: float) -> dict:

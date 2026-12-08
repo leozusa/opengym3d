@@ -113,7 +113,7 @@ scapulothoracic joint, knee translations coupled to flexion. 51 DOFs: pelvis
 6, lumbar/thoracic/cervical 3 each, per side scapulothoracic 4, glenohumeral 3,
 elbow 1, pronation 1, wrist 2, hip 3, knee 1, ankle 1, subtalar 1, MTP 1.
 Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
-`mt5_head`, `toe_tip` (per side), `sacrum`, `upper_back`, `occiput`.
+`mt5_head`, `toe_tip` (per side), `sacrum`, `upper_back`, `occiput`, `ischia` (the sitting bones).
 
 ## Tables
 
@@ -127,7 +127,8 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
   * `orientation`: sanity ranges for segment orientations in the world
     (`trunk_incl`, `pelvis_tilt`, `shin_incl`, `body_incl`), the geometric
     range for any posture and a narrower one per `params.posture`
-    (`standing`);
+    (`standing`); `anatomical_limits@2` adds `forearm_incl` (the forearm's angle from the upward
+    vertical in 3-D, 0 to 180: a keypose bounds it to ask for vertical forearms under a load);
   * `rules`: knee valgus over 10° fails in the archetypes that load the knees
     through their range (`squat.barbell_back`, `hinge.barbell_floor`) and is
     a warning elsewhere.
@@ -192,8 +193,10 @@ git submodule update --init --checkout engine/private
   `example_dumbbell_curl` (standing dumbbells, hanging),
   `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
   `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
-  `example_bent_over_row` (barbell held from straight arms in a hinged posture), all with
-  per-profile loads.
+  `example_bent_over_row` (barbell held from straight arms in a hinged posture),
+  `example_seated_dumbbell_press` (seated on an adjustable bench with the backrest at 85 deg: sitting
+  bones on the seat, upper back on the backrest, feet on the floor; dumbbells from beside the head over
+  vertical forearms to over the shoulders, `tests/test_seated.py`), all with per-profile loads.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -235,7 +238,9 @@ git submodule update --init --checkout engine/private
 * **Sites** (section 5.1): `palm_center`, `grip_axis` (z axis across the palm),
   `sole`, `heel`, `mt1_head`, `mt5_head`, `toe_tip`, `midfoot` per side, plus the
   sole patch points `heel_med` and `heel_lat`, and `sacrum`, `upper_back`,
-  `occiput`. A support contact carries load on a patch of points: the sole on
+  `occiput`, `ischia` (between the ischial tuberosities, 0.045 H below and 0.01 H behind the mid-hip at
+  rest; its patch is the two tuberosities, 0.033 H either side, so a seated pelvis may rock on them:
+  `model_geometry@3`). A support contact carries load on a patch of points: the sole on
   heel medial/lateral and both metatarsal heads, the palm on four corners. Only
   the points within the contact height band of their surface, and over the pad's
   rectangle for a bench, bear load (balance hull, contact forces).
@@ -246,7 +251,18 @@ git submodule update --init --checkout engine/private
   declared total mass), `dumbbell`, flat `bench` (pad top at the body origin,
   31 x 122 cm; a contact on it must lie over that rectangle, not just its plane),
   exercise `mat` (a static pad like the bench with its top at the body origin;
-  `thickness_m`, `length_m`, `width_m` from the spec's prop) and the floor plane.
+  `thickness_m`, `length_m`, `width_m` from the spec's prop), an `adjustable_bench` with its backrest
+  raised (`model_geometry@3`, own estimates of a common commercial bench: a seat 30 x 30 cm with its top
+  at the body origin, 0.45 m high, and a backrest 26 x 80 cm whose front surface starts at the seat's
+  rear edge level with the seat top and rises toward +Y at `back_angle` from the horizontal, 85 deg by
+  default, (0, 90]; both pads 6 cm thick; the spec may set `seat_height`, `seat_length`, `seat_width`,
+  `back_length`, `back_width` in m and `back_angle` in deg) and the floor plane. Every static pad is a
+  finite rectangle in its own frame (`model/pads.py`: a flat bench's `pad`, a mat's `surface`, the
+  adjustable bench's `seat` and `back`); a support contact names its pad (`prop.bench.back`) and the
+  gates, the dynamics and the solver measure heights along that pad's normal and the overhang in its
+  plane. A barbell takes `plate_radius` and a dumbbell `head_radius` and `head_width` (each head's width
+  along the handle; else from the mass at cast-iron density) from the spec; any other field of a held
+  prop is refused (the model would drop it silently).
 
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
@@ -305,10 +321,12 @@ versions stay as published.
 | `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force; 1 % of the body's CoM height on that frame x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
 | `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a weighted P3 item that does not block); the shoulder-blade set on transition frames (`scapula_set.<dof>.<side>`, below) |
 
-The **collision allow-list** is data, never implicit: joint neighbours, thigh
+The **collision allow-list** (`collision_allowlist@3`) is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs
 are listed with a reason and a maximum overlap; a body segment may enter a prop
-only while a contact between that segment and the prop is scheduled.
+only while a contact between that segment and the prop is scheduled, and no deeper than the entry's
+`max_overlap_m` when it has one (the thighs resting on an adjustable bench's seat while the sitting
+bones are on it: 3 cm of soft tissue and seat foam; the solver keeps that depth as a P0 row).
 
 The **joint torque capacity** table (Harbo et al. 2012; Keller & Roy 2002 for
 trunk extension) is flagged for physiotherapist review.
@@ -398,7 +416,7 @@ space of every level above and may never make their inequalities worse:
 | P0 | contacts active on the pose: every point of a `full` lock on its anchor (position and orientation: no heel or palm lifts), the site of a `position` lock, the lowest point of a `none` lock (touching only) on its surface, the keypose that first activates a contact placing it flat at the params' offsets (`stance_width`, `toe_out`, `hand_half_width`, `hands_forward_of_origin`, `foot_half_width`, `sacrum_from_pad_end`) with fingers or toes forward within 30 deg (each foot turned out by `toe_out`); a load-bearing contact on the barbell (the bar on the upper back: placed with its bearing patch on the shaft and the contact normal within 29 deg of the thorax axis, 1 deg inside the 30 deg the audit judges, then every patch point fixed in the bar's frame); grips (the bar through both palm centres at `grip.half_width`, each grip axis along it; a dumbbell on its palm); non-penetration: held props never into a body proxy (the barbell not into a thigh or shank at all, hard inequality with a 2 mm margin), proxies without a contact no deeper into the floor, the mat or the bench pad, and proxy pairs no deeper into each other, than the collision gate allows |
 | P1 | model end stops and every anatomical limit of the ROM gate (palm-support condition included); on transition frames joint speed and joint acceleration of every hinge, and the root's speed, turn, acceleration and angular acceleration, under the geometry gate's caps (90 % of each, from the two frames before; the root's per axis). A held prop's acceleration is audited and gated (10 m/s^2) but not a row: a cap on it made the frames lag the phase and jump into the keypose that ends it (165 m/s^2 on the designed heavy curl) |
 | P2 | centre of mass (body and held props) inside the support polygon by the balance margin + 15 mm (room for the dynamic centre of pressure of a moving load); within `tol_H` of the midfoot, less 15 mm, when `balance.com_over: midfoot` (an octagon inscribed in that circle; refused without `tol_H` or without both soles on the floor); on keyposes only, joint torque within capacity: the quasi-static active torque (`solver/torque.py`: the dynamics gate's computation with the pose held still: gravity, the held props' weight, support forces in friction pyramids, end stops) of every DOF and direction the capacity table judges at or under 95 % of the gate's fail line (mean + 2 SD) |
-| P3 | first symmetry (symmetric specs), the alignment the posture declares (`postures@2`: a `prone_plank` keeps hips, knees and upper back straight; `standing` keeps the spine near neutral, lumbar -10..20, thoracic -15..20, cervical -20..25 deg) and, on a transition frame, the arms of a closed loop (a bar on the back held in both hands) at the blend of their keyposes; then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, the bar path and, on a transition frame between two keyposes that set the shoulder blades, every scapulothoracic DOF within its keyposes' values |
+| P3 | first symmetry (symmetric specs), the alignment the posture declares (`postures@3`: a `prone_plank` keeps hips, knees and upper back straight; `standing` and `seated` keep the spine near neutral, lumbar -10..20, thoracic -15..20, cervical -20..25 deg) and, on a transition frame, the arms of a closed loop (a bar on the back held in both hands) at the blend of their keyposes; then hard targets (bounds; values without a weight below 1) within half the targets gate's tolerance, the bar path and, on a transition frame between two keyposes that set the shoulder blades, every scapulothoracic DOF within its keyposes' values |
 | P4 | style: technique windows of the keypose, couplings (wrist under a flat palm or a loaded grip, pronation by grip type, scapulohumeral rhythm), each hinge out of the outer 10 % of its range unless a contact shapes it |
 | objective | weighted targets (w < 1: P3 targets of the spec that their weight declares negotiable) and a weak posture prior, one weighted least-squares objective below every level: a negotiable target cannot drive the free joints to their limits; on a transition frame, the centre of mass on its look-ahead path (weight 50) |
 
@@ -427,7 +445,13 @@ body leaned at the ankles so the bar (or the centre of mass) starts over the mid
 `prone_plank`, a straight plank fitted by least squares; `supine_bench`, lying on the
 bench, head toward +Y, the sacrum `sacrum_from_pad_end` from the pad's foot end, knees bent
 to the floor and the arms raised to the bar; `supine`, lying on the floor or a mat with
-hips and knees from the first keypose's targets. Each contact is placed and anchored by
+hips and knees from the first keypose's targets; `seated`, the sitting bones on a pad (an adjustable
+bench's seat), the upper back flat on another (its backrest) when the spec puts it there and the feet
+flat on the floor, a least-squares fit of the root's place and pitch, the lumbar and thoracic spine
+(sharing the trunk's recline equally), the hips and the ankles with the knees at the first keypose's
+value (90 deg without one), then with dumbbells at the shoulders the arms fitted to hold them beside
+the head over vertical forearms (the upper arm abducted 80 deg, 20 deg forward of the frontal plane,
+or where a press path's rack offsets put them). Each contact is placed and anchored by
 the first keypose it is active in. Each transition frame is re-solved from the previous
 frame (P0-P3 without the torque rows, plus the trajectory rows, and the objective with
 the interpolated targets and the blended prior), a fixed number of iterations, no random
@@ -473,6 +497,18 @@ along the body being its progress in height (0 at the top, 1 at the bottom) to t
 same path down and up (below 1 the bar leads toward the chest on the way down). The balance gate
 judges the ends, the arc and the bar on the chest on the frames. Its other fields are not used
 (and block, see Compile).
+
+**A dumbbell press path** (`params.path`, a dumbbell in each palm, posture `standing` or `seated`,
+keyposes `rack` and `lockout`; `measures.DUMBBELL_PATH_FIELDS`): each dumbbell's centre is placed from
+the glenohumeral centre of its own side in world axes (forward is -Y, lateral away from the midline):
+`rack_lateral_of_shoulder`, `rack_forward`, `rack_above_shoulder` (H or m) on `rack`;
+`lockout_half_width` (shoulder_half, H or m, from the midline: the midpoint of the shoulder joints) and
+`lockout_forward` (H or m) on `lockout`, its height left to the locked-out arm (P3 keypose rows and
+audit). Between them each dumbbell follows its path (hard, the same up and down): the height by the
+eased progress h, the horizontal place with `horizontal_exponent` (lateral and fore-aft progress h to
+that power) or `lateral_exponent` (lateral progress h to that power, fore-aft h), with neither the
+fore-aft progress h and the lateral place left to the arms. The balance gate judges it on the frames
+(`dumbbell_path.<prop>`, P3, within 0.03 H). The compiled motion carries it (`dumbbell_path`).
 
 **The shoulder blades set** (`skeleton.SCAPULA_SET_MEASURES`): a transition whose two keyposes
 both bound `scap_retract` or `scap_elev` (a `min` or a `max`) keeps every scapulothoracic DOF
@@ -586,7 +622,7 @@ pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
 Not supported yet (the compile stops with a clear error): two contacts on one site, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
-more than one static pad, props other than barbell, dumbbell, mat and bench. A bar path
+more than one static support prop, props other than barbell, dumbbell, mat, bench and adjustable bench. A bar path
 other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
 are listed as params the solver does not use.
 

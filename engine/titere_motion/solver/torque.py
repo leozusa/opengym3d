@@ -62,10 +62,7 @@ class QuasiStatic:
             if c.on == "floor":
                 normal = np.array([0.0, 0.0, 1.0])
             else:
-                quat = solver.p.static_poses[c.prop][1]
-                R = np.zeros(9)
-                mujoco.mju_quat2Mat(R, np.asarray(quat, float))
-                normal = R.reshape(3, 3)[:, 2].copy()
+                normal = solver.support_frame(c)[2][:, 2].copy()        # the pad's own normal
             self.patches[c.key] = (self.model.patch(c.site), normal)
         self.band = (th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
 
@@ -115,10 +112,9 @@ class QuasiStatic:
             # the load-bearing patch points: within the contact band of their surface (as the
             # dynamics gate), so a lifted heel or shoulder carries nothing
             patch, normal = self.patches[c.key]
-            surf = s.surface_z(c)
             for body, local in patch:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
-                if self.band[0] <= w[2] - surf <= self.band[1]:
+                if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
                     points.append((body, w, normal))
         b = qfrc - ext
         tau = b - contacts.distribute(m, d, points, self.mu, b)["generalized"]

@@ -1,0 +1,62 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "seat.upright_bench",
+  "version": 1,
+  "$comment": "Seated base: sitting on an adjustable bench with its backrest raised (85 deg from the horizontal), the sitting bones (ischia) on the seat, the upper and mid back flat on the backrest, the head free, both feet flat on the floor in front with the knees bent about 90 deg; the contacts hold the trunk still, so the lower back stays on the pad.",
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "stance_width": {
+      "v": 1.6,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.45,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 85,
+        "unit": "deg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.bench.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bench.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Wu et al. 2002 (ISB joint coordinate systems)"
+    ]
+  }
+}

@@ -4,7 +4,7 @@ Eight frames (frame 0, every keypose reached, then the frames farthest from thos
 chosen) in two rows: front (camera on -Y looking +Y, the subject's left on the right of the
 image) and side (camera on -X looking +X, the subject's front on the right). Orthographic, one
 scale for every panel, so distances read the same everywhere. Drawn from the model's own
-collision proxies (capsules, the skull sphere) and props (bar, plates, dumbbells, pad, mat), a
+collision proxies (capsules, the skull sphere) and props (bar, plates, dumbbells, pad, mat, an adjustable bench's seat and backrest), a
 skeleton line through the joint centres, the active contact sites as green dots, the floor, and
 the path of every movable prop's centre over the whole rep.
 
@@ -231,7 +231,7 @@ def _geom_color(name: str):
         part = name.split(".", 2)[2] if name.count(".") >= 2 else ""
         if part.startswith("plate"):
             return PLATE
-        if part in ("pad",):
+        if part in ("pad", "seat", "back"):
             return PAD
         if part.startswith("handle") or part.startswith("head"):
             return DUMBBELL
@@ -271,7 +271,7 @@ def _shapes(model, d) -> list:
             corners = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)], float)
             pts = c + (corners * s[:3]) @ R.T
             out.append((c, "hull", pts, col, name))
-            if name.startswith("prop.") and col == PAD:
+            if name.startswith("prop.") and col == PAD and not name.endswith(".back"):
                 # a stand under the pad, drawn for orientation only (not part of the model)
                 top = c - s[2] * R[:, 2]
                 foot = np.array([top[0], top[1], 0.0])

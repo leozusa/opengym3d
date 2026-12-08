@@ -126,6 +126,7 @@ def _sites():
         Site("sacrum", "pelvis", "posterior sacrum; contact on a bench or the floor"),
         Site("upper_back", "thorax", "posterior thorax at the scapular spines; bench / floor contact"),
         Site("occiput", "head", "back of the head; floor contact when supine"),
+        Site("ischia", "pelvis", "sitting bones (both ischial tuberosities); contact on a seat"),
     ]
     for side in SIDES:
         out += [
@@ -153,6 +154,8 @@ MEASURES = {
     "trunk_incl": {"unit": "deg", "description": "thorax long axis vs vertical, sagittal; + leaning forward"},
     "shin_incl": {"unit": "deg", "description": "tibia vs vertical, sagittal; + knee ahead of ankle"},
     "body_incl": {"unit": "deg", "description": "ankle-shoulder line vs horizontal (planks, bridges)"},
+    "forearm_incl": {"unit": "deg", "description": "forearm (elbow to wrist) vs the upward vertical, 3-D; 0 pointing up, 180 down",
+                     "range": [0, 180]},
     "pelvis_tilt": {"unit": "deg", "description": "pelvis anterior(+) tilt vs standing neutral"},
     "lumbar_flex": {"unit": "deg", "description": "lumbar flexion(+)/extension vs standing neutral"},
     "cervical_flex": {"unit": "deg", "description": "cervical flexion(+)/extension vs neutral"},

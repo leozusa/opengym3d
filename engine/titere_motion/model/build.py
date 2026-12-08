@@ -15,7 +15,7 @@ from titere_motion.model.anthropometry import Profile, anthropometry, mirror, pr
 
 ROOT = "root"
 SUPPORT_SITES = ("sole", "heel", "mt1_head", "mt5_head", "palm_center", "toe_tip", "sacrum", "upper_back",
-                 "occiput")
+                 "occiput", "ischia")
 
 
 def _freeze(props: dict | None) -> tuple:
@@ -152,7 +152,7 @@ class Model:
             sgn = 1.0 if side == "L" else -1.0
             out[f"toe_tip.{side}"] = [(int(m.site_bodyid[toe]), m.site_pos[toe] + np.asarray(o) * H * [sgn, 1, 1])
                                       for o in cp["toe_tip"]["points"]]
-        for site in ("sacrum", "upper_back", "occiput"):
+        for site in ("sacrum", "upper_back", "occiput", "ischia"):
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]

@@ -4,7 +4,8 @@ self          proxy pairs on different segments overlapping more than 1 cm fail,
               the pair is in collision_allowlist.self (then up to its own max_overlap_m)
 prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless the
               allow-list names (prop kind, segment) AND a contact between that segment
-              and the prop is scheduled on that frame. The bar can never pass through
+              and the prop is scheduled on that frame (then up to the entry's max_overlap_m,
+              when it has one). The bar can never pass through
               the legs: a barbell part may not overlap a thigh or shank proxy at all
               (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
@@ -40,6 +41,13 @@ def self_allowance(seg1: str, seg2: str):
 def prop_allowed(ctx, kind: str, prop_name: str | None, seg: str, i: int) -> bool:
     """A body segment may enter a prop (or the floor) on frame i when the allow-list has
     (kind, segment) and a contact of the right segment with that prop is scheduled."""
+    return prop_allowance(ctx, kind, prop_name, seg, i) is not None
+
+
+def prop_allowance(ctx, kind: str, prop_name: str | None, seg: str, i: int):
+    """How deep (m) a body segment may enter a prop (or the floor) on frame i: the allow-list
+    entry's max_overlap_m (inf without one) when the list has (kind, segment) and a contact of the
+    right segment with that prop is scheduled; None when it is not allowed."""
     b, side = _base(seg)
     for e in tables.load("collision_allowlist")["prop"]:
         if e["prop"] != kind or e["segment"] != b:
@@ -52,11 +60,13 @@ def prop_allowed(ctx, kind: str, prop_name: str | None, seg: str, i: int) -> boo
                 continue
             cseg = ctx.model.site_segment(c.site)
             cb, cside = _base(cseg)
+            mx = e.get("max_overlap_m")
+            mx = np.inf if mx is None else float(mx)
             if of is None and cseg == seg:
-                return True
+                return mx
             if of is not None and cb in of and (side is None or cside is None or cside == side):
-                return True
-    return False
+                return mx
+    return None
 
 
 def leg_segment(seg: str) -> bool:
@@ -112,8 +122,12 @@ def run(ctx) -> dict:
                     dist = mujoco.mj_geomDistance(m, d, pg, g, cutoff, ft)
                     if -dist <= lim:
                         continue
-                    if waivable and prop_allowed(ctx, p.kind, pname, seg, i):
-                        continue
+                    if waivable:
+                        allow = prop_allowance(ctx, p.kind, pname, seg, i)
+                        if allow is not None:
+                            if -dist <= allow:
+                                continue
+                            lim = allow
                     ex = -dist - lim
                     if ex > prop_excess[pname][i]:
                         prop_excess[pname][i] = ex

@@ -80,7 +80,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": {"enum": ["barbell", "dumbbell", "kettlebell", "bench", "mat", "box", "fixed_bar", "cable", "band"]}
+        "kind": {"enum": ["barbell", "dumbbell", "kettlebell", "bench", "adjustable_bench", "mat", "box", "fixed_bar", "cable", "band"]}
       },
       "propertyNames": {"$ref": "#/$defs/ident"},
       "additionalProperties": {"$ref": "#/$defs/param"}
