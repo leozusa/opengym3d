@@ -54,8 +54,8 @@ solves the levels in order (hqp.py: inequality-constrained least squares per lev
 inequalities, the slack a level is left with frozen for the levels below).
 
 Joint torque enters as a quasi-static row (no velocities or accelerations: the solver sees
-one pose at a time), so it bounds the static part only; the inertial part (tens of N m at
-the shoulders in a push-up's concentric phase) and contact-force equilibrium are not solver
+one pose at a time), so it bounds the static part only; the inertial part (up to 27 N m at
+the shoulders in example_pushup's concentric phase) and contact-force equilibrium are not solver
 rows. The dynamics gate judges both on the result with the full inverse dynamics, and a
 failure there is reported, never hidden.
 """

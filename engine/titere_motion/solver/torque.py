@@ -15,8 +15,8 @@ computation with the pose held still (qvel = qacc = 0):
   4. a DOF within the end-stop band hands the torque pushing it further into the stop to
      the stop; the rest is the active torque.
 
-The inertial part the gate adds is not bounded here (it can be tens of N m: about 30 N m
-at the shoulders in a push-up's concentric phase); settings.TORQUE_BOUND_FRACTION keeps
+The inertial part the gate adds is not bounded here (up to 27 N m at the shoulders in
+the concentric phase of example_pushup, male); settings.TORQUE_BOUND_FRACTION keeps
 the static part 5 % below the gate's line, and the gate judges the rest.
 """
 

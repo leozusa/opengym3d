@@ -372,8 +372,8 @@ space of every level above and may never make their inequalities worse:
 The torque rows see one pose at a time (no velocities or accelerations): they bound
 the static part of the torque only. The inertial part is not a solver row (a row on
 it would make a frame lag the phase's ease and jump into the fixed keypose that ends
-the transition); it is not small: in a push-up's concentric phase it adds about
-30 N m at the shoulders. The dynamics gate judges the full inverse dynamics on the
+the transition); it is not small: in the concentric phase of `example_pushup`
+(male) it adds up to 27 N m at the shoulders (static 58, full 76.5 N m). The dynamics gate judges the full inverse dynamics on the
 result. Contact-force equilibrium is not a solver row.
 
 **Keyposes, then frames.** Each keypose is solved once, in order of first
