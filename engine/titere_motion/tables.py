@@ -26,6 +26,8 @@ TABLES = ("anatomical_limits", "technique_windows", "couplings")
 # F1 physical model and QA gates (titere_motion.model, titere_motion.gates).
 MODEL_TABLES = ("anthropometry", "model_geometry", "collision_allowlist", "gate_thresholds",
                 "joint_torque_capacity")
+# F1b solver (titere_motion.solver): the eases of the phases, the alignment a posture keeps.
+SOLVER_TABLES = ("easing", "postures")
 _FILE = re.compile(r"^(?P<name>[a-z_]+)@(?P<v>[1-9][0-9]*)\.json$")
 
 

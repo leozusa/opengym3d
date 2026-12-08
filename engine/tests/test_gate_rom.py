@@ -77,3 +77,21 @@ def test_shoulder_rotation_is_clinical_plane_plus_axial():
     meas = Context(mo).measures()
     assert meas["shoulder_rot.L"][0] == pytest.approx(0.0) and meas["shoulder_rot.L"][1] == pytest.approx(-30.0)
     assert meas["shoulder_flex.L"][0] == pytest.approx(90.0, abs=1e-6)
+
+
+# ------------------------------------------------------------------ technique corridors (F1a review carry-over)
+
+def test_technique_windows_are_corridors_over_every_frame_of_a_transition():
+    """Knee flexion overshoots to 146 deg in the middle of the descent and settles at 100 at
+    the bottom: inside the bottom window at the keypose, outside the corridor (between the
+    top and bottom windows, -5 to 140 deg) mid-descent. Judged as a warning on those frames."""
+    n, mid = 21, 10
+    knee = list(np.interp(range(mid + 1), [0, 5, mid], [0.0, 146.0, 100.0])) + \
+        list(np.interp(range(mid + 1, n), [mid + 1, n - 1], [90.0, 0.0]))
+    frames = [hb.both(hip_flex=0.8 * k, knee_flex=k, ankle_dorsi=0.25 * k) for k in knee]
+    mo = hb.custom("male", frames, symmetric=True, families=["squat.barbell_back", "stance.standing"],
+                   phases=[hb.Phase("hold", "top", (0, 0)), hb.Phase("to", "bottom", (1, mid)),
+                           hb.Phase("to", "top", (mid + 1, n - 1))])
+    c = run(mo)["checks"]["technique.bottom.knee_flex"]
+    assert c["status"] == "WARN" and c["worst"] == pytest.approx(146.0, abs=0.01)
+    assert c["warn_frames"] == [[5, 5]] and c["threshold"]["corridor"] == "phase"

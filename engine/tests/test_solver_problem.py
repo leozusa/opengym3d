@@ -1,0 +1,133 @@
+"""A resolved spec as the solver's problem: placements, units, references, what is not used."""
+
+import copy
+
+import numpy as np
+import pytest
+
+import handbuilt as hb
+from titere_motion import measures, paths, resolve, tables
+from titere_motion.gates import Context
+from titere_motion.solver import problem as pm
+from titere_motion.solver.solve import Solver
+
+ROOTS = paths.discover(None, env={})
+
+
+def build(slug, profile="male", edit=None):
+    res = resolve.resolve_slug(slug, ROOTS)
+    if edit:
+        doc = copy.deepcopy(res.doc)
+        edit(doc)
+        res = resolve.resolve_doc(doc, ROOTS)
+    return pm.build(res, profile)
+
+
+def test_deadlift_props_placements_and_targets_in_solver_units():
+    p = build("example_deadlift")
+    H = p.model.profile.stature_m
+    lm = p.model.anth.landmarks
+    assert p.props == {"bar": {"kind": "barbell", "mass_kg": 60.0}}
+    hip_width = 2 * abs(lm["hjc"][0])
+    assert p.placement["sole.L"]["x"] == pytest.approx(0.5 * 1.15 * hip_width)
+    assert p.placement["sole.R"]["x"] == pytest.approx(-0.5 * 1.15 * hip_width)
+    assert p.grip_half_width_m == pytest.approx(1.35 * abs(lm["sjc"][0]))
+    floor = p.keyposes["floor"]
+    assert floor["prop.bar.z"].v == pytest.approx(0.225) and floor["prop.bar.z"].unit == "m"   # plate_radius
+    # trunk_incl 58 in the spec, 60 after its correction overlay
+    assert floor["trunk_incl"].v == 60 and floor["trunk_incl"].w == 0.6 and not floor["trunk_incl"].hard
+    assert floor["shin_incl"].hi == 15 and floor["shin_incl"].hard
+    assert p.bar_path == {"kind": "vertical", "over": "midfoot"} and p.symmetric
+    assert p.timing.n == 91 and p.unused_params == []
+    assert H == pytest.approx(1.79)
+
+
+def test_a_length_target_in_h_becomes_metres():
+    p = build("example_pushup", "female")
+    t = p.keyposes["bottom"]["chest_clearance"]
+    assert t.unit == "m" and t.v == pytest.approx(0.04 * 1.68)
+
+
+def test_a_param_the_solver_does_not_use_is_reported_not_ignored():
+    p = build("example_pushup", edit=lambda d: d["params"].update({"tempo_hint": {"v": 2, "unit": "s"}}))
+    assert p.unused_params == ["tempo_hint"]
+
+
+def test_contacts_on_a_subset_of_phases_are_refused_until_supported():
+    def edit(d):
+        d["contacts"][0]["phase"] = ["top"]
+    with pytest.raises(pm.ProblemError, match="only phase 'all'"):
+        build("example_pushup", edit=edit)
+
+
+def test_residuals_are_refused_rather_than_dropped():
+    with pytest.raises(pm.ProblemError, match="residuals"):
+        build("example_pushup", edit=lambda d: d.update({"residuals": {"elbow_flex.L": [[0.5, 2.0]]}}))
+
+
+@pytest.mark.parametrize("orient", [{"knuckles": "up"}, {"thumb": "forward"}, {"fingers": "backward"}])
+def test_a_contact_orientation_the_solver_does_not_impose_is_refused_rather_than_dropped(orient):
+    def edit(d):
+        d["contacts"][0]["orient"] = orient
+    with pytest.raises(pm.ProblemError, match="orient"):
+        build("example_pushup", edit=edit)
+
+
+def test_the_orientations_the_templates_declare_are_accepted():
+    p = build("example_deadlift")
+    grips = [c for c in p.contacts if c.site.startswith("palm_center.")]
+    assert grips and all(c.orient == {"knuckles": "bar_axis"} for c in grips)
+    assert [c.orient for c in build("example_pushup").contacts if c.site.startswith("palm_center.")] == \
+        [{"fingers": "forward"}] * 2
+
+
+def test_a_one_sided_contact_makes_the_problem_asymmetric():
+    def edit(d):
+        d["contacts"] = [{"site": ["toe_tip.L", "toe_tip.R"], "on": "floor", "lock": "position", "phase": "all"},
+                         {"site": "palm_center.L", "on": "floor", "lock": "full", "phase": "all"}]
+    assert build("example_pushup").symmetric
+    assert not build("example_pushup", edit=edit).symmetric
+
+
+def test_solver_measures_are_the_gates_measures():
+    """One definition: the solver's batch measures equal the Context's on every frame."""
+    mo = hb.plank_on_mat("male")
+    ctx = Context(mo)
+    gate = ctx.measures()
+    joints = {k: ctx.joint_deg(k) for k in mo.joints}
+    again = measures.compute(ctx.model, ctx.xpos, ctx.xmat, joints, ctx.support_surface_z(),
+                             plane_min_elevation_deg=20.0)
+    assert set(gate) == set(again)
+    for k in gate:
+        np.testing.assert_array_equal(np.nan_to_num(gate[k], nan=-999.0), np.nan_to_num(again[k], nan=-999.0))
+
+
+def test_chest_clearance_is_the_chest_proxy_above_the_support_surface():
+    mo = hb.plank_on_mat("male")
+    ctx = Context(mo)
+    m = ctx.model
+    g = m.mj.geom("thorax:chest").id
+    d = ctx.data(0)
+    import mujoco
+    lowest = d.geom_xpos[g][2] - abs(d.geom_xmat[g][8]) * m.mj.geom_size[g][1] - m.mj.geom_size[g][0]
+    assert ctx.measures()["chest_clearance"][0] * m.profile.stature_m == pytest.approx(lowest - 0.012, abs=1e-6)
+    assert mujoco is not None
+
+
+def test_posture_and_easing_tables_are_cited_or_own_and_in_the_identity():
+    from titere_motion import hashing
+    ident = hashing.compiler_identity()
+    assert set(tables.SOLVER_TABLES) == {"easing", "postures"} <= set(ident["solver_tables"])
+    assert ident["solver"]["LEVELS"] == ("P0", "P1", "P2", "P3a", "P3", "P4", "P5")
+    for name, band in tables.load("postures")["postures"]["prone_plank"]["bands"].items():
+        assert band["basis"] == "own" and band["min"] < band["max"], name
+    for name, e in tables.load("easing")["eases"].items():
+        assert "basis" in e or e["source"], name
+
+
+def test_plank_posture_keeps_hips_knees_and_upper_back_straight_in_the_solver_rows():
+    p = build("example_pushup")
+    s = Solver(p)
+    assert "toe_tip.L" in [c.site for c in s.supports] and not s.grips
+    assert s.allowed["floor"] >= {"hand.L", "hand.R", "toes.L", "toes.R"}
+    assert "calcaneus.L" not in s.allowed["floor"]

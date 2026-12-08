@@ -15,12 +15,15 @@ One rep of one exercise for one profile, sampled at a fixed rate:
       "prop_poses": {"bar": {"pos": [[...]], "quat": [[...]]}}, # every prop, every frame
       "contacts": [{"site": "sole.L", "on": "floor", "lock": "full", "frames": [[0, 89]]}, ...],
       "phases": [{"name": "hold", "keypose": "lockout", "frames": [0, 6]},
-                 {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...]
+                 {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
+      "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}}   # optional
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
 phase frame ranges are inclusive. A frame belongs to a keypose when it lies in a
-"hold" phase of that keypose, or is the last frame of a "to" phase.
+"hold" phase of that keypose, or is the last frame of a "to" phase. ``targets`` (optional,
+written by the solver) are the spec's keypose targets in the measure's unit (deg or H for a
+skeleton measure, m or deg for a prop), judged from the frames by the targets gate.
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -86,6 +89,7 @@ class CompiledMotion:
     posture: str | None = "standing"
     symmetric: bool = False
     bar_path: dict | None = None
+    targets: dict = dataclasses.field(default_factory=dict)   # keypose -> {target: {unit, v, w, min, max}}
 
     @property
     def n(self) -> int:
@@ -130,6 +134,7 @@ class CompiledMotion:
             "contacts": [{"site": c.site, "on": c.on, "lock": c.lock, "frames": [list(f) for f in c.frames]}
                          for c in self.contacts],
             "phases": [{"name": p.name, "keypose": p.keypose, "frames": list(p.frames)} for p in self.phases],
+            **({"targets": self.targets} if self.targets else {}),
         }
 
     @classmethod
@@ -178,7 +183,20 @@ class CompiledMotion:
                    contacts=contacts, phases=phases, motion_key=doc.get("motion_key", ""), slug=doc.get("slug", ""),
                    profile=doc.get("profile", "male"), families=list(doc.get("families", [])),
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
-                   bar_path=doc.get("bar_path"))
+                   bar_path=doc.get("bar_path"), targets=_targets(doc.get("targets") or {}, phases))
+
+
+def _targets(t: dict, phases: list) -> dict:
+    """Keypose targets: each keypose must be one of the motion's phases, each target carries a
+    unit (deg, H or m) and at least a value or a bound."""
+    kps = {p.keypose for p in phases}
+    for kp, targets in t.items():
+        if kp not in kps:
+            raise MotionFormatError(f"targets.{kp}: no phase holds or reaches that keypose")
+        for name, spec in targets.items():
+            if spec.get("unit") not in ("deg", "H", "m") or not ({"v", "min", "max"} & set(spec)):
+                raise MotionFormatError(f"targets.{kp}.{name}: needs a unit (deg, H, m) and v, min or max")
+    return t
 
 
 def _rows(a) -> list:

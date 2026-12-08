@@ -1,0 +1,138 @@
+"""Skeleton measures (titere_motion.skeleton.MEASURES) of a batch of poses of a model.
+
+One definition shared by the QA gates (gates.context.Context, a batch = the frames of a
+motion) and the solver (a batch = one pose and its finite-difference perturbations), so a
+target the solver reaches is the value the gates measure.
+
+Inputs are the kinematics of each pose of the batch: body positions ``xpos`` (B, nbody, 3),
+body orientations ``xmat`` (B, nbody, 9), the hinge angles in degrees (name -> (B,)), and
+the height of the support surface under the body (B,), used by ``chest_clearance``.
+Joint-angle measures equal the model's DOFs because its joints are built on the anatomical
+axes; segment orientations and the humerothoracic shoulder angles are computed
+geometrically.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+SIDES = ("L", "R")
+VALGUS_MIN_PROJECTION = 0.5
+
+
+def _sag_incl(v):
+    """Angle from vertical in the sagittal plane, + forward (-Y); v (B, 3)."""
+    return np.degrees(np.arctan2(-v[:, 1], v[:, 2]))
+
+
+def chest_points(model):
+    """(body id, end a, end b, radius) of the chest proxy, in the thorax body frame."""
+    m = model.mj
+    g = m.geom("thorax:chest").id
+    half = float(m.geom_size[g][1])
+    R = np.zeros(9)
+    import mujoco
+    mujoco.mju_quat2Mat(R, m.geom_quat[g])
+    ax = R.reshape(3, 3)[:, 2]
+    c = m.geom_pos[g]
+    return int(m.geom_bodyid[g]), c - half * ax, c + half * ax, float(m.geom_size[g][0])
+
+
+def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_min_elevation_deg=20.0) -> dict:
+    """measure name (with .L/.R for sided ones) -> (B,) values, degrees or H.
+
+    ``names``: only these measures (all when None)."""
+    B = xpos.shape[0]
+    seg = model.segments
+    H = model.profile.stature_m
+    want = (lambda k: True) if names is None else (lambda k: k in names)
+    out = {}
+
+    def pos(s):
+        return xpos[:, seg[s]]
+
+    def R(s):
+        return xmat[:, seg[s]].reshape(B, 3, 3)
+
+    def J(k):
+        return np.asarray(joints[k], float)
+
+    if want("trunk_incl"):
+        out["trunk_incl"] = _sag_incl(pos("head") - pos("thorax"))
+    if want("pelvis_tilt"):
+        out["pelvis_tilt"] = _sag_incl(R("pelvis")[:, :, 2])
+    if want("lumbar_flex"):
+        out["lumbar_flex"] = J("lumbar_flex")
+    if want("cervical_flex"):
+        out["cervical_flex"] = J("cervical_flex")
+    if want("body_incl"):
+        ankle_mid = 0.5 * (pos("talus.L") + pos("talus.R"))
+        sh_mid = 0.5 * (pos("humerus.L") + pos("humerus.R"))
+        v = sh_mid - ankle_mid
+        out["body_incl"] = np.degrees(np.arctan2(v[:, 2], np.linalg.norm(v[:, :2], axis=1)))
+    if want("hip_height"):
+        out["hip_height"] = 0.5 * (pos("femur.L")[:, 2] + pos("femur.R")[:, 2]) / H
+    if want("chest_clearance"):
+        body, a, b, r = chest_points(model)
+        Rt = xmat[:, body].reshape(B, 3, 3)
+        za = (xpos[:, body] + Rt @ a)[:, 2]
+        zb = (xpos[:, body] + Rt @ b)[:, 2]
+        s = np.zeros(B) if surface_z is None else np.asarray(surface_z, float)
+        out["chest_clearance"] = (np.minimum(za, zb) - r - s) / H
+    pelvis_R = R("pelvis")
+    thorax_R = R("thorax")
+    for s in SIDES:
+        lat = 1.0 if s == "L" else -1.0
+        for name, val in ((f"hip_flex.{s}", lambda: J(f"hip_flex.{s}")),
+                          (f"hip_ext.{s}", lambda: -J(f"hip_flex.{s}")),
+                          (f"hip_abd.{s}", lambda: -J(f"hip_add.{s}")),
+                          (f"knee_flex.{s}", lambda: J(f"knee_flex.{s}")),
+                          (f"ankle_dorsi.{s}", lambda: J(f"ankle_dorsi.{s}")),
+                          (f"mtp_ext.{s}", lambda: J(f"mtp_ext.{s}")),
+                          (f"elbow_flex.{s}", lambda: J(f"elbow_flex.{s}")),
+                          (f"forearm_pro.{s}", lambda: J(f"forearm_pro.{s}")),
+                          (f"wrist_flex.{s}", lambda: J(f"wrist_flex.{s}")),
+                          (f"wrist_ext.{s}", lambda: -J(f"wrist_flex.{s}")),
+                          (f"wrist_ulnar_dev.{s}", lambda: J(f"wrist_dev.{s}")),
+                          (f"scap_elev.{s}", lambda: J(f"scap_elevation.{s}")),
+                          (f"scap_retract.{s}", lambda: -J(f"scap_abduction.{s}")),
+                          # clinical humeral rotation (external +): the plane-of-elevation and axial
+                          # Euler angles both turn the arm about its long axis, so neutral is
+                          # axial = -plane
+                          (f"shoulder_rot.{s}", lambda: -(J(f"gh_plane_of_elevation.{s}") + J(f"gh_axial_rot.{s}"))),
+                          (f"shin_incl.{s}", lambda: _sag_incl(pos(f"tibia.{s}") - pos(f"talus.{s}")))):
+            if want(name):
+                out[name] = val()
+        if want(f"knee_valgus.{s}"):
+            # frontal-plane projection angle (hip-knee-ankle) in the frontal plane of the pelvis
+            # (its medio-lateral axis and the vertical). Undefined (NaN, not judged) when the
+            # thigh or shank projection is shorter than VALGUS_MIN_PROJECTION of its length or
+            # the thigh does not point down: a 2-D projection angle has no meaning when the
+            # thigh points at the viewer (deep hip flexion).
+            hip, knee, ank = pos(f"femur.{s}"), pos(f"tibia.{s}"), pos(f"talus.{s}")
+            ml = pelvis_R[:, :, 0].copy()
+            ml[:, 2] = 0.0
+            nml = np.linalg.norm(ml, axis=1)
+            ok = nml >= 1e-6
+            ml = ml / np.where(ok, nml, 1.0)[:, None]
+            t3, s3 = knee - hip, ank - knee
+            th = np.stack([np.sum(t3 * ml, axis=1), t3[:, 2]], axis=1)
+            sh = np.stack([np.sum(s3 * ml, axis=1), s3[:, 2]], axis=1)
+            ok &= np.linalg.norm(th, axis=1) >= VALGUS_MIN_PROJECTION * np.linalg.norm(t3, axis=1)
+            ok &= np.linalg.norm(sh, axis=1) >= VALGUS_MIN_PROJECTION * np.linalg.norm(s3, axis=1)
+            ok &= th[:, 1] < 0
+            ang = np.degrees(np.arctan2(th[:, 0] * sh[:, 1] - th[:, 1] * sh[:, 0], np.sum(th * sh, axis=1)))
+            # thigh then shank turning toward lateral = knee medial = valgus
+            out[f"knee_valgus.{s}"] = np.where(ok, ang * lat, np.nan)
+        sh_names = [f"shoulder_{k}.{s}" for k in ("flex", "ext", "abd", "plane")]
+        if any(want(k) for k in sh_names):
+            # humerothoracic angles, humerus = elbow - glenohumeral centre in the thorax frame
+            h = np.einsum("bji,bj->bi", thorax_R, pos(f"ulna.{s}") - pos(f"humerus.{s}"))
+            h = h / np.linalg.norm(h, axis=1, keepdims=True)
+            fl = np.degrees(np.arctan2(-h[:, 1], -h[:, 2]))
+            ab = np.degrees(np.arccos(np.clip(-h[:, 2], -1.0, 1.0)))
+            pl = np.where(ab >= plane_min_elevation_deg, np.degrees(np.arctan2(-h[:, 1], lat * h[:, 0])), np.nan)
+            for k, v in zip(sh_names, (fl, -fl, ab, pl)):
+                if want(k):
+                    out[k] = v
+    return out

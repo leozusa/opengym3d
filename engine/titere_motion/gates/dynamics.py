@@ -3,8 +3,9 @@
 residual_force    support forces inside the friction pyramids must balance the motion
 residual_moment   (inverse dynamics with gravity and the props' loads); what they cannot
                   supply at the pelvis is the residual. Peak residual force <= 5 % of the
-                  peak net external force (N) and peak residual moment <= 1 % of
-                  (quiet-standing CoM height x that force) (N m) (Hicks et al. 2015), each
+                  peak net external force (N) and residual moment <= 1 % of (CoM height x
+                  that force) (N m) on every frame, with the body's CoM height above the
+                  floor on that frame (Hicks et al. 2015), each
                   its own check with its own frames and excess. A failure means no contact
                   distribution exists: the motion is INFEASIBLE on those frames.
 prop_equilibrium.<prop>.force, .moment
@@ -28,7 +29,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, th
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
 from titere_motion.physics import dynamics
 
 
@@ -52,23 +53,31 @@ def run(ctx) -> dict:
     checks = {}
 
     fext = float(res["required_force"].max()) if n else 0.0
-    h = model.standing_com_height
+    h = np.asarray(ctx.com[:, 2], float)            # body CoM height above the floor, per frame
     ffrac, mfrac = th("dynamics", "residual_force_fraction"), th("dynamics", "residual_moment_fraction")
-    flim = ffrac * fext
+    flim = np.full(n, ffrac * fext)
     mlim = mfrac * h * fext
     rf, rm = res["residual_force"], res["residual_moment"]
-    common = {"force_limit_N": flim, "moment_limit_Nm": mlim, "peak_external_force_N": fext, "com_height_m": h,
-              "force_fraction": ffrac, "moment_fraction": mfrac}
     detail = {"peak_residual_force_N": num(rf.max()), "peak_residual_moment_Nm": num(rm.max()),
               "rms_residual_force_N": num(np.sqrt(np.mean(rf ** 2))),
               "rms_residual_moment_Nm": num(np.sqrt(np.mean(rm ** 2)))}
     for key, vals, lim, unit in (("residual_force", rf, flim, "N"), ("residual_moment", rm, mlim, "N m")):
         bad = vals > lim
-        w, wi = argworst(vals)
-        checks[key] = check(FAIL if bad.any() else PASS, threshold=common, values=vals, worst_value=w,
+        # worst frame: the largest excess over that frame's limit (the limits differ per frame)
+        _, wi = argworst(vals - lim)
+        w = None if wi is None else float(vals[wi])
+        thr = {"force_limit_N": float(flim[0]) if n else 0.0,
+               "moment_limit_Nm": float(mlim[wi]) if wi is not None else 0.0,
+               "moment_limit_min_Nm": float(mlim.min()) if n else 0.0,
+               "peak_external_force_N": fext, "com_height_m": float(h[wi]) if wi is not None else None,
+               "force_fraction": ffrac, "moment_fraction": mfrac}
+        extra = {"moment_limit_per_frame_Nm": series(mlim)} if key == "residual_moment" else {}
+        checks[key] = check(FAIL if bad.any() else PASS, threshold=thr, values=vals, worst_value=w,
                             worst_frame=wi, fail_mask=bad, unit=unit,
                             target=f"physics:contact_equilibrium.{key.split('_')[1]}", priority="P2",
-                            residual=None if w is None else w - lim, detail={**detail, "frames": int(bad.sum())})
+                            residual=None if wi is None else float(vals[wi] - lim[wi]),
+                            detail={**detail, **extra, "frames": int(bad.sum())})
+    hs = model.standing_com_height
 
     for pname in sorted(res["prop_residual_force"]):
         req = res["prop_required_force"][pname]
@@ -76,8 +85,8 @@ def run(ctx) -> dict:
         counts = {f"{k}_frames": sum(1 for s in support if s == v)
                   for k, v in (("held", "body"), ("floor", "floor"), ("unsupported", "none"))}
         pext = float(np.nanmax(req))
-        thr = {"force_limit_N": ffrac * pext, "moment_limit_Nm": mfrac * h * pext, "peak_required_force_N": pext,
-               "force_fraction": ffrac, "moment_fraction": mfrac, "com_height_m": h}
+        thr = {"force_limit_N": ffrac * pext, "moment_limit_Nm": mfrac * hs * pext, "peak_required_force_N": pext,
+               "force_fraction": ffrac, "moment_fraction": mfrac, "com_height_m": hs}
         for part, unit, lim in (("force", "N", thr["force_limit_N"]), ("moment", "N m", thr["moment_limit_Nm"])):
             vals = res[f"prop_residual_{part}"][pname]
             judged = ~np.isnan(vals)

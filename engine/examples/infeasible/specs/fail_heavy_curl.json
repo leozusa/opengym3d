@@ -1,0 +1,13 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_heavy_curl",
+  "rev": 1,
+  "extends": "curl.standing@1",
+  "$comment": "Designed to fail: a standing curl with 40 kg in each hand. The solver meets its quasi-static P2 torque rows by swinging the upper arm back so the forearm stays near vertical, which only moves the load into the accelerations: the dynamics gate, with the full inverse dynamics, finds elbow flexion torque far above the reference population's capacity (P2) and reports it INFEASIBLE.",
+  "props": {
+    "db_l": {"kind": "dumbbell", "mass": {"v": 40, "unit": "kg"}},
+    "db_r": {"kind": "dumbbell", "mass": {"v": 40, "unit": "kg"}}
+  },
+  "review": {"status": "draft"},
+  "provenance": {"authored_by": "opengym3d", "sources": ["designed to fail (F1b acceptance)"]}
+}

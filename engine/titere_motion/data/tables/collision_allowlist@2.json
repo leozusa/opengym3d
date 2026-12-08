@@ -1,0 +1,306 @@
+{
+  "table": "collision_allowlist",
+  "version": 2,
+  "description": "Explicit list of proxy pairs that may overlap by more than the collision gate's threshold. Nothing is allowed implicitly: joint neighbours are listed too. A self pair names two model segments (sides written without suffix; same_side true means only the pair on one side, e.g. femur.L with tibia.L) and a max_overlap_m beyond which the overlap still fails (null means any overlap). A prop pair allows a body segment to enter a prop proxy only on frames where a contact between a site of that segment and that prop is scheduled; no prop pair is allowed without a contact. Version 2 (F1b): an exercise mat is a support like the floor, with the same entries.",
+  "self": [
+    {
+      "pair": [
+        "pelvis",
+        "lumbar"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: lumbar joint"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "thorax"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: thoracic joint"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "thorax"
+      ],
+      "max_overlap_m": 0.08,
+      "basis": "own",
+      "reason": "abdomen folds between them in trunk flexion"
+    },
+    {
+      "pair": [
+        "thorax",
+        "head"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: cervical joint"
+    },
+    {
+      "pair": [
+        "thorax",
+        "humerus"
+      ],
+      "max_overlap_m": 0.04,
+      "basis": "own",
+      "reason": "shoulder girdle: the upper arm rests against the chest wall; a humerus driven deeper into the trunk still fails"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "humerus"
+      ],
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "arm resting against the flank"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "ulna"
+      ],
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging forearm resting against the hip"
+    },
+    {
+      "pair": [
+        "femur",
+        "ulna"
+      ],
+      "same_side": true,
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging forearm resting against the thigh"
+    },
+    {
+      "pair": [
+        "femur",
+        "hand"
+      ],
+      "same_side": true,
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging hand resting against the thigh"
+    },
+    {
+      "pair": [
+        "humerus",
+        "ulna"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: elbow; forearm against upper arm in deep elbow flexion"
+    },
+    {
+      "pair": [
+        "ulna",
+        "hand"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours through the radius: wrist"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "femur"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: hip"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "femur"
+      ],
+      "max_overlap_m": 0.06,
+      "basis": "own",
+      "reason": "thigh against the abdomen in deep hip flexion (deep squat, knees to chest)"
+    },
+    {
+      "pair": [
+        "femur",
+        "tibia"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: knee; thigh against calf in deep squat"
+    },
+    {
+      "pair": [
+        "tibia",
+        "calcaneus"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours through the talus: ankle"
+    },
+    {
+      "pair": [
+        "calcaneus",
+        "toes"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: metatarsophalangeal joints"
+    }
+  ],
+  "prop": [
+    {
+      "prop": "barbell",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the shaft sits inside the closed hand during a grip"
+    },
+    {
+      "prop": "barbell",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "bar resting on the upper back or the chest while that contact is scheduled"
+    },
+    {
+      "prop": "dumbbell",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the handle sits inside the closed hand during a grip"
+    },
+    {
+      "prop": "bench",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "bench",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the pad",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "bench",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "bench",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "floor",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "standing; the sole gate judges the foot's height"
+    },
+    {
+      "prop": "floor",
+      "segment": "toes",
+      "basis": "own",
+      "reason": "standing or a plank on the toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ]
+    },
+    {
+      "prop": "floor",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the floor",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "floor",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "mat",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "standing; the sole gate judges the foot's height"
+    },
+    {
+      "prop": "mat",
+      "segment": "toes",
+      "basis": "own",
+      "reason": "standing or a plank on the toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ]
+    },
+    {
+      "prop": "mat",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the mat",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "mat",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the mat"
+    }
+  ]
+}

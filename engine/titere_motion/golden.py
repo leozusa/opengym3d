@@ -76,11 +76,22 @@ def load(path) -> dict:
 
 
 def diff(golden: dict, new: dict) -> dict:
-    """Per-joint max |delta| (deg) and per-effector max distance (m); failures listed."""
-    out = {"pass": True, "joints": {}, "effectors": {}, "failures": [], "missing": [], "added": []}
-    for kind, tol, dist in (("joints", golden["tolerance"]["joint_deg"], lambda a, b: np.abs(a - b)),
-                            ("effectors", golden["tolerance"]["effector_m"],
-                             lambda a, b: np.linalg.norm(a - b, axis=1))):
+    """Per-joint max |delta| (deg) and per-effector max distance (m); failures listed.
+
+    The tolerances are this module's (JOINT_TOL_DEG, EFFECTOR_TOL_M), never the ones written in
+    the stored file, so a golden file cannot widen the gate. The golden must belong to the same
+    slug and profile (identity_failures otherwise); a changed motion_key (a new spec, template,
+    table or compiler version) is reported, not failed: comparing a new compile against the
+    frozen curves is what the golden store is for."""
+    out = {"pass": True, "joints": {}, "effectors": {}, "failures": [], "missing": [], "added": [],
+           "identity_failures": [], "motion_key_changed": golden.get("motion_key") != new.get("motion_key"),
+           "tolerance": {"joint_deg": JOINT_TOL_DEG, "effector_m": EFFECTOR_TOL_M}}
+    for field in ("slug", "profile"):
+        if golden.get(field) != new.get(field):
+            out["identity_failures"].append({"curve": f"identity.{field}", "golden": golden.get(field),
+                                             "new": new.get(field)})
+    for kind, tol, dist in (("joints", JOINT_TOL_DEG, lambda a, b: np.abs(a - b)),
+                            ("effectors", EFFECTOR_TOL_M, lambda a, b: np.linalg.norm(a - b, axis=1))):
         g, n = golden[kind], new[kind]
         out["missing"] += [f"{kind}.{k}" for k in sorted(set(g) - set(n))]
         out["added"] += [f"{kind}.{k}" for k in sorted(set(n) - set(g))]
@@ -91,5 +102,5 @@ def diff(golden: dict, new: dict) -> dict:
             if worst > tol:
                 out["failures"].append({"curve": f"{kind}.{k}", "max_delta": round(worst, DIGITS),
                                         "tolerance": tol, "sample": int(d.argmax())})
-    out["pass"] = not out["failures"] and not out["missing"] and not out["added"]
+    out["pass"] = not (out["failures"] or out["missing"] or out["added"] or out["identity_failures"])
     return out

@@ -5,7 +5,8 @@ self          proxy pairs on different segments overlapping more than 1 cm fail,
 prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless the
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame. The bar can never pass through
-              the legs: no allow-list entry exists for barbell and the legs.
+              the legs: a barbell part may not overlap a thigh or shank proxy at all
+              (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
               a scheduled floor contact (the support check judges it); props below the
               floor by more than 1 cm always fail
@@ -58,6 +59,18 @@ def prop_allowed(ctx, kind: str, prop_name: str | None, seg: str, i: int) -> boo
     return False
 
 
+def leg_segment(seg: str) -> bool:
+    """A thigh or shank segment, which a barbell may never overlap."""
+    return _base(seg)[0] in tables.load("gate_thresholds")["collision"]["barbell_leg_overlap_max_m"]["segments"]
+
+
+def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
+    """(allowed overlap in m, whether the allow-list may waive it) of a body segment in a prop."""
+    if kind == "barbell" and leg_segment(seg):
+        return th("collision", "barbell_leg_overlap_max_m"), False
+    return th("collision", "prop_overlap_max_m"), True
+
+
 def run(ctx) -> dict:
     model, mo, n = ctx.model, ctx.motion, ctx.motion.n
     m = model.mj
@@ -95,12 +108,13 @@ def run(ctx) -> dict:
         for pname, p in model.props.items():
             for part, pg in p.geoms.items():
                 for g, seg in bg:
+                    lim, waivable = prop_overlap_limit(p.kind, seg)
                     dist = mujoco.mj_geomDistance(m, d, pg, g, cutoff, ft)
-                    if -dist <= prop_max:
+                    if -dist <= lim:
                         continue
-                    if prop_allowed(ctx, p.kind, pname, seg, i):
+                    if waivable and prop_allowed(ctx, p.kind, pname, seg, i):
                         continue
-                    ex = -dist - prop_max
+                    ex = -dist - lim
                     if ex > prop_excess[pname][i]:
                         prop_excess[pname][i] = ex
                         prop_worst[pname][i] = f"{m.geom(pg).name}|{m.geom(g).name}:{-dist:.4f}"
@@ -112,7 +126,7 @@ def run(ctx) -> dict:
                     floor_excess[i] = ex
                     floor_worst[i] = f"floor|{m.geom(g).name}:{-dist:.4f}"
         for p in model.props.values():
-            if p.kind == "bench":
+            if not p.movable:
                 continue
             for pg in p.geoms.values():
                 dist = mujoco.mj_geomDistance(m, d, model.floor_geom, pg, cutoff, ft)
@@ -135,7 +149,9 @@ def run(ctx) -> dict:
 
     add("self", self_excess, self_worst, "collision", {"overlap_max_m": self_max, "allowlist": "collision_allowlist.self"})
     for pname in sorted(model.props):
-        add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision",
-            {"overlap_max_m": prop_max, "allowlist": "collision_allowlist.prop"})
+        thr = {"overlap_max_m": prop_max, "allowlist": "collision_allowlist.prop"}
+        if model.props[pname].kind == "barbell":
+            thr["leg_overlap_max_m"] = th("collision", "barbell_leg_overlap_max_m")
+        add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision", thr)
     add("floor", floor_excess, floor_worst, "collision", {"overlap_max_m": prop_max})
     return gate(checks)

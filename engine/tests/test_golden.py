@@ -68,3 +68,33 @@ def test_cli_golden_save_and_diff(tmp_path):
     other.write_text((EXAMPLES / "motions" / "lean_male.json").read_text())
     out = run("diff", other, g)
     assert out.returncode == 3 and '"pass": false' in out.stdout
+
+
+# ------------------------------------------------------------------ F1a review carry-over
+
+def test_diff_uses_the_module_tolerances_not_the_stored_ones():
+    """A golden file that claims a 10 deg / 5 cm tolerance cannot widen the gate."""
+    mo = hb.squat("male")
+    g = golden.curves(mo)
+    g["tolerance"] = {"joint_deg": 10.0, "effector_m": 0.05}
+    d = golden.diff(g, golden.curves(_shift(mo, "cervical_flex", 1.2)))
+    assert not d["pass"] and d["failures"][0]["tolerance"] == golden.JOINT_TOL_DEG
+
+
+@pytest.mark.parametrize("field,value", [("slug", "other"), ("profile", "female")])
+def test_diff_fails_when_the_golden_belongs_to_another_slug_or_profile(field, value):
+    mo = hb.squat("male")
+    g = golden.curves(mo)
+    g[field] = value
+    d = golden.diff(g, golden.curves(mo))
+    assert not d["pass"] and {"curve": f"identity.{field}", "golden": value, "new": getattr(mo, field)} \
+        in d["identity_failures"]
+
+
+def test_diff_reports_a_changed_motion_key():
+    mo = hb.squat("male")
+    g = golden.curves(mo)
+    g["motion_key"] = "0" * 64
+    d = golden.diff(g, golden.curves(mo))
+    assert d["pass"] and d["motion_key_changed"] is True
+    assert golden.diff(golden.curves(mo), golden.curves(mo))["motion_key_changed"] is False

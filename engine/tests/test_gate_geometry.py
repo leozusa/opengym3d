@@ -15,7 +15,8 @@ def run(mo):
 def test_squat_passes_every_geometry_check(prof):
     g = run(hb.squat(prof))
     assert g["status"] == "PASS"
-    assert set(g["checks"]) == {"bone_length", "joint_speed", "root_speed", "root_turn", "symmetry", "loop_closure"}
+    assert set(g["checks"]) == {"bone_length", "joint_speed", "joint_acceleration", "root_speed", "root_turn",
+                                "symmetry", "loop_closure"}
     assert g["checks"]["bone_length"]["worst"] < 1e-9
 
 
@@ -32,6 +33,23 @@ def test_forearm_flip_between_frames_fails_the_speed_check():
     c = run(hb.custom("male", frames, symmetric=True))["checks"]["joint_speed"]
     assert c["status"] == "FAIL" and c["fail_frames"] == [[3, 3]]
     assert c["worst"] == pytest.approx(80.0 * 30.0)
+
+
+def test_a_one_frame_pop_under_the_speed_cap_fails_the_acceleration_check():
+    """8 deg for one frame and back: 240 deg/s passes the speed cap, the second difference
+    (16 deg over one frame squared, 14 400 deg/s^2) does not pass the acceleration cap."""
+    frames = [hb.both(forearm_pro=v) for v in (0.0, 0.0, 8.0, 0.0, 0.0)]
+    g = run(hb.custom("male", frames, symmetric=True))
+    assert g["checks"]["joint_speed"]["status"] == "PASS"
+    c = g["checks"]["joint_acceleration"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[2, 2]]
+    assert c["worst"] == pytest.approx(16.0 * 900.0) and c["threshold"]["max_deg_s2"] == 10000.0
+    assert c["infeasible"]["priority"] == "P1" and c["detail"]["fastest_dof"].startswith("forearm_pro")
+
+
+def test_a_smooth_squat_stays_far_under_the_acceleration_cap():
+    c = run(hb.squat("male"))["checks"]["joint_acceleration"]
+    assert c["status"] == "PASS" and 0.0 < c["worst"] < 1000.0
 
 
 def test_asymmetric_knees_fail_symmetry():

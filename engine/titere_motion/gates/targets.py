@@ -1,0 +1,88 @@
+"""Targets gate: the spec's keypose targets, measured from the frames of their keyposes.
+
+target.<kp>.<name>   on every frame that holds or reaches keypose kp (its hold phases and
+                     the last frame of each transition into it), the measured value (a
+                     skeleton measure, both sides when the target names none; or a prop's
+                     centre x, y, z in m or its tilt in deg) against the target: a value
+                     within the tolerance of its unit, a bound ({min}/{max}) beyond it by no
+                     more than the tolerance. A hard target (a bound, or a value without a
+                     weight below 1) beyond it FAILs (P3, INFEASIBLE); a weighted value
+                     (w < 1) the solver traded against other targets WARNs with its residual.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from titere_motion import skeleton
+from titere_motion.gates.common import FAIL, PASS, WARN, check, gate, th
+
+SIDES = ("L", "R")
+
+
+def tolerance(unit: str) -> float:
+    return {"deg": th("targets", "angle_tolerance_deg"), "H": th("targets", "length_tolerance_H"),
+            "m": th("targets", "prop_tolerance_m")}[unit]
+
+
+def prop_series(ctx, name: str) -> np.ndarray:
+    m = skeleton.PROP_TARGET.match(name)
+    prop, axis = m.group(1), m.group(2)
+    p = ctx.model.props[prop]
+    if axis == "tilt":
+        ax = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 0]
+        return np.degrees(np.arcsin(np.clip(np.abs(ax[:, 2]), 0.0, 1.0)))
+    return ctx.xpos[:, p.body, "xyz".index(axis)]
+
+
+def series(ctx, name: str) -> list:
+    """[(label, (n,) values)] of a target's measure on every frame."""
+    if name.startswith("prop."):
+        return [(name, prop_series(ctx, name))]
+    meas = ctx.measures()
+    if name in meas:
+        return [(name, np.asarray(meas[name], float))]
+    return [(f"{name}.{s}", np.asarray(meas[f"{name}.{s}"], float)) for s in SIDES]
+
+
+def run(ctx) -> dict:
+    mo, n = ctx.motion, ctx.motion.n
+    if not mo.targets:
+        return gate({}, ["targets: the motion carries no keypose targets"])
+    kf = mo.keypose_frames()
+    checks = {}
+    for kp, targets in sorted(mo.targets.items()):
+        frames = kf.get(kp, [])
+        for name, t in sorted(targets.items()):
+            unit = "deg" if (t["unit"] == "deg") else t["unit"]
+            tol = tolerance("deg" if name.endswith(".tilt") else unit)
+            hard = "v" not in t or t.get("w") is None or t["w"] >= 1.0
+            excess = np.full(n, np.nan)
+            value = np.full(n, np.nan)
+            for _, vals in series(ctx, name):
+                for i in frames:
+                    v = vals[i]
+                    if np.isnan(v):
+                        continue
+                    dev = 0.0
+                    if "v" in t:
+                        dev = max(dev, abs(v - t["v"]))
+                    if "min" in t:
+                        dev = max(dev, t["min"] - v)
+                    if "max" in t:
+                        dev = max(dev, v - t["max"])
+                    if np.isnan(excess[i]) or dev - tol > excess[i]:
+                        excess[i], value[i] = dev - tol, v
+            judged = ~np.isnan(excess)
+            bad = judged & (excess > 0)
+            wi = int(np.nanargmax(np.where(judged, excess, -np.inf))) if judged.any() else None
+            status = PASS if not bad.any() else (FAIL if hard else WARN)
+            thr = {k: t[k] for k in ("v", "w", "min", "max") if k in t}
+            thr.update({"tolerance": tol, "hard": hard})
+            checks[f"{kp}.{name}"] = check(
+                status, threshold=thr, worst_value=None if wi is None else value[wi], worst_frame=wi,
+                fail_mask=bad if status == FAIL else None, warn_mask=bad if status == WARN else None,
+                unit=t["unit"], target=f"target:{kp}.{name}", priority="P3",
+                residual=None if wi is None else float(excess[wi]),
+                detail={"residual": None if wi is None else round(float(excess[wi] + tol), 6)})
+    return gate(checks)

@@ -22,6 +22,8 @@ Free-joint rows: 0..2 are a force in world axes, 3..5 a moment in the root body 
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import mujoco
 import numpy as np
 from scipy.optimize import nnls
@@ -30,14 +32,26 @@ TIE_BREAK_WEIGHT = 1.0e4
 GRIP_MOMENT_ARM_M = 0.05      # a grip moment of 1 N m weighs like 20 N of grip force
 
 
+def cross(a, b) -> np.ndarray:
+    """Cross product of two 3-vectors (the same arithmetic as numpy.cross, without its
+    per-call overhead: the solver calls it thousands of times per iteration)."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
+
+
 def pyramid(mu: float, normal=(0.0, 0.0, 1.0)) -> np.ndarray:
     """Four edges of the linearized friction cone (unit vectors), rows."""
     n = np.asarray(normal, float)
+    return _pyramid(float(mu), float(n[0]), float(n[1]), float(n[2])).copy()
+
+
+@lru_cache(maxsize=256)
+def _pyramid(mu: float, nx: float, ny: float, nz: float) -> np.ndarray:
+    n = np.array([nx, ny, nz])
     n = n / np.linalg.norm(n)
-    t1 = np.cross(n, [0.0, 1.0, 0.0] if abs(n[0]) > 0.9 else [1.0, 0.0, 0.0])
-    t1 = np.cross(t1, n)
+    t1 = cross(n, [0.0, 1.0, 0.0] if abs(n[0]) > 0.9 else [1.0, 0.0, 0.0])
+    t1 = cross(t1, n)
     t1 /= np.linalg.norm(t1)
-    t2 = np.cross(n, t1)
+    t2 = cross(n, t1)
     E = np.array([n + mu * t1, n - mu * t1, n + mu * t2, n - mu * t2])
     return E / np.linalg.norm(E, axis=1, keepdims=True)
 
@@ -109,7 +123,7 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
     for k, (_, _, p) in enumerate(grips):
         r = np.asarray(p, float) - c
         for e in np.vstack([np.eye(3), -np.eye(3)]):
-            cols.append(np.concatenate([e, np.cross(r, e)]))
+            cols.append(np.concatenate([e, cross(r, e)]))
             owners.append(("gf", k, e))
         for e in np.vstack([np.eye(3), -np.eye(3)]):
             cols.append(np.concatenate([np.zeros(3), GRIP_MOMENT_ARM_M * e]))
@@ -118,7 +132,7 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
     for k, (_, _, p, push) in enumerate(bearing):
         r = np.asarray(p, float) - c
         for e in pyramid(mu, push):
-            cols.append(np.concatenate([e, np.cross(r, e)]))
+            cols.append(np.concatenate([e, cross(r, e)]))
             owners.append(("b", k, e))
     out = {"forces": [], "moments": []}
     if not cols:

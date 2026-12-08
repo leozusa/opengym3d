@@ -19,7 +19,7 @@ from titere_motion.motion.format import CompiledMotion
 from titere_motion.paths import SCHEMA_DIR
 
 FORMAT = "titere.qa/1"
-PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
+PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
 
 
 def evaluate(motion: CompiledMotion, gates=None, model=None) -> dict:
@@ -51,12 +51,18 @@ def infeasible(rep: dict) -> dict:
             if c["status"] != FAIL or inf is None:
                 continue
             items.append({"target": inf["target"], "priority": inf["priority"], "residual": inf["residual"],
-                          "unit": inf["unit"], "frame_ranges": c.get("fail_frames", []), "gate": g, "check": name})
+                          "unit": inf["unit"], "frame_ranges": c.get("fail_frames", []), "gate": g, "check": name,
+                          "blocking": True})
     items.sort(key=lambda it: (PRIORITY_ORDER[it["priority"]], it["gate"], it["check"]))
     out = {"schema": "titere.infeasible/1", "motion_key": rep["motion_key"], "slug": rep["slug"],
-           "profile": rep["profile"], "status": "INFEASIBLE" if items else "FEASIBLE", "items": items}
+           "profile": rep["profile"], "status": status_of(items), "items": items}
     validate_infeasible(out)
     return out
+
+
+def status_of(items: list) -> str:
+    """INFEASIBLE when an item blocks (every P0-P4 item); a weighted target (P5) never does."""
+    return "INFEASIBLE" if any(it["blocking"] for it in items) else "FEASIBLE"
 
 
 def validate_infeasible(doc: dict) -> None:
