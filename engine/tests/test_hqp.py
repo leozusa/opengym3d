@@ -64,3 +64,47 @@ def test_solution_is_deterministic():
               lv(rng.normal(size=(3, NV)), rng.normal(size=3))]
     a, b = hqp.solve(levels, NV), hqp.solve(levels, NV)
     assert a.tobytes() == b.tobytes()
+
+
+def test_a_held_inequality_is_never_asked_to_improve_on_where_it_stands():
+    """A level below may not make a held inequality worse; it is not asked to make it better.
+    Roundoff in the steps of the levels between can leave a held row a few 1e-12 past its frozen
+    bound, in a direction no lower level can move (its row in the null space is zero): asking
+    for C z >= d with d > 0 on a zero row is infeasible, the LSI gives up and the level took no
+    step at all (the weighted targets of a loaded squat were never pursued)."""
+    E = np.eye(2)
+    C = np.array([[0.0, 0.0], [1.0, 0.0]])
+    assert hqp.lsi(E, np.array([1.0, 1.0]), C, np.array([6e-12, -1.0])) is None        # the hazard
+    G = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    rhs = hqp.held_rhs(G, np.array([1.0 + 6e-12, 0.5, 0.0]), np.array([1.0, 1.0]))
+    assert np.all(rhs <= 0.0) and rhs[1] == pytest.approx(-0.5)
+
+
+def test_back_off_keeps_every_inequality_and_goes_as_far_as_it_can():
+    C = np.array([[-1.0, 0.0], [0.0, 1.0]])           # x <= 1, y >= -0.5
+    d = np.array([-1.0, -0.5])
+    x = hqp.back_off(np.zeros(2), np.array([4.0, -2.0]), C, d)
+    assert np.all(C @ x - d >= -1e-12)
+    assert x == pytest.approx([1.0, -0.5])                     # both rows bind at alpha 0.25
+    assert hqp.back_off(np.zeros(2), np.array([0.5, 0.0]), C, d) == pytest.approx([0.5, 0.0])
+
+
+def test_a_level_whose_reduction_falls_short_still_moves_inside_the_levels_above():
+    """When the LSI reduction ends a hair outside the held inequalities, the level backs off
+    toward its feasible start instead of taking no step at all."""
+    calls = []
+    real = hqp.lsi
+
+    def flaky(E, f, C, d, candidate=None):
+        x = real(E, f, C, d)
+        if C.shape[0] and candidate is not None and not calls:
+            calls.append(1)
+            candidate.append(x * 1.001)                # just outside, as a numerical NNLS ends
+            return None
+        return x
+    hqp.lsi = flaky
+    try:
+        dq = hqp.solve([lv(G=[1, 0, 0], h=[0.2]), lv([1, 0, 0], [1.0])], NV, lam=1e-9)
+    finally:
+        hqp.lsi = real
+    assert calls and 0.19 < dq[0] <= 0.2 + 1e-9

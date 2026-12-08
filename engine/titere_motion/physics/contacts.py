@@ -111,60 +111,69 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
     push)], a patch point touching the prop part without a grip: a force in the friction
     pyramid about ``push`` (the direction in which the body pushes the prop).
 
-    Lexicographic: (1) NNLS, the smallest residual; (2) the smallest grip forces and
-    moments that keep that supplied wrench, so a load-bearing contact (bar on the upper
-    back) carries what it can and the hands only the rest; (3) with the grips fixed, the
-    minimum-norm pyramid coefficients, shared between symmetric points. Returns the
-    forces and moments ON THE PROP and the residual wrench (force N, moment N m).
+    Lexicographic: (1) the smallest residual; (2) the smallest grip forces and moments that
+    keep that supplied wrench, so a load-bearing contact (bar on the upper back) carries what
+    it can and the hands only the rest; (3) with the grips fixed, the minimum-norm pyramid
+    coefficients, shared between symmetric points. Returns the forces and moments ON THE PROP
+    and the residual wrench (force N, moment N m).
+
+    Grips are signed (bilateral) unknowns. With at least one grip they can supply any wrench
+    (the residual is zero), and for the bearing coefficients x_b >= 0 the cheapest grips supply
+    the rest r = b - A_b x_b with the minimum-norm solution x_g = A_g^T (A_g A_g^T)^-1 r, whose
+    cost is r^T (A_g A_g^T)^-1 r: so (2) is one well-conditioned NNLS in x_b weighted by the
+    Cholesky factor of (A_g A_g^T)^-1, then x_g in closed form.
     """
     c = np.asarray(centre, float)
     b = np.asarray(wrench, float)
-    cols, owners = [], []          # owners: ("f", k, direction) or ("m", k, direction)
-    for k, (_, _, p) in enumerate(grips):
+    out = {"forces": [], "moments": []}
+    if not grips and not bearing:
+        out.update(residual_force=float(np.linalg.norm(b[:3])), residual_moment=float(np.linalg.norm(b[3:])))
+        return out
+    gcols = []
+    for _, _, p in grips:
         r = np.asarray(p, float) - c
-        for e in np.vstack([np.eye(3), -np.eye(3)]):
-            cols.append(np.concatenate([e, cross(r, e)]))
-            owners.append(("gf", k, e))
-        for e in np.vstack([np.eye(3), -np.eye(3)]):
-            cols.append(np.concatenate([np.zeros(3), GRIP_MOMENT_ARM_M * e]))
-            owners.append(("gm", k, GRIP_MOMENT_ARM_M * e))
-    ng = len(cols)
+        for e in np.eye(3):
+            gcols.append(np.concatenate([e, cross(r, e)]))
+        for e in np.eye(3):
+            gcols.append(np.concatenate([np.zeros(3), GRIP_MOMENT_ARM_M * e]))
+    bcols, bown = [], []
     for k, (_, _, p, push) in enumerate(bearing):
         r = np.asarray(p, float) - c
         for e in pyramid(mu, push):
-            cols.append(np.concatenate([e, cross(r, e)]))
-            owners.append(("b", k, e))
-    out = {"forces": [], "moments": []}
-    if not cols:
-        out.update(residual_force=float(np.linalg.norm(b[:3])), residual_moment=float(np.linalg.norm(b[3:])))
-        return out
-    A = np.array(cols).T
-    k = A.shape[1]
-    x, _ = nnls(A, b, maxiter=50 * k)
-    target = A @ x
+            bcols.append(np.concatenate([e, cross(r, e)]))
+            bown.append((k, e))
+    Ab = np.array(bcols).T if bcols else np.zeros((6, 0))
+    nb = Ab.shape[1]
     T = TIE_BREAK_WEIGHT
-    if ng:
-        sel = np.zeros((ng, k))
-        sel[:, :ng] = np.eye(ng)
-        x, _ = nnls(np.vstack([T * A, sel]), np.concatenate([T * target, np.zeros(ng)]), maxiter=50 * k)
-    if k > ng:
-        As = A[:, ng:]
-        rest = target - A[:, :ng] @ x[:ng]
-        xs, _ = nnls(np.vstack([T * As, np.eye(k - ng)]), np.concatenate([T * rest, np.zeros(k - ng)]),
-                     maxiter=50 * k)
-        x = np.concatenate([x[:ng], xs])
-    r = b - A @ x
-    gf = [np.zeros(3) for _ in grips]
-    gm = [np.zeros(3) for _ in grips]
-    bf = [np.zeros(3) for _ in bearing]
-    for (kind, j, e), v in zip(owners, x):
-        {"gf": gf, "gm": gm, "b": bf}[kind][j] += v * e
-    for (site, body, p), f, tau in zip(grips, gf, gm):
+    if gcols:
+        Ag = np.array(gcols).T
+        L = np.linalg.cholesky(np.linalg.inv(Ag @ Ag.T))
+        if nb:
+            xb, _ = nnls(L.T @ Ab, L.T @ b, maxiter=50 * nb)
+        else:
+            xb = np.zeros(0)
+        xg = Ag.T @ np.linalg.solve(Ag @ Ag.T, b - Ab @ xb)
+    else:
+        xb, _ = nnls(Ab, b, maxiter=50 * nb)
+        xg = np.zeros(0)
+    if nb:
+        supplied = Ab @ xb
+        xb, _ = nnls(np.vstack([T * Ab, np.eye(nb)]), np.concatenate([T * supplied, np.zeros(nb)]), maxiter=50 * nb)
+        if gcols:
+            # the grips take up the tie-break's numerical slack
+            xg = Ag.T @ np.linalg.solve(Ag @ Ag.T, b - Ab @ xb)
+    res = b - Ab @ xb - (np.array(gcols).T @ xg if gcols else 0.0)
+    for k, (site, body, p) in enumerate(grips):
+        f = xg[6 * k:6 * k + 3]
+        tau = GRIP_MOMENT_ARM_M * xg[6 * k + 3:6 * k + 6]
         out["forces"].append((site, body, np.asarray(p, float), f))
         out["moments"].append((site, body, tau))
+    bf = [np.zeros(3) for _ in bearing]
+    for (k, e), v in zip(bown, xb):
+        bf[k] += v * e
     for (site, body, p, _), f in zip(bearing, bf):
         out["forces"].append((site, body, np.asarray(p, float), f))
-    out.update(residual_force=float(np.linalg.norm(r[:3])), residual_moment=float(np.linalg.norm(r[3:])))
+    out.update(residual_force=float(np.linalg.norm(res[:3])), residual_moment=float(np.linalg.norm(res[3:])))
     return out
 
 

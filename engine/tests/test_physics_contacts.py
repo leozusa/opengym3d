@@ -89,3 +89,37 @@ def test_no_support_leaves_the_whole_weight(box):
 
 def test_hicks_limits():
     assert contacts.hicks_limits(1000.0, 1.0, 0.05, 0.01) == (50.0, 10.0)
+
+
+def test_a_bar_held_in_two_palms_is_shared_evenly_whatever_the_load():
+    """A barbell held level in both palms needs (0, 0, m g) and no moment: each palm carries half
+    the weight and no moment, with nothing left over. These palm positions (a bench press frame)
+    made the tie-break of the earlier formulation (NNLS on split +-columns weighted 1e4) stop
+    far from the optimum: a 156 N m moment in one palm and a residual of the same size."""
+    pl = np.array([0.28639999999999993, -0.05604610021796633, 1.1035596398149747])
+    pr = np.array([-0.28640000000000027, -0.05604610021796631, 1.1035596398149747])
+    for mass in (20.0, 25.0, 40.0, 60.0, 100.0):
+        w = np.array([0.0, 0.0, mass * G, 0.0, 0.0, 0.0])
+        sol = contacts.distribute_prop(0.5 * (pl + pr), [("L", 1, pl), ("R", 2, pr)], [], MU, w)
+        assert sol["residual_force"] < 1e-6 and sol["residual_moment"] < 1e-6, mass
+        for _, _, _, f in sol["forces"]:
+            np.testing.assert_allclose(f, [0.0, 0.0, 0.5 * mass * G], atol=1e-6)
+        for _, _, tau in sol["moments"]:
+            np.testing.assert_allclose(tau, 0.0, atol=1e-6)
+
+
+def test_a_back_loaded_bar_is_carried_by_the_back_before_the_hands():
+    """Bar on the upper back (two bearing points pushing up and back) and in both palms: the back
+    carries all it can, the hands nothing, and the result is the minimum-grip solution."""
+    pl, pr = np.array([0.4, 0.1, 1.45]), np.array([-0.4, 0.1, 1.45])
+    c = 0.5 * (pl + pr)
+    push = np.array([0.0, 0.0, 1.0])
+    bearing = [("upper_back", 3, c + np.array([0.05, 0.0, -0.016]), push),
+               ("upper_back", 3, c + np.array([-0.05, 0.0, -0.016]), push)]
+    w = np.array([0.0, 0.0, 60 * G, 0.0, 0.0, 0.0])
+    sol = contacts.distribute_prop(c, [("L", 1, pl), ("R", 2, pr)], bearing, MU, w)
+    assert sol["residual_force"] < 1e-6 and sol["residual_moment"] < 1e-6
+    grip = [f for s, _, _, f in sol["forces"] if s in ("L", "R")]
+    assert max(np.linalg.norm(f) for f in grip) < 1e-6
+    back = sum(f for s, _, _, f in sol["forces"] if s == "upper_back")
+    np.testing.assert_allclose(back, [0.0, 0.0, 60 * G], atol=1e-6)
