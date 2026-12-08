@@ -1,8 +1,10 @@
 """Solver capabilities of F1c-0, each proven on a generic public example compiled qa_green for both
-profiles: a flat bench with a supine seed and the back and sacrum on its pad; a barbell resting
-on the upper back and held in both hands; a contact active only in some keyposes with a supine
-floor seed; a standing barbell held at the shoulders; standing dumbbells; smooth loaded
-transitions (the look-ahead second pass and the centre-of-mass path)."""
+profiles: a flat bench with a supine seed, the back and sacrum on its pad and the bar's J from
+over the shoulders to the lower sternum; a barbell resting on the upper back and held in both
+hands, placed on top of it whatever the grip and stance; a contact active only in some keyposes
+with a supine floor seed; a standing barbell held at the shoulders; standing dumbbells; a barbell
+pulled from the floor; smooth loaded transitions (the look-ahead passes and the centre-of-mass
+path)."""
 
 from functools import lru_cache
 
@@ -16,11 +18,7 @@ from titere_motion.solver import run
 PROFILES = ("male", "female")
 EXAMPLES = ("example_bench_press", "example_back_squat", "example_glute_bridge", "example_overhead_press",
             "example_dumbbell_curl", "example_dumbbell_press", "example_lateral_raise", "example_bent_over_row",
-            pytest.param("example_deadlift", marks=pytest.mark.xfail(strict=True, reason=(
-                "a barbell pulled from the floor is not a proven capability: the floor keypose ends "
-                "in a deep squat against the hip flexion limit with the bar ahead of the midfoot and "
-                "the shin and lumbar bounds missed, and the frames snap onto it (INFEASIBLE, root "
-                "peaks of about 59 m/s^2 male and 189 m/s^2 female)"))))
+            "example_deadlift")
 G = 9.81
 
 
@@ -76,8 +74,38 @@ def test_bench_press_lies_on_the_pad_with_the_feet_on_the_floor(profile):
     ctx = Context(mo)
     head, pelvis = ctx.body_pos("head"), ctx.body_pos("pelvis")
     assert np.all(head[:, 1] > pelvis[:, 1] + 0.3)                # lying, head toward +Y
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_bench_press_bar_follows_its_j_curve_from_over_the_shoulders_to_the_lower_sternum(profile):
+    """bar_path j_curve (bottom: lower_sternum, top: over_shoulder) is kept, not ignored: at the
+    bottom the bar rests on the chest at the level of the xiphoid (the lower sternum), at the top
+    it is over the shoulder joints."""
+    from titere_motion import measures
+    res = compiled("example_bench_press", profile)
+    assert "bar_path" not in res.qa["solver"]["unused_params"]
+    mo = res.motion
+    ctx = Context(mo)
+    model, H = ctx.model, ctx.model.profile.stature_m
     bar = mo.prop_poses["bar"][0]
-    assert bar[:, 2].min() > 0.43 + 0.3 and np.ptp(bar[:, 2]) > 0.15
+    r_bar = model.props["bar"].data["geoms"][0][3]
+    body, a, b, r = measures.chest_points(model)
+    for kp in ("bottom", "top"):
+        hold = [p.frames for p in mo.phases if p.keypose == kp and p.name == "hold"][0]
+        i = (hold[0] + hold[1]) // 2
+        R = ctx.xmat[i, body].reshape(3, 3)
+        local = R.T @ (bar[i] - ctx.xpos[i, body])
+        if kp == "bottom":
+            # on the chest proxy (within the contact band), level with the xiphoid
+            u = np.clip((local - a) @ (b - a) / ((b - a) @ (b - a)), 0.0, 1.0)
+            gap = float(np.linalg.norm(local - (a + u * (b - a)))) - r - r_bar
+            assert -0.01 <= gap <= 0.015, gap
+            assert abs(local[2]) <= 0.03 * H, local
+        else:
+            sh = 0.5 * (ctx.body_pos("humerus.L")[i] + ctx.body_pos("humerus.R")[i])
+            assert abs(bar[i, 1] - sh[1]) <= 0.03 * H
+    lo = [p.frames for p in mo.phases if p.keypose == "bottom" and p.name == "hold"][0][0]
+    assert bar[0, 2] - bar[lo, 2] > 0.3                          # a full press, chest to straight arms
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -103,6 +131,41 @@ def test_a_bar_on_the_upper_back_stays_in_place_and_the_back_carries_it(profile)
         assert total == pytest.approx(-mg, rel=1e-3) and loads["residual_force"] < 1e-6
     meas = ctx.measures()
     assert np.nanmax(meas["knee_flex.L"]) > 85.0                  # a squat, not a dip
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_bar_is_placed_on_top_of_the_back_with_room_to_spare_whatever_the_grip_and_stance(profile):
+    """The solver keeps the back-loaded bar inside its on-top bound (contact normal within 30 deg of
+    the thorax axis), not on it: the audit judges the bound with a 0.5 deg allowance and no length
+    tolerance, and a bar left on the boundary (the template's grip with the shoulder blades pulled
+    back) failed it by 25 to 35 micrometres. Checked on the keypose that places it, over grips and
+    stances around the template's, with a weighted scapular retraction."""
+    import copy
+    from titere_motion import paths, resolve
+    from titere_motion.solver import problem as pm, settings
+    from titere_motion.solver.solve import Solver
+    roots = paths.discover(None, env={})
+    base = resolve.resolve_slug("example_back_squat", roots).doc
+    for grip in (1.6, 1.8, 2.0):
+        for stance in (1.3, 1.6):
+            doc = copy.deepcopy(base)
+            doc["params"]["grip"]["half_width"] = {"v": grip, "unit": "shoulder_half"}
+            doc["params"]["stance_width"] = {"v": stance, "unit": "hip_width"}
+            for kp in ("top", "bottom"):
+                doc["keyposes"][kp]["targets"]["scap_retract"] = {"v": 8, "w": 0.4}
+            p = pm.build(resolve.resolve_doc(doc, roots), profile)
+            s = Solver(p)
+            Q = run.solve_keyposes(s)
+            kp = p.timing.keypose_order()[0]
+            s.set_active(run.keypose_active(p, kp))
+            b = s.kin.batch(Q[kp], perturb=False)
+            c = s.bearing[0]
+            pts = s._bearing_points(b, c)[0]
+            up = b.xmat[0, p.model.patch(c.site, bearing=True)[0][0]].reshape(3, 3)[:, 2]
+            lift = float((s.grip_frame(b)[0][0] - pts[0, s._upper_edge(c)].mean(axis=0)) @ up)
+            r = p.model.props["bar"].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
+            need = np.cos(np.radians(settings.BEARING_TILT_DEG + run.ORIENT_AUDIT_TOLERANCE_DEG)) * r
+            assert lift - need > 5e-5, (grip, stance, lift - need)
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -196,6 +259,37 @@ def test_a_barbell_held_in_a_hinge_rows_from_straight_arms(profile):
     assert bar[pull[0], 2] - bar[hang[0], 2] > 0.2
     knee = ctx.body_pos("tibia.L")[:, 2]
     assert np.all(bar[:, 2] > knee + 0.1)                             # never down at the knees
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_barbell_is_pulled_from_the_floor_over_the_midfoot_in_front_of_the_shins(profile):
+    """The floor pull: at the floor the bar is at the plate radius over the midfoot with straight
+    arms, the hips clear of their flexion end stop, the shins and the lumbar spine within their
+    bounds; on every frame the bar stays over the midfoot and in front of the shins (below the
+    knees), and nothing snaps (F1c-0: a deep squat at the hip end stop, the bar 7 cm ahead of the
+    midfoot, joint accelerations of 18 928 deg/s^2 where the frames reached the floor keypose)."""
+    res = compiled("example_deadlift", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    model = ctx.model
+    meas = ctx.measures()
+    bar = mo.prop_poses["bar"][0]
+    floor = [p.frames for p in mo.phases if p.keypose == "floor" and p.name == "hold"][0]
+    i = floor[0]
+    assert abs(bar[i, 2] - 0.225) <= 0.005                         # the plates on the floor
+    assert meas["hip_flex.L"][i] <= 118.0                           # 2 deg or more from the end stop
+    assert meas["shin_incl.L"][i] <= 16.0 and meas["lumbar_flex"][i] <= 16.0
+    assert meas["elbow_flex.L"][i] <= 10.0
+    mid = 0.5 * (ctx.site_xpos[:, model.sites["midfoot.L"]] + ctx.site_xpos[:, model.sites["midfoot.R"]])
+    assert np.all(np.abs(bar[:, 1] - mid[:, 1]) <= 0.01)            # over the midfoot on every frame
+    for s in ("L", "R"):
+        knee, ankle = ctx.body_pos(f"tibia.{s}"), ctx.body_pos(f"talus.{s}")
+        below = bar[:, 2] < knee[:, 2]
+        u = (bar[:, 2] - ankle[:, 2]) / (knee[:, 2] - ankle[:, 2])
+        assert np.all(bar[below, 1] < (ankle[:, 1] + u * (knee[:, 1] - ankle[:, 1]))[below])   # in front
+    g = res.qa["gates"]["geometry"]["checks"]
+    assert g["joint_acceleration"]["worst"] < 3000.0 and g["prop_acceleration"]["status"] == "PASS"
+    assert bar[0, 2] - bar[i, 2] > 0.5                              # floor to lockout
 
 
 @pytest.mark.parametrize("profile", PROFILES)

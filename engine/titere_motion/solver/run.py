@@ -336,6 +336,176 @@ def _supine_seed(solver: Solver, targets: dict) -> np.ndarray:
     return q
 
 
+def _bar_height_target(solver: Solver, targets: dict):
+    """The hard height (m) a keypose sets for a barbell held in the hands only, or None."""
+    if not solver.bar or solver.bearing:
+        return None
+    t = targets.get(f"prop.{solver.bar}.z")
+    if t is None or not t.hard or t.v is None:
+        return None
+    return float(t.v)
+
+
+# sagittal joints of the floor-pull seed fit (sided ones mirrored)
+HINGE_DOFS = ("ankle_dorsi", "knee_flex", "hip_flex", "lumbar_flex", "thoracic_flex", "scap_elevation",
+              "scap_abduction", "gh_elevation", "gh_plane_of_elevation")
+# fixed starts of the fit (HINGE_DOFS order): from a stiff-legged hinge to a squat
+HINGE_STARTS = ((6.0, 62.0, 112.0, 12.0, 0.0, -5.0, 20.0, 55.0, 70.0),
+                (10.0, 75.0, 110.0, 12.0, 8.0, -5.0, 20.0, 55.0, 75.0),
+                (12.0, 90.0, 108.0, 12.0, 15.0, -5.0, 15.0, 55.0, 80.0))
+# the fit keeps every anatomical limit, keypose bound and posture band this far inside (deg)
+HINGE_MARGIN_DEG = 1.0
+# and the hips this far from their flexion end stop where the rest of the fit allows it (deg)
+HINGE_HIP_RESERVE_DEG = 4.0
+# the bar's shaft this far clear of every leg proxy (m), beyond the solver's penetration margin
+HINGE_LEG_CLEARANCE_M = 0.0
+# how strongly the fit brings the shins up to the bar (residual weight per m of gap)
+HINGE_SHIN_PULL = 1.0
+
+
+def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = HINGE_LEG_CLEARANCE_M) -> np.ndarray:
+    """Seed of a keypose that lowers a barbell held in the hands to a declared height (a floor
+    pull): a least-squares fit of the sagittal joints (ankle, knee, hip, lumbar and thoracic
+    spine, shoulder girdle, shoulder) with the feet flat on their anchors, so that
+
+      * the palms hold the bar at that height and the grip width, over the midfoot, in front of
+        the shins and knees and clear of every leg proxy;
+      * every anatomical limit, every bound of the keypose's targets and the posture's bands
+        hold with HINGE_MARGIN_DEG to spare, the hips HINGE_HIP_RESERVE_DEG from their flexion
+        end stop where the rest allows, the elbows straight;
+      * the centre of mass of the body and the bar stays within the spec's tolerance of the
+        midfoot (80 % of it);
+      * the keypose's weighted targets pull weakly.
+
+    then the arms refitted (_fit_arms) to the bar's place. From the standing keypose, per-keypose
+    IK reached a corner of its constraints instead: a deep squat with the hips at their end stop,
+    the shins and the lumbar spine past their bounds and the bar 7 cm ahead of the midfoot.
+    Deterministic: fixed starts, the best fit wins, ties to the earliest."""
+    from scipy.optimize import least_squares
+
+    p, model = solver.p, solver.model
+    hw = p.grip_half_width_m or 1.35 * abs(float(model.anth.landmarks["sjc"][0]))
+    base = {**compose.zero_joints(), **SEED_JOINTS["grip_barbell"]}
+    names = [f"{k}.L" if f"{k}.L" in model.range_deg else k for k in HINGE_DOFS]
+    lo = np.array([model.range_deg[n][0] for n in names]) + HINGE_MARGIN_DEG
+    hi = np.array([model.range_deg[n][1] for n in names]) - HINGE_MARGIN_DEG
+    hip_end = model.range_deg["hip_flex.L"][1]
+    bands = (tables.load("postures")["postures"].get(p.posture) or {}).get("bands", {})
+    bounds = [(name, t.lo, t.hi) for name, t in targets.items()
+              if not name.startswith("prop.") and (t.lo is not None or t.hi is not None)]
+    weighted = [(n, t) for n, t in targets.items() if not t.hard and t.v is not None and not n.startswith("prop.")]
+    leg = [k for k, (_, seg) in enumerate(solver.geoms) if seg.split(".")[0] in ("femur", "tibia")]
+    r_bar = model.props[solver.bar].data["geoms"][0][3]
+    bal = p.balance or {}
+    tol_com = float(bal["tol_H"]) * solver.H if bal.get("com_over") == "midfoot" and "tol_H" in bal else None
+    soles = [s for s in SIDES if f"sole.{s}" in solver.anchors]
+
+    def joints(x):
+        j = dict(base)
+        for k, n, v in zip(HINGE_DOFS, names, x):
+            j.update(both(**{k: float(v)}) if n.endswith(".L") else {k: float(v)})
+        j.update(both(scap_upward_rot=float(x[HINGE_DOFS.index("gh_elevation")]) / 3.0))
+        return j
+
+    def pose(j):
+        pos, quat = compose.feet_anchor(model, j)
+        q = model.qpos(pos, quat, j)
+        if soles:
+            # the feet on their anchors (the keypose that placed them)
+            b = solver.kin.batch(q, perturb=False)
+            now = np.concatenate([np.stack([b.points(bd, lc)[0] for bd, lc in model.patch(f"sole.{s}")])
+                                  for s in soles])
+            q[0:3] += np.concatenate([solver.anchors[f"sole.{s}"] for s in soles]).mean(axis=0) - now.mean(axis=0)
+        return q
+
+    def midfoot(b):
+        return 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
+
+    def residual(x):
+        j = joints(x)
+        b = solver.kin.batch(pose(j), perturb=False)
+        meas = solver.measures(b)
+        mid = midfoot(b)
+        pc = b.site_xpos[0, model.sites["palm_center.L"]]
+        out = [10.0 * (pc - np.array([hw, mid[1], z_bar]))]
+        pen = []
+        for nm, a, b_ in solver.limits:
+            if nm.endswith(".R"):
+                continue
+            v = float(meas[nm][0])
+            # undefined at the pose (a plane of elevation with the arm down): not judged
+            pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
+        for name, a, b_ in bounds:
+            for _, v in solver.target_values(b, meas, name)[:1]:
+                v = float(v[0])
+                if a is not None:
+                    pen.append(a + HINGE_MARGIN_DEG - v)
+                if b_ is not None:
+                    pen.append(v - b_ + HINGE_MARGIN_DEG)
+        for dof, bd in bands.items():
+            v = float(j.get(dof, j.get(f"{dof}.L", 0.0)))
+            pen += [bd["min"] + HINGE_MARGIN_DEG - v, v - bd["max"] + HINGE_MARGIN_DEG]
+        out.append(0.05 * np.maximum(0.0, pen))
+        # the shaft clear of every leg proxy and ahead of each shin's axis at its height
+        P1, P2 = geometry.capsule_ends(b.geom_xpos[:, solver.geom_ids], b.geom_xmat[:, solver.geom_ids],
+                                       solver.geom_half)
+        a0, a1 = np.array([[-hw, pc[1], pc[2]]]), np.array([[hw, pc[1], pc[2]]])
+        clear, gaps = [], []
+        for k in leg:
+            d = float(geometry.seg_dist(a0, a1, P1[0, k][None], P2[0, k][None])[0]) - r_bar - solver.geom_r[k]
+            clear.append(settings.PENETRATION_MARGIN_M + clearance - d)
+            gaps.append(d)
+        for s in SIDES:
+            kn, an = b.xpos[0, model.segments[f"tibia.{s}"]], b.xpos[0, model.segments[f"talus.{s}"]]
+            u = (pc[2] - an[2]) / (kn[2] - an[2])
+            clear.append(pc[1] - (an[1] + u * (kn[1] - an[1])))
+        out.append(10.0 * np.maximum(0.0, clear))
+        if tol_com is not None:
+            com = solver.system_com(b)[0]
+            out.append([10.0 * max(0.0, float(np.linalg.norm(com[:2] - mid[:2])) - 0.8 * tol_com)])
+        # the shins brought up to the bar (a floor pull starts with the bar against the shins)
+        weak = [HINGE_SHIN_PULL * (min(gaps) - settings.PENETRATION_MARGIN_M - clearance),
+                0.01 * max(0.0, float(meas["hip_flex.L"][0]) - (hip_end - HINGE_HIP_RESERVE_DEG)),
+                0.005 * float(meas["elbow_flex.L"][0])]
+        for n, t in weighted:
+            v = float(solver.target_values(b, meas, n)[0][1][0])
+            weak.append(0.0 if np.isnan(v) else 0.002 * np.sqrt(float(t.w)) * (1.0 if t.unit == "deg" else 100.0) * (v - t.v))
+        out.append(weak)
+        return np.concatenate([np.ravel(o) for o in out])
+
+    best = None
+    for start in HINGE_STARTS:
+        fit = least_squares(residual, np.clip(np.array(start), lo, hi), bounds=(lo, hi), max_nfev=300)
+        if best is None or fit.cost < best.cost - 1e-12:
+            best = fit
+    j = joints(np.round(best.x, 6))
+    q = pose(j)
+    mid = midfoot(solver.kin.batch(q, perturb=False))
+    j.update(_fit_arms(solver, j, q[0:3].copy(), q[3:7].copy(), np.array([hw, mid[1], z_bar])))
+    return pose(j)
+
+
+def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
+    """Seed of the bottom of a bench J: the pose before it with both arms refitted (_fit_arms: every
+    anatomical limit kept, the grip's pronation window and a near-neutral wrist) so that the bar
+    rests on the chest proxy level with the xiphoid, at the grip width. Solved from the top keypose
+    alone, the bottom reached the chest only with the shoulders shrugged to their elevation limit."""
+    from titere_motion import measures as measures_mod
+
+    model = solver.model
+    d = model.forward(q)
+    body, a, _, r = measures_mod.chest_points(model)
+    rb = model.props[solver.bar].data["geoms"][0][3]
+    # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y)
+    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - float(a[2]) ** 2, 0.0)))
+    R = d.xmat[body].reshape(3, 3)
+    centre = d.xpos[body] + R @ np.array([0.0, y, 0.0])
+    hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
+    joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
+    joints.update(_fit_arms(solver, joints, q[0:3].copy(), q[3:7].copy(), centre + hw * R[:, 0]))
+    return model.qpos(q[0:3].copy(), q[3:7].copy(), joints)
+
+
 def _measured(solver: Solver, q, names) -> dict:
     b = solver.kin.batch(q, perturb=False)
     meas = solver.measures(b)
@@ -354,17 +524,26 @@ def frame_active(problem: Problem, i: int) -> frozenset:
     return frozenset(c.key for c in problem.contacts if problem.contact_active(c, i))
 
 
-def solve(problem: Problem) -> Solution:
-    solver = Solver(problem)
-    tm = problem.timing
-    order = tm.keypose_order()
-    Q, measured = {}, {}
+def solve_keyposes(solver: Solver) -> dict:
+    """Every keypose (kp -> qpos), in order of first appearance: the first from the posture seed,
+    the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed)."""
+    problem = solver.p
+    order = problem.timing.keypose_order()
+    Q = {}
     q = seed(solver)
     for k, kp in enumerate(order):
         solver.set_active(keypose_active(problem, kp))
         targets = problem.keyposes.get(kp, {})
+        prior_weight = settings.SEED_PRIOR_WEIGHT if k == 0 else settings.PRIOR_WEIGHT
+        z_bar = _bar_height_target(solver, targets) if k > 0 else None
+        if z_bar is not None:
+            # a floor pull: the keypose starts from its own seed and stays near it
+            q, prior_weight = _hinge_seed(solver, targets, z_bar), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and kp == "bottom" and (problem.bar_path or {}).get("kind") == "j_curve":
+            # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
+            q, prior_weight = _bench_bottom_seed(solver, q), settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
-                "prior_weight": settings.SEED_PRIOR_WEIGHT if k == 0 else settings.PRIOR_WEIGHT}
+                "prior_weight": prior_weight}
         q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
         # the contacts this keypose places (all of them on the first; a contact active only in
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
@@ -376,19 +555,145 @@ def solve(problem: Problem) -> Solution:
         # a residual moment over the Hicks limit there)
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
+    return Q
+
+
+def solve(problem: Problem) -> Solution:
+    solver = Solver(problem)
+    order = problem.timing.keypose_order()
+    measured = {}
+    Q = solve_keyposes(solver)
     for kp in order:
         solver.set_active(keypose_active(problem, kp))
         names = set(problem.keyposes.get(kp, {}))
         for other in order:
             names |= set(problem.keyposes.get(other, {}))
         measured[kp] = _measured(solver, Q[kp], sorted(names))
+    solver.vias = floor_pull_vias(solver, Q, measured)
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
     sol = Solution(frames=frames, keyposes=Q, anchors=dict(solver.anchors), measured=measured, items=[],
                    diagnostics={"unused_params": problem.unused_params, "frame_targets": frame_targets,
-                                "anchored_at": dict(solver.anchored_at), "frame_priors": frame_priors})
+                                "anchored_at": dict(solver.anchored_at), "frame_priors": frame_priors,
+                                "vias": {f"{a}>{b}": (al, qs) for (a, b), (al, qs, _) in solver.vias.items()}})
     sol.items = audit(solver, sol)
     return sol
+
+
+# a floor pull's via poses: the bar at these fractions of the way from the floor keypose's height to
+# the knees' (the last at the knees); a via pose outside VIA_ALPHA_MIN of either end of a transition
+# (as a fraction of the bar's travel) is left out, so the transition keeps frames on both sides of it
+VIA_FRACTIONS = (0.5, 1.0)
+VIA_ALPHA_MIN = 0.05
+# weight of the via pose's preference for the straight line between its keyposes (a weighted target)
+VIA_PULL_WEIGHT = 0.5
+# the bar passes the knees this far clear of the leg proxies (m, beyond the penetration margin), so the
+# non-penetration rows do not start binding at the knee pass
+VIA_LEG_CLEARANCE_M = 0.015
+
+
+def floor_pull_vias(solver: Solver, Q: dict, measured: dict) -> dict:
+    """Via poses of the transitions into and out of a floor pull:
+    (a, b) -> ([alpha, ...], [qpos, ...], [measured, ...]), by increasing alpha.
+
+    The bar of a floor pull passes the shins and the knees: over the midfoot it fits in front of
+    them only with the shins near vertical at the knees, while at the floor the knees are forward
+    over the bar. A blend of the two keyposes in joint space brings the knees forward while the bar
+    is still above them, and the frames, kept off the legs and over the midfoot, were dragged into
+    a deep squat with the hips at their end stop and then snapped onto the floor keypose (the root
+    at about 190 m/s^2); with one via pose at the knees the bar still met the shins halfway (a knee
+    kink, the pelvis at 6 m/s^2). Each such transition passes via poses instead, the bar at
+    VIA_FRACTIONS of the way from the floor keypose's height to the height of the knee joints, over
+    the midfoot, as clear of the shins as at the floor and VIA_LEG_CLEARANCE_M clear of the knees (the floor-pull fit with the floor
+    keypose's bounds, then the keypose rows), each at the fraction of the bar's travel where it is
+    that high; the frames follow the keyposes' and the via poses' values through them (a cubic
+    spline) instead of a straight blend."""
+    p, model = solver.p, solver.model
+    out = {}
+    if not solver.bar or solver.bearing:
+        return out
+    row = f"prop.{solver.bar}.z"
+    cache = {}
+    for sp in p.timing.spans:
+        if sp.name != "to":
+            continue
+        a, b = sp.source, sp.keypose
+        if (a, b) in out:
+            continue
+        low = [kp for kp in (a, b) if _bar_height_target(solver, p.keyposes.get(kp, {})) is not None]
+        if len(low) != 1 or row not in measured[a] or row not in measured[b]:
+            continue
+        low = low[0]
+        if low not in cache:
+            solver.set_active(keypose_active(p, low))
+            bq = solver.kin.batch(Q[low], perturb=False)
+            ankle = 0.5 * sum(bq.xpos[0, model.segments[f"talus.{s}"]] for s in SIDES)
+            shank = float(np.linalg.norm(model.anth.landmarks["kjc"] - model.anth.landmarks["ajc"]))
+            z_knee = float(ankle[2]) + shank                     # the knee joints' height, shins vertical
+            z_low = measured[low][row]
+            bounds = {n: t for n, t in p.keyposes.get(low, {}).items() if t.v is None}
+            names = sorted(set(measured[a]) | set(measured[b]))
+            poses = []
+            high = b if low == a else a
+            for f in VIA_FRACTIONS:
+                z_via = z_low + f * (z_knee - z_low)
+                # the keyposes' other measured values, straight between them at the bar's fraction of
+                # its travel, are weak preferences of the via pose (it leaves that line only as far
+                # as the bar's place and the legs need): fitted on their own, the hips stayed back at
+                # the knee pass and travelled 22 of their 25 cm after it
+                g = (z_via - z_low) / (measured[high][row] - z_low)
+                pull = {}
+                for r in sorted(set(measured[low]) & set(measured[high])):
+                    base = _target_of(r, p.keyposes.get(low, {}), p.keyposes.get(high, {}))
+                    if r.startswith("prop.") or base is None or base[0].unit != "deg":
+                        continue
+                    v = (1.0 - g) * measured[low][r] + g * measured[high][r]
+                    if not np.isnan(v):
+                        pull[r] = Target(r, "deg", v=v, w=VIA_PULL_WEIGHT)
+                # the bar against the shins below the knees (as at the floor), clearer at the knees
+                q = _hinge_seed(solver, {**bounds, **pull}, z_via,
+                                VIA_LEG_CLEARANCE_M if f >= 1.0 else HINGE_LEG_CLEARANCE_M)
+                t = Target(row, "m", v=z_via)
+                mode = {"kp": f"{low}:via", "targets": [(n, tt, tt.v, True) for n, tt in bounds.items()]
+                        + [(n, tt, tt.v, False) for n, tt in pull.items()]
+                        + [(row, t, z_via, True)], "prior": q.copy(), "prior_weight": settings.SEED_PRIOR_WEIGHT}
+                q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
+                q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
+                poses.append((z_via, q, _measured_rows(solver, q, names)))
+            cache[low] = poses
+        za, zb = measured[a][row], measured[b][row]
+        vias = [(float((za - z) / (za - zb)), q, mv) for z, q, mv in cache[low] if min(za, zb) < z < max(za, zb)]
+        vias = sorted((al, q, mv) for al, q, mv in vias if VIA_ALPHA_MIN <= al <= 1.0 - VIA_ALPHA_MIN)
+        if vias:
+            out[(a, b)] = ([v[0] for v in vias], [v[1] for v in vias], [v[2] for v in vias])
+    return out
+
+
+def _measured_rows(solver: Solver, q, rows) -> dict:
+    """The measured value of each target row (a sided row like 'knee_flex.L' or a whole target)."""
+    b = solver.kin.batch(q, perturb=False)
+    meas = solver.measures(b)
+    out = {}
+    for row in rows:
+        for r, v in solver.target_values(b, meas, row):
+            out[r] = float(v[0])
+    return out
+
+
+def _through(v0, vs, v1, alphas, alpha):
+    """Cubic spline (natural, C2) through (0, v0), (alphas[k], vs[k]) and (1, v1) at alpha; values
+    may be arrays (interpolated per coordinate). Not a monotone (PCHIP) one: the via poses are
+    fitted one by one, a value may level off between two of them, and a monotone interpolant then
+    stops at the via pose (zero slope) and starts again, a jerk on every DOF that does."""
+    from scipy.interpolate import CubicSpline
+    return CubicSpline([0.0, *alphas, 1.0], np.stack([v0, *vs, v1]), axis=0, bc_type="natural")(alpha)
+
+
+def _blend(qa, qs, qb, alphas, alpha):
+    """qpos through the via poses: each coordinate by _through, the root quaternion renormalized."""
+    q = _through(np.asarray(qa), [np.asarray(v) for v in qs], np.asarray(qb), alphas, alpha)
+    q[3:7] /= np.linalg.norm(q[3:7])
+    return q
 
 
 def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
@@ -401,10 +706,22 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
     for kp, q in Q.items():
         solver.set_active(keypose_active(problem, kp))
         com[kp] = solver.system_com(solver.kin.batch(q, perturb=False))[0]
+    vias = getattr(solver, "vias", {})
+    j_curve = solver.bar and (problem.bar_path or {}).get("kind") == "j_curve"
+    bar_at = {}
+    if j_curve:
+        for kp, q in Q.items():
+            solver.set_active(keypose_active(problem, kp))
+            bar_at[kp] = solver.grip_frame(solver.kin.batch(q, perturb=False))[0][0]
+    com_via = {}
+    for key, (_, qs, _) in vias.items():
+        solver.set_active(keypose_active(problem, key[1]))
+        com_via[key] = [solver.system_com(solver.kin.batch(qv, perturb=False))[0] for qv in qs]
     for i in range(tm.n):
         a, bkp, alpha, span = tm.frame(i)
         if alpha >= 1.0 or alpha <= 0.0:
             continue
+        via = vias.get((a, bkp))
         rows = []
         ta, tb = problem.keyposes.get(a, {}), problem.keyposes.get(bkp, {})
         for row in sorted(set(measured[a]) & set(measured[bkp])):
@@ -414,7 +731,10 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             if np.isnan(measured[a][row]) or np.isnan(measured[bkp][row]):
                 # undefined in a keypose (a plane of elevation with the arm down): no path
                 continue
-            v = (1.0 - alpha) * measured[a][row] + alpha * measured[bkp][row]
+            if via is not None and all(row in mv and not np.isnan(mv[row]) for mv in via[2]):
+                v = float(_through(measured[a][row], [mv[row] for mv in via[2]], measured[bkp][row], via[0], alpha))
+            else:
+                v = (1.0 - alpha) * measured[a][row] + alpha * measured[bkp][row]
             values = [t for t in base if t.v is not None]
             if any(t.hard for t in values):
                 # a hard value in either keypose: the frame follows the eased interpolation
@@ -433,16 +753,33 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 hi = max(his) if len(his) == 2 else None
                 if lo is not None or hi is not None:
                     rows.append((row, Target(row, base[0].unit, lo=lo, hi=hi), None, True))
-        out[i] = {"targets": rows, "prior": (1.0 - alpha) * Q[a] + alpha * Q[bkp], "bounds": True,
-                  "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span,
-                  "com": (1.0 - alpha) * com[a] + alpha * com[bkp]}
+        if j_curve and {a, bkp} == {"top", "bottom"}:
+            # between the ends of a bench J the bar's centre follows the eased straight line from one
+            # end to the other in the sagittal plane (hard): a blend of the arms' joints moved it at a
+            # very uneven speed (the plane of elevation turns about 110 deg)
+            have = {r[0] for r in rows}
+            for k, axis in ((1, "y"), (2, "z")):
+                row = f"prop.{solver.bar}.{axis}"
+                if row not in have:
+                    v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                    rows.append((row, Target(row, "m", v=v), v, True))
+        if via is None:
+            prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
+            path = (1.0 - alpha) * com[a] + alpha * com[bkp]
+        else:
+            prior = _blend(Q[a], via[1], Q[bkp], via[0], alpha)
+            path = _through(com[a], com_via[(a, bkp)], com[bkp], via[0], alpha)
+        out[i] = {"targets": rows, "prior": prior, "bounds": True,
+                  "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path}
     return out
 
 
-def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None):
+def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep: list | None = None,
+          only=None):
     """One pass over the frames: holds and the last frame of each transition are the keyposes;
     each other frame is re-solved from the previous one with its mode (``priors`` replace the
-    blended keyposes as the frame's prior)."""
+    blended keyposes as the frame's prior). With ``keep`` (frames of an earlier pass) only the
+    frames in ``only`` are solved again, the others are kept."""
     problem = solver.p
     tm = problem.timing
     frames = []
@@ -453,15 +790,58 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None):
             q = Q[bkp].copy()
         elif alpha <= 0.0:
             q = Q[a].copy()
+        elif keep is not None and i not in only:
+            q = keep[i].copy()
         else:
             mode = dict(modes[i], prev=prev, prev2=prev2)
             if priors is not None:
                 mode["prior"] = priors[i]
             solver.set_active(frame_active(problem, i))
-            q = solver.solve_pose(prev.copy(), mode, settings.FRAME_ITERS)
+            # a frame that retraces another (retrace_priors) starts from it, else from the frame before
+            start = modes[i].get("start", prev)
+            q = solver.solve_pose(start.copy(), mode, settings.FRAME_ITERS)
         frames.append(q)
         prev2, prev = prev, q
     return frames
+
+
+def retrace_priors(solver: Solver, frames: list, modes: dict) -> dict:
+    """Priors (frame -> qpos) of the frames that lower a held barbell into a floor pull: the frames
+    of the rise out of it, at the mirrored progress (1 - alpha, interpolated between the rise's
+    frames in the configuration space). Lowered from the standing keypose, each frame re-solved
+    from the one before brought the knees forward over the bar's path long before the bar had
+    passed them (the cheapest joints for a centre of mass held at the edge of its band), and the
+    frames ended in a deep squat that snapped onto the floor keypose; rising from the floor the
+    knees extend first and the bar passes them over the midfoot. A lowering retraces its rise
+    (the same path, its own timing)."""
+    p = solver.p
+    m = solver.model.mj
+    vias = getattr(solver, "vias", {})
+    by_span = {}
+    for i, md in modes.items():
+        by_span.setdefault(id(md["span"]), (md["span"], []))[1].append(i)
+    rises = {}
+    for span, idx in by_span.values():
+        rises.setdefault((span.source, span.keypose), sorted(idx))
+    out = {}
+    for span, idx in by_span.values():
+        a, b = span.source, span.keypose
+        if (a, b) not in vias or _bar_height_target(solver, p.keyposes.get(b, {})) is None or (b, a) not in rises:
+            continue
+        r = rises[(b, a)]
+        # the rise from b (progress 0) to a (progress 1), its frames in between
+        al = np.array([0.0] + [modes[k]["alpha"] for k in r] + [1.0])
+        qs = [frames[r[0] - 1]] + [frames[k] for k in r] + [frames[r[-1] + 1]]
+        for i in idx:
+            t = 1.0 - modes[i]["alpha"]
+            k = int(np.clip(np.searchsorted(al, t, side="right") - 1, 0, len(al) - 2))
+            f = 0.0 if al[k + 1] <= al[k] else (t - al[k]) / (al[k + 1] - al[k])
+            v = np.zeros(m.nv)
+            mujoco.mj_differentiatePos(m, v, 1.0, qs[k], qs[k + 1])
+            q = qs[k].copy()
+            mujoco.mj_integratePos(m, q, v * f, 1.0)
+            out[i] = q
+    return out
 
 
 def look_ahead_priors(solver: Solver, frames: list, modes: dict) -> dict:
@@ -472,7 +852,7 @@ def look_ahead_priors(solver: Solver, frames: list, modes: dict) -> dict:
     balance, a joint limit, a closed loop of arms) starts binding mid-transition, the first pass
     leaves the blend abruptly and the motion jerks (a held load accelerating at tens of m/s^2
     for a few frames). The departures of the whole phase are fitted, per tangent direction, by
-    least squares on s^2 (1 - s)^2 (1, s, s^2, s^3) of the phase time s: zero with zero slope at
+    least squares on s^2 (1 - s)^2 (1, s, ..., s^7) of the phase time s: zero with zero slope at
     both ends (the keyposes), so the second pass starts leaving the blend before the
     inequality binds and returns to it smoothly."""
     m = solver.model.mj
@@ -496,7 +876,9 @@ def look_ahead_priors(solver: Solver, frames: list, modes: dict) -> dict:
     return out
 
 
-LOOK_AHEAD_BASIS = 4
+# functions of the look-ahead fit, s^2 (1 - s)^2 s^j for j < LOOK_AHEAD_BASIS: with 4 the fit was too
+# smooth to anticipate a constraint binding over a few frames (a bar meeting the calf proxy)
+LOOK_AHEAD_BASIS = 8
 
 
 def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
@@ -542,7 +924,7 @@ def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
 def com_shift(solver: Solver, modes: dict, need: dict, height: dict) -> dict:
     """The smooth shift S of the centre-of-mass path, per transition span, whose effect on the
     centre of pressure, S - (z / g) S'' (a shift is an acceleration too), gives each frame the
-    move ``need`` asks for: least squares on the look-ahead basis s^2 (1 - s)^2 (1, s, s^2, s^3),
+    move ``need`` asks for: least squares on the look-ahead basis s^2 (1 - s)^2 (1, s, ..., s^7),
     zero with zero slope at both keyposes; frames that need nothing weigh a tenth, toward no
     shift."""
     fps = solver.p.timing.fps
@@ -574,14 +956,27 @@ def com_shift(solver: Solver, modes: dict, need: dict, height: dict) -> dict:
 
 
 def solve_frames(solver: Solver, Q: dict, measured: dict):
-    """Every transition frame, in two passes: the first re-solves each frame from the previous
-    one toward the eased blend of its keyposes; the second does it again toward the blend plus
-    the smooth look-ahead of the first pass's departures (look_ahead_priors). Holds and the last
-    frame of each transition are the keyposes."""
+    """Every transition frame, in passes: the first re-solves each frame from the previous one
+    toward the eased blend of its keyposes (a floor pull's lowering then again from its rise,
+    retrace_priors); the second does it again toward the blend plus the smooth look-ahead of the
+    first pass's departures (look_ahead_priors) with the centre of mass leaning against the
+    first pass's dynamic centre of pressure; each further pass (settings.LOOK_AHEAD_EXTRA_PASSES)
+    looks ahead from the pass before (one look-ahead pass left the designed heavy curl's
+    dumbbells at 27 m/s^2 and a deadlift's pelvis at 6 m/s^2 where a constraint started binding
+    mid-transition; two, 18 and under 3). Holds and the last frame of each transition are the
+    keyposes."""
     modes = frame_modes(solver, Q, measured)
     frame_targets = {i: [(row, t.unit, v, t.lo, t.hi) for row, t, v, hard in md["targets"] if hard]
                      for i, md in modes.items()}
     first = _pass(solver, Q, modes)
+    retraced = retrace_priors(solver, first, modes)
+    if retraced:
+        # a floor pull's lowering follows its rise (retrace_priors), its centre-of-mass path too
+        for i, q in retraced.items():
+            solver.set_active(frame_active(solver.p, i))
+            modes[i]["prior"] = modes[i]["start"] = q
+            modes[i]["com"] = solver.system_com(solver.kin.batch(q, perturb=False))[0]
+        first = _pass(solver, Q, modes, keep=first, only=set(retraced))
     priors = look_ahead_priors(solver, first, modes)
     # balance looked ahead over the phase: the centre-of-mass path of the second pass leans
     # against the dynamic centre of pressure the first pass would have put outside the feet
@@ -590,6 +985,10 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
         md["com"] = md["com"].copy()
         md["com"][:2] += shift[i]
     frames = _pass(solver, Q, modes, priors)
+    for _ in range(settings.LOOK_AHEAD_EXTRA_PASSES):
+        # look further ahead: the departures of the pass before, fitted again
+        priors = look_ahead_priors(solver, frames, modes)
+        frames = _pass(solver, Q, modes, priors)
     return frames, frame_targets, {i: {"prior": p, "com": modes[i]["com"]} for i, p in priors.items()}
 
 
@@ -705,6 +1104,7 @@ def audit(solver: Solver, sol: Solution) -> list:
     def add(target, prio, unit, i, excess, weighted=False):
         it = items.setdefault(target, {"target": target, "priority": prio, "unit": unit, "mask": np.zeros(n, bool),
                                        "residual": 0.0, "weighted": weighted})
+        it["weighted"] = it["weighted"] and weighted          # blocking on any frame: blocking
         it["mask"][i] = True
         it["residual"] = max(it["residual"], float(excess))
 
@@ -755,10 +1155,22 @@ def audit(solver: Solver, sol: Solution) -> list:
     hi_band = th("contact", "support_height_max_m")
     frame_targets = sol.diagnostics.get("frame_targets", {})
     root_turn = geometry.turns(frames[:-1, 3:7], frames[1:, 3:7]) if n > 1 else np.zeros((0, 3))
+    centres = []
+    for i, q in enumerate(sol.frames):
+        solver.set_active(frame_active(p, i))
+        centres.append({k: v[0] for k, v in solver.prop_centres(solver.kin.batch(q, perturb=False)).items()})
+    pamax = th("geometry", "prop_acceleration_max_m_s2")
     for i, q in enumerate(sol.frames):
         solver.set_active(frame_active(p, i))
         b = solver.kin.batch(q, perturb=False)
         meas = solver.measures(b)
+        if 0 < i < n - 1:
+            for name in sorted(centres[i]):
+                if name in centres[i - 1] and name in centres[i + 1]:
+                    pa = float(np.linalg.norm(centres[i + 1][name] - 2.0 * centres[i][name] + centres[i - 1][name])) \
+                        * fps ** 2
+                    if pa > pamax:
+                        add(f"trajectory:prop_acceleration.{name}", "P1", "m/s^2", i, pa - pamax)
         midfoot = bal.get("com_over") == "midfoot" and "tol_H" in bal and \
             {"sole.L", "sole.R"} <= {c.site for c in solver.active_supports()}
         floor_allowed = set(solver.allowed["floor"]) | (set(solver.allowed["mat"]) if mat else set())
@@ -841,6 +1253,18 @@ def audit(solver: Solver, sol: Solution) -> list:
             if pr and pr - float(c[0, 2]) > overlap:
                 add(f"collision:prop.{solver.bar}|floor", "P0", "m", i, pr - float(c[0, 2]) - overlap)
             bp = p.bar_path or {}
+            for kp in sorted(kf.get(i, ())) if bp.get("kind") == "j_curve" else ():
+                if kp not in ("top", "bottom"):
+                    continue
+                # the ends of a bench J: the bar's place along the body within the bar path's
+                # tolerance, its gap to the chest within the contact band
+                off = solver.j_curve_offsets(b, kp)[0]
+                tol = th("balance", "bar_path_tolerance_H") * solver.H
+                dev = abs(float(off[0])) - tol
+                if kp == "bottom":
+                    dev = max(dev, lo_band - float(off[1]), float(off[1]) - hi_band)
+                if dev > 0:
+                    add(f"prop.{solver.bar}.path", "P3", "m", i, dev)
             if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
                 mid = 0.5 * (b.site_xpos[0, model.sites["midfoot.L"]] + b.site_xpos[0, model.sites["midfoot.R"]])
                 dev = float(np.linalg.norm((c[0] - mid)[:2]))
@@ -976,13 +1400,12 @@ def audit(solver: Solver, sol: Solution) -> list:
                     dev = 0.0
                     if t.v is not None:
                         dev = abs(v - t.v)
-                    if t.lo is not None:
-                        dev = max(dev, t.lo - v)
-                    if t.hi is not None:
-                        dev = max(dev, v - t.hi)
+                    over = max(t.lo - v if t.lo is not None else -np.inf, v - t.hi if t.hi is not None else -np.inf)
+                    dev = max(dev, over)
                     if dev > tol:
-                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard)
-    out = []
+                        # a bound passed blocks, also next to a weighted value
+                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard and over <= tol)
+    out = param_items(p)
     for it in items.values():
         item = {"target": it["target"], "priority": it["priority"], "residual": round(it["residual"], 6),
                 "unit": it["unit"], "frame_ranges": runs(it["mask"]), "gate": "solver",
@@ -993,6 +1416,16 @@ def audit(solver: Solver, sol: Solution) -> list:
     order = {f"P{k}": k for k in range(5)}
     out.sort(key=lambda it: (order[it["priority"]], it.get("weighted", False), it["target"]))
     return out
+
+def param_items(problem: Problem) -> list:
+    """One blocking P3 item per param of the spec the solver does not use (problem.unused_params):
+    a path, a depth, a placement or a field it has no rule for. Design 5.3 leaves no room for a
+    silent unmet objective, and a motion that ignores part of its spec is not the motion the spec
+    describes, so it cannot be qa_green (design 7.1) whatever the gates say about the rest. No
+    frames, no residual: the param is not measured, it is not applied."""
+    return [{"target": f"param:{name}", "priority": "P3", "residual": None, "unit": "param", "frame_ranges": [],
+             "gate": "solver", "check": "param", "blocking": True} for name in problem.unused_params]
+
 
 # ------------------------------------------------------------------ emission
 

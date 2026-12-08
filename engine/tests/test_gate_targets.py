@@ -63,3 +63,16 @@ def test_targets_round_trip_and_must_name_a_keypose_of_the_motion():
     mo.targets = {"bottom": {"knee_flex": {"unit": "furlong", "v": 1.0}}}
     with pytest.raises(MotionFormatError, match="needs a unit"):
         loads(dumps(mo))
+
+
+def test_the_bound_of_a_weighted_target_is_hard():
+    """{v, w < 1, max}: the value is a preference the solver may trade (WARN), the bound is not
+    (FAIL beyond it, P3). F1c-0 judged the whole target as weighted, so a floor pull with the trunk
+    10 deg past its declared max only warned."""
+    c = run(squat_with({"bottom": {"knee_flex": {"unit": "deg", "v": 110.0, "w": 0.5, "max": 95}}}))
+    c = c["checks"]["bottom.knee_flex"]
+    assert c["status"] == "FAIL" and c["infeasible"]["residual"] == pytest.approx(3.0, abs=1e-3)
+    assert c["threshold"]["hard"] is False and c["threshold"]["max"] == 95
+    c = run(squat_with({"bottom": {"knee_flex": {"unit": "deg", "v": 110.0, "w": 0.5, "max": 105}}}))
+    c = c["checks"]["bottom.knee_flex"]
+    assert c["status"] == "WARN" and c["detail"]["residual"] == pytest.approx(10.0, abs=1e-3)

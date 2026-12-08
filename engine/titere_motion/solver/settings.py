@@ -22,6 +22,7 @@ MAX_STEP = 0.2
 # iterations: fixed counts, no random seeds, no early stop
 KEYPOSE_ITERS = 160
 FRAME_ITERS = 12
+LOOK_AHEAD_EXTRA_PASSES = 1     # passes over the frames after the second, each looking ahead from the one before
 
 # the solver keeps these margins inside what the gates allow
 PENETRATION_MARGIN_M = 0.002     # bar clear of the legs, proxies clear of forbidden overlaps
@@ -29,6 +30,9 @@ LIMIT_MARGIN_DEG = 0.25          # inside every anatomical limit
 BALANCE_BUFFER_M = 0.015         # CoM inside the support polygon by the gate margin plus this: room for the
                                  # dynamic centre of pressure of a moving load (a 10 kg curl at the controlled
                                  # tempo pushed it 1 cm past the toes with 5 mm)
+MIDFOOT_BUFFER_M = 0.015        # CoM this far inside the spec's tol_H of the midfoot (its inscribed octagon): room
+                                 # for a transition that moves the centre of mass back (a floor pull's hips going back
+                                 # from a lockout whose bar is over the midfoot)
 SELF_ACTIVATION_M = 0.03         # proxy pairs closer than this get a non-penetration row
 ORIENT_TOLERANCE_DEG = 30.0      # a flat palm's fingers (a foot's toes) point forward within this
 COMFORT_FRACTION = 0.1           # P4 style: each hinge stays out of the outer 10 % of its range
@@ -36,9 +40,15 @@ BENCH_SACRUM_FROM_END_M = 0.10   # lying on a bench: the sacrum this far from th
 BEARING_CLEARANCE_M = 0.003      # a load-bearing patch point this far above the bar's surface (inside the band)
 BEARING_TILT_DEG = 30.0          # a bar rests on top of its bearing patch, its contact normal within this of
                                  # the segment's long axis
+BEARING_TILT_MARGIN_DEG = 1.0    # the solver keeps the normal this far inside that bound (the audit judges the
+                                 # bound itself with a 0.5 deg allowance): a bar left on the boundary failed the
+                                 # audit by micrometres (a P0 inequality met to the linearization error of the
+                                 # last iterations)
 COM_PATH_WEIGHT = 50.0           # objective on a transition frame: the centre of mass on its path (the eased
                                  # blend of its keyposes' centres of mass, leaning against the dynamic centre of
                                  # pressure of the first pass): balance looked ahead over the phase
+FRAME_PATH_WEIGHT = 50.0         # objective on a transition frame: each hard interpolated value at the centre of its
+                                 # band (a held load kept on its path, not wandering across the band frame to frame)
 TORQUE_BOUND_FRACTION = 0.95     # P2: quasi-static active torque <= 95 % of the gate's fail line
 TORQUE_ACTIVATION = 0.8          # a torque row enters once the pose is above 80 % of its bound
 

@@ -108,3 +108,22 @@ def test_a_level_whose_reduction_falls_short_still_moves_inside_the_levels_above
     finally:
         hqp.lsi = real
     assert calls and 0.19 < dq[0] <= 0.2 + 1e-9
+
+
+def test_an_svd_that_does_not_converge_falls_back_to_the_other_lapack_driver(monkeypatch):
+    """LAPACK's divide-and-conquer SVD (numpy's) can fail to converge on a finite, badly scaled
+    matrix: a deadlift frame stopped the compile with 'SVD did not converge'. The solver then uses
+    the QR-iteration driver, which gives the same factorization."""
+    E = np.array([[2.0, 0.0, 0.0], [0.0, 1.0, 0.5], [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]])
+    U, S, Vt = hqp.svd(E)
+    calls = []
+
+    def fails(*a, **k):
+        calls.append(1)
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(np.linalg, "svd", fails)
+    U2, S2, Vt2 = hqp.svd(E)
+    assert calls and np.allclose(S2, S) and np.allclose((U2 * S2) @ Vt2, E)
+    dq = hqp.solve([lv([1, 0, 0], [1.0]), lv([1, 1, 0], [0.0])], NV, lam=1e-9)
+    assert dq[0] == pytest.approx(1.0)

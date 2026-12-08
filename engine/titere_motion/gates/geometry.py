@@ -11,6 +11,8 @@ root_acceleration     the second difference of the pelvis position, and of its o
 root_angular_acc...   (world-frame rotation vectors between consecutive frames), stay under
                       their caps: a pelvis popping for one frame or thrashing with the feet
                       locked, which the speed caps let through
+prop_acceleration     the second difference of the centre of every movable prop stays under
+                      its cap: a held load jerked where a constraint starts binding mid-phase
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
 loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
 """
@@ -119,9 +121,27 @@ def run(ctx) -> dict:
             checks[key] = check(FAIL if (vals > cap).any() else PASS, threshold={thr: cap}, values=vals,
                                 worst_value=w, worst_frame=wi, fail_mask=vals > cap, unit=unit,
                                 target="trajectory:root", priority="P1", residual=None if w is None else w - cap)
+        movable = sorted(k for k in mo.prop_poses if k in model.props and model.props[k].movable)
+        if movable:
+            # the centre of every movable prop: the largest second difference among them per frame
+            acc = {k: np.zeros(n) for k in movable}
+            if n > 2:
+                for k in movable:
+                    acc[k][1:-1] = np.linalg.norm(np.diff(np.asarray(mo.prop_poses[k][0], float), 2, axis=0),
+                                                  axis=1) * mo.fps ** 2
+            per = np.max(np.stack([acc[k] for k in movable]), axis=0)
+            cap = th("geometry", "prop_acceleration_max_m_s2")
+            w, wi = argworst(per)
+            worst = max(movable, key=lambda k: acc[k].max())
+            checks["prop_acceleration"] = check(FAIL if (per > cap).any() else PASS, threshold={"max_m_s2": cap},
+                                                values=per, worst_value=w, worst_frame=wi, fail_mask=per > cap,
+                                                unit="m/s^2", target=f"trajectory:prop.{worst}", priority="P1",
+                                                residual=None if w is None else w - cap, detail={"worst_prop": worst})
+        else:
+            na.append("prop_acceleration: no movable prop")
     else:
         na.append("joint_speed, joint_acceleration, root_speed, root_turn, root_acceleration, "
-                  "root_angular_acceleration: a single frame")
+                  "root_angular_acceleration, prop_acceleration: a single frame")
 
     if mo.symmetric:
         smax = th("geometry", "symmetry_max_deg")

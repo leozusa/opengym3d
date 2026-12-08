@@ -3,7 +3,7 @@
   "slug": "example_deadlift",
   "rev": 1,
   "extends": "hinge.barbell_floor@1",
-  "$comment": "Public example: a conventional deadlift that only overrides what differs from the template, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s).",
+  "$comment": "Public example: a conventional deadlift that only overrides what differs from the template, with a moderate load per profile, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s).",
   "params": {
     "stance_width": {
       "v": 1.15,
@@ -12,6 +12,19 @@
     "rep_duration": {
       "v": 4.0,
       "unit": "s"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg",
+        "by_profile": {
+          "male": 60,
+          "female": 35
+        }
+      }
     }
   },
   "keyposes": {

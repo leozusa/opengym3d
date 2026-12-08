@@ -7,7 +7,8 @@ writes, in --out (default: the current directory):
     <slug>.<profile>.compiled.json     titere.compiled/1 (the motion; canonical JSON)
     <slug>.<profile>.qa.json           titere.qa/1 report of every gate, plus the solver's own
                                        audit ("solver": unmet rows, unused params, the measured
-                                       keypose values, the anchors of the contacts)
+                                       keypose values, the anchors of the contacts); qa_green
+                                       only when every gate passes and no solver item blocks
     <slug>.<profile>.infeasible.json   titere.infeasible/1, only when something is unmet: the
                                        solver's items (what it could not satisfy, gate "solver")
                                        and every failed gate check. A weighted keypose target
@@ -17,7 +18,8 @@ writes, in --out (default: the current directory):
 
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not satisfy a blocking row of the
 spec: a contact, a limit, a trajectory cap, balance, joint torque, symmetry, the posture or a
-hard target, at its priority); 2 not green otherwise (the solver met its rows but a gate it
+hard target, at its priority; or the spec declares a param the solver does not apply, a P3
+item ``param:<name>``); 2 not green otherwise (the solver met its rows but a gate it
 does not model fails, e.g. the full inverse dynamics or contact-force equilibrium, or a gate
 disagrees with it). Weighted items never change the exit code.
 
@@ -113,6 +115,9 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     }
     inf = merge_infeasible(rep, sol.items)
     blocking = [it for it in sol.items if it["blocking"]]
+    # a blocking solver item (a row it could not meet, a param it does not apply) keeps the motion
+    # out of qa_green whatever the gates say (design 7.1: draft -> qa_green only when it all holds)
+    rep["qa_green"] = bool(rep["qa_green"] and not blocking)
     code = EXIT_INFEASIBLE if blocking else (EXIT_GREEN if rep["qa_green"] else EXIT_NOT_GREEN)
     files = {}
     if out_dir is not None:

@@ -7,7 +7,8 @@ target.<kp>.<name>   on every frame that holds or reaches keypose kp (its hold p
                      within the tolerance of its unit, a bound ({min}/{max}) beyond it by no
                      more than the tolerance. A hard target (a bound, or a value without a
                      weight below 1) beyond it FAILs (P3, INFEASIBLE); a weighted value
-                     (w < 1) the solver traded against other targets WARNs with its residual.
+                     (w < 1) the solver traded against other targets WARNs with its residual,
+                     and a bound next to a weighted value is still hard (FAIL beyond it).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ def run(ctx) -> dict:
             hard = "v" not in t or t.get("w") is None or t["w"] >= 1.0
             excess = np.full(n, np.nan)
             value = np.full(n, np.nan)
+            bound = np.full(n, -np.inf)          # beyond a bound: always hard, also next to a weighted value
             for _, vals in series(ctx, name):
                 for i in frames:
                     v = vals[i]
@@ -67,16 +69,22 @@ def run(ctx) -> dict:
                     dev = 0.0
                     if "v" in t:
                         dev = max(dev, abs(v - t["v"]))
-                    if "min" in t:
-                        dev = max(dev, t["min"] - v)
-                    if "max" in t:
-                        dev = max(dev, v - t["max"])
+                    over = max(t["min"] - v if "min" in t else -np.inf, v - t["max"] if "max" in t else -np.inf)
+                    dev = max(dev, over)
+                    bound[i] = max(bound[i], over - tol)
                     if np.isnan(excess[i]) or dev - tol > excess[i]:
                         excess[i], value[i] = dev - tol, v
             judged = ~np.isnan(excess)
             bad = judged & (excess > 0)
             wi = int(np.nanargmax(np.where(judged, excess, -np.inf))) if judged.any() else None
-            status = PASS if not bad.any() else (FAIL if hard else WARN)
+            if not hard and (bound > 0).any():
+                # a weighted value with a bound passed: the bound fails, on its own frames
+                bad = bound > 0
+                wi = int(np.argmax(bound))
+                excess = np.where(bad, bound, excess)
+                status = FAIL
+            else:
+                status = PASS if not bad.any() else (FAIL if hard else WARN)
             thr = {k: t[k] for k in ("v", "w", "min", "max") if k in t}
             thr.update({"tolerance": tol, "hard": hard})
             checks[f"{kp}.{name}"] = check(
