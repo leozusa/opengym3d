@@ -243,12 +243,15 @@ def build_xml(a: Anthropometry, props: dict) -> str:
                 out.append(f'{indent}<site name="{name}" pos="{vec(p - origin)}" size="{fmt(0.005)}"{extra}/>')
         return out
 
-    def joints_xml(dofs, side, origin, indent):
+    def joints_xml(dofs, side, origin, indent, body=None):
         out = []
+        shift = central_pivot_offset(a, body)
         for spec in dofs:
             dof, ax = spec[0], spec[1]
             pivot = spec[2] if len(spec) > 2 else None
             pos = (landmark(a, pivot, side) - origin) if pivot else np.zeros(3)
+            if shift is not None:
+                pos = pos + shift
             lo, hi = joint_range(dof)
             name = dof if side is None else f"{dof}.{side}"
             out.append(f'{indent}<joint name="{name}" type="hinge" pos="{vec(pos)}" axis="{vec(axis_for(ax, side))}" '
@@ -264,7 +267,8 @@ def build_xml(a: Anthropometry, props: dict) -> str:
             out.append(f'{inner}<freejoint name="root"/>')
         else:
             spec = next(t for t in (TREE_CENTRAL + TREE_SIDED) if t[0] == body)
-            out += joints_xml(spec[3], side if body not in ("lumbar", "thorax", "head") else None, origin, inner)
+            out += joints_xml(spec[3], side if body not in ("lumbar", "thorax", "head") else None, origin, inner,
+                              body)
         out.append(inner + inertial(body, side, origin))
         out += proxy_xml(body, side, origin, inner)
         out += sites_xml(body, side, origin, inner)
@@ -305,15 +309,46 @@ def children(body: str) -> list[str]:
 
 # ------------------------------------------------------------------ sites
 
+# central body -> its joints' pivot entry in a calibrated anthropometry table (geometry.joint_pivots)
+PIVOT_OF_BODY = {"lumbar": "lumbar", "thorax": "thoracic", "head": "cervical"}
+# the model's own estimates of the sites a body lies on (fractions of H), used unless the
+# anthropometry table in force has geometry.sites (calibrated tables)
+SITE_DEFAULTS = {"sacrum": {"posterior_H": 0.06, "above_midh_H": 0.025}, "upper_back": {"posterior_H": 0.065},
+                 "occiput": {"posterior_H": 0.045, "from_cervicale": 0.45}}
+
+
+def central_pivot_offset(a: Anthropometry, body: str | None):
+    """Offset (m, from the body origin) where a spine body's joints turn, from a calibrated
+    anthropometry table's geometry.joint_pivots; None (turn at the origin) otherwise."""
+    key = PIVOT_OF_BODY.get(body)
+    if key is None:
+        return None
+    piv = tables.load("anthropometry")["geometry"].get("joint_pivots")
+    if piv is None:
+        return None
+    return np.asarray(piv[key][a.profile.sex], float) * a.H
+
+
+def _site_params(a: Anthropometry) -> dict:
+    cal = tables.load("anthropometry")["geometry"].get("sites")
+    out = {}
+    for site, d in SITE_DEFAULTS.items():
+        out[site] = {k: (cal[site][k][a.profile.sex] if cal is not None else v) for k, v in d.items()}
+    return out
+
+
 def site_table(a: Anthropometry) -> dict:
     """site name -> (segment, rest world position, z axis or None)."""
     H = a.H
     lm = a.landmarks
+    sp = _site_params(a)
+    sa, ub, oc = sp["sacrum"], sp["upper_back"], sp["occiput"]
     out = {
-        "sacrum": ("pelvis", lm["midh"] + np.array([0.0, 0.06 * H, 0.025 * H]), None),
-        "upper_back": ("thorax", 0.5 * (lm["xyph"] + lm["sjc"] * np.array([0.0, 1, 1])) + np.array([0.0, 0.065 * H, 0.0]),
+        "sacrum": ("pelvis", lm["midh"] + np.array([0.0, sa["posterior_H"] * H, sa["above_midh_H"] * H]), None),
+        "upper_back": ("thorax", 0.5 * (lm["xyph"] + lm["sjc"] * np.array([0.0, 1, 1])) + np.array([0.0, ub["posterior_H"] * H, 0.0]),
                        None),
-        "occiput": ("head", lm["cerv"] + 0.45 * (lm["vert"] - lm["cerv"]) + np.array([0.0, 0.045 * H, 0.0]), None),
+        "occiput": ("head", lm["cerv"] + oc["from_cervicale"] * (lm["vert"] - lm["cerv"]) + np.array([0.0, oc["posterior_H"] * H, 0.0]),
+                    None),
     }
     for side in ("L", "R"):
         m = (lambda v: v) if side == "L" else mirror
