@@ -117,7 +117,7 @@
         "femur",
         "tibia"
       ],
-      "note": "owner policy T4: the bar can never pass through the knees, shins or thighs; any overlap of a barbell part with a thigh or shank proxy fails, whatever contact is scheduled. Other props keep prop_overlap_max_m"
+      "note": "project QA policy: the bar can never pass through the knees, shins or thighs; any overlap of a barbell part with a thigh or shank proxy fails, whatever contact is scheduled. Other props keep prop_overlap_max_m"
     }
   },
   "dynamics": {

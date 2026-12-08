@@ -6,7 +6,7 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame. The bar can never pass through
               the legs: a barbell part may not overlap a thigh or shank proxy at all
-              (barbell_leg_overlap_max_m = 0, owner policy T4), contact or not.
+              (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
               a scheduled floor contact (the support check judges it); props below the
               floor by more than 1 cm always fail
