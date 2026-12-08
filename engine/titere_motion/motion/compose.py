@@ -1,0 +1,140 @@
+"""Build compiled motions by hand from joint angles: test motions, fixtures, examples.
+
+Not a solver: it places the root so that a chosen body keeps a given world pose
+(e.g. the left foot flat where it stands) and puts props where the hands are.
+Everything is deterministic numpy + MuJoCo forward kinematics.
+"""
+
+from __future__ import annotations
+
+import mujoco
+import numpy as np
+
+from titere_motion.model.build import Model, hinge_dofs
+from titere_motion.motion.format import CompiledMotion, Contact, Phase
+
+IDENTITY = np.array([1.0, 0.0, 0.0, 0.0])
+
+
+def mat2quat(R) -> np.ndarray:
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(R, float).reshape(9))
+    if q[0] < 0:
+        q = -q
+    return q
+
+
+def quat2mat(q) -> np.ndarray:
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, np.asarray(q, float))
+    return R.reshape(3, 3)
+
+
+def axis_angle_quat(axis, deg) -> np.ndarray:
+    a = np.asarray(axis, float)
+    a = a / np.linalg.norm(a)
+    h = np.radians(deg) / 2.0
+    return np.concatenate([[np.cos(h)], np.sin(h) * a])
+
+
+def zero_joints() -> dict:
+    return {n: 0.0 for n in hinge_dofs()}
+
+
+def anchor_root(model: Model, joints: dict, body: str, target_pos, target_R) -> tuple[np.ndarray, np.ndarray]:
+    """Root (pos, quat) that puts ``body`` at the world pose (target_pos, target_R)."""
+    q = model.qpos(np.zeros(3), IDENTITY, joints)
+    d = model.forward(q, d=mujoco.MjData(model.mj))
+    b = model.segments[body]
+    p_c, R_c = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
+    root = model.segments["pelvis"]
+    p_r, R_r = d.xpos[root].copy(), d.xmat[root].reshape(3, 3).copy()
+    D = np.asarray(target_R) @ R_c.T
+    return np.asarray(target_pos) + D @ (p_r - p_c), mat2quat(D @ R_r)
+
+
+def rest_pose_of(model: Model, body: str) -> tuple[np.ndarray, np.ndarray]:
+    d = model.forward(model.rest_qpos(), d=mujoco.MjData(model.mj))
+    b = model.segments[body]
+    return d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
+
+
+def feet_anchor(model: Model, joints: dict, body: str = "calcaneus.L", shift=(0.0, 0.0, 0.0)):
+    """Root pose keeping ``body`` where it stands at rest (plus ``shift``)."""
+    p, R = rest_pose_of(model, body)
+    return anchor_root(model, joints, body, p + np.asarray(shift, float), R)
+
+
+def bar_between_palms(model: Model, qpos, offset=(0.0, 0.0, 0.0)) -> tuple[np.ndarray, np.ndarray]:
+    """Barbell pose with its axis through both palm centres (centre midway), plus an offset."""
+    d = model.forward(qpos, d=mujoco.MjData(model.mj))
+    pl = d.site_xpos[model.sites["palm_center.L"]].copy()
+    pr = d.site_xpos[model.sites["palm_center.R"]].copy()
+    x = pl - pr
+    x /= np.linalg.norm(x)
+    z = np.array([0.0, 0.0, 1.0]) - x[2] * x
+    z /= np.linalg.norm(z)
+    y = np.cross(z, x)
+    return 0.5 * (pl + pr) + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
+
+
+def dumbbell_in_palm(model: Model, qpos, side: str, offset=(0.0, 0.0, 0.0)) -> tuple[np.ndarray, np.ndarray]:
+    """Dumbbell pose with its handle along the hand's grip axis, centred on the palm centre."""
+    d = model.forward(qpos, d=mujoco.MjData(model.mj))
+    p = d.site_xpos[model.sites[f"palm_center.{side}"]].copy()
+    x = model.grip_axis_world(d, side)
+    ref = np.array([0.0, 0.0, 1.0]) if abs(x[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    z = ref - (ref @ x) * x
+    z /= np.linalg.norm(z)
+    y = np.cross(z, x)
+    return p + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
+
+
+class Builder:
+    """Accumulate frames, then emit a CompiledMotion."""
+
+    def __init__(self, model: Model, fps: float = 30.0):
+        self.model = model
+        self.fps = fps
+        self.root_pos, self.root_quat, self.joints, self.props = [], [], [], {}
+
+    def add(self, joints: dict, root=None, props: dict | None = None):
+        """One frame. ``joints`` overrides the zero pose; ``root`` is (pos, quat), else the left
+        foot is anchored where it stands at rest. ``props``: name -> (pos, quat) or a callable
+        f(model, qpos) -> (pos, quat)."""
+        j = zero_joints()
+        j.update(joints)
+        pos, quat = feet_anchor(self.model, j) if root is None else root
+        q = self.model.qpos(pos, quat, j)
+        self.root_pos.append(np.asarray(pos, float))
+        self.root_quat.append(np.asarray(quat, float) / np.linalg.norm(quat))
+        self.joints.append(j)
+        for name, v in (props or {}).items():
+            pose = v(self.model, q) if callable(v) else v
+            self.props.setdefault(name, []).append((np.asarray(pose[0], float), np.asarray(pose[1], float)))
+        return q
+
+    def motion(self, contacts=(), phases=(), **kw) -> CompiledMotion:
+        n = len(self.joints)
+        for name, poses in self.props.items():
+            if len(poses) != n:
+                raise ValueError(f"prop {name} has {len(poses)} poses for {n} frames")
+        return CompiledMotion(
+            fps=self.fps,
+            root_pos=np.array(self.root_pos), root_quat=np.array(self.root_quat),
+            joints={k: np.array([f[k] for f in self.joints]) for k in hinge_dofs()},
+            prop_poses={k: (np.array([p for p, _ in v]), np.array([q for _, q in v])) for k, v in self.props.items()},
+            props={k: dict(v) for k, v in self.model.props_config.items()},
+            contacts=[c if isinstance(c, Contact) else Contact(**c) for c in contacts],
+            phases=[p if isinstance(p, Phase) else Phase(**p) for p in phases],
+            profile=self.model.profile.name, **kw)
+
+
+def feet_contacts(n: int, lock: str = "full") -> list:
+    return [Contact(f"sole.{s}", "floor", lock, [(0, n - 1)]) for s in ("L", "R")]
+
+
+def cosine(a: float, b: float, n: int) -> np.ndarray:
+    """n samples from a to b and back to a (a smooth rep)."""
+    t = np.linspace(0.0, 1.0, n)
+    return a + (b - a) * 0.5 * (1.0 - np.cos(2.0 * np.pi * t))

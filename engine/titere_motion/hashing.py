@@ -57,7 +57,8 @@ def motion_spec_part(resolved_doc: dict) -> dict:
 
 def compiler_identity() -> dict:
     from titere_motion import tables
-    return {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity()}
+    return {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity(),
+            "model_tables": tables.identity(tables.MODEL_TABLES)}
 
 
 def motion_key_of(spec: dict, templates, compiler: dict, profile: str, assets: dict) -> str:

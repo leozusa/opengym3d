@@ -1,13 +1,15 @@
 # titere_motion — declarative exercise motion
 
 `titere_motion` describes each exercise as a small, versioned JSON spec
-(`titere.motion/1`) instead of per-exercise code. This package is the first
-layer of the engine: the schema, the template resolver, the correction
-overlay, the canonical skeleton vocabulary and the anatomical tables. The
-solver, gates and exporters build on it.
+(`titere.motion/1`) instead of per-exercise code. The package holds the schema,
+the template resolver, the correction overlay, the canonical skeleton
+vocabulary and the anatomical tables (F0), and the physical model of the
+canonical skeleton with the QA gates every compiled motion must pass (F1). The
+solver and the exporters build on it.
 
-Python 3.12, managed with [uv](https://docs.astral.sh/uv/). Only dependency:
-`jsonschema` (MIT).
+Python 3.12, managed with [uv](https://docs.astral.sh/uv/). Dependencies, all
+pinned: `jsonschema` (MIT), `mujoco` 3.9.0 (Apache-2.0), `numpy` and `scipy`
+(BSD).
 
 ```sh
 cd engine
@@ -15,7 +17,13 @@ uv sync
 uv run pytest                                              # engine tests
 uv run python -m titere_motion validate examples/specs/*.json titere_motion/templates/*.json
 uv run python -m titere_motion resolve example_deadlift   # resolved spec + provenance + motion keys
+uv run python -m titere_motion model --profile female --info    # model identity, mass, CoM height
+uv run python -m titere_motion check examples/motions/squat_male.json   # QA gates (exit 2: not qa_green)
+uv run python -m titere_motion golden save examples/motions/squat_male.json /tmp/squat.golden.json
 ```
+
+Numeric work is light (one 3 s rep at 30 fps checks in about 0.2 s); set
+`OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2` on a shared machine.
 
 ## Layers
 
@@ -153,3 +161,153 @@ git submodule update --init --checkout engine/private
 * `examples/specs/example_deadlift.json` + `examples/corrections/example_deadlift.jsonl`
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
+
+## Physical model (F1)
+
+`titere_motion.model.build_model(profile, props)` generates a MuJoCo model
+(MJCF text, `mujoco==3.9.0`) of the canonical skeleton for a subject profile:
+
+* **Profiles** `male` and `female`: stature and body mass are parameters
+  (defaults 1.79 m / 74 kg and 1.68 m / 59 kg, the youngest groups of Harbo et
+  al. 2012, whose strength data the torque gate uses). Segment lengths, mass
+  fractions, centres of mass and radii of gyration are de Leva (1996) Table 4,
+  per sex (`data/tables/anthropometry@1.json`); the trunk is pelvis (omphalion
+  to mid-hip), lumbar (xiphion to omphalion), thorax (cervicale to xiphion) and
+  head (vertex to cervicale). One exception: de Leva's female rows put the knee
+  too high (thigh 0.84 x shank, against 0.96 for the male rows), so the female
+  hip-to-ankle length is kept and split at the knee with the thigh-to-shank
+  ratio of the MPFB2 default female skeleton (0.979; `geometry.thigh_to_shank`).
+  Widths, foot and hand geometry are own estimates marked as such; F2
+  calibrates them against the MPFB2 meshes.
+* **Joints**: a free root at the mid-hip plus one hinge per skeleton DOF (45),
+  on anatomical axes so each DOF moves in its positive anatomical direction; the
+  right side mirrors the left. The glenohumeral joint is the ISB Y-X-Y sequence:
+  the plane-of-elevation and axial angles both turn the arm about its long axis,
+  so the clinical humeral rotation is `plane + axial` (an arm elevated in plane p
+  without twist has axial = -p). The scapula is a clavicle lever (protraction and
+  elevation at the sternoclavicular joint, upward rotation and winging at the
+  acromioclavicular joint), an approximation of the Seth et al. 2016 ellipsoid.
+  Knee translations are not modelled yet.
+* **End stops**: every hinge is limited to the table range
+  (`model_geometry.joint_ranges`, copied from `anatomical_limits` where a DOF is a
+  measure). Inverse dynamics runs with constraints off, so a frame past a stop
+  fails the dynamics gate, and a DOF on its stop hands the torque pushing into
+  the stop to the stop instead of to the muscles (the S0 spike's lesson).
+* **Sites** (section 5.1): `palm_center`, `grip_axis` (z axis across the palm),
+  `sole`, `heel`, `mt1_head`, `mt5_head`, `toe_tip`, `midfoot` per side, plus the
+  sole patch points `heel_med` and `heel_lat`, and `sacrum`, `upper_back`,
+  `occiput`. A support contact carries load on a patch of points: the sole on
+  heel medial/lateral and both metatarsal heads, the palm on four corners. Only
+  the points within the contact height band of their surface, and over the pad's
+  rectangle for a bench, bear load (balance hull, contact forces).
+* **Collision proxies**: capsules per segment (one sphere for the skull) with
+  radii in fractions of stature, listed in `model_geometry.proxies`.
+* **Props** (mocap bodies): `barbell` (20 kg, 2.2 m, shaft radius 1.4 cm, grip
+  between the inner collars at +-0.655 m, plates of radius 0.225 m sized from the
+  declared total mass), `dumbbell`, flat `bench` (pad top at the body origin,
+  31 x 122 cm; a contact on it must lie over that rectangle, not just its plane)
+  and the floor plane.
+
+The MJCF is a pure function of (profile, props, table versions): same inputs,
+same bytes; `model.key` is its sha256.
+
+## Compiled motion (`titere.compiled/1`)
+
+The solver's output and the gates' input: one rep for one profile.
+
+```json
+{"format": "titere.compiled/1", "motion_key": "...", "slug": "...", "profile": "male",
+ "fps": 30, "n_frames": 91, "families": ["squat.barbell_back", "stance.standing"],
+ "posture": "standing", "symmetric": true,
+ "props": {"bar": {"kind": "barbell", "mass_kg": 60}},
+ "bar_path": {"kind": "vertical", "over": "midfoot"},
+ "root": {"pos": [[x, y, z], ...], "quat": [[w, x, y, z], ...]},
+ "joints": {"hip_flex.L": [deg, ...], "...": "all 45 hinge DOFs"},
+ "prop_poses": {"bar": {"pos": [[...]], "quat": [[...]]}},
+ "contacts": [{"site": "sole.L", "on": "floor", "lock": "full", "frames": [[0, 90]]},
+              {"site": "palm_center.L", "on": "prop.bar.shaft", "lock": "full", "frames": [[0, 90]]}],
+ "phases": [{"name": "hold", "keypose": "top", "frames": [0, 0]},
+            {"name": "to", "keypose": "bottom", "frames": [1, 45]}]}
+```
+
+The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
+`prop.<name>.<part>`. Frame ranges are inclusive; a keypose's frames are its
+`hold` phases and the last frame of each `to` phase. `motion.save()` writes
+canonical JSON (equal motions, equal bytes); `motion.load()` validates shapes,
+the 45 DOFs, unit quaternions, contact ranges and surfaces.
+`titere_motion.motion.compose` builds motions by hand (feet anchoring, bar between
+the palms); `examples/make_motions.py` writes the public examples.
+
+## QA gates
+
+`titere_motion.report.evaluate(motion)` runs every gate on the motion's model.
+Each check returns per-frame values, its thresholds, the worst value and frame,
+and PASS / WARN / FAIL. Thresholds live in versioned tables
+(`gate_thresholds`, `anatomical_limits`, `technique_windows`,
+`collision_allowlist`, `joint_torque_capacity`), part of every motion key.
+
+| Gate | Checks |
+|---|---|
+| `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, every patch point over the pad (1 cm edge tolerance), locked points slip <= 5 mm; load-bearing contact on a movable prop without a grip (bar on the upper back): closest patch point within [-1.0, +1.5] cm of the prop part, locked points slip <= 5 mm on the prop |
+| `rom` | every degree measure, both sides, measured from frames: anatomical limit (FAIL beyond 2 deg; `palm_support` condition while the palm bears weight), technique windows at keyposes (WARN), knee valgus over 10 deg (FAIL in loaded squats and hinges, WARN elsewhere) |
+| `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), root speed and turn, bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
+| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
+| `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact (the barbell has no allow-list entry for the legs), props below the floor |
+| `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force, 1 % CoM height x force), two checks with their own excess in N and N m; each held prop in equilibrium on its contacts (same fractions); no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
+
+The **collision allow-list** is data, never implicit: joint neighbours, thigh
+against calf in a deep squat, arm against the chest, hands against the thighs
+are listed with a reason and a maximum overlap; a body segment may enter a prop
+only while a contact between that segment and the prop is scheduled.
+
+The **joint torque capacity** table (Harbo et al. 2012; Keller & Roy 2002 for
+trunk extension) is flagged for physiotherapist review.
+
+## Reports
+
+`report.evaluate()` returns `titere.qa/1` JSON: model identity, per-gate checks,
+`verdict` (PASS, WARN or FAIL) and `qa_green` (nothing fails; warnings are for
+the physiotherapist). `report.dumps()` is canonical JSON, byte-identical across
+processes; `report.summary()` is a short text summary.
+
+Every failed hard check also lands in the **INFEASIBLE report**
+(`schema/titere.infeasible-1.schema.json`), the F1b solver's feedback:
+
+```json
+{"schema": "titere.infeasible/1", "motion_key": "...", "status": "INFEASIBLE",
+ "items": [{"target": "contact:palm_center.L@prop.bar.shaft", "priority": "P0",
+            "residual": 0.07, "unit": "m", "frame_ranges": [[0, 9]],
+            "gate": "contact", "check": "grip.palm_center.L@prop.bar.shaft"}]}
+```
+
+Priorities follow the solver: P0 contacts and non-penetration, P1 joint limits
+and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3
+effector, prop and loop targets, P4 style. Items are sorted by priority.
+
+## Golden curves
+
+`golden.curves(motion)` resamples every joint (deg) and effector (palm centres,
+soles, toe tips, pelvis, prop centres; m) at 30 points over the rep;
+`golden.diff(old, new)` passes when every joint is within 1 deg and every
+effector within 5 mm. Golden files of product exercises live with the private
+specs.
+
+```sh
+uv run python -m titere_motion golden save motion.json golden.json
+uv run python -m titere_motion golden diff motion.json golden.json   # exit 3 beyond tolerance
+```
+
+## Physics notes
+
+`titere_motion.physics` holds the inverse dynamics and contact distribution
+proven in the S0 spike (moved here, generalised to a surface normal per point).
+A movable prop of mass m with acceleration a needs m (a - g) from the body
+and no moment about its centre (its rotational inertia is ignored). That wrench
+is shared over the prop's contacts by a lexicographic NNLS: load-bearing
+contacts without a grip (bar on the upper back: the patch points touching the
+bar, in friction pyramids) carry what they can, then grips (palms: bilateral
+force and moment) the rest, so a back-loaded bar does not hang from the
+hands. What no contact can supply fails `prop_equilibrium`. Tendon elasticity
+is not modelled (slow gym lifts). Velocities and accelerations are central finite differences of the
+frames, so the rep's tempo matters: the same curl passes at 3 s and fails the
+residual gate at 2 s when its centre of pressure would have to leave the feet.

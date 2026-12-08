@@ -1,0 +1,48 @@
+"""Geometry gate: bone lengths, flips, symmetry, loop closure."""
+
+import numpy as np
+import pytest
+
+import handbuilt as hb
+from titere_motion.gates import Context, geometry
+
+
+def run(mo):
+    return geometry.run(Context(mo))
+
+
+@pytest.mark.parametrize("prof", ("male", "female"))
+def test_squat_passes_every_geometry_check(prof):
+    g = run(hb.squat(prof))
+    assert g["status"] == "PASS"
+    assert set(g["checks"]) == {"bone_length", "joint_speed", "root_speed", "root_turn", "symmetry", "loop_closure"}
+    assert g["checks"]["bone_length"]["worst"] < 1e-9
+
+
+def test_stretched_bone_fails_the_drift_check():
+    rest = np.array([0.40, 0.30])
+    ok = geometry.bone_length_check(np.array([[0.40, 0.30], [0.4019, 0.30]]), rest, ["a", "b"])
+    assert ok["status"] == "PASS"
+    bad = geometry.bone_length_check(np.array([[0.40, 0.30], [0.40, 0.3016]]), rest, ["a", "b"])
+    assert bad["status"] == "FAIL" and bad["detail"]["worst_bone"] == "b" and bad["fail_frames"] == [[1, 1]]
+
+
+def test_forearm_flip_between_frames_fails_the_speed_check():
+    frames = [hb.both(forearm_pro=v) for v in (0.0, 5.0, 10.0, -70.0, -65.0)]
+    c = run(hb.custom("male", frames, symmetric=True))["checks"]["joint_speed"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[3, 3]]
+    assert c["worst"] == pytest.approx(80.0 * 30.0)
+
+
+def test_asymmetric_knees_fail_symmetry():
+    frames = [{**hb.squat_pose(k), "knee_flex.R": hb.squat_pose(k)["knee_flex.R"] + 8.0 * k}
+              for k in np.linspace(0, 1, 6)]
+    c = run(hb.custom("male", frames, symmetric=True))["checks"]["symmetry"]
+    assert c["status"] == "FAIL" and c["detail"]["worst_dof"] == "knee_flex" and c["worst"] == pytest.approx(8.0)
+
+
+def test_rep_that_does_not_return_fails_loop_closure():
+    ks = list(np.linspace(0, 1, 5)) + list(np.linspace(1, 0.05, 5))
+    c = run(hb.custom("male", [hb.squat_pose(k) for k in ks], symmetric=True))["checks"]["loop_closure"]
+    assert c["status"] == "FAIL" and c["unit"] == "deg"
+    assert c["detail"]["worst_dof"] == "hip_flex.L" or c["detail"]["worst_dof"].startswith(("hip", "knee"))

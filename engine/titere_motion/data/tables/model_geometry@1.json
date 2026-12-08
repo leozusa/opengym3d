@@ -1,0 +1,73 @@
+{
+  "table": "model_geometry",
+  "version": 1,
+  "description": "Collision proxies, joint ranges and prop geometry of the generated MuJoCo model. Proxies are capsules (and one sphere) per segment, in fractions of stature H, placed in the standing anatomical pose; they are own estimates of the body's outline (basis 'own'), checked only to be free of unexpected overlaps at rest, and will be calibrated against the MPFB2 meshes in F2. Joint ranges are the model's end stops: where a degree DOF equals an anatomical_limits measure the table limit is used (widest condition), the rest are own or cited ranges, pending physiotherapist review.",
+  "proxies": {
+    "basis": "own",
+    "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H.",
+    "capsules": {
+      "pelvis":    [{"name": "pelvis",     "from": "midh", "a": {"d": [-0.03, 0.008, 0.03]},  "b": {"d": [0.03, 0.008, 0.03]},  "radius": 0.05}],
+      "lumbar":    [{"name": "abdomen",    "from": "omph", "to": "xyph", "a": {"t": 0.5, "d": [-0.02, 0.0, 0.0]}, "b": {"t": 0.5, "d": [0.02, 0.0, 0.0]}, "radius": 0.055}],
+      "thorax":    [{"name": "chest",      "from": "xyph", "to": "sjc", "a": {"t": 0.5, "d": [-0.025, -0.01, 0.0], "medial": true}, "b": {"t": 0.5, "d": [0.025, -0.01, 0.0], "medial": true}, "radius": 0.06}],
+      "head":      [{"name": "neck",       "from": "cerv", "to": "vert", "a": {"t": 0.0, "d": [0.0, -0.005, 0.0]}, "b": {"t": 0.3, "d": [0.0, -0.01, 0.0]}, "radius": 0.028},
+                    {"name": "skull",      "from": "cerv", "to": "vert", "sphere": true, "a": {"t": 0.62, "d": [0.0, -0.01, 0.0]}, "radius": 0.05}],
+      "humerus":   [{"name": "upper_arm",  "from": "sjc", "to": "ejc", "a": {"t": 0.08}, "b": {"t": 0.92}, "radius": 0.022}],
+      "ulna":      [{"name": "forearm",    "from": "ejc", "to": "wjc", "a": {"t": 0.06}, "b": {"t": 0.96}, "radius": 0.017}],
+      "hand":      [{"name": "hand",       "from": "wjc", "to": "met3", "a": {"t": 0.1, "d": [-0.004, 0.0, 0.0]}, "b": {"t": 1.6, "d": [-0.004, 0.0, 0.0]}, "radius": 0.012}],
+      "femur":     [{"name": "thigh_prox", "from": "hjc", "to": "kjc", "a": {"t": 0.07}, "b": {"t": 0.5}, "radius": 0.038},
+                    {"name": "thigh_dist", "from": "hjc", "to": "kjc", "a": {"t": 0.5}, "b": {"t": 0.97}, "radius": 0.031}],
+      "tibia":     [{"name": "calf",       "from": "kjc", "to": "ajc", "a": {"t": 0.06, "d": [0.0, 0.008, 0.0]}, "b": {"t": 0.5, "d": [0.0, 0.008, 0.0]}, "radius": 0.029},
+                    {"name": "shin",       "from": "kjc", "to": "ajc", "a": {"t": 0.5, "d": [0.0, 0.003, 0.0]}, "b": {"t": 0.88, "d": [0.0, 0.003, 0.0]}, "radius": 0.02}],
+      "calcaneus": [{"name": "foot",       "from": "heel", "to": "mtp", "a": {"t": 0.0, "d": [0.0, -0.013, 0.013]}, "b": {"t": 1.0, "d": [0.0, 0.0, 0.013]}, "radius": 0.013}],
+      "toes":      [{"name": "toes",       "from": "mtp", "to": "ttip", "a": {"t": 0.0, "d": [0.0, 0.0, 0.0075]}, "b": {"t": 1.0, "d": [0.0, 0.0075, 0.0075]}, "radius": 0.0075}]
+    },
+    "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)"
+  },
+  "joint_ranges": {
+    "note": "degrees; DOF names of titere_motion.skeleton (left side; the right side uses the same range). from_limit names the anatomical_limits measure the range is copied from (sign -1 means the DOF is the negation of the measure).",
+    "lumbar_flex":     {"from_limit": "lumbar_flex"},
+    "lumbar_lat_bend": {"min": -30, "max": 30, "basis": "own", "note": "lateral bending of the lumbar segment to either side"},
+    "lumbar_axial_rot": {"min": -15, "max": 15, "basis": "own", "note": "lumbar axial rotation is small"},
+    "thoracic_flex":   {"min": -25, "max": 45, "basis": "own"},
+    "thoracic_lat_bend": {"min": -30, "max": 30, "basis": "own"},
+    "thoracic_axial_rot": {"min": -35, "max": 35, "basis": "own"},
+    "cervical_flex":   {"from_limit": "cervical_flex"},
+    "cervical_lat_bend": {"min": -45, "max": 45, "basis": "own"},
+    "cervical_axial_rot": {"min": -80, "max": 80, "basis": "own"},
+    "scap_abduction":  {"from_limit": "scap_retract", "sign": -1},
+    "scap_elevation":  {"from_limit": "scap_elev"},
+    "scap_upward_rot": {"min": -10, "max": 60, "basis": "own", "note": "about 60 deg of upward rotation at full elevation"},
+    "scap_winging":    {"min": -20, "max": 20, "basis": "own"},
+    "gh_plane_of_elevation": {"min": -90, "max": 160, "basis": "own", "note": "wide: the humerothoracic plane of elevation is judged by the ROM gate on shoulder_plane"},
+    "gh_elevation":    {"min": -5, "max": 135, "basis": "own", "note": "glenohumeral share of elevation; the scapula adds the rest"},
+    "gh_axial_rot":    {"min": -200, "max": 90, "basis": "own", "note": "third Y-X-Y Euler angle. The plane-of-elevation rotation turns the arm about the same axis, so the clinical humeral rotation is plane + axial (internal +); arm elevated in plane p without twist is axial = -p. The ROM gate judges the clinical rotation (shoulder_rot); this end stop only bounds the Euler angle"},
+    "elbow_flex":      {"from_limit": "elbow_flex"},
+    "forearm_pro":     {"from_limit": "forearm_pro"},
+    "wrist_flex":      {"from_limit": "wrist_flex", "conditions": ["palm_support"]},
+    "wrist_dev":       {"from_limit": "wrist_ulnar_dev"},
+    "hip_flex":        {"from_limit": "hip_flex"},
+    "hip_add":         {"from_limit": "hip_abd", "sign": -1},
+    "hip_rot":         {"min": -45, "max": 45, "basis": "own", "note": "internal and external hip rotation, pending physiotherapist review"},
+    "knee_flex":       {"from_limit": "knee_flex"},
+    "ankle_dorsi":     {"from_limit": "ankle_dorsi"},
+    "subtalar_inv":    {"min": -15, "max": 30, "basis": "own", "note": "inversion and eversion of the foot about an antero-posterior axis (the oblique subtalar axis is not modelled)"},
+    "mtp_ext":         {"from_limit": "mtp_ext"}
+  },
+  "props": {
+    "barbell": {"basis": "own", "note": "a standard men's Olympic barbell, approximate dimensions; plates are one solid cylinder per side with an effective density of a bumper plate",
+                "bar_mass_kg": 20.0, "length_m": 2.2, "shaft_radius_m": 0.014, "grip_half_length_m": 0.655,
+                "sleeve_radius_m": 0.025, "collar_m": 0.03, "plate_radius_m": 0.225, "plate_density_kg_m3": 2000.0},
+    "dumbbell": {"basis": "own", "note": "fixed dumbbell; two round heads with the density of cast iron",
+                 "handle_half_length_m": 0.065, "handle_radius_m": 0.016, "head_radius_m": 0.06, "head_density_kg_m3": 7200.0, "min_head_thickness_m": 0.02},
+    "bench": {"basis": "own", "note": "flat bench pad; the body origin is the centre of the top surface, local y along the pad",
+              "pad_height_m": 0.45, "pad_length_m": 1.22, "pad_width_m": 0.31, "pad_thickness_m": 0.06}
+  },
+  "contact_patches": {
+    "basis": "own",
+    "note": "points that carry a support contact on the floor or a pad, as offsets in H from the named site in the segment's rest frame (x lateral, y posterior, z up). A sole uses the four plantar points of the foot (heel medial and lateral, first and fifth metatarsal heads) and a palm the four corners of its palm patch.",
+    "sacrum":     {"segment": "pelvis", "points": [[-0.03, 0.0, -0.025], [0.03, 0.0, -0.025], [-0.03, 0.0, 0.025], [0.03, 0.0, 0.025]]},
+    "upper_back": {"segment": "thorax", "points": [[-0.05, 0.0, -0.04], [0.05, 0.0, -0.04], [-0.05, 0.0, 0.04], [0.05, 0.0, 0.04]]},
+    "occiput":    {"segment": "head", "points": [[0.0, 0.0, 0.0]]},
+    "toe_tip":    {"segment": "toes", "points": [[0.0, 0.0, 0.0]]}
+  }
+}

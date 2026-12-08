@@ -1,0 +1,212 @@
+"""Compiled motion: the solver's output and the gates' input (format titere.compiled/1).
+
+One rep of one exercise for one profile, sampled at a fixed rate:
+
+    {
+      "format": "titere.compiled/1",
+      "motion_key": "<sha256 of the resolved spec + compiler + profile + assets>",
+      "slug": "example_deadlift", "profile": "male", "fps": 30, "n_frames": 90,
+      "families": ["hinge.barbell_floor", "stance.standing"],   # template chain, nearest first
+      "posture": "standing", "symmetric": true,
+      "props": {"bar": {"kind": "barbell", "mass_kg": 60}},       # what the model is built with
+      "bar_path": {"kind": "vertical", "over": "midfoot"},       # optional, from the spec
+      "root": {"pos": [[x, y, z], ...], "quat": [[w, x, y, z], ...]},   # pelvis (mid-hip) frame
+      "joints": {"hip_flex.L": [deg, ...], ...},                # all 45 hinge DOFs, anatomical degrees
+      "prop_poses": {"bar": {"pos": [[...]], "quat": [[...]]}}, # every prop, every frame
+      "contacts": [{"site": "sole.L", "on": "floor", "lock": "full", "frames": [[0, 89]]}, ...],
+      "phases": [{"name": "hold", "keypose": "lockout", "frames": [0, 6]},
+                 {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...]
+    }
+
+`on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
+phase frame ranges are inclusive. A frame belongs to a keypose when it lies in a
+"hold" phase of that keypose, or is the last frame of a "to" phase.
+
+save() writes canonical JSON (sorted keys, no whitespace, floats as Python
+repr), so equal motions give equal bytes; load() validates the shape.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from pathlib import Path
+
+import numpy as np
+
+from titere_motion.model.build import hinge_dofs
+
+FORMAT = "titere.compiled/1"
+
+
+class MotionFormatError(ValueError):
+    pass
+
+
+@dataclasses.dataclass
+class Contact:
+    site: str
+    on: str
+    lock: str = "full"
+    frames: list = dataclasses.field(default_factory=list)   # [[start, end], ...] inclusive
+
+    def active(self, i: int) -> bool:
+        return any(a <= i <= b for a, b in self.frames)
+
+    @property
+    def prop(self) -> str | None:
+        return self.on.split(".")[1] if self.on.startswith("prop.") else None
+
+    @property
+    def part(self) -> str | None:
+        return self.on.split(".", 2)[2] if self.on.startswith("prop.") else None
+
+
+@dataclasses.dataclass
+class Phase:
+    name: str               # hold | to
+    keypose: str
+    frames: tuple           # (start, end) inclusive
+
+
+@dataclasses.dataclass
+class CompiledMotion:
+    fps: float
+    root_pos: np.ndarray            # (n, 3)
+    root_quat: np.ndarray           # (n, 4) w x y z
+    joints: dict                    # dof -> (n,) degrees
+    prop_poses: dict = dataclasses.field(default_factory=dict)   # name -> (pos (n,3), quat (n,4))
+    props: dict = dataclasses.field(default_factory=dict)
+    contacts: list = dataclasses.field(default_factory=list)
+    phases: list = dataclasses.field(default_factory=list)
+    motion_key: str = ""
+    slug: str = ""
+    profile: str = "male"
+    families: list = dataclasses.field(default_factory=list)
+    posture: str | None = "standing"
+    symmetric: bool = False
+    bar_path: dict | None = None
+
+    @property
+    def n(self) -> int:
+        return int(self.root_pos.shape[0])
+
+    def keypose_frames(self) -> dict:
+        """keypose -> sorted frames where the pose is held or reached."""
+        out: dict = {}
+        for ph in self.phases:
+            a, b = ph.frames
+            fr = range(a, b + 1) if ph.name == "hold" else [b]
+            out.setdefault(ph.keypose, set()).update(fr)
+        return {k: sorted(v) for k, v in out.items()}
+
+    def frame_joints(self, i: int) -> dict:
+        return {k: float(v[i]) for k, v in self.joints.items()}
+
+    def prop_pose(self, i: int) -> dict:
+        return {k: (p[i], q[i]) for k, (p, q) in self.prop_poses.items()}
+
+    def active_contacts(self, i: int) -> list:
+        return [c for c in self.contacts if c.active(i)]
+
+    # ------------------------------------------------------------ io
+
+    def to_dict(self) -> dict:
+        return {
+            "format": FORMAT,
+            "motion_key": self.motion_key,
+            "slug": self.slug,
+            "profile": self.profile,
+            "fps": self.fps,
+            "n_frames": self.n,
+            "families": list(self.families),
+            "posture": self.posture,
+            "symmetric": bool(self.symmetric),
+            "props": self.props,
+            "bar_path": self.bar_path,
+            "root": {"pos": _rows(self.root_pos), "quat": _rows(self.root_quat)},
+            "joints": {k: [float(x) for x in self.joints[k]] for k in sorted(self.joints)},
+            "prop_poses": {k: {"pos": _rows(p), "quat": _rows(q)} for k, (p, q) in sorted(self.prop_poses.items())},
+            "contacts": [{"site": c.site, "on": c.on, "lock": c.lock, "frames": [list(f) for f in c.frames]}
+                         for c in self.contacts],
+            "phases": [{"name": p.name, "keypose": p.keypose, "frames": list(p.frames)} for p in self.phases],
+        }
+
+    @classmethod
+    def from_dict(cls, doc: dict) -> "CompiledMotion":
+        if doc.get("format") != FORMAT:
+            raise MotionFormatError(f"format must be {FORMAT!r}, got {doc.get('format')!r}")
+        n = doc.get("n_frames")
+        fps = doc.get("fps")
+        if not isinstance(fps, (int, float)) or fps <= 0:
+            raise MotionFormatError("fps must be a positive number")
+        rp = _array(doc["root"]["pos"], (n, 3), "root.pos")
+        rq = _array(doc["root"]["quat"], (n, 4), "root.quat")
+        if not np.allclose(np.linalg.norm(rq, axis=1), 1.0, atol=1e-6):
+            raise MotionFormatError("root.quat rows must be unit quaternions")
+        want = set(hinge_dofs())
+        got = set(doc["joints"])
+        if got != want:
+            raise MotionFormatError(f"joints must be exactly the 45 hinge DOFs; missing {sorted(want - got)}, "
+                                    f"unknown {sorted(got - want)}")
+        joints = {k: _array(v, (n,), f"joints.{k}") for k, v in doc["joints"].items()}
+        props = doc.get("props") or {}
+        pp = {}
+        for k, v in (doc.get("prop_poses") or {}).items():
+            if k not in props:
+                raise MotionFormatError(f"prop_poses.{k} has no entry in props")
+            pp[k] = (_array(v["pos"], (n, 3), f"prop_poses.{k}.pos"), _array(v["quat"], (n, 4), f"prop_poses.{k}.quat"))
+        missing = set(props) - set(pp)
+        if missing:
+            raise MotionFormatError(f"props without poses: {sorted(missing)}")
+        contacts = []
+        for c in doc.get("contacts", []):
+            for a, b in c["frames"]:
+                if not (0 <= a <= b < n):
+                    raise MotionFormatError(f"contact {c['site']} on {c['on']}: frame range {[a, b]} outside 0..{n - 1}")
+            on = c["on"]
+            if on != "floor" and not (on.startswith("prop.") and on.split(".")[1] in props):
+                raise MotionFormatError(f"contact {c['site']}: unknown surface {on!r}")
+            contacts.append(Contact(c["site"], on, c.get("lock", "full"), [tuple(f) for f in c["frames"]]))
+        phases = []
+        for p in doc.get("phases", []):
+            a, b = p["frames"]
+            if p["name"] not in ("hold", "to") or not (0 <= a <= b < n):
+                raise MotionFormatError(f"bad phase {p}")
+            phases.append(Phase(p["name"], p["keypose"], (a, b)))
+        return cls(fps=float(fps), root_pos=rp, root_quat=rq, joints=joints, prop_poses=pp, props=props,
+                   contacts=contacts, phases=phases, motion_key=doc.get("motion_key", ""), slug=doc.get("slug", ""),
+                   profile=doc.get("profile", "male"), families=list(doc.get("families", [])),
+                   posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
+                   bar_path=doc.get("bar_path"))
+
+
+def _rows(a) -> list:
+    return [[float(x) for x in r] for r in np.asarray(a, float)]
+
+
+def _array(v, shape, what) -> np.ndarray:
+    a = np.asarray(v, float)
+    if a.shape != shape:
+        raise MotionFormatError(f"{what} must have shape {shape}, got {a.shape}")
+    if not np.all(np.isfinite(a)):
+        raise MotionFormatError(f"{what} has non-finite values")
+    return a
+
+
+def dumps(motion: CompiledMotion) -> str:
+    return json.dumps(motion.to_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def save(motion: CompiledMotion, path) -> Path:
+    path = Path(path)
+    path.write_text(dumps(motion) + "\n")
+    return path
+
+
+def loads(text: str) -> CompiledMotion:
+    return CompiledMotion.from_dict(json.loads(text))
+
+
+def load(path) -> CompiledMotion:
+    return loads(Path(path).read_text())
