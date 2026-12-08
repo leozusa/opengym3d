@@ -50,3 +50,16 @@ def test_a_palm_tilted_from_the_start_is_an_unmet_full_lock():
     hit = [it for it in items if it["target"] == "contact:palm_center.L@floor"]
     assert hit and hit[0]["priority"] == "P0" and hit[0]["frame_ranges"] == [[0, 2]]
     assert hit[0]["residual"] > 0.0
+
+
+def test_an_unmet_weighted_target_is_a_non_blocking_p5_item():
+    """The public push-up's bottom chest clearance (w 0.5, 0.04 H) is traded against the posture
+    prior and ends about 1 cm beyond its tolerance: listed (P5, not blocking), never dropped."""
+    items = solved.solution().items
+    hit = [it for it in items if it["target"] == "target:bottom.chest_clearance"]
+    assert len(hit) == 1, items
+    it = hit[0]
+    assert it["priority"] == "P5" and it["blocking"] is False and it["gate"] == "solver"
+    assert it["unit"] == "m" and it["residual"] > 0.0
+    assert all(x["blocking"] is False for x in items) and all(x["priority"] == "P5" for x in items)
+    assert not [x for x in items if x["target"] == "target:bottom.elbow_flex"]      # met within tolerance

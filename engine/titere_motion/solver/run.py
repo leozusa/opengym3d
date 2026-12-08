@@ -178,7 +178,10 @@ def _target_of(row: str, ta: dict, tb: dict):
 
 def audit(solver: Solver, sol: Solution) -> list:
     """What the solver could not satisfy, with the gates' own thresholds: one item per
-    unmet row family, priority of its level."""
+    unmet row family, priority of its level. A weighted keypose target (w < 1) beyond the
+    targets gate's tolerance on a frame of its keypose is a P5 item that does not block (its
+    weight declares it negotiable; it is listed with its residual, never dropped); every
+    other item blocks."""
     p = solver.p
     n = len(sol.frames)
     items = {}
@@ -260,8 +263,6 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add("balance:com_over_support", "P2", "m", i, margin - dist)
         for kp in sorted(kf.get(i, ())):
             for name, t in p.keyposes.get(kp, {}).items():
-                if not t.hard:
-                    continue
                 for row, v in solver.target_values(b, meas, name):
                     v = float(v[0])
                     unit = t.unit
@@ -275,13 +276,13 @@ def audit(solver: Solver, sol: Solution) -> list:
                     if t.hi is not None:
                         dev = max(dev, v - t.hi)
                     if dev > tol:
-                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol)
+                        add(f"target:{kp}.{name}", "P3" if t.hard else "P5", unit, i, dev - tol)
     out = []
     for it in items.values():
         out.append({"target": it["target"], "priority": it["priority"], "residual": round(it["residual"], 6),
                     "unit": it["unit"], "frame_ranges": runs(it["mask"]), "gate": "solver",
-                    "check": it["target"].split(":", 1)[0]})
-    order = {f"P{k}": k for k in range(5)}
+                    "check": it["target"].split(":", 1)[0], "blocking": it["priority"] != "P5"})
+    order = {f"P{k}": k for k in range(6)}
     out.sort(key=lambda it: (order[it["priority"]], it["target"]))
     return out
 

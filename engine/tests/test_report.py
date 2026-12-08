@@ -59,6 +59,30 @@ def test_infeasible_schema_rejects_malformed_reports():
         report.validate_infeasible(bad)
 
 
+def test_infeasible_items_say_whether_they_block_and_p5_never_does():
+    good = report.evaluate(hb.lean("male"))["infeasible"]
+    assert {it["blocking"] for it in good["items"]} == {True}
+    doc = copy.deepcopy(good)
+    doc["items"].append({"target": "target:top.body_incl", "priority": "P5", "residual": 4.8, "unit": "deg",
+                         "frame_ranges": [[0, 5]], "gate": "solver", "check": "target", "blocking": False})
+    report.validate_infeasible(doc)
+    bad = copy.deepcopy(doc)
+    bad["items"][-1]["blocking"] = True
+    with pytest.raises(jsonschema.ValidationError):
+        report.validate_infeasible(bad)
+    bad = copy.deepcopy(good)
+    del bad["items"][0]["blocking"]
+    with pytest.raises(jsonschema.ValidationError):
+        report.validate_infeasible(bad)
+    only_p5 = copy.deepcopy(doc)
+    only_p5["items"] = only_p5["items"][-1:]
+    only_p5["status"] = "FEASIBLE"
+    report.validate_infeasible(only_p5)
+    only_p5["status"] = "INFEASIBLE"
+    with pytest.raises(jsonschema.ValidationError):
+        report.validate_infeasible(only_p5)
+
+
 def test_summary_lists_each_gate_and_every_non_pass_check():
     text = report.summary(report.evaluate(hb.lean("male")))
     lines = text.splitlines()

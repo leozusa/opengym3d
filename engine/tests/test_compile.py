@@ -64,7 +64,11 @@ def pushup(profile, out=None):
 def test_public_pushup_compiles_qa_green_from_its_spec(profile):
     res = pushup(profile)
     assert res.exit_code == 0 and res.qa["qa_green"], report.summary(res.qa)
-    assert res.qa["solver"]["items"] == [] and res.infeasible["status"] == "FEASIBLE"
+    # the weighted bottom chest clearance is traded away: listed as a non-blocking P5 item
+    assert res.infeasible["status"] == "FEASIBLE"
+    assert [(it["priority"], it["target"], it["blocking"]) for it in res.qa["solver"]["items"]] == [
+        ("P5", "target:bottom.chest_clearance", False)]
+    assert [it["target"] for it in res.infeasible["items"]] == ["target:bottom.chest_clearance"]
     mo = res.motion
     assert mo.n == 91 and mo.fps == 30 and mo.symmetric and mo.families[0] == "pushup.floor"
     assert [(p.name, p.keypose, p.frames) for p in mo.phases] == [
@@ -86,7 +90,11 @@ def test_compile_is_byte_identical_across_processes(tmp_path):
     for kind in ("compiled", "qa"):
         assert (tmp_path / "a" / f"example_pushup.female.{kind}.json").read_bytes() == \
             pushup_in_process.files[kind].read_bytes()
-    assert not (tmp_path / "a" / "example_pushup.female.infeasible.json").exists()
+    for kind in ("compiled", "qa", "infeasible"):
+        assert (tmp_path / "a" / f"example_pushup.female.{kind}.json").read_bytes() == \
+            pushup_in_process.files[kind].read_bytes()
+    inf = json.loads((tmp_path / "a" / "example_pushup.female.infeasible.json").read_text())
+    assert inf["status"] == "FEASIBLE" and {it["blocking"] for it in inf["items"]} == {False}
 
 
 def test_cli_exit_code_four_writes_the_infeasible_report(tmp_path):
@@ -98,5 +106,6 @@ def test_cli_exit_code_four_writes_the_infeasible_report(tmp_path):
     inf = json.loads((tmp_path / "fail_bar_through_knees.male.infeasible.json").read_text())
     report.validate_infeasible(inf)
     assert {"prop.bar.path"} <= {it["target"] for it in inf["items"]}
+    assert inf["status"] == "INFEASIBLE" and [it for it in inf["items"] if it["blocking"]]
     assert (tmp_path / "fail_bar_through_knees.male.compiled.json").exists()
     assert (tmp_path / "fail_bar_through_knees.male.qa.json").exists()

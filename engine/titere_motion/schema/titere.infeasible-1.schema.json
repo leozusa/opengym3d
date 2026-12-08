@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "titere.infeasible/1",
   "title": "INFEASIBLE report of a compiled motion",
-  "description": "What the solver (F1b) could not satisfy: one item per failed hard check, with the solver priority it belongs to (P0 contacts and non-penetration, P1 joint limits and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3 effector, prop and loop targets, P4 style), the amount beyond the threshold at the worst frame, and the frame ranges where it fails.",
+  "description": "What the solver (F1b) could not satisfy: one item per unmet check, with the solver priority it belongs to (P0 contacts and non-penetration, P1 joint limits and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3 effector, prop and loop targets, P4 style, P5 weighted keypose targets), the amount beyond the threshold at the worst frame, and the frame ranges where it fails. Every P0-P4 item blocks (keeps the motion out of the manifest); a weighted target (w < 1, P5) is negotiable by its declaration: it is listed with its residual for the reviewer and never blocks. status is INFEASIBLE when at least one item blocks, FEASIBLE otherwise.",
   "type": "object",
   "required": ["schema", "motion_key", "status", "items"],
   "additionalProperties": false,
@@ -16,18 +16,25 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["target", "priority", "residual", "unit", "frame_ranges", "gate", "check"],
+        "required": ["target", "priority", "residual", "unit", "frame_ranges", "gate", "check", "blocking"],
         "additionalProperties": false,
         "properties": {
           "target": {"type": "string", "minLength": 1},
-          "priority": {"enum": ["P0", "P1", "P2", "P3", "P4"]},
+          "priority": {"enum": ["P0", "P1", "P2", "P3", "P4", "P5"]},
           "residual": {"type": ["number", "null"]},
           "unit": {"type": "string"},
           "frame_ranges": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2}},
           "gate": {"type": "string"},
-          "check": {"type": "string"}
-        }
+          "check": {"type": "string"},
+          "blocking": {"type": "boolean"}
+        },
+        "if": {"properties": {"priority": {"const": "P5"}}},
+        "then": {"properties": {"blocking": {"const": false}}},
+        "else": {"properties": {"blocking": {"const": true}}}
       }
     }
-  }
+  },
+  "if": {"properties": {"status": {"const": "INFEASIBLE"}}},
+  "then": {"properties": {"items": {"contains": {"properties": {"blocking": {"const": true}}}}}},
+  "else": {"properties": {"items": {"not": {"contains": {"properties": {"blocking": {"const": true}}}}}}}
 }

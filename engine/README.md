@@ -272,7 +272,7 @@ files stay as published.
 | `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact, a barbell part into a thigh or shank proxy at all (0 overlap, whatever is scheduled: project QA policy), props below the floor |
 | `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force; 1 % of the body's CoM height on that frame x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
-| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual |
+| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a non-blocking P5 item) |
 
 The **collision allow-list** is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs
@@ -296,12 +296,16 @@ Every failed hard check also lands in the **INFEASIBLE report**
 {"schema": "titere.infeasible/1", "motion_key": "...", "status": "INFEASIBLE",
  "items": [{"target": "contact:palm_center.L@prop.bar.shaft", "priority": "P0",
             "residual": 0.07, "unit": "m", "frame_ranges": [[0, 9]],
-            "gate": "contact", "check": "grip.palm_center.L@prop.bar.shaft"}]}
+            "gate": "contact", "check": "grip.palm_center.L@prop.bar.shaft",
+            "blocking": true}]}
 ```
 
 Priorities follow the solver: P0 contacts and non-penetration, P1 joint limits
 and trajectory sanity, P2 balance, contact equilibrium and joint torque, P3
-effector, prop and loop targets, P4 style. Items are sorted by priority.
+effector, prop and loop targets, P4 style, P5 weighted keypose targets. Items are
+sorted by priority. Every P0-P4 item blocks; a P5 item (a weighted target the
+solver traded away, beyond its tolerance) is listed with its residual for the
+reviewer and never blocks: `status` is INFEASIBLE only when an item blocks.
 
 ## Golden curves
 
@@ -393,8 +397,9 @@ keeps to `mujoco`, `numpy` and `scipy`.
 
 **INFEASIBLE.** After solving, the solver audits every frame with the gates'
 thresholds (P0 contacts and held-prop penetration, P1 limits, P2 balance, P3 hard
-targets and the bar path) and lists what it could not meet (`gate: "solver"`);
-the gates add every failed check measured on the frames.
+targets and the bar path, P5 weighted targets) and lists what it could not meet
+(`gate: "solver"`); the gates add every failed check measured on the frames.
+Anything left unmet is an item; only a weighted target (P5) does not block.
 
 ## Compile
 
@@ -405,10 +410,11 @@ uv run python -m titere_motion compile <slug|path> --profile male|female [--spec
 writes `<slug>.<profile>.compiled.json` (the motion), `<slug>.<profile>.qa.json`
 (the `titere.qa/1` report plus a `solver` block: unmet items, params the solver
 does not use, the measured keypose values, the contact anchors) and, when
-something is unmet, `<slug>.<profile>.infeasible.json` (`titere.infeasible/1`).
-Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not meet a contact, a
-limit, balance or a hard target of the spec); 2 not green otherwise (the solver
-met its rows but a gate it does not model fails, e.g. joint torque).
+something is unmet, `<slug>.<profile>.infeasible.json` (`titere.infeasible/1`;
+written with status FEASIBLE when only weighted targets are unmet).
+Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not meet a blocking row of
+the spec); 2 not green otherwise (the solver met its rows but a gate it does not
+model fails). Non-blocking P5 items never change the exit code.
 
 Public designed-to-fail specs, each with the item its test asserts
 (`examples/infeasible/expected.json`):
