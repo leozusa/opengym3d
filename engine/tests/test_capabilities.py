@@ -300,14 +300,17 @@ def test_standing_dumbbells_curl_up_and_down(profile):
 
 
 def test_the_look_ahead_pass_smooths_a_loaded_transition(monkeypatch):
-    """The designed heavy curl (40 kg dumbbells, female): in one pass the dumbbells pass the
-    thighs and the front of the feet with a jerk (about 9 m/s^2) and the dynamic centre of
-    pressure leaves the feet (a residual force of about 5 N, under the Hicks limit); the second pass, toward the smooth
-    look-ahead of the first pass's departures and a centre-of-mass path that leans against
-    the load, roughly halves the peak and leaves no residual."""
+    """The designed heavy curl (40 kg dumbbells, male): in one pass the dumbbells, held apart from
+    each other (P0) and passing the thighs, jerk at about 21 m/s^2; the second pass, toward the
+    smooth look-ahead of the first pass's departures and a centre-of-mass path that leans against
+    the load, cuts the peak by about 40 %. Before the two dumbbells were kept apart they hung 12 cm
+    inside each other, and on that (impossible) motion the female profile showed the jerk and
+    the second pass also removed a 5 N residual; with the dumbbells apart the female's first pass
+    is already smooth, and the male's second pass raises the residual moment at the hang (an open
+    engine item: the heavy curl is designed to fail on joint torque in any case)."""
     from conftest import EXAMPLES
     spec = str(EXAMPLES / "infeasible" / "specs" / "fail_heavy_curl.json")
-    two = compile_mod.compile_target(spec, "female")
+    two = compile_mod.compile_target(spec, "male")
 
     def one_pass(solver, Q, measured):
         modes = run.frame_modes(solver, Q, measured)
@@ -317,11 +320,11 @@ def test_the_look_ahead_pass_smooths_a_loaded_transition(monkeypatch):
         return frames, ft, {i: {"prior": md["prior"], "com": md["com"]} for i, md in modes.items()}
 
     monkeypatch.setattr(run, "solve_frames", one_pass)
-    one = compile_mod.compile_target(spec, "female")
+    one = compile_mod.compile_target(spec, "male")
     acc = {k: peak_acc(r.motion.prop_poses["db_l"][0], r.motion.fps) for k, r in (("one", one), ("two", two))}
-    res = {k: r.qa["gates"]["dynamics"]["checks"]["residual_force"] for k, r in (("one", one), ("two", two))}
-    assert acc["two"] < 0.7 * acc["one"], acc
-    assert res["one"]["worst"] > 1.0 and res["two"]["worst"] < 1e-3, (res["one"]["worst"], res["two"]["worst"])
+    assert acc["one"] > 15.0 and acc["two"] < 0.7 * acc["one"], acc
+    for r in (one, two):
+        assert r.qa["gates"]["collision"]["checks"]["prop_pair"]["status"] == "PASS"
 
 
 def test_a_target_on_a_measure_undefined_at_the_pose_adds_no_row():

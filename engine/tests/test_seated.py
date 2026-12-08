@@ -410,7 +410,7 @@ def test_the_collision_gate_fails_two_dumbbells_through_each_other():
               for i in range(mo.n) for a in ctx.model.props["db_l"].geoms.values()
               for b in ctx.model.props["db_r"].geoms.values())
     assert gap > 0.0
-    assert good["detail"]["min_clearance_m"] == pytest.approx(gap, abs=1e-6)
+    assert good["detail"]["min_clearance_m"] == pytest.approx(min(gap, 0.05), abs=1e-6)   # capped at the cutoff
     lock = mo.keypose_frames()["lockout"]
     doc = copy.deepcopy(mo.to_dict())
     for i in lock:
