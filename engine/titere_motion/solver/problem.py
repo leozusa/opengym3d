@@ -197,6 +197,9 @@ def build(resolved, profile: str) -> Problem:
     for kp, pose in doc.get("keyposes", {}).items():
         keyposes[kp] = {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
 
+    if doc.get("residuals"):
+        raise ProblemError("residuals (overlay last-resort offsets) are not applied by the solver yet; "
+                           "the spec cannot be compiled without losing them")
     families = list(resolved.families)
     sym = _symmetric(contacts, keyposes)
     return Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,

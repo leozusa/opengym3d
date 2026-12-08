@@ -60,6 +60,11 @@ def test_contacts_on_a_subset_of_phases_are_refused_until_supported():
         build("example_pushup", edit=edit)
 
 
+def test_residuals_are_refused_rather_than_dropped():
+    with pytest.raises(pm.ProblemError, match="residuals"):
+        build("example_pushup", edit=lambda d: d.update({"residuals": {"elbow_flex.L": [[0.5, 2.0]]}}))
+
+
 def test_a_one_sided_contact_makes_the_problem_asymmetric():
     def edit(d):
         d["contacts"] = [{"site": ["toe_tip.L", "toe_tip.R"], "on": "floor", "lock": "position", "phase": "all"},
