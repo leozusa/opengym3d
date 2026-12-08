@@ -259,7 +259,7 @@ The calibration is a table set, off by default:
 
 ```sh
 TITERE_CALIBRATION=mpfb2@1 uv run python -m titere_motion compile example_bench_press --profile male --out /tmp/out
-uv run python -m titere_motion.calibration gate          # residuals before / after, exit 3 beyond the gate
+uv run python -m titere_motion.calibration gate          # residuals before / after, plausibility; exit 3 / 5
 uv run python -m titere_motion.calibration fit --check   # the committed table from the committed measurements
 ```
 
@@ -268,8 +268,14 @@ uv run python -m titere_motion.calibration fit --check   # the committed table f
   recompile identically). `mpfb2@1` (or `mpfb2`, its latest version) makes every
   `tables.load("anthropometry")` return `anthropometry_mpfb@1`; an unknown value is an error. The
   table's identity (`anthropometry_mpfb@1:<sha256>`) enters the compiler identity, so every motion
-  key changes with the switch, and the QA report's model block names the table. A compiled motion
-  is checked with the switch it was compiled with. The model caches are keyed by the switch.
+  key changes with the switch, and the QA report's model block names the table. The model caches
+  are keyed by the switch. A compiled motion records the set it was compiled under
+  (`"calibration": "mpfb2@1"`, written only when the switch is on, so default outputs keep their
+  bytes), and the gates refuse to judge it on a model built under another set
+  (`CalibrationMismatch`; `check` prints the error and exits 1): a calibrated motion checked with
+  the switch off would otherwise get a verdict on the wrong skeleton (the palm 5 cm off the bar, the
+  sacrum off the pad). A calibrated QA report carries a `calibration` block with the set and its
+  open blockers, and its summary prints them.
 * **Measurement** (`tools/mpfb2_measure.py`, run inside Blender with the MPFB2 add-on; not a
   test):
 
@@ -299,6 +305,32 @@ uv run python -m titere_motion.calibration fit --check   # the committed table f
   stature. Default tables: worst 6.1 cm (male, thoracic pivot) and 8.0 cm (female,
   sternoclavicular joint), FAIL; `mpfb2@1`: worst 1.4 cm (male) and 0.5 cm (female, both the MTP
   joint, which the canonical foot keeps on its midline), PASS.
+* **What that PASS shows, and what it does not.** `mpfb2@1` takes the canonical joint positions,
+  segment lengths and widths from the rig's bone heads, so the residual is zero by construction at
+  every joint but the MTP line and the bound equals the residual. The PASS shows that the table
+  copies the rig, not that the rig matches an anatomical skeleton. With anatomical joints the gate
+  fails: by 6.1 / 8.0 cm with the default tables, and by an estimated 2-3 cm after re-rigging
+  MPFB2's bones. The design (sections 2, 4 and 5.1) keeps the anatomical ISB skeleton as the truth,
+  so which of the two the canonical skeleton follows is an open decision (set blocker
+  `anatomical_or_rig_joints`).
+* **Anatomical plausibility** (`residual.plausibility`, `anatomical_plausibility` in the set's
+  manifest): the calibrated skeleton's hip and glenohumeral joint centre separations, thigh,
+  shank, upper arm, forearm and hand lengths (fractions of stature) and the upper-arm-to-forearm
+  and hand-to-forearm ratios, each within +-10 % (policy, a coarse screen, not population
+  percentiles) of the engine's anatomical skeleton (the default tables). `mpfb2@1` fails it. Male:
+  hip joint centres 22.4 cm apart (+25 %), shoulder joint centres 42.0 cm (+17 %), hand +31 %
+  (upper arm -9 %). Female: forearm -12 %, hand +24 %, hand to forearm +40 %. The `gate` command
+  prints both checks and exits 5 when the residual gate passes but the plausibility screen fails.
+* **Open blockers** (`blockers` in the set's manifest, `switch.open_blockers`): the switch stays
+  opt-in, and the listed phases wait, until each is resolved.
+  `anatomical_or_rig_joints` (owner: rig-following joints as now, or anatomical joints with an
+  MPFB2 re-rig or offsets) blocks turning the default on and the F3 muscle mapping (MyoFullBody
+  moment arms must not be mapped onto non-anatomical joint centres).
+  `collision_proxies_not_fitted_to_skin` (T4) blocks the default and the F2 render acceptance:
+  the capsules are not refitted, and the rendered skin lies well outside them (male thigh: median
+  skin distance 0.055 H from the axis against a 0.038 H capsule, about 3 cm), so the collision gate
+  can pass while the rendered bar or leg interpenetrates. Next track: a per-capsule fit against the
+  measured skin with an allow-list review. `example_deadlift_male_dynamics` blocks the default.
 
 ## Compiled motion (`titere.compiled/1`)
 
@@ -317,14 +349,17 @@ The solver's output and the gates' input: one rep for one profile.
               {"site": "palm_center.L", "on": "prop.bar.shaft", "lock": "full", "frames": [[0, 90]]}],
  "phases": [{"name": "hold", "keypose": "top", "frames": [0, 0]},
             {"name": "to", "keypose": "bottom", "frames": [1, 45]}],
- "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}}}
+ "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}},
+ "calibration": "mpfb2@1"}
 ```
 
 The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
 `prop.<name>.<part>`. Frame ranges are inclusive; a keypose's frames are its
 `hold` phases and the last frame of each `to` phase. `targets` (optional, written
 by the compiler) are the spec's keypose targets in the measure's unit (`deg` or
-`H`; `m` or `deg` for a prop), judged by the `targets` gate. `motion.save()` writes
+`H`; `m` or `deg` for a prop), judged by the `targets` gate. `calibration` (only
+when the calibration switch was on at the compile) names the set whose skeleton the
+motion was solved on; the gates judge it only on a model of the same set. `motion.save()` writes
 canonical JSON (equal motions, equal bytes); `motion.load()` validates shapes,
 the 45 DOFs, unit quaternions, contact ranges and surfaces.
 `titere_motion.motion.compose` builds motions by hand (feet anchoring, bar between
