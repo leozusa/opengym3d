@@ -185,7 +185,8 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         half = (p["pad_width_m"] / 2, p["pad_length_m"] / 2, p["pad_thickness_m"] / 2)
         geoms = [("pad", "box", (0.0, 0.0, -half[2]), half)]
         return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "pad",
-                "normal": (0.0, 0.0, 1.0), "pad_height_m": p["pad_height_m"]}
+                "normal": (0.0, 0.0, 1.0), "pad_height_m": p["pad_height_m"], "pad_width_m": p["pad_width_m"],
+                "pad_length_m": p["pad_length_m"]}
     raise ValueError(f"prop {name}: unknown kind {kind!r}")
 
 

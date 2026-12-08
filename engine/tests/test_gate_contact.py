@@ -85,3 +85,44 @@ def test_plank_palms_and_toes_on_the_floor_pass(prof):
     g = run(hb.plank(prof))
     assert g["status"] == "PASS", g
     assert {"support.palm_center.L@floor", "support.toe_tip.R@floor"} <= set(g["checks"])
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_back_beside_a_bench_moved_sideways_fails_the_support(prof):
+    """The bench 1.5 m to the side: the body lies in mid-air at pad height. The pad's plane
+    still passes through the back, but no patch point is over the pad."""
+    g = run(hb.supine_on_bench(prof, shift=1.5))
+    for site in ("upper_back", "sacrum"):
+        c = g["checks"][f"support.{site}@prop.bench.pad"]
+        assert c["status"] == "FAIL" and c["detail"]["off_pad_frames"] == 6, site
+        assert c["detail"]["off_pad_max_m"] > 1.2
+        assert c["infeasible"]["priority"] == "P0" and c["infeasible"]["residual"] > 1.2
+
+
+def test_back_hanging_over_the_pad_edge_fails_and_a_small_shift_passes():
+    """Upper-back patch +-9 cm wide, pad 31 cm: 5 cm sideways keeps it on the pad, 20 cm does not."""
+    assert run(hb.supine_on_bench("male", shift=0.05))["status"] == "PASS"
+    c = run(hb.supine_on_bench("male", shift=0.20))["checks"]["support.upper_back@prop.bench.pad"]
+    assert c["status"] == "FAIL" and c["detail"]["off_pad_max_m"] == pytest.approx(0.20 + 0.0895 - 0.155, abs=2e-3)
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_bar_resting_on_the_upper_back_passes(prof):
+    g = run(hb.bar_on_back(prof))
+    c = g["checks"]["prop_contact.upper_back@prop.bar.shaft"]
+    assert c["status"] == "PASS" and abs(c["worst"]) < 1e-9 and c["detail"]["slip_max_m"] < 1e-9
+    assert not [x for x in g.get("not_applicable", []) if x.startswith("upper_back")]
+
+
+@pytest.mark.parametrize("lift", (0.05, 0.45))
+def test_bar_floating_above_the_back_fails(lift):
+    c = run(hb.bar_on_back("male", lift=lift))["checks"]["prop_contact.upper_back@prop.bar.shaft"]
+    assert c["status"] == "FAIL" and c["worst"] == pytest.approx(lift, abs=1e-6)
+    assert c["fail_frames"] == [[0, 4]] and c["infeasible"]["priority"] == "P0"
+    assert c["infeasible"]["residual"] == pytest.approx(lift - 0.015, abs=1e-6)
+
+
+def test_bar_sliding_along_the_back_fails_on_slip():
+    c = run(hb.bar_on_back("male", n=6, slide=0.01))["checks"]["prop_contact.upper_back@prop.bar.shaft"]
+    assert c["status"] == "FAIL" and c["detail"]["slip_max_m"] == pytest.approx(0.01, abs=1e-9)
+    assert c["detail"]["distance_frames"] == 0 and c["detail"]["slip_frames"] == 3

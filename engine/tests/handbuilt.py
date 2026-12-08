@@ -191,9 +191,9 @@ SUPINE = both(hip_flex=90.0, knee_flex=90.0)
 
 
 @lru_cache(maxsize=None)
-def supine_on_bench(prof="male", n=6, gap=0.0):
+def supine_on_bench(prof="male", n=6, gap=0.0, shift=0.0):
     """Supine on a flat bench, hips and knees at 90 deg (legs in the air); the bench is
-    raised by ``gap`` above where the back rests."""
+    raised by ``gap`` above where the back rests and moved ``shift`` metres sideways (+X)."""
     m = build_model(prof, BENCH)
     quat = compose.axis_angle_quat((1, 0, 0), -90.0)
     j = {**compose.zero_joints(), **SUPINE}
@@ -203,7 +203,49 @@ def supine_on_bench(prof="male", n=6, gap=0.0):
     z_mean = np.mean([min(m.world(d, b, p)[2] for b, p in m.patch(s)) for s in ("upper_back", "sacrum")])
     root = (np.array([0.0, 0.0, pad - z_mean]), quat)
     centre_y = float(np.mean([s[1] for s in sites]))
-    bench_pose = (np.array([0.0, centre_y, pad + gap]), compose.IDENTITY)
+    bench_pose = (np.array([shift, centre_y, pad + gap]), compose.IDENTITY)
     contacts = [Contact(s, "prop.bench.pad", "full", [(0, n - 1)]) for s in ("upper_back", "sacrum")]
     return custom(prof, [(SUPINE, root, {"bench": bench_pose}) for _ in range(n)], contacts=contacts,
                   props=BENCH, symmetric=True, slug="supine", posture=None, families=["press.bench"])
+
+
+# ------------------------------------------------------------------ barbell on the upper back
+
+# trunk leaned 20 deg at the hips so the bar sits over the midfoot; arms from a least-squares
+# fit that puts each palm centre on the bar axis 0.40 m (male) from its centre, elbows back
+# and down. The palms' grip axes are not aligned with the bar and the shoulders rotate
+# externally beyond their limit: a fixture for the load sharing, not for the grip or ROM gates
+BACK_LEAN = both(hip_flex=20.0)
+BACK_ARMS = both(gh_plane_of_elevation=-60.88, gh_elevation=13.47, gh_axial_rot=-60.27, elbow_flex=132.61,
+                 forearm_pro=-5.75, scap_upward_rot=6.735)
+
+
+def bar_on_back_pose(m, joints, lift=0.0, slide=0.0):
+    """Bar pose resting across the top row of the upper-back patch (axis along X), raised by
+    ``lift`` and moved ``slide`` along its axis."""
+    j = {**compose.zero_joints(), **joints}
+    root = compose.feet_anchor(m, j)
+    d = m.forward(m.qpos(*root, j))
+    top = max((m.world(d, b, p) for b, p in m.patch("upper_back")), key=lambda p: p[2])
+    r = m.props["bar"].data["geoms"][0][3]
+    return root, (np.array([slide, top[1], top[2] + r + lift]), compose.IDENTITY)
+
+
+@lru_cache(maxsize=None)
+def bar_on_back(prof="male", n=5, lift=0.0, slide=0.0, hands=False, back=True):
+    """Standing, trunk leaned 20 deg, a 60 kg bar resting on the upper back. ``lift`` raises the
+    bar off the back; ``slide`` moves it along its axis from 0 to ``slide`` over the frames;
+    ``hands`` adds both palms on the bar (male arms only); ``back`` schedules the back contact."""
+    m = build_model(prof, BAR60)
+    joints = {**BACK_LEAN, **(BACK_ARMS if hands else {})}
+    frames = []
+    for s in np.linspace(0.0, slide, n):
+        root, bar = bar_on_back_pose(m, joints, lift, float(s))
+        frames.append((joints, root, {"bar": bar}))
+    contacts = compose.feet_contacts(n)
+    if back:
+        contacts.append(Contact("upper_back", "prop.bar.shaft", "full", [(0, n - 1)]))
+    if hands:
+        contacts += [Contact(f"palm_center.{s}", "prop.bar.shaft", "full", [(0, n - 1)]) for s in SIDES]
+    return custom(prof, frames, contacts=contacts, props=BAR60, symmetric=True, slug="bar_on_back",
+                  families=["squat.barbell_back", "stance.standing"])

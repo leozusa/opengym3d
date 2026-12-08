@@ -17,12 +17,42 @@ from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
 SUPPORT_KINDS = ("bench",)
+GRIP_KINDS = ("barbell", "dumbbell")
 VALGUS_MIN_PROJECTION = 0.5
+SDF_STEP = 1.0e-6
 
 
 def _plane_min():
     from titere_motion.gates.common import th
     return th("rom", "shoulder_plane_min_elevation_deg")
+
+
+def _th(group, key):
+    from titere_motion.gates.common import th
+    return th(group, key)
+
+
+def part_distance(kind: str, geom, size, p) -> float:
+    """Signed distance (negative inside) from a point to a prop part, all in the prop frame.
+    ``kind``/``geom``/``size`` as in mjcf.prop_geometry: capsule and cylinder (end points,
+    radius), box (centre, half sizes)."""
+    p = np.asarray(p, float)
+    if kind == "box":
+        q = np.abs(p - np.asarray(geom, float)) - np.asarray(size, float)
+        return float(np.linalg.norm(np.maximum(q, 0.0)) + min(float(q.max()), 0.0))
+    a, b = (np.asarray(x, float) for x in geom)
+    ab = b - a
+    if kind == "capsule":
+        t = float(np.clip((p - a) @ ab / (ab @ ab), 0.0, 1.0))
+        return float(np.linalg.norm(p - (a + t * ab)) - size)
+    if kind == "cylinder":
+        h = 0.5 * float(np.linalg.norm(ab))
+        u = ab / (2.0 * h)
+        q = p - 0.5 * (a + b)
+        x = float(q @ u)
+        dd = np.array([np.linalg.norm(q - x * u) - size, abs(x) - h])
+        return float(min(dd.max(), 0.0) + np.linalg.norm(np.maximum(dd, 0.0)))
+    raise ValueError(f"unknown prop part kind {kind!r}")
 
 
 class Context:
@@ -68,17 +98,26 @@ class Context:
     def joint_deg(self, dof: str) -> np.ndarray:
         return np.asarray(self.motion.joints[dof], float)
 
-    def support_normal(self, contact, d=None):
-        """Surface normal of a support contact (floor or a static prop's pad); None for a
-        contact with a movable prop."""
+    def is_support(self, contact) -> bool:
+        """A support contact: the floor or a static prop's pad."""
+        return contact.on == "floor" or (contact.prop in self.model.props
+                                         and not self.model.props[contact.prop].movable)
+
+    def is_grip(self, contact) -> bool:
+        """A palm gripping a movable prop's grip section (barbell shaft, dumbbell handle)."""
+        p = self.model.props.get(contact.prop)
+        return (p is not None and p.movable and p.kind in GRIP_KINDS
+                and contact.site.startswith("palm_center."))
+
+    def support_normal(self, contact, i: int):
+        """Surface normal of a support contact (floor or a static prop's pad) on frame i; None
+        for a contact with a movable prop."""
         if contact.on == "floor":
             return np.array([0.0, 0.0, 1.0])
         p = self.model.props.get(contact.prop)
         if p is None or p.movable:
             return None
-        if d is None:
-            raise ValueError("pass the frame's MjData for a prop surface")
-        return d.xmat[p.body].reshape(3, 3)[:, 2].copy()
+        return self.xmat[i, p.body].reshape(3, 3)[:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
         """Signed height of a world point above the contact's support surface."""
@@ -88,6 +127,63 @@ class Context:
         R = self.xmat[i, p.body].reshape(3, 3)
         o = self.xpos[i, p.body]
         return float((np.asarray(point) - o) @ R[:, 2])
+
+    def pad_overhang(self, contact, i: int, point) -> float:
+        """How far a world point's projection on a static prop's pad lies outside the pad's
+        rectangle (pad_width_m x pad_length_m in the prop frame); 0 on the pad or the floor."""
+        if contact.on == "floor":
+            return 0.0
+        p = self.model.props[contact.prop]
+        R = self.xmat[i, p.body].reshape(3, 3)
+        loc = R.T @ (np.asarray(point, float) - self.xpos[i, p.body])
+        dx = max(abs(loc[0]) - 0.5 * p.data["pad_width_m"], 0.0)
+        dy = max(abs(loc[1]) - 0.5 * p.data["pad_length_m"], 0.0)
+        return float(np.hypot(dx, dy))
+
+    def support_points(self, contact, i: int) -> list:
+        """Patch points of a support contact that can bear load on frame i: within the height
+        band of the surface and over the pad (within the edge tolerance). [(body, local, world)]."""
+        lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
+        edge = _th("contact", "support_pad_edge_tolerance_m")
+        out = []
+        for body, local in self.model.patch(contact.site):
+            w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
+            if lo <= self.surface_height(contact, i, w) <= hi and self.pad_overhang(contact, i, w) <= edge:
+                out.append((body, local, w))
+        return out
+
+    def prop_distance(self, contact, i: int, point) -> tuple[float, np.ndarray]:
+        """Signed distance (m, negative inside) from a world point to the surface of the prop
+        part a contact names, and the unit direction (world) in which the body pushes the prop
+        at that point (minus the distance gradient)."""
+        p = self.model.props[contact.prop]
+        R = self.xmat[i, p.body].reshape(3, 3)
+        loc = R.T @ (np.asarray(point, float) - self.xpos[i, p.body])
+        parts = [g for g in p.data["geoms"] if g[0] == contact.part] or list(p.data["geoms"])
+
+        def sdf(x):
+            return min(part_distance(kind, geom, size, x) for _, kind, geom, size in parts)
+
+        dist = sdf(loc)
+        grad = np.array([sdf(loc + SDF_STEP * e) - sdf(loc - SDF_STEP * e) for e in np.eye(3)])
+        nrm = float(np.linalg.norm(grad))
+        push = -(R @ grad) / nrm if nrm > 0 else np.zeros(3)
+        return dist, push
+
+    def prop_contact_points(self, contact, i: int) -> list:
+        """Patch points of a non-grip contact with a movable prop on frame i, with their signed
+        distance to the prop part and push direction: [(body, local, world, distance, push)]."""
+        out = []
+        for body, local in self.model.patch(contact.site):
+            w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
+            dist, push = self.prop_distance(contact, i, w)
+            out.append((body, local, w, dist, push))
+        return out
+
+    def prop_bearing_points(self, contact, i: int) -> list:
+        """The prop_contact_points within the contact height band: they can carry the prop."""
+        lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
+        return [pt for pt in self.prop_contact_points(contact, i) if lo <= pt[3] <= hi]
 
     def patch_points(self, site: str, i: int) -> np.ndarray:
         out = []

@@ -65,7 +65,7 @@ def test_summary_lists_each_gate_and_every_non_pass_check():
     assert lines[0].startswith("lean [male] 8 frames @ 30 fps: FAIL")
     assert sum(1 for ln in lines if ln.split()[0] in report.GATES) == 6
     assert any("FAIL balance.com_support" in ln for ln in lines)
-    assert lines[-1].startswith("  INFEASIBLE: 2 item(s)")
+    assert lines[-1].startswith("  INFEASIBLE: 3 item(s)")
 
 
 def test_report_bytes_are_identical_across_processes():

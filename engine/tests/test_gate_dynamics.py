@@ -19,7 +19,7 @@ def test_standing_has_no_residual_and_feet_carry_the_weight(prof):
     ctx = Context(hb.standing(prof))
     g = dynamics.run(ctx)
     assert g["status"] == "PASS"
-    assert g["checks"]["residual"]["detail"]["peak_residual_force_N"] < 1e-3
+    assert g["checks"]["residual_force"]["detail"]["peak_residual_force_N"] < 1e-3
     weight = ctx.model.body_mass * 9.81
     assert np.allclose(ctx.dynamics["support_force"], weight, rtol=1e-6)
 
@@ -28,7 +28,8 @@ def test_standing_has_no_residual_and_feet_carry_the_weight(prof):
 def test_slow_squat_plank_bench_and_light_curl_pass(prof):
     for mo in (hb.squat(prof), hb.plank(prof), hb.supine_on_bench(prof), hb.curl(prof, 5.0, n=91)):
         g = run(mo)
-        assert g["checks"]["residual"]["status"] == "PASS", mo.slug
+        assert g["checks"]["residual_force"]["status"] == "PASS", mo.slug
+        assert g["checks"]["residual_moment"]["status"] == "PASS", mo.slug
         assert g["status"] == "PASS", (mo.slug, [k for k, c in g["checks"].items() if c["status"] != "PASS"])
 
 
@@ -39,16 +40,32 @@ def test_hang_puts_the_bar_weight_on_the_feet():
 
 
 def test_rigid_lean_past_the_toes_is_infeasible():
-    c = run(hb.lean("male"))["checks"]["residual"]
-    assert c["status"] == "FAIL" and c["fail_frames"] == [[0, 7]]
-    assert c["detail"]["peak_residual_moment_Nm"] > c["threshold"]["moment_limit_Nm"]
-    assert c["infeasible"]["target"] == "physics:contact_equilibrium"
+    g = run(hb.lean("male"))
+    f, mo = g["checks"]["residual_force"], g["checks"]["residual_moment"]
+    assert f["status"] == "FAIL" and f["fail_frames"] == [[0, 7]] and f["unit"] == "N"
+    assert mo["status"] == "FAIL" and mo["fail_frames"] == [[0, 7]] and mo["unit"] == "N m"
+    assert mo["worst"] > mo["threshold"]["moment_limit_Nm"]
+    assert f["infeasible"]["target"] == "physics:contact_equilibrium.force"
+    assert mo["infeasible"]["target"] == "physics:contact_equilibrium.moment"
+    assert f["infeasible"]["residual"] == pytest.approx(f["worst"] - f["threshold"]["force_limit_N"], abs=1e-5)
+    assert mo["infeasible"]["residual"] == pytest.approx(mo["worst"] - mo["threshold"]["moment_limit_Nm"], abs=1e-5)
+
+
+def test_only_the_moment_failing_reports_a_positive_moment_residual():
+    """The 1 s bodyweight squat: the moment residual fails, the force residual does not."""
+    g = run(hb.squat("male", n=31))
+    f, mo = g["checks"]["residual_force"], g["checks"]["residual_moment"]
+    assert f["status"] == "PASS" and "infeasible" not in f
+    assert mo["status"] == "FAIL" and mo["unit"] == "N m"
+    assert mo["infeasible"]["residual"] > 10.0
+    assert mo["infeasible"]["residual"] == pytest.approx(mo["worst"] - mo["threshold"]["moment_limit_Nm"], abs=1e-5)
 
 
 def test_fast_rep_fails_where_a_slow_one_passes():
     """Same 10 kg curl for the female profile: 2 s rep needs a centre of pressure outside the feet."""
-    assert run(hb.curl("female", 10.0, n=91))["checks"]["residual"]["status"] == "PASS"
-    assert run(hb.curl("female", 10.0, n=61))["checks"]["residual"]["status"] == "FAIL"
+    slow, fast = run(hb.curl("female", 10.0, n=91))["checks"], run(hb.curl("female", 10.0, n=61))["checks"]
+    assert slow["residual_force"]["status"] == slow["residual_moment"]["status"] == "PASS"
+    assert "FAIL" in (fast["residual_force"]["status"], fast["residual_moment"]["status"])
 
 
 def test_hip_rotation_past_its_end_stop_fails():
@@ -88,3 +105,43 @@ def test_unjudged_dofs_are_reported_not_hidden():
     g = run(hb.squat("male"))
     nj = g["not_judged_peak_abs_torque_Nm"]
     assert "hip_add.L" in nj and "lumbar_flex+" in nj and "subtalar_inv.R" in nj
+
+
+def test_body_beside_a_bench_moved_sideways_is_infeasible():
+    g = run(hb.supine_on_bench("male", shift=1.5))
+    assert g["checks"]["residual_force"]["status"] == "FAIL"
+    assert g["checks"]["residual_force"]["fail_frames"] == [[0, 5]]
+
+
+def _elbow_peak(ctx):
+    a = ctx.dynamics["active"]
+    return max(float(np.abs(a[:, ctx.model.dadr[f"elbow_flex.{s}"]]).max()) for s in ("L", "R"))
+
+
+def test_bar_on_the_back_loads_the_back_not_the_hands():
+    """Palms on the bar and the bar resting on the upper back: the back carries the bar, the
+    elbows only their own forearms. Holding the same bar there with the hands alone loads them."""
+    ctx = Context(hb.bar_on_back("male", hands=True))
+    g = dynamics.run(ctx)
+    loads = ctx.dynamics["loads"][2]["bar"]
+    assert loads["force_on_body"]["upper_back"][2] == pytest.approx(-60.0 * 9.81, rel=1e-3)
+    for s in ("L", "R"):
+        assert np.linalg.norm(loads["force_on_body"][f"palm_center.{s}"]) < 1.0
+    assert _elbow_peak(ctx) < 3.0
+    assert g["checks"]["prop_equilibrium.bar.force"]["status"] == "PASS"
+    assert g["checks"]["prop_equilibrium.bar.moment"]["status"] == "PASS"
+    hands = Context(hb.bar_on_back("male", hands=True, back=False))
+    dynamics.run(hands)
+    assert _elbow_peak(hands) > 20.0
+
+
+def test_bar_floating_above_the_back_is_not_carried():
+    """A 60 kg bar 45 cm above the back with a scheduled back contact: no contact point can hold
+    it, so the prop is out of equilibrium and the body is not loaded with it."""
+    ctx = Context(hb.bar_on_back("male", lift=0.45))
+    g = dynamics.run(ctx)
+    c = g["checks"]["prop_equilibrium.bar.force"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[0, 4]] and c["unit"] == "N"
+    assert c["worst"] == pytest.approx(60.0 * 9.81, rel=1e-3) and c["infeasible"]["priority"] == "P2"
+    assert c["infeasible"]["residual"] == pytest.approx(0.95 * 60.0 * 9.81, rel=1e-3)
+    assert np.allclose(ctx.dynamics["support_force"], ctx.model.body_mass * 9.81, rtol=1e-3)

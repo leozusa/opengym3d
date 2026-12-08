@@ -27,6 +27,7 @@ import numpy as np
 from scipy.optimize import nnls
 
 TIE_BREAK_WEIGHT = 1.0e4
+GRIP_MOMENT_ARM_M = 0.05      # a grip moment of 1 N m weighs like 20 N of grip force
 
 
 def pyramid(mu: float, normal=(0.0, 0.0, 1.0)) -> np.ndarray:
@@ -77,6 +78,80 @@ def point_jacobian(m: mujoco.MjModel, d: mujoco.MjData, body: int, point_world) 
 def generalized_force(m, d, body: int, point_world, force_world) -> np.ndarray:
     """J^T f of a force applied at a world point fixed to ``body`` (kinematics in d)."""
     return point_jacobian(m, d, body, point_world).T @ np.asarray(force_world, float)
+
+
+def generalized_moment(m, d, body: int, moment_world) -> np.ndarray:
+    """J_r^T tau of a pure moment (world axes) applied to ``body`` (kinematics in d)."""
+    jacr = np.zeros((3, m.nv))
+    mujoco.mj_jacBody(m, d, None, jacr, body)
+    return jacr.T @ np.asarray(moment_world, float)
+
+
+def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
+    """Contact forces on a held prop that supply the wrench it needs from the body.
+
+    ``centre``: the prop's centre of mass (world). ``wrench``: (force, moment about the
+    centre) the body must apply, i.e. m (a - g) and 0. ``grips``: [(site, body, point)], a
+    palm wrapped round the prop: a bilateral force and a moment (scaled by
+    GRIP_MOMENT_ARM_M so it is weighed like a force). ``bearing``: [(site, body, point,
+    push)], a patch point touching the prop part without a grip: a force in the friction
+    pyramid about ``push`` (the direction in which the body pushes the prop).
+
+    Lexicographic: (1) NNLS, the smallest residual; (2) the smallest grip forces and
+    moments that keep that supplied wrench, so a load-bearing contact (bar on the upper
+    back) carries what it can and the hands only the rest; (3) with the grips fixed, the
+    minimum-norm pyramid coefficients, shared between symmetric points. Returns the
+    forces and moments ON THE PROP and the residual wrench (force N, moment N m).
+    """
+    c = np.asarray(centre, float)
+    b = np.asarray(wrench, float)
+    cols, owners = [], []          # owners: ("f", k, direction) or ("m", k, direction)
+    for k, (_, _, p) in enumerate(grips):
+        r = np.asarray(p, float) - c
+        for e in np.vstack([np.eye(3), -np.eye(3)]):
+            cols.append(np.concatenate([e, np.cross(r, e)]))
+            owners.append(("gf", k, e))
+        for e in np.vstack([np.eye(3), -np.eye(3)]):
+            cols.append(np.concatenate([np.zeros(3), GRIP_MOMENT_ARM_M * e]))
+            owners.append(("gm", k, GRIP_MOMENT_ARM_M * e))
+    ng = len(cols)
+    for k, (_, _, p, push) in enumerate(bearing):
+        r = np.asarray(p, float) - c
+        for e in pyramid(mu, push):
+            cols.append(np.concatenate([e, np.cross(r, e)]))
+            owners.append(("b", k, e))
+    out = {"forces": [], "moments": []}
+    if not cols:
+        out.update(residual_force=float(np.linalg.norm(b[:3])), residual_moment=float(np.linalg.norm(b[3:])))
+        return out
+    A = np.array(cols).T
+    k = A.shape[1]
+    x, _ = nnls(A, b, maxiter=50 * k)
+    target = A @ x
+    T = TIE_BREAK_WEIGHT
+    if ng:
+        sel = np.zeros((ng, k))
+        sel[:, :ng] = np.eye(ng)
+        x, _ = nnls(np.vstack([T * A, sel]), np.concatenate([T * target, np.zeros(ng)]), maxiter=50 * k)
+    if k > ng:
+        As = A[:, ng:]
+        rest = target - A[:, :ng] @ x[:ng]
+        xs, _ = nnls(np.vstack([T * As, np.eye(k - ng)]), np.concatenate([T * rest, np.zeros(k - ng)]),
+                     maxiter=50 * k)
+        x = np.concatenate([x[:ng], xs])
+    r = b - A @ x
+    gf = [np.zeros(3) for _ in grips]
+    gm = [np.zeros(3) for _ in grips]
+    bf = [np.zeros(3) for _ in bearing]
+    for (kind, j, e), v in zip(owners, x):
+        {"gf": gf, "gm": gm, "b": bf}[kind][j] += v * e
+    for (site, body, p), f, tau in zip(grips, gf, gm):
+        out["forces"].append((site, body, np.asarray(p, float), f))
+        out["moments"].append((site, body, tau))
+    for (site, body, p, _), f in zip(bearing, bf):
+        out["forces"].append((site, body, np.asarray(p, float), f))
+    out.update(residual_force=float(np.linalg.norm(r[:3])), residual_moment=float(np.linalg.norm(r[3:])))
+    return out
 
 
 def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:

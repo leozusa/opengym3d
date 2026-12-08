@@ -197,13 +197,16 @@ git submodule update --init --checkout engine/private
   `sole`, `heel`, `mt1_head`, `mt5_head`, `toe_tip`, `midfoot` per side, plus the
   sole patch points `heel_med` and `heel_lat`, and `sacrum`, `upper_back`,
   `occiput`. A support contact carries load on a patch of points: the sole on
-  heel medial/lateral and both metatarsal heads, the palm on four corners.
+  heel medial/lateral and both metatarsal heads, the palm on four corners. Only
+  the points within the contact height band of their surface, and over the pad's
+  rectangle for a bench, bear load (balance hull, contact forces).
 * **Collision proxies**: capsules per segment (one sphere for the skull) with
   radii in fractions of stature, listed in `model_geometry.proxies`.
 * **Props** (mocap bodies): `barbell` (20 kg, 2.2 m, shaft radius 1.4 cm, grip
   between the inner collars at +-0.655 m, plates of radius 0.225 m sized from the
-  declared total mass), `dumbbell`, flat `bench` (pad top at the body origin) and
-  the floor plane.
+  declared total mass), `dumbbell`, flat `bench` (pad top at the body origin,
+  31 x 122 cm; a contact on it must lie over that rectangle, not just its plane)
+  and the floor plane.
 
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
@@ -245,12 +248,12 @@ and PASS / WARN / FAIL. Thresholds live in versioned tables
 
 | Gate | Checks |
 |---|---|
-| `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, locked points slip <= 5 mm |
+| `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, every patch point over the pad (1 cm edge tolerance), locked points slip <= 5 mm; load-bearing contact on a movable prop without a grip (bar on the upper back): closest patch point within [-1.0, +1.5] cm of the prop part, locked points slip <= 5 mm on the prop |
 | `rom` | every degree measure, both sides, measured from frames: anatomical limit (FAIL beyond 2 deg; `palm_support` condition while the palm bears weight), technique windows at keyposes (WARN), knee valgus over 10 deg (FAIL in loaded squats and hinges, WARN elsewhere) |
 | `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), root speed and turn, bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm) |
-| `balance` | centre of mass of body and held props inside the support polygon (WARN under 2 cm of margin, FAIL outside), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
+| `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails), barbell tilt <= 3 deg, bar path vertical over the midfoot within 0.03 H |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact (the barbell has no allow-list entry for the legs), props below the floor |
-| `dynamics` | inverse dynamics with gravity and declared loads; support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual within Hicks et al. 2015 (5 % force, 1 % CoM height x force); no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
+| `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8); pelvis residual force and moment within Hicks et al. 2015 (5 % force, 1 % CoM height x force), two checks with their own excess in N and N m; each held prop in equilibrium on its contacts (same fractions); no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
 
 The **collision allow-list** is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs
@@ -298,8 +301,13 @@ uv run python -m titere_motion golden diff motion.json golden.json   # exit 3 be
 
 `titere_motion.physics` holds the inverse dynamics and contact distribution
 proven in the S0 spike (moved here, generalised to a surface normal per point).
-A movable prop of mass m with acceleration a loads the body with m (g - a),
-shared by the sites holding it; tendon elasticity is not modelled (slow gym
-lifts). Velocities and accelerations are central finite differences of the
+A movable prop of mass m with acceleration a needs m (a - g) from the body
+and no moment about its centre (its rotational inertia is ignored). That wrench
+is shared over the prop's contacts by a lexicographic NNLS: load-bearing
+contacts without a grip (bar on the upper back: the patch points touching the
+bar, in friction pyramids) carry what they can, then grips (palms: bilateral
+force and moment) the rest, so a back-loaded bar does not hang from the
+hands. What no contact can supply fails `prop_equilibrium`. Tendon elasticity
+is not modelled (slow gym lifts). Velocities and accelerations are central finite differences of the
 frames, so the rep's tempo matters: the same curl passes at 3 s and fails the
 residual gate at 2 s when its centre of pressure would have to leave the feet.

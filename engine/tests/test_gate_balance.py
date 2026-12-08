@@ -1,5 +1,6 @@
 """Balance gate: centre of mass over the support, bar tilt, bar path."""
 
+import numpy as np
 import pytest
 
 import handbuilt as hb
@@ -25,11 +26,15 @@ def test_rigid_lean_past_the_toes_fails():
     assert c["status"] == "FAIL" and c["worst"] < -0.05 and c["fail_frames"] == [[0, 7]]
 
 
-def test_com_inside_by_less_than_the_margin_warns():
+def test_com_inside_by_less_than_the_margin_fails():
+    """Design section 7 lists the 2 cm margin among the hard gates: inside by less fails."""
     statuses = {}
     for ankle in (4.0, 5.0, 6.0, 7.0):
         statuses[ankle] = run(hb.lean("male", ankle=ankle, n=2))["checks"]["com_support"]
-    assert any(c["status"] == "WARN" and 0 <= c["worst"] < 0.02 for c in statuses.values())
+    inside = [c for c in statuses.values() if 0 <= c["worst"] < 0.02]
+    assert inside and all(c["status"] == "FAIL" and c["infeasible"]["priority"] == "P2" for c in inside)
+    assert all(c["infeasible"]["residual"] == pytest.approx(0.02 - c["worst"]) for c in inside)
+    assert not any(c["status"] == "WARN" for c in statuses.values())
 
 
 def test_held_barbell_counts_in_the_centre_of_mass():
@@ -61,3 +66,23 @@ def test_hull_and_signed_distance():
     assert len(sq) == 4
     assert balance.signed_distance([0.5, 0.5], sq) == pytest.approx(0.5)
     assert balance.signed_distance([1.5, 0.5], sq) == pytest.approx(-0.5)
+
+
+def test_back_on_a_bench_moved_sideways_has_no_support():
+    c = run(hb.supine_on_bench("male", shift=1.5))["checks"]["com_support"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[0, 5]]
+
+
+def test_support_points_are_only_the_patch_points_on_the_pad():
+    ctx = Context(hb.supine_on_bench("male", shift=0.20))
+    pts = balance.support_points(ctx, 0)
+    bench_x = 0.20
+    assert len(pts) > 0 and np.all(np.abs(pts[:, 0] - bench_x) <= 0.155 + 0.01 + 1e-9)
+    assert len(balance.support_points(Context(hb.supine_on_bench("male", shift=1.5)), 0)) == 0
+
+
+def test_feet_lifted_off_the_floor_are_no_support():
+    m = hb.build_model("male")
+    root = hb.compose.feet_anchor(m, hb.compose.zero_joints(), shift=(0, 0, 0.03))
+    ctx = Context(hb.custom("male", [({}, root) for _ in range(3)]))
+    assert len(balance.support_points(ctx, 0)) == 0

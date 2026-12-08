@@ -1,12 +1,19 @@
-"""Contact gate: grips on props and support contacts on the floor or a pad.
+"""Contact gate: grips on props, support contacts on the floor or a pad, and load-bearing
+contacts on a movable prop without a grip.
 
 grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis point on the
                         grip segment (shaft between the inner collars, dumbbell handle); the
                         prop axis across the palm (angle to the hand's grip axis)
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
-                        surface; with lock 'full', each point drifts <= 5 mm along the
-                        surface from where the contact started
+                        surface; on a static prop every patch point over the pad's rectangle
+                        (within 1 cm of its edge: the pad's plane is not the pad); with lock
+                        'full', each point drifts <= 5 mm along the surface from where the
+                        contact started
+prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
+                        the closest patch point within [-1.0, +1.5] cm of the named prop
+                        part's surface; with lock 'full', each patch point drifts <= 5 mm on
+                        the prop (in the prop frame, normal component removed)
 """
 
 from __future__ import annotations
@@ -14,8 +21,6 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-
-GRIP_KINDS = ("barbell", "dumbbell")
 
 
 def _grip(ctx, c) -> dict:
@@ -66,20 +71,21 @@ def _support(ctx, c) -> dict:
     mo = ctx.motion
     lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
     slip_max = th("contact", "slip_max_m")
+    edge = th("contact", "support_pad_edge_tolerance_m")
     n = mo.n
     height = np.full(n, np.nan)
     slip = np.full(n, np.nan)
+    overhang = np.full(n, np.nan)
     anchor = None
-    d = None
     for i in range(n):
         if not c.active(i):
             anchor = None
             continue
         pts = ctx.patch_points(c.site, i)
         height[i] = min(ctx.surface_height(c, i, p) for p in pts)
+        overhang[i] = max(ctx.pad_overhang(c, i, p) for p in pts)
         if c.lock == "full":
-            d = ctx.data(i) if c.on != "floor" else None
-            normal = ctx.support_normal(c, d)
+            normal = ctx.support_normal(c, i)
             if anchor is None:
                 anchor = pts.copy()
             delta = pts - anchor
@@ -87,20 +93,70 @@ def _support(ctx, c) -> dict:
             slip[i] = float(np.max(np.linalg.norm(tang, axis=1)))
     act = ~np.isnan(height)
     bad_h = act & ((height < lo) | (height > hi))
+    bad_o = act & (overhang > edge)
     bad_s = ~np.isnan(slip) & (slip > slip_max)
-    fail = bad_h | bad_s
+    fail = bad_h | bad_o | bad_s
     status = FAIL if fail.any() else PASS
     dev = np.where(height < lo, lo - height, np.where(height > hi, height - hi, 0.0))
     resid = None
     if bad_h.any():
         resid = float(np.nanmax(np.where(bad_h, dev, np.nan)))
+    elif bad_o.any():
+        resid = float(np.nanmax(overhang) - edge)
     elif bad_s.any():
         resid = float(np.nanmax(slip) - slip_max)
     w, wi = argworst(np.where(act, np.abs(height - 0.5 * (lo + hi)), -np.inf))
-    return check(status, threshold={"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max},
+    return check(status, threshold={"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max,
+                                    "pad_edge_tolerance_m": edge},
                  values=height, worst_value=None if wi is None else height[wi], worst_frame=wi, fail_mask=fail,
                  unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
                  detail={"slip_max_m": _nmax(slip), "height_frames": int(bad_h.sum()), "slip_frames": int(bad_s.sum()),
+                         "off_pad_max_m": _nmax(overhang), "off_pad_frames": int(bad_o.sum()),
+                         "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
+
+
+def _prop_contact(ctx, c) -> dict:
+    """A load-bearing contact on a movable prop without a grip: it must touch the prop part."""
+    mo = ctx.motion
+    lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
+    slip_max = th("contact", "slip_max_m")
+    prop = ctx.model.props[c.prop]
+    n = mo.n
+    dist = np.full(n, np.nan)
+    slip = np.full(n, np.nan)
+    anchor = normals = None
+    for i in range(n):
+        if not c.active(i):
+            anchor = None
+            continue
+        pts = ctx.prop_contact_points(c, i)
+        dist[i] = min(p[3] for p in pts)
+        R = ctx.xmat[i, prop.body].reshape(3, 3)
+        loc = np.array([R.T @ (p[2] - ctx.xpos[i, prop.body]) for p in pts])
+        if c.lock == "full":
+            if anchor is None:
+                anchor = loc.copy()
+                normals = np.array([R.T @ p[4] for p in pts])
+            delta = loc - anchor
+            tang = delta - normals * np.sum(delta * normals, axis=1, keepdims=True)
+            slip[i] = float(np.max(np.linalg.norm(tang, axis=1)))
+    act = ~np.isnan(dist)
+    bad_d = act & ((dist < lo) | (dist > hi))
+    bad_s = ~np.isnan(slip) & (slip > slip_max)
+    fail = bad_d | bad_s
+    dev = np.where(dist < lo, lo - dist, np.where(dist > hi, dist - hi, 0.0))
+    resid = None
+    if bad_d.any():
+        resid = float(np.nanmax(np.where(bad_d, dev, np.nan)))
+    elif bad_s.any():
+        resid = float(np.nanmax(slip) - slip_max)
+    w, wi = argworst(np.where(act, np.abs(dist - 0.5 * (lo + hi)), -np.inf))
+    return check(FAIL if fail.any() else PASS,
+                 threshold={"distance_min_m": lo, "distance_max_m": hi, "slip_max_m": slip_max},
+                 values=dist, worst_value=None if wi is None else dist[wi], worst_frame=wi, fail_mask=fail,
+                 unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
+                 detail={"slip_max_m": _nmax(slip), "distance_frames": int(bad_d.sum()),
+                         "slip_frames": int(bad_s.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
 
 
@@ -110,13 +166,13 @@ def _nmax(a):
 
 
 def run(ctx) -> dict:
-    checks, na = {}, []
+    checks = {}
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
-        if c.on == "floor" or (c.prop in ctx.model.props and not ctx.model.props[c.prop].movable):
+        if ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
-        elif ctx.model.props[c.prop].kind in GRIP_KINDS and c.site.startswith("palm_center."):
+        elif ctx.is_grip(c):
             checks[f"grip.{key}"] = _grip(ctx, c)
         else:
-            na.append(f"{key}: load-bearing contact on a movable prop without a grip (judged by collision only)")
-    return gate(checks, na)
+            checks[f"prop_contact.{key}"] = _prop_contact(ctx, c)
+    return gate(checks)

@@ -1,11 +1,18 @@
 """Dynamics gate: gravity, declared loads and contacts must explain the motion.
 
-residual          support forces inside the friction pyramids must balance the motion
-                  (inverse dynamics with gravity and the props' loads); what they cannot
+residual_force    support forces inside the friction pyramids must balance the motion
+residual_moment   (inverse dynamics with gravity and the props' loads); what they cannot
                   supply at the pelvis is the residual. Peak residual force <= 5 % of the
-                  peak net external force and peak residual moment <= 1 % of (quiet-standing
-                  CoM height x that force) (Hicks et al. 2015). A failure means no contact
+                  peak net external force (N) and peak residual moment <= 1 % of
+                  (quiet-standing CoM height x that force) (N m) (Hicks et al. 2015), each
+                  its own check with its own frames and excess. A failure means no contact
                   distribution exists: the motion is INFEASIBLE on those frames.
+prop_equilibrium.<prop>.force, .moment
+                  a held prop's contacts (grips, load-bearing contacts) must supply the
+                  wrench it needs (m (a - g), no moment about its centre): residual force
+                  and moment within the same fractions of the prop's peak required force
+                  (and of CoM height x that force). A prop resting on nothing it touches
+                  fails here.
 end_stops         no DOF past its model end stop by more than the anatomical tolerance:
                   inverse dynamics with constraints off would silently drop the stop's force
 torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
@@ -44,26 +51,39 @@ def run(ctx) -> dict:
 
     fext = float(res["required_force"].max()) if n else 0.0
     h = model.standing_com_height
-    flim = th("dynamics", "residual_force_fraction") * fext
-    mlim = th("dynamics", "residual_moment_fraction") * h * fext
+    ffrac, mfrac = th("dynamics", "residual_force_fraction"), th("dynamics", "residual_moment_fraction")
+    flim = ffrac * fext
+    mlim = mfrac * h * fext
     rf, rm = res["residual_force"], res["residual_moment"]
-    bad_f, bad_m = rf > flim, rm > mlim
-    fail = bad_f | bad_m
-    ratio = np.maximum(rf / flim if flim > 0 else rf, rm / mlim if mlim > 0 else rm)
-    w, wi = argworst(ratio)
-    checks["residual"] = check(
-        FAIL if fail.any() else PASS,
-        threshold={"force_limit_N": flim, "moment_limit_Nm": mlim, "peak_external_force_N": fext,
-                   "com_height_m": h, "force_fraction": th("dynamics", "residual_force_fraction"),
-                   "moment_fraction": th("dynamics", "residual_moment_fraction")},
-        values=rf, worst_value=None if wi is None else rf[wi], worst_frame=wi, fail_mask=fail, unit="N",
-        target="physics:contact_equilibrium", priority="P2",
-        residual=None if wi is None else max(rf[wi] - flim, 0.0),
-        detail={"peak_residual_force_N": num(rf.max()), "peak_residual_moment_Nm": num(rm.max()),
-                "rms_residual_force_N": num(np.sqrt(np.mean(rf ** 2))),
-                "rms_residual_moment_Nm": num(np.sqrt(np.mean(rm ** 2))),
-                "moment_per_frame": [num(x) for x in rm],
-                "force_frames": int(bad_f.sum()), "moment_frames": int(bad_m.sum())})
+    common = {"force_limit_N": flim, "moment_limit_Nm": mlim, "peak_external_force_N": fext, "com_height_m": h,
+              "force_fraction": ffrac, "moment_fraction": mfrac}
+    detail = {"peak_residual_force_N": num(rf.max()), "peak_residual_moment_Nm": num(rm.max()),
+              "rms_residual_force_N": num(np.sqrt(np.mean(rf ** 2))),
+              "rms_residual_moment_Nm": num(np.sqrt(np.mean(rm ** 2)))}
+    for key, vals, lim, unit in (("residual_force", rf, flim, "N"), ("residual_moment", rm, mlim, "N m")):
+        bad = vals > lim
+        w, wi = argworst(vals)
+        checks[key] = check(FAIL if bad.any() else PASS, threshold=common, values=vals, worst_value=w,
+                            worst_frame=wi, fail_mask=bad, unit=unit,
+                            target=f"physics:contact_equilibrium.{key.split('_')[1]}", priority="P2",
+                            residual=None if w is None else w - lim, detail={**detail, "frames": int(bad.sum())})
+
+    for pname in sorted(res["prop_residual_force"]):
+        req = res["prop_required_force"][pname]
+        if np.all(np.isnan(req)):
+            continue
+        pext = float(np.nanmax(req))
+        thr = {"force_limit_N": ffrac * pext, "moment_limit_Nm": mfrac * h * pext, "peak_required_force_N": pext,
+               "force_fraction": ffrac, "moment_fraction": mfrac, "com_height_m": h}
+        for part, unit, lim in (("force", "N", thr["force_limit_N"]), ("moment", "N m", thr["moment_limit_Nm"])):
+            vals = res[f"prop_residual_{part}"][pname]
+            held = ~np.isnan(vals)
+            bad = held & (np.nan_to_num(vals) > lim)
+            w, wi = argworst(np.where(held, vals, -np.inf))
+            checks[f"prop_equilibrium.{pname}.{part}"] = check(
+                FAIL if bad.any() else PASS, threshold=thr, values=vals, worst_value=w, worst_frame=wi,
+                fail_mask=bad, unit=unit, target=f"physics:prop_equilibrium.{pname}.{part}", priority="P2",
+                residual=None if w is None else w - lim, detail={"held_frames": int(held.sum())})
 
     tol = tables.load("anatomical_limits")["tolerance_deg"]
     past = np.zeros(n)

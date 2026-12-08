@@ -5,12 +5,17 @@ Per frame:
      (mj_differentiatePos for the free root);
   2. ``mj_inverse`` with constraints disabled: the generalized force of the motion;
   3. declared loads: a movable prop (barbell, dumbbell) of mass m whose centre moves
-     with acceleration a needs m (a - g) from the body; the body receives
-     m (g - a) shared equally by the sites in contact with it on that frame, applied
-     at those sites (J^T f moved to the right-hand side);
-  4. support contacts (floor, bench pad) on their patch points, friction pyramid,
-     two-stage NNLS (physics.contacts.distribute); the remainder on the root rows is
-     the residual;
+     with acceleration a needs the wrench (m (a - g), 0 about its centre) from the body
+     (its rotational inertia is ignored). physics.contacts.distribute_prop shares it
+     over the prop's contacts on that frame: a grip (palm on a barbell or dumbbell) is
+     bilateral and may pass a moment; a load-bearing contact without a grip (bar on the
+     upper back) pushes through the patch points touching the prop part, inside their
+     friction pyramids. Load-bearing contacts take what they can first, grips the rest.
+     The body receives the opposite forces and moments (J^T f moved to the right-hand
+     side); what no contact can supply is the prop's residual;
+  4. support contacts (floor, bench pad) on their load-bearing patch points (in the
+     height band and over the pad), friction pyramid, two-stage NNLS
+     (physics.contacts.distribute); the remainder on the root rows is the residual;
   5. joint end stops: a DOF within the band of a model range end hands the torque
      pushing it further into the stop to the stop (up to its capacity); the rest is
      the active torque the muscles must make. A frame past an end stop is flagged,
@@ -71,6 +76,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         "residual_force": np.zeros(n), "residual_moment": np.zeros(n), "required_force": np.zeros(n),
         "tau": np.zeros((n, m.nv)), "active": np.zeros((n, m.nv)), "stop": np.zeros((n, m.nv)),
         "support_force": np.zeros(n), "loads": [],
+        "prop_residual_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
+        "prop_residual_moment": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
+        "prop_required_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
     }
     dof_idx = {name: model.dadr[name] for name in model.dof_names}
     lo = {name: model.range_deg[name][0] for name in model.dof_names}
@@ -84,21 +92,40 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         for pname, prop in model.props.items():
             if not prop.movable:
                 continue
-            holders = [c.site for c in active if c.prop == pname]
-            if not holders:
+            held = [c for c in active if c.prop == pname]
+            if not held:
                 continue
-            f = prop.mass_kg * (GRAVITY - prop_acc[pname][i]) / len(holders)
-            for site in holders:
-                sid = model.sites[site]
-                ext += contacts.generalized_force(m, d, int(m.site_bodyid[sid]), d.site_xpos[sid], f)
-            loads[pname] = {"force_per_site": f.tolist(), "sites": holders}
+            grips, bearing = [], []
+            for c in held:
+                sid = model.sites[c.site]
+                if ctx.is_grip(c):
+                    grips.append((c.site, int(m.site_bodyid[sid]), d.site_xpos[sid].copy()))
+                else:
+                    bearing += [(c.site, body, w, push) for body, _, w, _, push in ctx.prop_bearing_points(c, i)]
+            wrench = np.concatenate([prop.mass_kg * (prop_acc[pname][i] - GRAVITY), np.zeros(3)])
+            sol = contacts.distribute_prop(d.xpos[prop.body].copy(), grips, bearing, mu, wrench)
+            on_body = {}
+            for site, body, point, f in sol["forces"]:
+                ext += contacts.generalized_force(m, d, body, point, -f)
+                on_body[site] = on_body.get(site, np.zeros(3)) - f
+            moments = {}
+            for site, body, tau in sol["moments"]:
+                ext += contacts.generalized_moment(m, d, body, -tau)
+                moments[site] = (-tau).tolist()
+            out["prop_residual_force"][pname][i] = sol["residual_force"]
+            out["prop_residual_moment"][pname][i] = sol["residual_moment"]
+            out["prop_required_force"][pname][i] = float(np.linalg.norm(wrench[:3]))
+            loads[pname] = {"force_on_body": {k: v.tolist() for k, v in sorted(on_body.items())},
+                            "moment_on_body": dict(sorted(moments.items())),
+                            "sites": sorted({c.site for c in held}),
+                            "residual_force": sol["residual_force"], "residual_moment": sol["residual_moment"]}
         points = []
         for c in active:
-            normal = ctx.support_normal(c, d)
+            normal = ctx.support_normal(c, i)
             if normal is None:
                 continue
-            for body, local in model.patch(c.site):
-                points.append((body, model.world(d, body, local), normal))
+            for body, _, w in ctx.support_points(c, i):
+                points.append((body, w, normal))
         b = qfrc - ext
         sol = contacts.distribute(m, d, points, mu, b)
         tau = b - sol["generalized"]

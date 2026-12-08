@@ -1,9 +1,11 @@
 """Balance gate: quasi-static centre of mass over the support, barbell tilt, bar path.
 
 com_support    the centre of mass of the body and the props it holds, projected on the
-               floor, lies inside the convex hull of the active support points (sole and
-               palm patches, back or sacrum on a pad), by at least the margin (2 cm);
-               inside by less is WARN, outside is FAIL
+               floor, lies inside the convex hull of the active load-bearing support points
+               (sole and palm patches, back or sacrum on a pad: only the patch points within
+               the contact height band of their surface and over the pad) by at least the
+               margin (2 cm). Design section 7 lists the margin among the hard gates: inside
+               by less, or outside, is FAIL
 bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
 bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
                0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held
@@ -13,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
+from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 
 
 def hull(points: np.ndarray) -> np.ndarray:
@@ -75,10 +77,11 @@ def system_com(ctx, i: int) -> np.ndarray:
 
 
 def support_points(ctx, i: int) -> np.ndarray:
+    """World points that bear load on frame i (Context.support_points of each support contact)."""
     pts = []
     for c in ctx.motion.active_contacts(i):
-        if c.on == "floor" or (c.prop in ctx.model.props and not ctx.model.props[c.prop].movable):
-            pts.extend(ctx.patch_points(c.site, i))
+        if ctx.is_support(c):
+            pts.extend(w for _, _, w in ctx.support_points(c, i))
     return np.array(pts).reshape(-1, 3)
 
 
@@ -87,17 +90,19 @@ def run(ctx) -> dict:
     checks, na = {}, []
     margin = th("balance", "com_margin_m")
     dist = np.zeros(n)
+    n_pts = []
     for i in range(n):
         sp = support_points(ctx, i)
+        n_pts.append(len(sp))
         dist[i] = signed_distance(system_com(ctx, i)[:2], hull(sp[:, :2]) if len(sp) else np.zeros((0, 2)))
-    fail = dist < 0
-    warn = (dist >= 0) & (dist < margin)
+    fail = dist < margin
     w, wi = argworst(dist, larger_is_worse=False)
-    checks["com_support"] = check(FAIL if fail.any() else WARN if warn.any() else PASS,
+    checks["com_support"] = check(FAIL if fail.any() else PASS,
                                   threshold={"margin_m": margin}, values=np.where(np.isfinite(dist), dist, np.nan),
                                   worst_value=w if w is None or np.isfinite(w) else None, worst_frame=wi,
-                                  fail_mask=fail, warn_mask=warn, unit="m", target="balance:com_over_support",
-                                  priority="P2", residual=None if w is None or not np.isfinite(w) else -w)
+                                  fail_mask=fail, unit="m", target="balance:com_over_support",
+                                  priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
+                                  detail={"support_points_min": int(min(n_pts)) if n else 0})
 
     tilt_max = th("balance", "bar_tilt_max_deg")
     tol = th("balance", "bar_path_tolerance_H") * ctx.H
