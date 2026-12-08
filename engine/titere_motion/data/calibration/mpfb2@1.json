@@ -1,0 +1,32 @@
+{
+  "calibration": "mpfb2@1",
+  "description": "One-time calibration of the canonical skeleton against the MPFB2 athletes (design section 5.1): the anthropometry fitted to the MPFB2 2.0.16 rig and skin of each subject, measured in Blender 5.3 by tools/mpfb2_measure.py. Opt-in: TITERE_CALIBRATION=mpfb2@1 makes the engine read the tables listed here instead of the defaults.",
+  "tables": {"anthropometry": "anthropometry_mpfb@1"},
+  "base_tables": {"anthropometry": "anthropometry@2"},
+  "measurements": {"male": "mpfb2_athlete.male.json", "female": "mpfb2_athlete.female.json"},
+  "gate": {
+    "joint_residual_max_m": {"value": 0.015, "basis": "policy", "note": "design sections 5.1 and 7: residual of every canonical joint against the MPFB2 rig's joint, the canonical skeleton standing in the MPFB2 rest pose (titere_motion.calibration.residual), at the profile's stature. This set takes the canonical joints from the rig, so the residual is zero by construction at every joint but the MTP line: passing it shows that the table copies the rig, not that the rig is anatomical (see anatomical_plausibility and the blocker anatomical_or_rig_joints)"},
+    "anatomical_plausibility": {
+      "rel_tol": 0.10,
+      "basis": "policy",
+      "quantities": ["hip_joint_separation", "shoulder_joint_separation", "thigh", "shank", "upper_arm", "forearm", "hand", "upper_arm_to_forearm", "hand_to_forearm"],
+      "reference": "the engine's anatomical skeleton: the default tables (anthropometry@2: de Leva 1996 segment lengths, the model's own ISB estimates of the hip and glenohumeral joint centre widths), same profile and stature",
+      "note": "a coarse screen so the calibration report is not only self-referential: each quantity of the calibrated skeleton (joint centre separations and segment lengths in fractions of stature, two length ratios) within +-10 % of the anatomical reference. Not population percentiles (no per-quantity standard deviation is verified); a value outside the band is atypical for an average reference adult, a value inside is not proof of anatomical correctness. titere_motion.calibration.residual.plausibility; the gate command exits 5 when it fails"}
+  },
+  "blockers": [
+    {"id": "anatomical_or_rig_joints", "status": "open", "owner": "owner",
+     "blocks": ["default_on", "f3_muscle_mapping"],
+     "note": "Design sections 2, 4 (option C over B) and 5.1 keep the anatomical ISB skeleton as the truth and MPFB2 as the calibrated skin. This set does the opposite: the canonical joints, segment lengths and widths are the rig's bone heads, so the residual gate passes by construction. With anatomical joints the gate fails: by 6.1 cm (male) and 8.0 cm (female) with the default tables, and by an estimated 2-3 cm after re-rigging MPFB2's bones. The rig-following skeleton fails the anatomical plausibility screen (male hip joint centres 22.4 cm apart, shoulder joint centres 42.0 cm, hands 30 % longer for their forearm; female forearm 3 cm shorter, hands 40 % longer for their forearm). The owner chooses: rig-following joints (this set) or anatomical joints with an MPFB2 re-rig or per-joint offsets. Until then the switch stays opt-in, and F3 must not map MyoFullBody moment arms onto these joint centres"},
+    {"id": "collision_proxies_not_fitted_to_skin", "status": "open", "owner": "engine",
+     "blocks": ["default_on", "f2_render_acceptance"],
+     "note": "T4 gap: the collision capsules are not refitted to the MPFB2 skin, which lies well outside them (male thigh: median skin distance 0.055 H from the capsule axis against a 0.038 H capsule radius, about 3 cm). The collision gate can pass while the rendered bar or leg interpenetrates (the bar through the knees). Next track: a per-capsule fit (axis offsets and a covering radius) against the measured skin, with an allow-list review"},
+    {"id": "example_deadlift_male_dynamics", "status": "open", "owner": "engine",
+     "blocks": ["default_on"],
+     "note": "with this set the public male deadlift example fails dynamics.residual_force (155 N, limit 80 N) and residual_moment (166 N m, limit 13.6 N m) mid-pull (frame 94); not investigated"}
+  ],
+  "commands": {
+    "measure": "Blender --background --factory-startup --threads 6 --python engine/tools/mpfb2_measure.py -- --subject male|female --out engine/titere_motion/data/calibration/mpfb2_athlete.<subject>.json",
+    "fit": "uv run python -m titere_motion.calibration fit [--check]",
+    "gate": "uv run python -m titere_motion.calibration gate"
+  }
+}

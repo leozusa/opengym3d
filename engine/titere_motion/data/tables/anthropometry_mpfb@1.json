@@ -1,0 +1,544 @@
+{
+  "calibration": {
+    "base_table": "anthropometry@2",
+    "measurements": {
+      "female": {
+        "file": "mpfb2_athlete.female.json",
+        "sha256": "adda92785c6384a9463f1843bc504a45fc5ab4e4f79f3ded56ce657239774f90"
+      },
+      "male": {
+        "file": "mpfb2_athlete.male.json",
+        "sha256": "f7bff8f7b373418934c98bfdea5dc0ed6a4509d84d93940e3c27877dcb772c10"
+      }
+    },
+    "name": "mpfb2@1",
+    "note": "trunk_rest_deg: the rest rotation (about the medio-lateral axis through the mid-hip, positive = the trunk turned backward) that brings the MPFB2 rest's shoulder joints over its hip joints; a retarget applies it to the MPFB2 rest",
+    "trunk_rest_deg": {
+      "female": 0.574,
+      "male": 3.122
+    }
+  },
+  "description": "Calibrated anthropometry of the canonical skeleton against the MPFB2 athletes (calibration mpfb2@1; design section 5.1), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.fit from the measurement files listed in 'calibration' and anthropometry@2, which it copies except: segment lengths (length_mm at the rows' reference stature) measured on the MPFB2 rig and skin; the trunk rows keep de Leva's proportions inside the measured mid-hip to cervical distance and the head row is the rest of the stature; masses, centres of mass and radii of gyration stay de Leva's on the new lengths; the geometry entries marked 'mpfb2' are measured; joint_pivots and sites are only in calibrated tables. Fractions of stature H.",
+  "geometry": {
+    "acromioclavicular": {
+      "above_shoulder_H": 0.02,
+      "basis": "own",
+      "note": "pivot of scapular upward rotation and winging"
+    },
+    "ankle_height_H": {
+      "basis": "own",
+      "female": 0.04097,
+      "male": 0.04101,
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1: rig ankle joint above the lowest skin point"
+    },
+    "description": "Placement of the joint centres in the standing anatomical pose. Vertical: ankle height, then the shank and thigh rows at their scaled lengths; the four trunk and head rows are stacked on the mid-hip and scaled by one common factor so that the vertex lands exactly at the stature (de Leva's trunk landmarks are not vertically aligned, so their lengths add up to slightly more or less than the standing distance). Fractions of stature H unless stated.",
+    "foot": {
+      "ankle_from_heel_FL": {
+        "female": 0.18984,
+        "male": 0.23518
+      },
+      "basis": "own",
+      "com_height_of_ankle": 0.35,
+      "heel_points": {
+        "from_heel_FL": 0.08,
+        "half_spread_FL": {
+          "female": 0.09781,
+          "male": 0.07186
+        }
+      },
+      "mt1_head": {
+        "from_heel_FL": {
+          "female": 0.78211,
+          "male": 0.78463
+        },
+        "lateral_FL": {
+          "female": -0.105,
+          "male": -0.11315
+        }
+      },
+      "mt5_head": {
+        "from_heel_FL": {
+          "female": 0.68626,
+          "male": 0.73553
+        },
+        "lateral_FL": {
+          "female": 0.20428,
+          "male": 0.12579
+        }
+      },
+      "mtp_from_heel_FL": {
+        "female": 0.73419,
+        "male": 0.76008
+      },
+      "note": "fractions of the foot length FL, measured from the heel; x positive laterally; measured on the MPFB2 athletes, calibration mpfb2@1 (values per sex): ankle and metatarsophalangeal joints of the rig, heel points and metatarsal heads at the edges of the skin's footprint (within 5 mm of the floor)"
+    },
+    "hand": {
+      "basis": "own",
+      "note": "fractions of the hand length (wrist joint centre to third metacarpale); palmar is the palm's normal; palm_center_palmar measured on the MPFB2 athletes, calibration mpfb2@1 (per sex): the palmar skin's distance from the wrist-to-third-knuckle axis",
+      "palm_center_distal": 0.55,
+      "palm_center_palmar": {
+        "female": 0.23287,
+        "male": 0.19815
+      },
+      "palm_patch_half_length": 0.25,
+      "palm_patch_half_width": 0.3
+    },
+    "hip_half_width_H": {
+      "basis": "own",
+      "female": 0.05745,
+      "male": 0.06258,
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1: rig hip joints"
+    },
+    "joint_pivots": {
+      "basis": "own",
+      "cervical": {
+        "female": [
+          0.0,
+          0.01423,
+          0.0
+        ],
+        "male": [
+          0.0,
+          0.00695,
+          0.0
+        ]
+      },
+      "lumbar": {
+        "female": [
+          0.0,
+          0.01225,
+          0.0
+        ],
+        "male": [
+          0.0,
+          0.01255,
+          0.0
+        ]
+      },
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1. Where the spine's joints turn: offsets (lateral, posterior, up) in H from the joint's landmark (lumbar: omphalion level, thoracic: xiphion level, cervical: the cervical joint), the rig's spine at that height. Only calibrated tables have this block; without it every joint turns at its landmark.",
+      "thoracic": {
+        "female": [
+          0.0,
+          0.00512,
+          0.0
+        ],
+        "male": [
+          0.0,
+          0.03383,
+          0.0
+        ]
+      }
+    },
+    "mass_split": {
+      "basis": "own",
+      "foot": {
+        "calcaneus": 0.85,
+        "talus": 0.05,
+        "toes": 0.1
+      },
+      "note": "segments the table does not separate; fractions of the row's mass, centre of mass of the row preserved",
+      "upper_trunk": {
+        "scapula_each": 0.05,
+        "thorax": 0.9
+      }
+    },
+    "shoulder_below_cervicale_H": {
+      "basis": "own",
+      "female": 0.05373,
+      "male": 0.0591,
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1: rig shoulder joints below the rig's lowest neck joint"
+    },
+    "shoulder_half_width_H": {
+      "basis": "own",
+      "female": 0.09765,
+      "male": 0.1174,
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1: rig shoulder joints"
+    },
+    "sites": {
+      "basis": "own",
+      "note": "measured on the MPFB2 athletes, calibration mpfb2@1. Contact sites a body lies on, at the skin: the most posterior skin within the site's patch (sacrum: |x| < 0.03 H, from the mid-hip to 0.05 H above; upper back: |x| < 0.05 H, +-0.04 H about the site's height), and for the occiput the most posterior point of the skull, its height as a fraction of the cervical joint to vertex distance. Only calibrated tables have this block; without it the model's own estimates apply (sacrum 0.06 H behind and 0.025 H above the mid-hip, upper back 0.065 H, occiput 0.045 H behind at 0.45).",
+      "occiput": {
+        "from_cervicale": {
+          "female": 0.71642,
+          "male": 0.70013
+        },
+        "posterior_H": {
+          "female": 0.04238,
+          "male": 0.04752
+        }
+      },
+      "sacrum": {
+        "above_midh_H": {
+          "female": 0.025,
+          "male": 0.025
+        },
+        "posterior_H": {
+          "female": 0.06449,
+          "male": 0.04615
+        }
+      },
+      "upper_back": {
+        "posterior_H": {
+          "female": 0.05431,
+          "male": 0.06122
+        }
+      },
+      "upper_back_bar": {
+        "above_shoulder_H": 0.015,
+        "behind_shoulder_H": {
+          "female": 0.05125,
+          "male": 0.04913
+        },
+        "half_x_H": 0.05,
+        "note": "where a barbell rests on the upper back (replaces model_geometry contact_patches.upper_back_bar): two points at +-half_x_H, above_shoulder_H above the shoulder joints and behind them at the skin (the most posterior skin in the measurement's 1 cm column holding that |x|, within 0.004 H of that height)"
+      }
+    },
+    "sternoclavicular": {
+      "above_shoulder_H": {
+        "female": 0.00988,
+        "male": 0.01647
+      },
+      "anterior_H": {
+        "female": 0.00064,
+        "male": 0.00223
+      },
+      "basis": "own",
+      "lateral_H": {
+        "female": 0.01496,
+        "male": 0.01323
+      },
+      "note": "pivot of the clavicle-lever scapula (see the model README); measured on the MPFB2 athletes, calibration mpfb2@1: rig clavicle joint (values per sex)"
+    },
+    "thigh_to_shank": {
+      "basis": "own",
+      "female": null,
+      "male": null,
+      "note": "null: the thigh and shank rows carry the measured lengths"
+    }
+  },
+  "profiles": {
+    "female": {
+      "basis": "policy",
+      "mass_kg": 63.0,
+      "note": "the project owner's athletic reference profile (2026-12-08). Stature as the youngest female group of Harbo et al. 2012; the mass is the owner's (that group's mean was 59 kg, version 1). Segment masses are the de Leva fractions of this mass",
+      "stature_m": 1.68
+    },
+    "male": {
+      "basis": "policy",
+      "mass_kg": 80.0,
+      "note": "the project owner's athletic reference profile (2026-12-08). The stature stays the mean of the youngest male group of Harbo et al. 2012 (the population of the joint_torque_capacity table); the mass is the owner's (that group's mean was 74 kg, version 1). Segment masses are the de Leva fractions of this mass",
+      "stature_m": 1.79
+    }
+  },
+  "reference_subjects": {
+    "female": {
+      "mass_kg": 61.9,
+      "source": [
+        "de Leva 1996"
+      ],
+      "stature_m": 1.735
+    },
+    "male": {
+      "mass_kg": 73.0,
+      "source": [
+        "de Leva 1996"
+      ],
+      "stature_m": 1.741
+    }
+  },
+  "references": {
+    "Harbo et al. 2012": "Harbo T, Brincks J, Andersen H. Maximal isokinetic and isometric muscle strength of major muscle groups related to age, body mass, height, and sex in 178 healthy subjects. Eur J Appl Physiol 112(1):267-275, 2012. doi:10.1007/s00421-011-1975-3",
+    "de Leva 1996": "de Leva P. Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters. J Biomech 29(9):1223-1230, 1996. doi:10.1016/0021-9290(95)00178-6"
+  },
+  "segments": {
+    "foot": {
+      "female": {
+        "com_pct": 40.14,
+        "length_mm": 222.26,
+        "mass_pct": 1.29,
+        "r_longitudinal_pct": 13.9,
+        "r_sagittal_pct": 29.9,
+        "r_transverse_pct": 27.9
+      },
+      "landmarks": [
+        "HEEL",
+        "TTIP"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 44.15,
+        "length_mm": 257.44,
+        "mass_pct": 1.37,
+        "r_longitudinal_pct": 12.4,
+        "r_sagittal_pct": 25.7,
+        "r_transverse_pct": 24.5
+      },
+      "model_segment": "talus+calcaneus+toes",
+      "note": "printed as not adjusted (taken from Zatsiorsky et al.); split over talus, calcaneus and toes by mass_split, keeping the foot's centre of mass",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "forearm": {
+      "female": {
+        "com_pct": 45.59,
+        "length_mm": 233.47,
+        "mass_pct": 1.38,
+        "r_longitudinal_pct": 9.4,
+        "r_sagittal_pct": 26.1,
+        "r_transverse_pct": 25.7
+      },
+      "landmarks": [
+        "EJC",
+        "WJC"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 45.74,
+        "length_mm": 268.78,
+        "mass_pct": 1.62,
+        "r_longitudinal_pct": 12.1,
+        "r_sagittal_pct": 27.6,
+        "r_transverse_pct": 26.5
+      },
+      "model_segment": "ulna+radius",
+      "note": "split equally between the ulna and radius bodies, same centre of mass",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "hand": {
+      "female": {
+        "com_pct": 74.74,
+        "length_mm": 96.39,
+        "mass_pct": 0.56,
+        "r_longitudinal_pct": 33.5,
+        "r_sagittal_pct": 53.1,
+        "r_transverse_pct": 45.4
+      },
+      "landmarks": [
+        "WJC",
+        "MET3"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 79.0,
+        "length_mm": 113.08,
+        "mass_pct": 0.61,
+        "r_longitudinal_pct": 40.1,
+        "r_sagittal_pct": 62.8,
+        "r_transverse_pct": 51.3
+      },
+      "model_segment": "hand",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "head": {
+      "female": {
+        "com_pct": 48.41,
+        "length_mm": 263.2,
+        "mass_pct": 6.68,
+        "r_longitudinal_pct": 26.1,
+        "r_sagittal_pct": 27.1,
+        "r_transverse_pct": 29.5
+      },
+      "landmarks": [
+        "VERT",
+        "CERV"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 50.02,
+        "length_mm": 240.88,
+        "mass_pct": 6.94,
+        "r_longitudinal_pct": 26.1,
+        "r_sagittal_pct": 30.3,
+        "r_transverse_pct": 31.5
+      },
+      "model_segment": "head",
+      "note": "head and neck, vertex to cervicale (alternative endpoints row)",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "lower_trunk": {
+      "female": {
+        "com_pct": 49.2,
+        "length_mm": 167.05,
+        "mass_pct": 12.47,
+        "r_longitudinal_pct": 44.4,
+        "r_sagittal_pct": 43.3,
+        "r_transverse_pct": 40.2
+      },
+      "landmarks": [
+        "OMPH",
+        "MIDH"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 61.15,
+        "length_mm": 134.96,
+        "mass_pct": 11.17,
+        "r_longitudinal_pct": 58.7,
+        "r_sagittal_pct": 61.5,
+        "r_transverse_pct": 55.1
+      },
+      "model_segment": "pelvis",
+      "note": "omphalion to mid-hip; the three trunk rows add up to cervicale to mid-hip",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "middle_trunk": {
+      "female": {
+        "com_pct": 45.12,
+        "length_mm": 188.96,
+        "mass_pct": 14.65,
+        "r_longitudinal_pct": 41.5,
+        "r_sagittal_pct": 43.3,
+        "r_transverse_pct": 35.4
+      },
+      "landmarks": [
+        "XYPH",
+        "OMPH"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 45.02,
+        "length_mm": 199.62,
+        "mass_pct": 16.33,
+        "r_longitudinal_pct": 46.8,
+        "r_sagittal_pct": 48.2,
+        "r_transverse_pct": 38.3
+      },
+      "model_segment": "lumbar",
+      "note": "xiphion to omphalion; printed as not adjusted (taken from Zatsiorsky et al.)",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "shank": {
+      "female": {
+        "com_pct": 43.52,
+        "length_mm": 437.4,
+        "mass_pct": 4.81,
+        "r_longitudinal_pct": 9.2,
+        "r_sagittal_pct": 26.7,
+        "r_transverse_pct": 26.3
+      },
+      "landmarks": [
+        "KJC",
+        "AJC"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 43.95,
+        "length_mm": 445.77,
+        "mass_pct": 4.33,
+        "r_longitudinal_pct": 10.2,
+        "r_sagittal_pct": 25.1,
+        "r_transverse_pct": 24.6
+      },
+      "model_segment": "tibia",
+      "note": "knee to ankle joint centre (alternative endpoints row)",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "thigh": {
+      "female": {
+        "com_pct": 36.12,
+        "length_mm": 397.45,
+        "mass_pct": 14.78,
+        "r_longitudinal_pct": 16.2,
+        "r_sagittal_pct": 36.9,
+        "r_transverse_pct": 36.4
+      },
+      "landmarks": [
+        "HJC",
+        "KJC"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 40.95,
+        "length_mm": 424.12,
+        "mass_pct": 14.16,
+        "r_longitudinal_pct": 14.9,
+        "r_sagittal_pct": 32.9,
+        "r_transverse_pct": 32.9
+      },
+      "model_segment": "femur",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "upper_arm": {
+      "female": {
+        "com_pct": 57.54,
+        "length_mm": 253.68,
+        "mass_pct": 2.55,
+        "r_longitudinal_pct": 14.8,
+        "r_sagittal_pct": 27.8,
+        "r_transverse_pct": 26.0
+      },
+      "landmarks": [
+        "SJC",
+        "EJC"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 57.72,
+        "length_mm": 255.29,
+        "mass_pct": 2.71,
+        "r_longitudinal_pct": 15.8,
+        "r_sagittal_pct": 28.5,
+        "r_transverse_pct": 26.9
+      },
+      "model_segment": "humerus",
+      "source": [
+        "de Leva 1996"
+      ]
+    },
+    "upper_trunk": {
+      "female": {
+        "com_pct": 50.5,
+        "length_mm": 209.85,
+        "mass_pct": 15.45,
+        "r_longitudinal_pct": 44.9,
+        "r_sagittal_pct": 46.6,
+        "r_transverse_pct": 31.4
+      },
+      "landmarks": [
+        "CERV",
+        "XYPH"
+      ],
+      "length_basis": "own",
+      "length_note": "length measured on the MPFB2 athletes (calibration), scaled to the reference stature; the other values are the source's",
+      "male": {
+        "com_pct": 50.66,
+        "length_mm": 224.26,
+        "mass_pct": 15.96,
+        "r_longitudinal_pct": 46.5,
+        "r_sagittal_pct": 50.5,
+        "r_transverse_pct": 32.0
+      },
+      "model_segment": "thorax",
+      "note": "cervicale to xiphion (alternative endpoints row)",
+      "source": [
+        "de Leva 1996"
+      ]
+    }
+  },
+  "table": "anthropometry_mpfb",
+  "version": 1
+}

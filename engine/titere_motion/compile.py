@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from pathlib import Path
 
 from titere_motion import paths, report, resolve
@@ -99,6 +100,13 @@ def tempo_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
     return CompileResult(slug, profile, None, None, inf, EXIT_INFEASIBLE, files, message=str(err))
 
 
+def measured_report(measured: dict) -> dict:
+    """The keyposes' measured target values for the QA report, rounded; a measure undefined at a
+    keypose (NaN: the plane of elevation with the arm below 20 deg) is not listed."""
+    return {kp: {k: round(v, 6) for k, v in sorted(m.items()) if math.isfinite(v)}
+            for kp, m in sorted(measured.items())}
+
+
 def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     from titere_motion.solver import compile_resolved as solve
     from titere_motion.solver.timing import TempoInfeasible
@@ -111,7 +119,7 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
         "items": sol.items,
         "unused_params": sol.diagnostics.get("unused_params", []),
         "descriptive_params": sol.diagnostics.get("descriptive_params", []),
-        "measured": {kp: {k: round(v, 6) for k, v in sorted(m.items())} for kp, m in sorted(sol.measured.items())},
+        "measured": measured_report(sol.measured),
         "anchors": {k: [[round(float(x), 6) for x in row] for row in (v.reshape(-1, 3))]
                     for k, v in sorted(sol.anchors.items())},
     }

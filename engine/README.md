@@ -251,6 +251,87 @@ git submodule update --init --checkout engine/private
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
 
+## Calibration against MPFB2 (F2, opt-in)
+
+Design section 5.1: the canonical skeleton is calibrated once per sex against the MPFB2 humans
+the renderer skins, and every canonical joint must lie within 1.5 cm of the MPFB2 rig's joint.
+The calibration is a table set, off by default:
+
+```sh
+TITERE_CALIBRATION=mpfb2@1 uv run python -m titere_motion compile example_bench_press --profile male --out /tmp/out
+uv run python -m titere_motion.calibration gate          # residuals before / after, plausibility; exit 3 / 5
+uv run python -m titere_motion.calibration fit --check   # the committed table from the committed measurements
+```
+
+* **Switch** (`calibration/switch.py`): `TITERE_CALIBRATION` unset, empty or `none` reads the
+  default tables, byte for byte (the compiled motions and QA reports of the private specs
+  recompile identically). `mpfb2@1` (or `mpfb2`, its latest version) makes every
+  `tables.load("anthropometry")` return `anthropometry_mpfb@1`; an unknown value is an error. The
+  table's identity (`anthropometry_mpfb@1:<sha256>`) enters the compiler identity, so every motion
+  key changes with the switch, and the QA report's model block names the table. The model caches
+  are keyed by the switch. A compiled motion records the set it was compiled under
+  (`"calibration": "mpfb2@1"`, written only when the switch is on, so default outputs keep their
+  bytes), and the gates refuse to judge it on a model built under another set
+  (`CalibrationMismatch`; `check` prints the error and exits 1): a calibrated motion checked with
+  the switch off would otherwise get a verdict on the wrong skeleton (the palm 5 cm off the bar, the
+  sacrum off the pad). A calibrated QA report carries a `calibration` block with the set and its
+  open blockers, and its summary prints them.
+* **Measurement** (`tools/mpfb2_measure.py`, run inside Blender with the MPFB2 add-on; not a
+  test):
+
+  ```sh
+  Blender --background --factory-startup --threads 6 --python engine/tools/mpfb2_measure.py -- \
+      --subject male --out engine/titere_motion/data/calibration/mpfb2_athlete.male.json
+  ```
+
+  builds the athlete (MPFB2 2.0.16 base mesh, the subject's macros, default rig, helper geometry
+  removed, one level of subdivision as rendered) and writes `titere.mpfb2-measurement/1` JSON: the
+  rig joints (bone heads), the spine and neck joints, the skin's posterior height map, the foot's
+  footprint and the palm's depth (`calibration/landmarks.py`, numpy only). Same Blender, MPFB2 and
+  macros, same bytes. Own measurement data of CC0 assets.
+* **Fit** (`calibration/fit.py`): the trunk of the MPFB2 rest is turned about the mid-hip until its
+  shoulder joints are over its hip joints (the canonical rest; male 3.1 deg, female 0.6 deg, recorded
+  as `calibration.trunk_rest_deg` for the retarget); limbs are compared by length (MPFB2's rest is an
+  A-pose). Segment lengths, the trunk's mid-hip to cervical distance, hip and shoulder widths, the
+  shoulder below the neck, the ankle height, the sternoclavicular joint, the foot's support points
+  and the palm's depth come from the rig and skin; de Leva's masses, centres of mass and radii of
+  gyration stay, on the new lengths. Two blocks only a calibrated table has: `joint_pivots` (the
+  lumbar, thoracic and cervical joints turn where the rig's spine is, behind the trunk axis; the
+  geometry gate measures bone lengths between joint centres, which equal the body origins without
+  them) and `sites` (sacrum, upper back, occiput and the bar patch on the upper back, at the skin).
+* **Residual gate** (`calibration/residual.py`): the canonical skeleton stands in the MPFB2 rest
+  pose (shared mid-hip, rigid trunk, limbs along MPFB2's segments, the foot turned to its heading,
+  the lumbar and thoracic pivots against the rig's spine polyline); limit 1.5 cm at the profile's
+  stature. Default tables: worst 6.1 cm (male, thoracic pivot) and 8.0 cm (female,
+  sternoclavicular joint), FAIL; `mpfb2@1`: worst 1.4 cm (male) and 0.5 cm (female, both the MTP
+  joint, which the canonical foot keeps on its midline), PASS.
+* **What that PASS shows, and what it does not.** `mpfb2@1` takes the canonical joint positions,
+  segment lengths and widths from the rig's bone heads, so the residual is zero by construction at
+  every joint but the MTP line and the bound equals the residual. The PASS shows that the table
+  copies the rig, not that the rig matches an anatomical skeleton. With anatomical joints the gate
+  fails: by 6.1 / 8.0 cm with the default tables, and by an estimated 2-3 cm after re-rigging
+  MPFB2's bones. The design (sections 2, 4 and 5.1) keeps the anatomical ISB skeleton as the truth,
+  so which of the two the canonical skeleton follows is an open decision (set blocker
+  `anatomical_or_rig_joints`).
+* **Anatomical plausibility** (`residual.plausibility`, `anatomical_plausibility` in the set's
+  manifest): the calibrated skeleton's hip and glenohumeral joint centre separations, thigh,
+  shank, upper arm, forearm and hand lengths (fractions of stature) and the upper-arm-to-forearm
+  and hand-to-forearm ratios, each within +-10 % (policy, a coarse screen, not population
+  percentiles) of the engine's anatomical skeleton (the default tables). `mpfb2@1` fails it. Male:
+  hip joint centres 22.4 cm apart (+25 %), shoulder joint centres 42.0 cm (+17 %), hand +31 %
+  (upper arm -9 %). Female: forearm -12 %, hand +24 %, hand to forearm +40 %. The `gate` command
+  prints both checks and exits 5 when the residual gate passes but the plausibility screen fails.
+* **Open blockers** (`blockers` in the set's manifest, `switch.open_blockers`): the switch stays
+  opt-in, and the listed phases wait, until each is resolved.
+  `anatomical_or_rig_joints` (owner: rig-following joints as now, or anatomical joints with an
+  MPFB2 re-rig or offsets) blocks turning the default on and the F3 muscle mapping (MyoFullBody
+  moment arms must not be mapped onto non-anatomical joint centres).
+  `collision_proxies_not_fitted_to_skin` (T4) blocks the default and the F2 render acceptance:
+  the capsules are not refitted, and the rendered skin lies well outside them (male thigh: median
+  skin distance 0.055 H from the axis against a 0.038 H capsule, about 3 cm), so the collision gate
+  can pass while the rendered bar or leg interpenetrates. Next track: a per-capsule fit against the
+  measured skin with an allow-list review. `example_deadlift_male_dynamics` blocks the default.
+
 ## Compiled motion (`titere.compiled/1`)
 
 The solver's output and the gates' input: one rep for one profile.
@@ -268,14 +349,17 @@ The solver's output and the gates' input: one rep for one profile.
               {"site": "palm_center.L", "on": "prop.bar.shaft", "lock": "full", "frames": [[0, 90]]}],
  "phases": [{"name": "hold", "keypose": "top", "frames": [0, 0]},
             {"name": "to", "keypose": "bottom", "frames": [1, 45]}],
- "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}}}
+ "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}},
+ "calibration": "mpfb2@1"}
 ```
 
 The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
 `prop.<name>.<part>`. Frame ranges are inclusive; a keypose's frames are its
 `hold` phases and the last frame of each `to` phase. `targets` (optional, written
 by the compiler) are the spec's keypose targets in the measure's unit (`deg` or
-`H`; `m` or `deg` for a prop), judged by the `targets` gate. `motion.save()` writes
+`H`; `m` or `deg` for a prop), judged by the `targets` gate. `calibration` (only
+when the calibration switch was on at the compile) names the set whose skeleton the
+motion was solved on; the gates judge it only on a model of the same set. `motion.save()` writes
 canonical JSON (equal motions, equal bytes); `motion.load()` validates shapes,
 the 45 DOFs, unit quaternions, contact ranges and surfaces.
 `titere_motion.motion.compose` builds motions by hand (feet anchoring, bar between

@@ -22,6 +22,24 @@ VALGUS_MIN_PROJECTION = 0.5
 SDF_STEP = 1.0e-6
 
 
+def check_calibration(motion: CompiledMotion, model: Model) -> None:
+    """A motion is judged only on the skeleton it was compiled on (T4): its calibration set and
+    the model's must be the same (None: the default tables). Raises CalibrationMismatch."""
+    from titere_motion.calibration.switch import ENV
+    from titere_motion.errors import CalibrationMismatch
+    want, have = motion.calibration, getattr(model, "calibration", None)
+    if want == have:
+        return
+    name = motion.slug or "the motion"
+
+    def label(c):
+        return f"calibration set {c!r}" if c is not None else "the default tables (no calibration)"
+
+    fix = f"{ENV}={want}" if want is not None else f"{ENV} unset"
+    raise CalibrationMismatch(f"{name} [{motion.profile}] was compiled with {label(want)} but the model is built "
+                              f"with {label(have)}; judge it with {fix}, or recompile it")
+
+
 def _plane_min():
     from titere_motion.gates.common import th
     return th("rom", "shoulder_plane_min_elevation_deg")
@@ -59,6 +77,7 @@ class Context:
     def __init__(self, motion: CompiledMotion, model: Model | None = None):
         self.motion = motion
         self.model = build_model(motion.profile, motion.props) if model is None else model
+        check_calibration(motion, self.model)
         m = self.model.mj
         n = motion.n
         self.H = self.model.profile.stature_m
