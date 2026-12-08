@@ -30,6 +30,14 @@ rest is an A-pose): limbs are compared by length.
 
 Pure function of (measurement, base table): ``table_bytes`` is what ``fit --check`` compares
 with the committed table.
+
+Rig-following, not anatomical. The design keeps the anatomical ISB skeleton as the truth and
+MPFB2 as the calibrated skin (sections 2, 4 and 5.1); this fit does the opposite: the canonical
+joints are the rig's bone heads. The residual gate (``residual``) then passes by construction,
+and the calibrated skeleton inherits the rig's non-anatomical joints (male hip joint centres
+22.4 cm apart, shoulder joint centres 42.0 cm; long hands), which ``residual.plausibility``
+reports. Which of the two the canonical skeleton follows is an open decision of the owner (the
+set's blocker ``anatomical_or_rig_joints``); until then the set stays opt-in.
 """
 
 from __future__ import annotations

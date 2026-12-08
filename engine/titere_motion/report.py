@@ -4,6 +4,10 @@ INFEASIBLE report (schema titere.infeasible/1) the F1b solver consumes.
 Verdict: FAIL if any check fails, else WARN if any check warns (technique windows, torque
 above the population mean: for the physiotherapist), else PASS. `qa_green` is true when
 nothing fails (design 7.1: draft -> qa_green is automatic when every hard gate passes).
+
+A motion is judged on the skeleton it was compiled on: the gates' context refuses a model built
+under another calibration set (``CalibrationMismatch``). A calibrated report carries a
+``calibration`` block (the set and its open blockers); a default-table report has none.
 """
 
 from __future__ import annotations
@@ -39,8 +43,19 @@ def evaluate(motion: CompiledMotion, gates=None, model=None) -> dict:
         "qa_green": status != FAIL,
         "gates": {g: results[g] for g in names},
     }
+    if ctx.model.calibration is not None:
+        rep["calibration"] = calibration_block(ctx.model.calibration)
     rep["infeasible"] = infeasible(rep)
     return rep
+
+
+def calibration_block(set_id: str) -> dict:
+    """The calibration set a calibrated motion was judged under and the set's open blockers
+    (id and what each blocks): a calibrated verdict is read with them in mind. Absent from the
+    reports of default-table motions, whose bytes do not change."""
+    from titere_motion.calibration import switch
+    return {"set": set_id, "open_blockers": [{"id": b["id"], "blocks": sorted(b.get("blocks", []))}
+                                             for b in switch.open_blockers(set_id)]}
 
 
 def infeasible(rep: dict) -> dict:
@@ -96,6 +111,10 @@ def summary(rep: dict) -> str:
             frames = ", ".join(f"{a}-{b}" if a != b else f"{a}" for a, b in where[:4])
             lines.append(f"  {c['status']} {g}.{name}: worst {c['worst']} {c['unit']} at frame {c['worst_frame']}"
                          + (f" (frames {frames})" if frames else ""))
+    cal = rep.get("calibration")
+    if cal is not None:
+        blk = "; ".join(f"{b['id']} (blocks {', '.join(b['blocks'])})" for b in cal["open_blockers"]) or "none"
+        lines.append(f"  calibration {cal['set']}: open blockers: {blk}")
     inf = rep["infeasible"]
     if inf["status"] == "INFEASIBLE":
         lines.append(f"  INFEASIBLE: {len(inf['items'])} item(s); first {inf['items'][0]['priority']} "

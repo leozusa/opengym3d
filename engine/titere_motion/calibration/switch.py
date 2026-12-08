@@ -10,7 +10,12 @@ the solver, the gates and the motion key (through the tables' identity) all see 
 calibrated skeleton. An unknown value is an error, never a silent default.
 
 The switch is read on every lookup, and every cache keyed by a profile is keyed by
-``active()`` too, so changing it inside a process (tests) is safe.
+``active()`` too, so changing it inside a process (tests) is safe. A model records the set it
+was built under (``Model.calibration``), a compiled motion the set it was compiled under, and
+the gates refuse a motion on a model of another set (``errors.CalibrationMismatch``).
+
+A set's manifest lists its open blockers (``open_blockers``): what must be resolved before the
+set may become the default or feed a later phase.
 """
 
 from __future__ import annotations
@@ -77,3 +82,10 @@ def redirect(table: str) -> tuple[str, int] | None:
         return None
     name, _, ver = ref.partition("@")
     return name, int(ver)
+
+
+def open_blockers(set_id: str) -> list[dict]:
+    """The set's open blockers (``blockers`` in its manifest, status ``open``): what must be
+    resolved before the set may become the default or feed a later phase. Each names what it
+    blocks (``default_on``, ``f2_render_acceptance``, ``f3_muscle_mapping``, ...)."""
+    return [dict(b) for b in manifest(set_id).get("blockers", []) if b.get("status") == "open"]

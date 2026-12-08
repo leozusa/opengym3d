@@ -18,6 +18,12 @@ canonical skeleton stands in the MPFB2 rest pose, which is what a rest-aware ret
 ``bound_m`` adds the absolute differences along each chain instead: no pose of the limb can
 make the residual larger. The gate (``joint_residual_max_m``, 1.5 cm, design 5.1) applies to
 the residual; distances are at the profile's stature.
+
+A table that copies the rig's joints passes that gate by construction (residual zero at every
+copied joint), whatever the rig's anatomy. ``plausibility`` is the check that is not
+self-referential: the calibrated skeleton's joint centre separations, segment lengths and two
+length ratios against the engine's anatomical skeleton (the default tables), within a policy
+band (``anatomical_plausibility`` in the set's manifest).
 """
 
 from __future__ import annotations
@@ -115,6 +121,43 @@ def lengths(model, sub: Subject) -> dict:
         lc, lm = float(np.linalg.norm(c[b] - c[a])), float(np.linalg.norm(m[b] - m[a]))
         out[k] = {"canonical_H": lc, "mpfb_H": lm, "ratio": lc / lm}
     return out
+
+
+PLAUSIBILITY = ("hip_joint_separation", "shoulder_joint_separation", "thigh", "shank", "upper_arm", "forearm",
+                "hand", "upper_arm_to_forearm", "hand_to_forearm")
+
+
+def proportions(model) -> dict:
+    """The quantities of the anatomical plausibility screen: joint centre separations and
+    segment lengths (fractions of stature) and two length ratios, at the model's rest."""
+    c = canonical_points(model)
+    L = lambda a, b: float(np.linalg.norm(c[b] - c[a]))  # noqa: E731
+    out = {"hip_joint_separation": 2.0 * abs(float(c["hjc"][0] - c["midh"][0])),
+           "shoulder_joint_separation": 2.0 * abs(float(c["sjc"][0] - c["midh"][0])),
+           "thigh": L("hjc", "kjc"), "shank": L("kjc", "ajc"), "upper_arm": L("sjc", "ejc"),
+           "forearm": L("ejc", "wjc"), "hand": L("wjc", "met3")}
+    out["upper_arm_to_forearm"] = out["upper_arm"] / out["forearm"]
+    out["hand_to_forearm"] = out["hand"] / out["forearm"]
+    return out
+
+
+def plausibility(model, reference, rel_tol: float) -> dict:
+    """Anatomical plausibility of a (calibrated) skeleton: each quantity of ``proportions``
+    within ``rel_tol`` of the same quantity of the anatomical ``reference`` model (the default
+    tables). Lengths are reported in m at the model's stature as well (``value_m``)."""
+    H = model.profile.stature_m
+    p, r = proportions(model), proportions(reference)
+    q = {}
+    for k in PLAUSIBILITY:
+        dev = p[k] / r[k] - 1.0
+        row = {"value": p[k], "reference": r[k], "rel_dev": dev,
+               "verdict": "PASS" if abs(dev) <= rel_tol else "FAIL"}
+        if not k.endswith("_to_forearm"):
+            row["value_m"], row["reference_m"] = p[k] * H, r[k] * H
+        q[k] = row
+    worst = max(q, key=lambda k: abs(q[k]["rel_dev"]))
+    return {"rel_tol": rel_tol, "quantities": q, "worst": worst, "worst_rel_dev": q[worst]["rel_dev"],
+            "verdict": "PASS" if all(v["verdict"] == "PASS" for v in q.values()) else "FAIL"}
 
 
 def gate(res: dict, limit_m: float) -> dict:
