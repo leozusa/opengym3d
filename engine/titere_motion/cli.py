@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|golden ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden ..."""
 
 import argparse
 import json
@@ -93,6 +93,13 @@ def cmd_golden(args) -> int:
     return 0 if d["pass"] else 3
 
 
+def cmd_compile(args) -> int:
+    from titere_motion import compile as compile_mod
+    res = compile_mod.compile_target(args.target, args.profile, args.specs_dir, args.out or ".")
+    sys.stdout.write(compile_mod.summary(res))
+    return res.exit_code
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="titere_motion", description="titere.motion/1 specs")
     ap.add_argument("--version", action="version", version=__version__)
@@ -115,11 +122,18 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="run the QA gates on a compiled motion (exit 2 when not qa_green)")
     c.add_argument("motion")
     c.add_argument("--gate", action="append", choices=("contact", "rom", "geometry", "balance", "collision",
-                                                         "dynamics"), help="only these gates (repeatable)")
+                                                         "dynamics", "targets"), help="only these gates (repeatable)")
     c.add_argument("--out", help="write the JSON report here")
     c.add_argument("--infeasible", help="write the INFEASIBLE report here")
     c.add_argument("--json", action="store_true", help="print the JSON report instead of the summary")
     c.set_defaults(func=cmd_check)
+    cp = sub.add_parser("compile", help="solve a spec for a profile and judge it (exit 0 qa_green, 2 not green, "
+                                        "4 INFEASIBLE)")
+    cp.add_argument("target", help="spec slug, or a path to a spec file")
+    cp.add_argument("--profile", required=True, choices=("male", "female"))
+    cp.add_argument("--specs-dir", help=f"private spec root (default: ${paths.ENV}, then engine/private)")
+    cp.add_argument("--out", help="output directory (default: the current directory)")
+    cp.set_defaults(func=cmd_compile)
     g = sub.add_parser("golden", help="save or diff golden curves (exit 3 on a diff beyond tolerance)")
     g.add_argument("action", choices=("save", "diff"))
     g.add_argument("motion")

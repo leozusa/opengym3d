@@ -1,0 +1,56 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_lean",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: a rigid forward lean of the whole body (shins 20 deg and trunk at least 15 deg ahead of vertical, knees, hips and lower back straight). The centre of mass would leave the feet, so balance (P2) wins and the lean (P3 targets) is reported INFEASIBLE.",
+  "muscles": {
+    "primary": [
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 1.0,
+      "unit": "s"
+    }
+  },
+  "keyposes": {
+    "lean": {
+      "targets": {
+        "shin_incl": {
+          "min": 20
+        },
+        "trunk_incl": {
+          "min": 15
+        },
+        "knee_flex": {
+          "max": 5
+        },
+        "hip_flex": {
+          "min": -5,
+          "max": 5
+        },
+        "lumbar_flex": {
+          "min": -5,
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "lean",
+      "dur": 1.0
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "designed to fail (F1b acceptance)"
+    ]
+  }
+}

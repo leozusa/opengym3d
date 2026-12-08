@@ -1,0 +1,257 @@
+"""A resolved spec turned into what the solver needs for one profile: the model's props, the
+contacts and where the first keypose places them, the targets of every keypose in solver
+units, the timing.
+
+Units: degree measures stay in degrees here (the tasks use radians), measures in H become
+metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params:
+
+    stance_width            hip_width   distance between the sole centres (feet parallel)
+    hand_half_width         shoulder_half  palm centre to the midline, palms on a support
+    hands_forward_of_origin H           palm centres ahead (-Y) of the world origin
+    foot_half_width         H           toe tip (or sole centre) to the midline
+    grip.half_width         shoulder_half  palm centre to the bar centre along the bar
+
+A param the solver does not use is listed in ``unused_params`` (reported, never silent).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import numpy as np
+
+from titere_motion import skeleton
+from titere_motion.model import build_model
+from titere_motion.solver import timing as timing_mod
+
+
+
+class ProblemError(ValueError):
+    """The spec uses something the solver cannot compile yet."""
+
+
+@dataclasses.dataclass
+class Target:
+    name: str                # measure (with .L/.R) or prop.<p>.<axis>
+    unit: str                # deg | m
+    v: float | None = None
+    w: float | None = None
+    lo: float | None = None
+    hi: float | None = None
+
+    @property
+    def hard(self) -> bool:
+        """A bound, or a value without a weight below 1."""
+        return self.v is None or self.w is None or self.w >= 1.0
+
+    def as_dict(self) -> dict:
+        out = {"unit": self.unit}
+        for k, v in (("v", self.v), ("w", self.w), ("min", self.lo), ("max", self.hi)):
+            if v is not None:
+                out[k] = v
+        return out
+
+
+@dataclasses.dataclass
+class ContactSpec:
+    site: str
+    on: str
+    lock: str
+    orient: dict
+
+    @property
+    def prop(self) -> str | None:
+        return self.on.split(".")[1] if self.on.startswith("prop.") else None
+
+
+@dataclasses.dataclass
+class Problem:
+    slug: str
+    profile: str
+    model: object
+    timing: object
+    families: list
+    posture: str | None
+    symmetric: bool
+    props: dict                       # model prop configs
+    static_poses: dict                # prop -> (pos, quat) for static props
+    contacts: list                    # ContactSpec
+    placement: dict                   # site -> {"x": m, "y": m}
+    grip_half_width_m: float | None
+    keyposes: dict                    # kp -> {name: Target}
+    bar_path: dict | None
+    balance: dict | None
+    residuals: dict
+    unused_params: list
+    params: dict = dataclasses.field(default_factory=dict)
+    motion_key: str = ""
+
+
+def _q(x, unit_scale: dict, what: str) -> float:
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return float(x)
+    if not (isinstance(x, dict) and "v" in x and "unit" in x):
+        raise ProblemError(f"{what}: expected a quantity {{v, unit}}, got {x!r}")
+    if x["unit"] not in unit_scale:
+        raise ProblemError(f"{what}: unit {x['unit']!r} not usable here")
+    return float(x["v"]) * unit_scale[x["unit"]]
+
+
+def model_props(doc: dict) -> dict:
+    """Model prop configs from the spec's props."""
+    out = {}
+    for name, p in sorted((doc.get("props") or {}).items()):
+        kind = p["kind"]
+        if kind in ("barbell", "dumbbell"):
+            cfg = {"kind": kind}
+            if "mass" in p:
+                cfg["mass_kg"] = _q(p["mass"], {"kg": 1.0}, f"props.{name}.mass")
+            out[name] = cfg
+        elif kind == "mat":
+            out[name] = {"kind": "mat", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
+                                          for k in ("thickness", "length", "width") if k in p}}
+        elif kind == "bench":
+            out[name] = {"kind": "bench"}
+        else:
+            raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
+    return out
+
+
+def _sites(c) -> list:
+    return list(c["site"]) if isinstance(c["site"], list) else [c["site"]]
+
+
+def build(resolved, profile: str) -> Problem:
+    """Problem of a resolve.Resolved for a profile."""
+    doc = resolved.doc
+    params = doc.get("params", {})
+    props = model_props(doc)
+    model = build_model(profile, props)
+    H = model.profile.stature_m
+    lm = model.anth.landmarks
+    hip_width = 2.0 * abs(float(lm["hjc"][0]))
+    shoulder_half = abs(float(lm["sjc"][0]))
+    scale = {"H": H, "m": 1.0, "hip_width": hip_width, "shoulder_half": shoulder_half}
+
+    tm = timing_mod.layout(doc["phases"], _q(params["rep_duration"], {"s": 1.0}, "params.rep_duration"))
+
+    static = {}
+    for name, cfg in props.items():
+        p = model.props[name]
+        if cfg["kind"] == "mat":
+            static[name] = (np.array([0.0, 0.0, p.data["pad_height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+        elif cfg["kind"] == "bench":
+            raise ProblemError(f"props.{name}: bench placement is not supported by the solver yet")
+
+    contacts = []
+    for c in doc.get("contacts", []):
+        if c.get("phase", "all") != "all":
+            raise ProblemError(f"contact {c['site']} on {c['on']}: only phase 'all' is supported by the solver yet")
+        for s in _sites(c):
+            contacts.append(ContactSpec(s, c["on"], c.get("lock", "full"), dict(c.get("orient", {}))))
+    for c in contacts:
+        prop = c.prop
+        if prop is not None and model.props[prop].movable:
+            kind = model.props[prop].kind
+            if not (c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell")):
+                raise ProblemError(f"contact {c.site} on {c.on}: only grips are supported on a movable prop yet")
+
+    placement: dict = {}
+    used = {"rep_duration", "posture", "bar_path"}
+
+    def place(site, **kw):
+        placement.setdefault(site, {}).update(kw)
+
+    sites = {c.site for c in contacts}
+    if "stance_width" in params and {"sole.L", "sole.R"} & sites:
+        half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            place(f"sole.{s}", x=sg * half, y=0.0)
+        used.add("stance_width")
+    if "hand_half_width" in params:
+        half = _q(params["hand_half_width"], scale, "params.hand_half_width")
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            if f"palm_center.{s}" in sites:
+                place(f"palm_center.{s}", x=sg * half)
+        used.add("hand_half_width")
+    if "hands_forward_of_origin" in params:
+        y = -_q(params["hands_forward_of_origin"], scale, "params.hands_forward_of_origin")
+        for s in ("L", "R"):
+            if f"palm_center.{s}" in sites:
+                place(f"palm_center.{s}", y=y)
+        used.add("hands_forward_of_origin")
+    if "foot_half_width" in params:
+        half = _q(params["foot_half_width"], scale, "params.foot_half_width")
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            for site in (f"toe_tip.{s}", f"sole.{s}"):
+                if site in sites:
+                    place(site, x=sg * half)
+        used.add("foot_half_width")
+    grip_hw = None
+    if isinstance(params.get("grip"), dict) and "half_width" in params["grip"]:
+        grip_hw = _q(params["grip"]["half_width"], scale, "params.grip.half_width")
+        used.add("grip")
+    unused = sorted(k for k in params if k not in used)
+
+    keyposes = {}
+    for kp, pose in doc.get("keyposes", {}).items():
+        keyposes[kp] = {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
+
+    families = list(resolved.families)
+    sym = _symmetric(contacts, keyposes)
+    return Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
+                   posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
+                   contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
+                   bar_path=params.get("bar_path"), balance=doc.get("balance"),
+                   residuals=dict(doc.get("residuals", {})), unused_params=unused, params=dict(params),
+                   motion_key=resolved.motion_key(profile))
+
+
+def _symmetric(contacts, keyposes) -> bool:
+    sites = {c.site for c in contacts}
+    for s in sites:
+        if s.endswith(".L") and s[:-2] + ".R" not in sites or s.endswith(".R") and s[:-2] + ".L" not in sites:
+            return False
+    for targets in keyposes.values():
+        for name, t in targets.items():
+            if name.endswith((".L", ".R")):
+                other = name[:-2] + (".R" if name.endswith(".L") else ".L")
+                o = targets.get(other)
+                if o is None or (o.v, o.lo, o.hi) != (t.v, t.lo, t.hi):
+                    return False
+    return True
+
+
+def _target(doc, name: str, t, scale) -> Target:
+    pm = skeleton.PROP_TARGET.match(name)
+    if isinstance(t, str):
+        found = None
+        if pm:
+            found = (doc.get("props", {}).get(pm.group(1)) or {}).get(t)
+        if found is None:
+            found = doc.get("params", {}).get(t)
+        if found is None:
+            raise ProblemError(f"target {name}: reference {t!r} is not defined")
+        t = found
+        if isinstance(t, dict) and "unit" in t:
+            # the referenced quantity in the target's own unit (deg; H for a skeleton length;
+            # m for a prop position)
+            if pm:
+                native = {"deg": 1.0} if pm.group(2) == "tilt" else {"m": 1.0, "H": scale["H"]}
+            elif skeleton.MEASURES[skeleton.measure_of(name)]["unit"] == "deg":
+                native = {"deg": 1.0}
+            else:
+                native = {"H": 1.0, "m": 1.0 / scale["H"]}
+            t = {"v": _q(t, native, f"target {name}")}
+    if pm:
+        unit = "deg" if pm.group(2) == "tilt" else "m"
+        k = 1.0
+    else:
+        base = skeleton.measure_of(name)
+        unit = "deg" if skeleton.MEASURES[base]["unit"] == "deg" else "m"
+        k = 1.0 if unit == "deg" else scale["H"]
+    if isinstance(t, (int, float)) and not isinstance(t, bool):
+        return Target(name, unit, v=float(t) * k)
+    return Target(name, unit, v=None if "v" not in t else float(t["v"]) * k, w=t.get("w"),
+                  lo=None if "min" not in t else float(t["min"]) * k,
+                  hi=None if "max" not in t else float(t["max"]) * k)

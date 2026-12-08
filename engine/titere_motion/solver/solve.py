@@ -1,0 +1,702 @@
+"""Priority differential IK on the canonical MuJoCo model (design sections 5.2 and 5.3).
+
+Levels, highest first (a lower level is solved in the null space of every higher one, so it
+can never undo them; hqp.solve):
+
+  P0   contacts and non-penetration: locked support patches (every point of a 'full' lock
+       on its anchor: position and orientation, so no heel or palm lifts; the site of a
+       'position' lock on its anchor; the first keypose places them flat, at the params'
+       offsets, fingers or toes forward within 30 deg), grips (the bar through both palm
+       centres at the declared grip width, each hand's grip axis along it; a dumbbell on its
+       palm), held props never into a body proxy (the barbell not into a thigh or shank at
+       all: a hard inequality with a 2 mm margin), proxies of segments without a contact no
+       deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
+       collision gate allows (less a 2 mm margin), plates not into the floor
+  P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
+       included), joint speed under the geometry gate's cap between frames
+  P2   centre of mass of body and held props inside the support polygon by the balance
+       gate's margin (plus a buffer), CoM over the midfoot when the spec asks for it
+  P3   first bilateral symmetry of symmetric specs and the alignment the posture declares
+       (P3a), then the hard keypose targets (bounds; values without a weight below 1), each
+       met within half the targets gate's tolerance, and the bar path: an unreachable target
+       can neither break the symmetry nor bend the posture
+  P4   style: technique windows of the keypose, couplings (wrist under a flat palm or a
+       loaded grip, pronation by grip type, scapulohumeral rhythm), and every hinge out of
+       the outer 10 % of its range unless a higher rule needs it there (the wrist under a
+       flat palm, the forearm rotation above it and the ankle and toes under a planted foot are
+       left to their contact)
+  P5   one weighted least-squares objective: the weighted keypose targets (w < 1, each
+       row scaled by sqrt(w)) and a weak posture prior (the posture seed for the first
+       keypose, the previous keypose for the next ones, the two keyposes blended by the
+       eased progress on a transition frame). A weight below 1 declares a target
+       negotiable: it is traded against keeping every joint near its prior, so an
+       unreachable preference cannot drive the free joints to their anatomical limits.
+       Its residual is reported (targets gate: WARN), never hidden.
+
+KEYPOSE: each keypose is solved once, in order of first appearance, from a posture seed
+(then from the previous keypose). The first one places the contacts (params give their
+lateral and fore-aft positions, the solver the rest) and fixes their anchors for the rep.
+PER-FRAME: each frame of a transition is re-solved warm-started from the previous frame,
+with the keypose targets interpolated in target space by the phase's ease (the measured
+values of the two solved keyposes; hard where either keypose has the target hard), P0-P3 as
+on a keypose, no P4 (the keyposes carry the style) and the prior blended between the two
+keyposes, a fixed number of iterations, no random seed. Hold frames and the last frame of
+each transition are the solved keypose itself, so a transition starts and ends exactly on
+its keyposes.
+
+Each iteration linearizes every row by finite differences on a batch of poses (kin.py) and
+solves the levels in order (hqp.py: inequality-constrained least squares per level, exact
+inequalities, the slack a level is left with frozen for the levels below).
+
+Torque within capacity and contact-force equilibrium are not solver rows: the dynamics gate
+judges them on the result, and a failure there is reported, never hidden.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import numpy as np
+
+from titere_motion import measures as measures_mod
+from titere_motion import skeleton, tables
+from titere_motion.gates import collision as collision_gate
+from titere_motion.gates.common import th
+from titere_motion.solver import geometry, hqp, settings
+from titere_motion.solver.kin import Kinematics
+from titere_motion.solver.problem import Problem
+
+LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
+PRIORITY = {name: name[:2] for name in settings.LEVELS}      # P3a and P3 are both P3
+DEG = np.pi / 180.0
+SIDES = ("L", "R")
+ANG = settings.ANGLE_SCALE_M_PER_RAD
+
+
+@dataclasses.dataclass
+class Rows:
+    level: str
+    kind: str                  # eq | le
+    J: np.ndarray              # (k, nv)
+    r: np.ndarray              # (k,) residual at the pose: eq wants 0, le wants <= 0
+    name: str
+    w: float = 1.0
+
+
+@dataclasses.dataclass
+class Solution:
+    frames: list               # qpos per frame
+    keyposes: dict             # kp -> qpos
+    anchors: dict
+    measured: dict             # kp -> {target name: value in target units}
+    items: list                # solver INFEASIBLE items
+    diagnostics: dict
+
+
+class Solver:
+    def __init__(self, problem: Problem):
+        self.p = problem
+        self.model = problem.model
+        self.kin = Kinematics(self.model)
+        self.nv = self.kin.nv
+        m = self.model.mj
+        self.H = self.model.profile.stature_m
+        self.anchors: dict = {}
+        self.placing = True
+        self._sel: dict = {}
+        # proxies
+        self.geoms = [(g, seg) for g, seg in self.model.body_geoms]
+        self.geom_ids = np.array([g for g, _ in self.geoms], int)
+        self.geom_half = np.array([m.geom_size[g][1] if m.geom_type[g] == 3 else 0.0 for g in self.geom_ids])
+        self.geom_r = np.array([m.geom_size[g][0] for g in self.geom_ids])
+        self.self_pairs = []
+        for a in range(len(self.geoms)):
+            for b in range(a + 1, len(self.geoms)):
+                s1, s2 = self.geoms[a][1], self.geoms[b][1]
+                if s1 == s2:
+                    continue
+                allowed, mx = collision_gate.self_allowance(s1, s2)
+                lim = th("collision", "self_overlap_max_m") if not allowed else mx
+                if lim is not None:
+                    self.self_pairs.append((a, b, float(lim)))
+        self.self_pairs_arr = np.array([(a, b) for a, b, _ in self.self_pairs], int).reshape(-1, 2)
+        self.self_lim = np.array([lim for _, _, lim in self.self_pairs])
+        # contacts
+        self.supports = [c for c in problem.contacts if self._is_support(c)]
+        self.grips = [c for c in problem.contacts if not self._is_support(c)]
+        self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"), None)
+        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell")
+        self.palm_on_support = {s: any(c.site == f"palm_center.{s}" for c in self.supports) for s in SIDES}
+        self.surface_kinds = {c.on if c.on == "floor" else self.model.props[c.prop].kind for c in self.supports}
+        self.allowed = {k: self._allowed_segments(k) for k in ("floor", "mat")}
+        self.limits = self._limit_table()
+        self.hinge_dof = np.array([self.model.dadr[n] for n in self.model.dof_names], int)
+        self.hinge_q = np.array([self.model.qadr[n] for n in self.model.dof_names], int)
+        rng = np.array([self.model.range_deg[n] for n in self.model.dof_names], float)
+        self.end_lo, self.end_hi = rng[:, 0], rng[:, 1]
+        # hinges shaped by a support contact (the wrist under a flat palm, the ankle and toes
+        # under a planted foot or toe): the contact and its coupling window place them, not the
+        # comfort band
+        shaped = set()
+        for c in self.supports:
+            side = c.site.split(".")[-1]
+            if c.site.startswith("palm_center."):
+                shaped |= {f"wrist_flex.{side}", f"forearm_pro.{side}"}
+            elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip"):
+                shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
+        self.contact_shaped = {k for k, n in enumerate(self.model.dof_names) if n in shaped}
+        self.pairs_lr = [(self.model.dadr[n], self.model.dadr[n[:-2] + ".R"], self.model.qadr[n],
+                          self.model.qadr[n[:-2] + ".R"]) for n in self.model.dof_names if n.endswith(".L")]
+
+    # ------------------------------------------------------------ setup helpers
+
+    def _is_support(self, c) -> bool:
+        return c.on == "floor" or not self.model.props[c.prop].movable
+
+    def _allowed_segments(self, kind: str) -> set:
+        out = set()
+        for e in tables.load("collision_allowlist")["prop"]:
+            if e["prop"] != kind:
+                continue
+            for c in self.supports:
+                ck = "floor" if c.on == "floor" else self.model.props[c.prop].kind
+                if ck != kind:
+                    continue
+                cseg = self.model.site_segment(c.site)
+                cb, cside = (cseg.split(".") + [None])[:2]
+                of = e.get("contact_of")
+                for side in (None,) + SIDES:
+                    seg = e["segment"] if side is None else f"{e['segment']}.{side}"
+                    if seg not in self.model.segments:
+                        continue
+                    if of is None and cseg == seg:
+                        out.add(seg)
+                    elif of is not None and cb in of and (side is None or cside is None or cside == side):
+                        out.add(seg)
+        return out
+
+    def _limit_table(self) -> list:
+        """(measure name, lo, hi, palm side or None) of every degree measure the ROM gate bounds."""
+        out = []
+        for base, spec in skeleton.MEASURES.items():
+            if spec["unit"] != "deg":
+                continue
+            names = [base] if base in ("trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl") \
+                else [f"{base}.{s}" for s in SIDES]
+            for nm in names:
+                side = nm.split(".")[1] if "." in nm else None
+                cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and self.palm_on_support[side] \
+                    else None
+                lim = tables.limit(base, cond)
+                if lim is None:
+                    hit = tables.orientation_range(base, self.p.posture)
+                    if hit is None:
+                        continue
+                    lim = hit[1]
+                out.append((nm, float(lim["min"]), float(lim["max"])))
+        return out
+
+    def surface_z(self, c) -> float:
+        if c.on == "floor":
+            return 0.0
+        return float(self.p.static_poses[c.prop][0][2])
+
+    # ------------------------------------------------------------ batch quantities
+
+    def grip_frame(self, b):
+        """Bar centre (B, 3) and axis (B, 3) through both palm centres (left minus right)."""
+        pl = b.site_xpos[:, self.model.sites["palm_center.L"]]
+        pr = b.site_xpos[:, self.model.sites["palm_center.R"]]
+        ax = pl - pr
+        n = np.linalg.norm(ax, axis=1, keepdims=True)
+        return 0.5 * (pl + pr), ax / n, n[:, 0]
+
+    def system_com(self, b) -> np.ndarray:
+        com = self.kin.com(b)
+        tot = self.kin.total_mass
+        acc = com * tot
+        if self.bar and any(c.prop == self.bar for c in self.grips):
+            mass = self.model.props[self.bar].mass_kg
+            acc = acc + mass * self.grip_frame(b)[0]
+            tot += mass
+        for dn in self.dumbbells:
+            side = next((c.site.split(".")[1] for c in self.grips if c.prop == dn), None)
+            if side:
+                mass = self.model.props[dn].mass_kg
+                acc = acc + mass * b.site_xpos[:, self.model.sites[f"palm_center.{side}"]]
+                tot += mass
+        return acc / tot
+
+    def prop_value(self, b, name: str) -> np.ndarray:
+        m = skeleton.PROP_TARGET.match(name)
+        prop, axis = m.group(1), m.group(2)
+        if prop == self.bar:
+            c, a, _ = self.grip_frame(b)
+            if axis == "tilt":
+                return np.degrees(np.arcsin(np.clip(np.abs(a[:, 2]), 0.0, 1.0)))
+            return c[:, "xyz".index(axis)]
+        if prop in self.p.static_poses:
+            pos = self.p.static_poses[prop][0]
+            return np.full(b.size, 0.0 if axis == "tilt" else float(pos["xyz".index(axis)]))
+        raise ValueError(f"target {name}: prop {prop} is not placed by the solver")
+
+    def target_values(self, b, meas: dict, name: str) -> list:
+        """[(row name, (B,) value in target units)] for a target (both sides when unsided)."""
+        if name.startswith("prop."):
+            return [(name, self.prop_value(b, name))]
+        base = skeleton.measure_of(name)
+        if base in meas or name in meas:
+            v = meas[name]
+            if skeleton.MEASURES[base]["unit"] == "H":
+                v = v * self.H
+            return [(name, v)]
+        out = []
+        for s in SIDES:
+            v = meas[f"{name}.{s}"]
+            if skeleton.MEASURES[base]["unit"] == "H":
+                v = v * self.H
+            out.append((f"{name}.{s}", v))
+        return out
+
+    def held_parts(self, b) -> list:
+        """[(name, end a (B, 3), end b (B, 3), radius, prop kind, gripping side or None)] of the
+        parts of every held movable prop as capsules; a cylinder (dumbbell head) is the capsule
+        on its whole axis with its radius, which contains it. Barbell plates lie beyond the
+        hands and are left to the collision gate."""
+        out = []
+        if self.bar and any(c.prop == self.bar for c in self.grips):
+            c, a, _ = self.grip_frame(b)
+            for part, kind, geom, size in self.model.props[self.bar].data["geoms"]:
+                if kind != "capsule":
+                    continue
+                (x0, _, _), (x1, _, _) = geom
+                out.append((f"prop.{self.bar}.{part}", c + x0 * a, c + x1 * a, size, "barbell", None))
+        for dn in self.dumbbells:
+            side = next((c.site.split(".")[1] for c in self.grips if c.prop == dn), None)
+            if side is None:
+                continue
+            c = b.site_xpos[:, self.model.sites[f"palm_center.{side}"]]
+            a = b.site_xmat[:, self.model.sites[f"grip_axis.{side}"]][:, [2, 5, 8]]
+            for part, kind, geom, size in self.model.props[dn].data["geoms"]:
+                x0, x1 = geom[0][0], geom[1][0]
+                out.append((f"prop.{dn}.{part}", c + x0 * a, c + x1 * a, size, "dumbbell", side))
+        return out
+
+    def prop_limits(self, parts) -> np.ndarray:
+        """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh or shank,
+        inf for the hand gripping it, the collision gate's prop overlap otherwise."""
+        lim = np.full((len(parts), len(self.geoms)), th("collision", "prop_overlap_max_m"))
+        for i, (_, _, _, _, kind, side) in enumerate(parts):
+            for k, (_, seg) in enumerate(self.geoms):
+                base, sside = (seg.split(".") + [None])[:2]
+                if kind == "barbell" and collision_gate.leg_segment(seg):
+                    lim[i, k] = th("collision", "barbell_leg_overlap_max_m")
+                elif base == "hand" and (side is None or sside == side):
+                    lim[i, k] = np.inf
+        return lim
+
+    def measures(self, b) -> dict:
+        surf = np.zeros(b.size)
+        for c in self.supports:
+            surf = np.maximum(surf, self.surface_z(c))
+        # the shoulder plane is bounded from half the elevation at which the ROM gate starts
+        # judging it, so an arm rising through that elevation is already inside its range
+        return measures_mod.compute(self.model, b.xpos, b.xmat, b.joints, surf,
+                                    plane_min_elevation_deg=0.5 * th("rom", "shoulder_plane_min_elevation_deg"))
+
+    # ------------------------------------------------------------ rows
+
+    def _pick(self, key, compute):
+        """A row selection fixed for one solve round (SLSQP needs constant constraint sizes)."""
+        if key not in self._sel:
+            self._sel[key] = compute()
+        return self._sel[key]
+
+    def rows(self, q, mode: dict) -> list:
+        b = self.kin.batch(q)
+        meas = self.measures(b)
+        out = []
+        out += self._contact_rows(b)
+        out += self._penetration_rows(b)
+        out += self._limit_rows(q, b, meas, mode)
+        out += self._balance_rows(b)
+        out += self._target_rows(b, meas, mode)
+        out += self._style_rows(q, b, meas, mode)
+        return out
+
+    def _eq(self, level, b, r, name, w=1.0):
+        r0, J = b.jac(r)
+        return Rows(level, "eq", J, r0, name, w)
+
+    def _le(self, level, b, r, name, w=1.0):
+        r0, J = b.jac(r)
+        return Rows(level, "le", J, r0, name, w)
+
+    def _contact_rows(self, b) -> list:
+        out = []
+        for c in self.supports:
+            key = f"contact:{c.site}@{c.on}"
+            s = self.surface_z(c)
+            patch = self.model.patch(c.site)
+            pts = np.stack([b.points(body, local) for body, local in patch], axis=1)     # (B, k, 3)
+            site = b.site_xpos[:, self.model.sites[c.site]]
+            if self.placing:
+                if c.lock == "full":
+                    out.append(self._eq("P0", b, pts[:, :, 2] - s, key))
+                    d = self._direction(c.site, pts)
+                    if d is not None:
+                        # fingers (or toes) forward, -Y, within the orientation tolerance
+                        band = np.sin(np.radians(settings.ORIENT_TOLERANCE_DEG))
+                        out.append(self._le("P0", b, np.stack([d[:, 0] - band, -d[:, 0] - band, d[:, 1]], axis=1),
+                                            key + ":orient"))
+                else:
+                    out.append(self._eq("P0", b, site[:, 2:3] - s, key))
+                pl = self.p.placement.get(c.site, {})
+                for k, ax in (("x", 0), ("y", 1)):
+                    if k in pl:
+                        out.append(self._eq("P0", b, site[:, ax:ax + 1] - pl[k], key + f":{k}"))
+            else:
+                a = self.anchors[c.site]
+                if c.lock == "full":
+                    out.append(self._eq("P0", b, (pts - a[None]).reshape(b.size, -1), key))
+                else:
+                    out.append(self._eq("P0", b, site - a[None], key))
+            if c.lock != "full":
+                out.append(self._le("P0", b, s - pts[:, :, 2], key + ":above"))
+            if c.prop is not None:
+                p = self.model.props[c.prop].data
+                cx, cy = self.p.static_poses[c.prop][0][:2]
+                tol = 0.0
+                out.append(self._le("P0", b, np.concatenate([np.abs(pts[:, :, 0] - cx) - (0.5 * p["pad_width_m"] - tol),
+                                                            np.abs(pts[:, :, 1] - cy) - (0.5 * p["pad_length_m"] - tol)],
+                                                           axis=1), key + ":on_pad"))
+        if self.bar and any(c.prop == self.bar for c in self.grips):
+            key = f"contact:grip@prop.{self.bar}"
+            c, a, n = self.grip_frame(b)
+            if self.p.grip_half_width_m is not None:
+                out.append(self._eq("P0", b, (n - 2.0 * self.p.grip_half_width_m)[:, None], key + ":width"))
+            for s in SIDES:
+                g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
+                out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft"))
+            if self.placing:
+                out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
+        return out
+
+    def _direction(self, site, pts):
+        """Unit long direction of a patch (toward the fingers or the toes), (B, 3)."""
+        if site.startswith("palm_center."):
+            d = 0.5 * (pts[:, 0] + pts[:, 2]) - 0.5 * (pts[:, 1] + pts[:, 3])
+        elif site.startswith("sole."):
+            d = 0.5 * (pts[:, 2] + pts[:, 3]) - 0.5 * (pts[:, 0] + pts[:, 1])
+        else:
+            return None
+        return d / np.linalg.norm(d, axis=1, keepdims=True)
+
+    def _penetration_rows(self, b) -> list:
+        out = []
+        P1, P2 = geometry.capsule_ends(b.geom_xpos[:, self.geom_ids], b.geom_xmat[:, self.geom_ids], self.geom_half)
+        margin = settings.PENETRATION_MARGIN_M
+        # held props never into a body proxy: the barbell not into a thigh or shank at all, any
+        # held part no deeper than the collision gate allows elsewhere (the gripping hand excepted)
+        parts = self.held_parts(b)
+        if parts:
+            pa = np.stack([p[1] for p in parts], axis=1)          # (B, k, 3)
+            pb = np.stack([p[2] for p in parts], axis=1)
+            pr = np.array([p[3] for p in parts])
+            d = geometry.seg_dist(pa[:, :, None], pb[:, :, None], P1[:, None], P2[:, None]) \
+                - pr[None, :, None] - self.geom_r[None, None]           # (B, k, g)
+            lim = self._pick("prop_limits", lambda: self.prop_limits(parts))
+            near = self._pick("prop_body", lambda: (d[0] < 0.15) & np.isfinite(lim))
+            if near.any():
+                out.append(self._le("P0", b, (-d[:, near]) - (lim[near] - margin)[None], "collision:props"))
+        if self.bar and any(c.prop == self.bar for c in self.grips):
+            c = self.grip_frame(b)[0]
+            pr = self.model.props[self.bar].data.get("plate_radius_m")
+            if pr:
+                out.append(self._le("P0", b, (pr - c[:, 2])[:, None], f"collision:prop.{self.bar}|floor"))
+        # proxies above the floor and the mat unless their segment has a contact there
+        low = np.minimum(P1[..., 2], P2[..., 2]) - self.geom_r[None]
+        surf = np.zeros(len(self.geoms))
+        mat = next((pn for pn in self.p.static_poses if self.model.props[pn].kind == "mat"), None)
+        allowed = set(self.allowed["floor"])
+        if mat:
+            pos = self.p.static_poses[mat][0]
+            dat = self.model.props[mat].data
+            mid = 0.5 * (P1[0] + P2[0])
+            over = (np.abs(mid[:, 0] - pos[0]) <= 0.5 * dat["pad_width_m"]) & \
+                   (np.abs(mid[:, 1] - pos[1]) <= 0.5 * dat["pad_length_m"])
+            surf = np.where(over, pos[2], 0.0)
+            allowed |= self.allowed["mat"]
+        sel = self._pick("floor", lambda: [k for k, (_, seg) in enumerate(self.geoms)
+                                           if seg not in allowed and low[0, k] - surf[k] < 0.08])
+        if sel:
+            sel = np.array(sel, int)
+            allow = th("collision", "prop_overlap_max_m") - margin
+            out.append(self._le("P0", b, surf[sel][None] - low[:, sel] - allow, "collision:floor"))
+        # self overlap within the allow-list
+        if len(self.self_pairs_arr):
+            ia, ib = self.self_pairs_arr[:, 0], self.self_pairs_arr[:, 1]
+            d0 = geometry.seg_dist(P1[0, ia], P2[0, ia], P1[0, ib], P2[0, ib]) - self.geom_r[ia] - self.geom_r[ib]
+            near = self._pick("self", lambda: -d0 > self.self_lim - margin - settings.SELF_ACTIVATION_M)
+            if near.any():
+                ia, ib, lim = ia[near], ib[near], self.self_lim[near]
+                d = geometry.seg_dist(P1[:, ia], P2[:, ia], P1[:, ib], P2[:, ib]) - self.geom_r[ia] - self.geom_r[ib]
+                out.append(self._le("P0", b, -d - (lim - margin)[None], "collision:self"))
+        return out
+
+    def _limit_rows(self, q, b, meas, mode) -> list:
+        out = []
+        mg = settings.LIMIT_MARGIN_DEG
+        nv = self.nv
+        # end stops of the model's hinges
+        qh = np.degrees(q[self.hinge_q])
+        G = np.zeros((2 * len(self.hinge_dof), nv))
+        r = np.zeros(2 * len(self.hinge_dof))
+        for k, dof in enumerate(self.hinge_dof):
+            G[2 * k, dof], r[2 * k] = 1.0, (qh[k] - (self.end_hi[k] - mg)) * DEG
+            G[2 * k + 1, dof], r[2 * k + 1] = -1.0, ((self.end_lo[k] + mg) - qh[k]) * DEG
+        out.append(Rows("P1", "le", G * ANG, r * ANG, "rom:end_stops"))
+        # anatomical limits of every bounded degree measure
+        vals = []
+        names = self._pick("limits", lambda: [(nm, lo, hi) for nm, lo, hi in self.limits
+                                              if not np.isnan(meas[nm]).any()])
+        for nm, lo, hi in names:
+            v = np.nan_to_num(meas[nm], nan=0.5 * (lo + hi))     # undefined (arm down): not judged
+            vals += [v - (hi - mg), (lo + mg) - v]
+        if vals:
+            out.append(self._le("P1", b, ANG * DEG * np.stack(vals, axis=1), "rom:limits"))
+        # joint speed between frames
+        prev = mode.get("prev")
+        if prev is not None:
+            step = th("geometry", "joint_speed_max_deg_s") / self.p.timing.fps * 0.9
+            dprev = np.degrees(q[self.hinge_q] - prev[self.hinge_q])
+            G = np.zeros((2 * len(self.hinge_dof), nv))
+            r = np.zeros(2 * len(self.hinge_dof))
+            for k, dof in enumerate(self.hinge_dof):
+                G[2 * k, dof], r[2 * k] = 1.0, (dprev[k] - step) * DEG
+                G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (-step - dprev[k]) * DEG
+            out.append(Rows("P1", "le", G * ANG, r * ANG, "trajectory:joint_speed"))
+        return out
+
+    def support_points(self, b) -> np.ndarray:
+        pts = []
+        for c in self.supports:
+            if not self.placing and c.site in self.anchors:
+                a = self.anchors[c.site]
+                pts.append(a.reshape(-1, 3))
+            else:
+                pts.append(np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)]))
+        return np.concatenate(pts) if pts else np.zeros((0, 3))
+
+    def _balance_rows(self, b) -> list:
+        out = []
+        poly = self._pick("hull", lambda: geometry.hull(self.support_points(b)[:, :2])
+                          if len(self.support_points(b)) >= 3 else np.zeros((0, 2)))
+        if len(poly) < 3:
+            return out
+        com = self.system_com(b)[:, :2]
+        margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
+        rows = []
+        k = len(poly)
+        for i in range(k):
+            p, q2 = poly[i], poly[(i + 1) % k]
+            e = q2 - p
+            n = np.array([-e[1], e[0]]) / np.linalg.norm(e)
+            rows.append(margin - (com - p) @ n)
+        out.append(self._le("P2", b, np.stack(rows, axis=1), "balance:com_over_support"))
+        bal = self.p.balance or {}
+        if bal.get("com_over") == "midfoot" and "tol_H" in bal and {"sole.L", "sole.R"} <= {c.site for c in self.supports}:
+            mids = [b.site_xpos[0, self.model.sites[f"midfoot.{s}"]] for s in SIDES]
+            mid = 0.5 * (mids[0] + mids[1])[:2]
+            tol = float(bal["tol_H"]) * self.H
+            d = com - mid[None]
+            out.append(self._le("P2", b, np.concatenate([d - tol, -d - tol], axis=1), "balance:com_over_midfoot"))
+        return out
+
+    def _target_rows(self, b, meas, mode) -> list:
+        out = []
+        for name, t, val, hard in mode["targets"]:
+            for row, v in self.target_values(b, meas, name):
+                k = ANG * DEG if t.unit == "deg" else 1.0
+                key = f"target:{mode.get('kp', 'frame')}.{row}"
+                if not hard:
+                    if val is not None:
+                        out.append(self._eq("P5", b, (k * (v - val))[:, None], key, float(t.w)))
+                    continue
+                # a hard target is met within half the targets gate's tolerance: the solver
+                # never chases the last fraction of a degree by bending every free joint
+                band = 0.5 * self.target_tolerance(name, t)
+                rows = []
+                if val is not None:
+                    rows += [v - val - band, val - v - band]
+                if t.lo is not None and mode.get("bounds", True):
+                    rows.append(t.lo - band - v)
+                if t.hi is not None and mode.get("bounds", True):
+                    rows.append(v - t.hi - band)
+                if rows:
+                    out.append(self._le("P3", b, k * np.stack(rows, axis=1), key))
+        if self.p.symmetric:
+            G = np.zeros((len(self.pairs_lr), self.nv))
+            r = np.zeros(len(self.pairs_lr))
+            q = b.qpos[0]
+            for k, (dl, dr, ql, qr) in enumerate(self.pairs_lr):
+                G[k, dl], G[k, dr], r[k] = 1.0, -1.0, q[ql] - q[qr]
+            out.append(Rows("P3a", "eq", G * ANG, r * ANG, "symmetry"))
+            central = [n for n in self.model.dof_names if "lat_bend" in n or "axial_rot" in n and "." not in n]
+            G = np.zeros((len(central), self.nv))
+            r = np.zeros(len(central))
+            for k, n in enumerate(central):
+                G[k, self.model.dadr[n]], r[k] = 1.0, q[self.model.qadr[n]]
+            out.append(Rows("P3a", "eq", G * ANG, r * ANG, "symmetry:spine"))
+            pel = b.xmat[:, self.model.segments["pelvis"]][:, [0, 3, 6]]       # medio-lateral axis
+            out.append(self._eq("P3a", b, ANG * pel[:, 1:3], "symmetry:pelvis"))
+            out.append(self._eq("P3a", b, b.xpos[:, self.model.segments["pelvis"], 0:1], "symmetry:midline"))
+        bands = (tables.load("postures")["postures"].get(self.p.posture) or {}).get("bands", {})
+        if bands:
+            q = b.qpos[0]
+            G, r = [], []
+            for dof, bd in sorted(bands.items()):
+                for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in self.model.dadr else [dof]):
+                    v = np.degrees(q[self.model.qadr[nm]])
+                    row = np.zeros(self.nv)
+                    row[self.model.dadr[nm]] = 1.0
+                    G += [row, -row]
+                    r += [(v - bd["max"]) * DEG, (bd["min"] - v) * DEG]
+            out.append(Rows("P3a", "le", np.array(G) * ANG, np.array(r) * ANG, f"posture:{self.p.posture}"))
+        bp = self.p.bar_path or {}
+        if self.bar and bp.get("kind") == "vertical" and bp.get("over") == "midfoot" and \
+                {"sole.L", "sole.R"} <= {c.site for c in self.supports}:
+            mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
+            c = self.grip_frame(b)[0]
+            out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1])[:, None], f"prop.{self.bar}.path"))
+        return out
+
+    def _style_rows(self, q, b, meas, mode) -> list:
+        out = []
+        kp = mode.get("kp")
+        if kp is None:
+            # a transition frame: the keyposes at its ends already carry the style (windows,
+            # couplings, comfort); between them the frame follows the interpolated targets and
+            # the blended prior, so that each keypose is exactly where its transition starts
+            return out + [self._prior_row(q, mode)]
+        if kp is not None:
+            rows = []
+            wins = self._pick(f"windows:{kp}", lambda: [
+                (nm, w) for m, w in self._windows(kp).items()
+                for nm in ([f"{m}.{s}" for s in SIDES] if f"{m}.L" in meas else [m]) if not np.isnan(meas[nm]).any()])
+            for nm, w in wins:
+                v = np.nan_to_num(meas[nm], nan=0.5 * (w["min"] + w["max"]))
+                rows += [v - w["max"], w["min"] - v]
+            if rows:
+                out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), f"technique:{kp}"))
+        rows = []
+        cpl = tables.load("couplings")["couplings"]
+        for s in SIDES:
+            if self.palm_on_support[s]:
+                wnd = cpl["wrist_extension_palm_support"]["wrist_ext"]
+                v = meas[f"wrist_ext.{s}"]
+                rows += [v - wnd["max"], wnd["min"] - v]
+            elif any(c.site == f"palm_center.{s}" for c in self.grips):
+                nw = cpl["neutral_wrist_under_load"]
+                for m in ("wrist_flex", "wrist_ulnar_dev"):
+                    v = meas[f"{m}.{s}"]
+                    rows += [v - nw[m]["max"], nw[m]["min"] - v]
+                gt = ((self.p.params.get("grip") or {}).get("type"))
+                grips = cpl["pronation_by_grip"]["grips"]
+                if gt in grips:
+                    g = grips[gt]
+                    if "min" not in g:
+                        g = grips[g[s]]
+                    v = meas[f"forearm_pro.{s}"]
+                    rows += [v - g["max"], g["min"] - v]
+            sh = cpl["scapulohumeral_rhythm"]
+            if self._pick(f"rhythm.{s}", lambda s=s: bool(meas[f"shoulder_abd.{s}"][0] > sh["applies_above_deg"])):
+                ge, su = b.joints[f"gh_elevation.{s}"], b.joints[f"scap_upward_rot.{s}"]
+                rows += [ge - sh["band"][1] * su, sh["band"][0] * su - ge]
+        if rows:
+            out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), "couplings"))
+        qh = np.degrees(q[self.hinge_q])
+        span = self.end_hi - self.end_lo
+        lo = self.end_lo + settings.COMFORT_FRACTION * span
+        hi = self.end_hi - settings.COMFORT_FRACTION * span
+        G = np.zeros((2 * len(self.hinge_dof), self.nv))
+        r = np.zeros(2 * len(self.hinge_dof))
+        for k, dof in enumerate(self.hinge_dof):
+            if k in self.contact_shaped:
+                continue
+            G[2 * k, dof], r[2 * k] = 1.0, (qh[k] - hi[k]) * DEG
+            G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (lo[k] - qh[k]) * DEG
+        out.append(Rows("P4", "le", G * ANG, r * ANG, "comfort"))
+        out.append(self._prior_row(q, mode))
+        return out
+
+    def _prior_row(self, q, mode) -> Rows:
+        prior = mode["prior"]
+        w = np.sqrt(mode.get("prior_weight", settings.PRIOR_WEIGHT))
+        G = np.zeros((len(self.hinge_dof), self.nv))
+        r = np.zeros(len(self.hinge_dof))
+        for k, dof in enumerate(self.hinge_dof):
+            G[k, dof] = 1.0
+            r[k] = q[self.hinge_q[k]] - prior[self.hinge_q[k]]
+        return Rows("P5", "eq", G * ANG * w, r * ANG * w, "prior")
+
+    def _windows(self, kp) -> dict:
+        out = {}
+        for fam in self.p.families:
+            for m, w in tables.load("technique_windows")["windows"].get(fam, {}).get(kp, {}).items():
+                out.setdefault(m, w)
+        return out
+
+    # ------------------------------------------------------------ iterations
+
+    # ------------------------------------------------------------ iterations
+
+    def step(self, q, mode) -> np.ndarray:
+        rows = self.rows(q, mode)
+        gains = settings.FRAME_GAINS if mode.get("prev") is not None else settings.GAINS
+        levels = [hqp.Level.empty(self.nv, settings.LOW_LEVEL_STEP if lv == "P5" else np.inf)
+                  for lv in settings.LEVELS]
+        acc = {lv: {"A": [], "b": [], "G": [], "h": []} for lv in settings.LEVELS}
+        for r in rows:
+            sw = np.sqrt(r.w)
+            if r.kind == "eq":
+                acc[r.level]["A"].append(sw * r.J)
+                acc[r.level]["b"].append(-gains[LEVEL[r.level]] * sw * r.r)
+            else:
+                acc[r.level]["G"].append(r.J)
+                acc[r.level]["h"].append(-r.r)
+        for i, lv in enumerate(settings.LEVELS):
+            a = acc[lv]
+            if a["A"]:
+                levels[i].A, levels[i].b = np.vstack(a["A"]), np.concatenate(a["b"])
+            if a["G"]:
+                levels[i].G, levels[i].h = np.vstack(a["G"]), np.concatenate(a["h"])
+        dq = hqp.solve(levels, self.nv)
+        n = np.linalg.norm(dq)
+        if n > settings.MAX_STEP:
+            dq *= settings.MAX_STEP / n
+        return self.kin.integrate(q, dq)
+
+    def solve_pose(self, q, mode, iters: int) -> np.ndarray:
+        """A fixed number of iterations from q (no random start, no early stop)."""
+        for _ in range(iters):
+            self._sel = {}
+            q = self.step(q, mode)
+        return q
+
+    def target_tolerance(self, name: str, t) -> float:
+        """The targets gate's tolerance of a target, in the solver's units (deg or m)."""
+        if t.unit == "deg":
+            return th("targets", "angle_tolerance_deg")
+        if name.startswith("prop."):
+            return th("targets", "prop_tolerance_m")
+        return th("targets", "length_tolerance_H") * self.H
+
+    def fix_anchors(self, q):
+        b = self.kin.batch(q, perturb=False)
+        for c in self.supports:
+            if c.lock == "full":
+                self.anchors[c.site] = np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
+            else:
+                self.anchors[c.site] = b.site_xpos[0, self.model.sites[c.site]].copy()
+        self.placing = False

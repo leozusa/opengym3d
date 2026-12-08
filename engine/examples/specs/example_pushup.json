@@ -1,0 +1,16 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_pushup",
+  "rev": 1,
+  "extends": "pushup.floor@1",
+  "$comment": "Public example: a push-up on the floor with the template's values only.",
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Freeman et al. 2006"
+    ]
+  }
+}

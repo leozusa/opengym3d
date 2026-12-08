@@ -1,0 +1,23 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_bar_through_knees",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: a barbell held in both hands just below the knees on a vertical path over the midfoot while the shins lean 25 deg forward. Over the midfoot the bar would sit inside the shins; non-penetration (P0) keeps it in front of them, so the bar path and the shin target (P3) cannot both be met and are reported INFEASIBLE. The bar never enters the legs.",
+  "muscles": {"primary": ["quadriceps"]},
+  "params": {
+    "rep_duration": {"v": 1.0, "unit": "s"},
+    "grip": {"type": "pronated", "half_width": {"v": 1.35, "unit": "shoulder_half"}},
+    "bar_path": {"kind": "vertical", "over": "midfoot"}
+  },
+  "props": {"bar": {"kind": "barbell", "mass": {"v": 40, "unit": "kg"}}},
+  "contacts": [
+    {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+    {"site": ["palm_center.L", "palm_center.R"], "on": "prop.bar.shaft", "lock": "full",
+     "orient": {"knuckles": "bar_axis"}, "phase": "all"}
+  ],
+  "keyposes": {"low": {"targets": {"shin_incl": {"min": 25}, "prop.bar.z": {"v": 0.40}, "trunk_incl": {"max": 45}}}},
+  "phases": [{"hold": "low", "dur": 1.0}],
+  "review": {"status": "draft"},
+  "provenance": {"authored_by": "opengym3d", "sources": ["designed to fail (F1b acceptance)"]}
+}

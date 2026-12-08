@@ -1,0 +1,19 @@
+{
+  "table": "postures",
+  "version": 1,
+  "description": "What a spec's params.posture declares about the body's alignment, beyond its contacts. The solver keeps every listed DOF inside its band as a hard rule of priority P3 (with the hard keypose targets), so a weighted target can never buy its value by bending what the posture keeps straight; a band it cannot keep is reported as INFEASIBLE. DOFs in degrees, both sides for sided DOFs.",
+  "postures": {
+    "prone_plank": {
+      "note": "a plank on the palms (or forearms) and toes: the body is a straight line from the shoulders to the ankles, with the hips and knees extended and the spine neutral (the push-up of Freeman et al. 2006, the 'rigid trunk' of the pushup.floor template). Lumbar flexion is left to the spec's targets and the technique windows",
+      "bands": {
+        "hip_flex": {"min": -10.0, "max": 10.0, "basis": "own", "note": "hips neither piked nor sagging beyond the lumbar technique window's 10 deg"},
+        "knee_flex": {"min": -5.0, "max": 5.0, "basis": "own", "note": "knees straight; -5 is the anatomical hyperextension limit"},
+        "thoracic_flex": {"min": -10.0, "max": 10.0, "basis": "own", "note": "upper back neither rounded nor arched beyond the lumbar technique window's 10 deg"}
+      },
+      "source": ["Freeman et al. 2006"]
+    }
+  },
+  "references": {
+    "Freeman et al. 2006": "Freeman S, Karpowicz A, Gray J, McGill S. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3):570-577, 2006. doi:10.1249/01.mss.0000189317.08635.1b"
+  }
+}

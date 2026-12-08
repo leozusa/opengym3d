@@ -1,0 +1,22 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_hands_out_of_reach",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: feet flat on the floor and both palms flat on the floor 1.6 m (0.9 H) ahead of them. No body reaches that far; both are contacts (P0), so the contact that cannot be kept is reported INFEASIBLE at P0.",
+  "muscles": {"primary": ["erector_spinae"]},
+  "params": {
+    "rep_duration": {"v": 1.0, "unit": "s"},
+    "hand_half_width": {"v": 1.2, "unit": "shoulder_half"},
+    "hands_forward_of_origin": {"v": 0.9, "unit": "H"}
+  },
+  "contacts": [
+    {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+    {"site": ["palm_center.L", "palm_center.R"], "on": "floor", "lock": "full", "orient": {"fingers": "forward"},
+     "phase": "all"}
+  ],
+  "keyposes": {"reach": {"targets": {"knee_flex": {"max": 30}}}},
+  "phases": [{"hold": "reach", "dur": 1.0}],
+  "review": {"status": "draft"},
+  "provenance": {"authored_by": "opengym3d", "sources": ["designed to fail (F1b acceptance)"]}
+}
