@@ -44,7 +44,11 @@ class Model:
     """
 
     def __init__(self, prof: Profile, props: dict | None = None):
+        from titere_motion.calibration import switch
         self.profile = prof
+        # the calibration set the tables were read under (None: the default tables); a compiled
+        # motion records it and is judged only on a model built under the same set
+        self.calibration = switch.active()
         self.props_config = {k: dict(v) for k, v in sorted((props or {}).items())}
         self.anth = anthropometry(prof)
         self.xml = mjcf.build_xml(self.anth, self.props_config)
@@ -162,6 +166,18 @@ class Model:
                 sid = self.sites[e["of_site"]]
                 out[f"{e['of_site']}:bearing"] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                                                  for o in e["points"]]
+        # a calibrated anthropometry places the bar patch at the skin (geometry.sites.upper_back_bar)
+        bar = tables.load("anthropometry")["geometry"].get("sites", {}).get("upper_back_bar")
+        if bar is not None:
+            sid = self.sites["upper_back"]
+            site_world = mjcf.site_table(self.anth)["upper_back"][1]
+            sjc = self.anth.landmarks["sjc"]
+            pts = []
+            for sgn in (-1.0, 1.0):
+                w = np.array([sgn * bar["half_x_H"] * H, sjc[1] + bar["behind_shoulder_H"][self.profile.sex] * H,
+                              sjc[2] + bar["above_shoulder_H"] * H])
+                pts.append((int(m.site_bodyid[sid]), m.site_pos[sid] + (w - site_world)))
+            out["upper_back:bearing"] = pts
         return out
 
     def patch(self, site: str, bearing: bool = False) -> list:
@@ -196,12 +212,14 @@ def hinge_dofs() -> list[str]:
 
 
 @lru_cache(maxsize=32)
-def _cached(prof: Profile, frozen_props: tuple) -> Model:
+def _cached(prof: Profile, frozen_props: tuple, calibration: str | None) -> Model:
     return Model(prof, {k: dict(v) for k, v in frozen_props})
 
 
 def build_model(prof: Profile | str = "male", props: dict | None = None) -> Model:
-    """Model for a profile (name or Profile) and props; cached per (profile, props)."""
+    """Model for a profile (name or Profile) and props; cached per (profile, props, calibration
+    switch)."""
+    from titere_motion.calibration import switch
     if isinstance(prof, str):
         prof = make_profile(prof)
-    return _cached(prof, _freeze(props))
+    return _cached(prof, _freeze(props), switch.active())

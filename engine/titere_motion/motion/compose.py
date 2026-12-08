@@ -130,6 +130,7 @@ class Builder:
 
     def motion(self, contacts=(), phases=(), **kw) -> CompiledMotion:
         n = len(self.joints)
+        kw.setdefault("calibration", self.model.calibration)
         for name, poses in self.props.items():
             if len(poses) != n:
                 raise ValueError(f"prop {name} has {len(poses)} poses for {n} frames")

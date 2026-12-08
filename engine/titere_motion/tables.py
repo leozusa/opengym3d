@@ -47,8 +47,20 @@ def path_of(name: str, version: int | None = None) -> Path:
     return vs[max(vs) if version is None else version]
 
 
-@lru_cache(maxsize=None)
 def load(name: str, version: int | None = None) -> dict:
+    """The table's latest version (or ``version``). With the calibration switch on
+    (``titere_motion.calibration.switch``), a table its set lists is replaced by the set's
+    calibrated table; an explicit version always reads the named table."""
+    if version is None:
+        from titere_motion.calibration import switch
+        red = switch.redirect(name)
+        if red is not None:
+            return _load(*red)
+    return _load(name, version)
+
+
+@lru_cache(maxsize=None)
+def _load(name: str, version: int | None) -> dict:
     doc = json.loads(path_of(name, version).read_text())
     if doc.get("table") != name:
         raise ValueError(f"{path_of(name, version)} declares table {doc.get('table')!r}")
@@ -85,7 +97,7 @@ def identity(names=TABLES) -> dict:
     out = {}
     for name in names:
         doc = load(name)
-        out[name] = f"{name}@{doc['version']}:{sha256_hex(canonical_json(doc))}"
+        out[name] = f"{doc['table']}@{doc['version']}:{sha256_hex(canonical_json(doc))}"
     return out
 
 

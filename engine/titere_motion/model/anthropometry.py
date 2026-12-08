@@ -83,8 +83,20 @@ def _inertial(mass, com, length, r_pct, long_axis: str) -> Inertial:
     return Inertial(float(mass), np.asarray(com, float), np.asarray(diag, float))
 
 
-@lru_cache(maxsize=16)
+def _sx(value, sex: str):
+    """A geometry value that is either one number or a per-sex map (calibrated tables)."""
+    return value[sex] if isinstance(value, dict) else value
+
+
 def anthropometry(prof: Profile) -> Anthropometry:
+    """The profile's anthropometry from the anthropometry table in force (the calibration
+    switch may replace it, so the cache is keyed by the switch too)."""
+    from titere_motion.calibration import switch
+    return _anthropometry(prof, switch.active())
+
+
+@lru_cache(maxsize=16)
+def _anthropometry(prof: Profile, calibration: str | None) -> Anthropometry:
     t = tables.load("anthropometry")
     seg, geo = t["segments"], t["geometry"]
     sex, H, M = prof.sex, prof.stature_m, prof.mass_kg
@@ -121,8 +133,8 @@ def anthropometry(prof: Profile) -> Anthropometry:
 
     fl = L("foot")
     f = geo["foot"]
-    y_heel = f["ankle_from_heel_FL"] * fl           # heel is behind (+Y) the ankle
-    y_mtp = y_heel - f["mtp_from_heel_FL"] * fl
+    y_heel = _sx(f["ankle_from_heel_FL"], sex) * fl           # heel is behind (+Y) the ankle
+    y_mtp = y_heel - _sx(f["mtp_from_heel_FL"], sex) * fl
     y_ttip = y_heel - fl
 
     P = lambda x, y, z: np.array([x, y, z], float)  # noqa: E731
@@ -135,8 +147,9 @@ def anthropometry(prof: Profile) -> Anthropometry:
         "heel": P(x_hip, y_heel, 0), "mtp": P(x_hip, y_mtp, 0), "ttip": P(x_hip, y_ttip, 0),
     }
     sc = geo["sternoclavicular"]
-    lm["sc"] = P(sc["lateral_H"] * H, -sc["anterior_H"] * H, z_sjc + sc["above_shoulder_H"] * H)
-    lm["ac"] = P(x_sjc, 0, z_sjc + geo["acromioclavicular"]["above_shoulder_H"] * H)
+    lm["sc"] = P(_sx(sc["lateral_H"], sex) * H, -_sx(sc["anterior_H"], sex) * H,
+                 z_sjc + _sx(sc["above_shoulder_H"], sex) * H)
+    lm["ac"] = P(x_sjc, 0, z_sjc + _sx(geo["acromioclavicular"]["above_shoulder_H"], sex) * H)
     lm["mtp_joint"] = lm["mtp"] + P(0, 0, 0.013 * H)
 
     # ---- foot contact points (left foot; +x lateral)
@@ -144,10 +157,10 @@ def anthropometry(prof: Profile) -> Anthropometry:
         return P(x_hip + lateral * fl, y_heel - from_heel * fl, 0.0)
     hp = f["heel_points"]
     foot = {
-        "heel_med": foot_pt(hp["from_heel_FL"], -hp["half_spread_FL"]),
-        "heel_lat": foot_pt(hp["from_heel_FL"], hp["half_spread_FL"]),
-        "mt1_head": foot_pt(f["mt1_head"]["from_heel_FL"], f["mt1_head"]["lateral_FL"]),
-        "mt5_head": foot_pt(f["mt5_head"]["from_heel_FL"], f["mt5_head"]["lateral_FL"]),
+        "heel_med": foot_pt(_sx(hp["from_heel_FL"], sex), -_sx(hp["half_spread_FL"], sex)),
+        "heel_lat": foot_pt(_sx(hp["from_heel_FL"], sex), _sx(hp["half_spread_FL"], sex)),
+        "mt1_head": foot_pt(_sx(f["mt1_head"]["from_heel_FL"], sex), _sx(f["mt1_head"]["lateral_FL"], sex)),
+        "mt5_head": foot_pt(_sx(f["mt5_head"]["from_heel_FL"], sex), _sx(f["mt5_head"]["lateral_FL"], sex)),
         "toe_tip": lm["ttip"].copy(),
         "length": fl,
     }
@@ -158,8 +171,8 @@ def anthropometry(prof: Profile) -> Anthropometry:
     # ---- hand (left: thumb forward, palm faces medially, i.e. -X)
     hg = geo["hand"]
     palmar = P(-1, 0, 0)
-    pc = lm["wjc"] + P(0, 0, -hg["palm_center_distal"] * ha) + palmar * hg["palm_center_palmar"] * ha
-    patch = [pc + P(0, a * hg["palm_patch_half_width"] * ha, b * hg["palm_patch_half_length"] * ha)
+    pc = lm["wjc"] + P(0, 0, -_sx(hg["palm_center_distal"], sex) * ha) + palmar * _sx(hg["palm_center_palmar"], sex) * ha
+    patch = [pc + P(0, a * _sx(hg["palm_patch_half_width"], sex) * ha, b * _sx(hg["palm_patch_half_length"], sex) * ha)
              for a in (-1, 1) for b in (-1, 1)]
     hand = {"palm_center": pc, "palm_normal": palmar, "grip_axis": P(0, 1, 0), "patch": patch,
             "length": ha}
@@ -200,7 +213,7 @@ def anthropometry(prof: Profile) -> Anthropometry:
     put("tibia", "shank", "kjc", "ajc")
     fr = _row(seg["foot"], sex)
     f_mass = fr["mass_pct"] / 100.0 * M
-    f_com = along("heel", "ttip", fr["com_pct"]) + P(0, 0, f["com_height_of_ankle"] * z_ajc)
+    f_com = along("heel", "ttip", fr["com_pct"]) + P(0, 0, _sx(f["com_height_of_ankle"], sex) * z_ajc)
     split = ms["foot"]
     ta_com = lm["ajc"].copy()
     to_com = 0.5 * (lm["mtp"] + lm["ttip"]) + P(0, 0, 0.006 * H)

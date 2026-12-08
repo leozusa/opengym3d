@@ -19,3 +19,8 @@ class OverlayError(MotionError):
 
 class ConcurrencyError(OverlayError):
     """A correction was written against another revision of the spec."""
+
+
+class CalibrationMismatch(MotionError):
+    """A compiled motion is judged on another skeleton than the one it was compiled on (the
+    calibration switch differs between the compile and the check)."""
