@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "titere.scene/1",
+  "title": "Scene bundle of a compiled motion",
+  "description": "The world transform of every geom of the motion's model on every frame, with the geom list (shape, MuJoCo size, owner), phases and contacts. World axes are the engine's (Z up, metres); quaternions are w, x, y, z. Positions are rounded to 5 decimals, quaternions to 6. The floor is a plane geom (MuJoCo plane size; 0 half extents mean infinite). series: every skeleton measure and hinge DOF per frame (degrees or fractions of stature H; undefined values null). corridors: the technique corridors of the ROM gate, as [from, to, lo, hi] runs per measure. issues: the non-PASS checks and INFEASIBLE items of a QA report. muscles: per phase, the muscle groups behind the sign of each joint's mean net torque.",
+  "type": "object",
+  "required": [
+    "format",
+    "slug",
+    "profile",
+    "motion_key",
+    "fps",
+    "n_frames",
+    "stature_m",
+    "geoms",
+    "frames",
+    "phases",
+    "contacts",
+    "series",
+    "corridors",
+    "issues",
+    "muscles"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "titere.scene/1"
+    },
+    "slug": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string"
+    },
+    "motion_key": {
+      "type": "string"
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "n_frames": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stature_m": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "geoms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "segment",
+          "kind",
+          "size",
+          "role"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "segment": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "capsule",
+              "sphere",
+              "cylinder",
+              "box",
+              "plane"
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 1,
+            "maxItems": 3
+          },
+          "role": {
+            "enum": [
+              "body",
+              "prop",
+              "floor"
+            ]
+          }
+        }
+      }
+    },
+    "frames": {
+      "type": "object",
+      "required": [
+        "pos",
+        "quat"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "pos": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
+        },
+        "quat": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "keypose",
+          "frames"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "keypose": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "contacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "site",
+          "on",
+          "lock",
+          "frames"
+        ],
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "on": {
+            "type": "string"
+          },
+          "lock": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      }
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "unit",
+          "values"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "unit": {
+            "enum": [
+              "deg",
+              "H"
+            ]
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "corridors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "family",
+          "check",
+          "status",
+          "frames"
+        ],
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "FAIL",
+              "WARN"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "worst": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "worst_frame": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "threshold": {
+            "type": "object"
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "string"
+          },
+          "residual": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "muscles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "phase",
+          "groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "group",
+                "segments",
+                "direction"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "group": {
+                  "type": "string"
+                },
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "pattern": "^[a-z_]+[+-]$"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

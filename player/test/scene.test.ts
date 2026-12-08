@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseScene, SceneError } from "../src/scene.ts";
+
+const fixture = JSON.parse(readFileSync(new URL("./fixtures/example_pushup.male.scene.json", import.meta.url), "utf8"));
+const bad = (patch: Record<string, unknown>) => ({ ...fixture, ...patch });
+
+test("parseScene accepts the exported example", () => {
+  const s = parseScene(fixture);
+  assert.equal(s.format, "titere.scene/1");
+  assert.equal(s.n_frames, 121);
+  assert.equal(s.frames.pos.length, 121);
+  assert.equal(s.geoms.length, s.frames.pos[0].length);
+});
+
+test("parseScene names the bad key", () => {
+  assert.throws(() => parseScene(bad({ n_frames: 3 })), /n_frames/);
+  assert.throws(() => parseScene(bad({ n_frames: 3 })), SceneError);
+});
+
+test("parseScene rejects another format and non-objects", () => {
+  assert.throws(() => parseScene(bad({ format: "titere.scene/2" })), /format/);
+  assert.throws(() => parseScene(null), /scene/);
+  assert.throws(() => parseScene([]), /scene/);
+});
+
+test("parseScene rejects missing or mistyped keys", () => {
+  for (const k of ["slug", "profile", "motion_key", "fps", "stature_m", "geoms", "frames", "phases", "contacts", "series", "corridors", "issues", "muscles"]) {
+    const o = { ...fixture }; delete o[k];
+    assert.throws(() => parseScene(o), new RegExp(k), k);
+  }
+  assert.throws(() => parseScene(bad({ fps: 0 })), /fps/);
+  assert.throws(() => parseScene(bad({ geoms: {} })), /geoms/);
+});
+
+test("parseScene rejects NaN and wrong shapes in the frames", () => {
+  const pos = structuredClone(fixture.frames.pos); pos[5][2][1] = NaN;
+  assert.throws(() => parseScene(bad({ frames: { ...fixture.frames, pos } })), /frames\.pos\[5\]\[2\]\[1\]/);
+  const quat = structuredClone(fixture.frames.quat); quat[0][0] = [1, 0, 0];
+  assert.throws(() => parseScene(bad({ frames: { ...fixture.frames, quat } })), /frames\.quat\[0\]\[0\]/);
+  const short = fixture.frames.pos.slice(0, 120);
+  assert.throws(() => parseScene(bad({ frames: { ...fixture.frames, pos: short } })), /n_frames/);
+  const row = structuredClone(fixture.frames.pos); row[3].pop();
+  assert.throws(() => parseScene(bad({ frames: { ...fixture.frames, pos: row } })), /frames\.pos\[3\]/);
+});
+
+test("parseScene checks series length and values", () => {
+  const series = structuredClone(fixture.series); const k = Object.keys(series)[0];
+  series[k].values = series[k].values.slice(1);
+  assert.throws(() => parseScene(bad({ series })), new RegExp(`series.${k}`));
+});
