@@ -251,6 +251,55 @@ git submodule update --init --checkout engine/private
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
 
+## Calibration against MPFB2 (F2, opt-in)
+
+Design section 5.1: the canonical skeleton is calibrated once per sex against the MPFB2 humans
+the renderer skins, and every canonical joint must lie within 1.5 cm of the MPFB2 rig's joint.
+The calibration is a table set, off by default:
+
+```sh
+TITERE_CALIBRATION=mpfb2@1 uv run python -m titere_motion compile example_bench_press --profile male --out /tmp/out
+uv run python -m titere_motion.calibration gate          # residuals before / after, exit 3 beyond the gate
+uv run python -m titere_motion.calibration fit --check   # the committed table from the committed measurements
+```
+
+* **Switch** (`calibration/switch.py`): `TITERE_CALIBRATION` unset, empty or `none` reads the
+  default tables, byte for byte (the compiled motions and QA reports of the private specs
+  recompile identically). `mpfb2@1` (or `mpfb2`, its latest version) makes every
+  `tables.load("anthropometry")` return `anthropometry_mpfb@1`; an unknown value is an error. The
+  table's identity (`anthropometry_mpfb@1:<sha256>`) enters the compiler identity, so every motion
+  key changes with the switch, and the QA report's model block names the table. A compiled motion
+  is checked with the switch it was compiled with. The model caches are keyed by the switch.
+* **Measurement** (`tools/mpfb2_measure.py`, run inside Blender with the MPFB2 add-on; not a
+  test):
+
+  ```sh
+  Blender --background --factory-startup --threads 6 --python engine/tools/mpfb2_measure.py -- \
+      --subject male --out engine/titere_motion/data/calibration/mpfb2_athlete.male.json
+  ```
+
+  builds the athlete (MPFB2 2.0.16 base mesh, the subject's macros, default rig, helper geometry
+  removed, one level of subdivision as rendered) and writes `titere.mpfb2-measurement/1` JSON: the
+  rig joints (bone heads), the spine and neck joints, the skin's posterior height map, the foot's
+  footprint and the palm's depth (`calibration/landmarks.py`, numpy only). Same Blender, MPFB2 and
+  macros, same bytes. Own measurement data of CC0 assets.
+* **Fit** (`calibration/fit.py`): the trunk of the MPFB2 rest is turned about the mid-hip until its
+  shoulder joints are over its hip joints (the canonical rest; male 3.1 deg, female 0.6 deg, recorded
+  as `calibration.trunk_rest_deg` for the retarget); limbs are compared by length (MPFB2's rest is an
+  A-pose). Segment lengths, the trunk's mid-hip to cervical distance, hip and shoulder widths, the
+  shoulder below the neck, the ankle height, the sternoclavicular joint, the foot's support points
+  and the palm's depth come from the rig and skin; de Leva's masses, centres of mass and radii of
+  gyration stay, on the new lengths. Two blocks only a calibrated table has: `joint_pivots` (the
+  lumbar, thoracic and cervical joints turn where the rig's spine is, behind the trunk axis; the
+  geometry gate measures bone lengths between joint centres, which equal the body origins without
+  them) and `sites` (sacrum, upper back, occiput and the bar patch on the upper back, at the skin).
+* **Residual gate** (`calibration/residual.py`): the canonical skeleton stands in the MPFB2 rest
+  pose (shared mid-hip, rigid trunk, limbs along MPFB2's segments, the foot turned to its heading,
+  the lumbar and thoracic pivots against the rig's spine polyline); limit 1.5 cm at the profile's
+  stature. Default tables: worst 6.1 cm (male, thoracic pivot) and 8.0 cm (female,
+  sternoclavicular joint), FAIL; `mpfb2@1`: worst 1.4 cm (male) and 0.5 cm (female, both the MTP
+  joint, which the canonical foot keeps on its midline), PASS.
+
 ## Compiled motion (`titere.compiled/1`)
 
 The solver's output and the gates' input: one rep for one profile.
