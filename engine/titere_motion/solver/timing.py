@@ -11,6 +11,10 @@ phase goes from the keypose of the phase before it (the last phase's, for the fi
 own, with phase time s = (i - F_{k-1}) / (F_k - F_{k-1}) (s = i / F_1 for the first
 phase), so its last frame is exactly the keypose. Progress is the ease e(s) of the
 ``easing`` table.
+
+A phase whose rounded boundaries coincide has no frame: the tempo is too fast to sample at
+the frame rate, so no motion exists. layout raises TempoInfeasible (which phase, how long it
+lasts, how much shorter than one frame it is); the compile reports it as a blocking P1 item.
 """
 
 from __future__ import annotations
@@ -31,6 +35,16 @@ def ease(name: str | None, s: float) -> float:
     if s in (0.0, 1.0):
         return s
     return float(betainc(e["alpha"] + 1.0, e["beta"] + 1.0, s))
+
+
+class TempoInfeasible(ValueError):
+    """A phase of the rep is shorter than one frame: no frame can sample it."""
+
+    def __init__(self, phase: int, spec: dict, duration_s: float, fps: int):
+        self.phase, self.spec, self.duration_s, self.fps = phase, dict(spec), float(duration_s), int(fps)
+        self.shortfall_s = 1.0 / fps - self.duration_s
+        super().__init__(f"phase {phase} ({spec}) lasts {self.duration_s:.4g} s, shorter than one frame "
+                         f"({1.0 / fps:.4g} s at {fps} fps): the tempo is too fast to sample")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -81,7 +95,8 @@ def layout(phases: list, duration_s: float, fps: int = FPS) -> Timing:
     bounds[-1] = n - 1
     for k in range(1, len(bounds)):
         if bounds[k] <= bounds[k - 1]:
-            raise ValueError(f"phase {k} ({phases[k - 1]}) is shorter than one frame at {fps} fps")
+            # its length on the frame grid (n - 1 intervals of 1 / fps): under one interval
+            raise TempoInfeasible(k - 1, phases[k - 1], float(phases[k - 1]["dur"]) * (n - 1) / fps, fps)
     spans = []
     for k, ph in enumerate(phases):
         name = "hold" if "hold" in ph else "to"

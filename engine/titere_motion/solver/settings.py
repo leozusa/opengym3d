@@ -30,17 +30,19 @@ TORQUE_ACTIVATION = 0.8          # a torque row enters once the pose is above 80
 # weights inside a level (rows of different units are scaled to comparable sizes)
 ANGLE_SCALE_M_PER_RAD = 0.3      # 1 rad of a measure weighs like 0.3 m of a point
 TORQUE_SCALE_M_PER_NM = 0.001    # 1 N m of torque beyond its bound weighs like 1 mm of the CoM
-PRIOR_WEIGHT = 0.005             # posture prior (P5), per DOF: the previous keypose, a blend on frames
+PRIOR_WEIGHT = 0.005             # posture prior (the objective), per DOF: the previous keypose, a blend on frames
 SEED_PRIOR_WEIGHT = 0.2         # the first keypose stays nearer its posture seed
 FRAME_PRIOR_WEIGHT = 0.5        # a transition frame stays near the eased blend of its keyposes
 
-# priority levels, highest first, and the fraction of an equality's error each level corrects
-# per iteration (contacts in full, style gently so it only shapes what is left free)
-LEVELS = ("P0", "P1", "P2", "P3a", "P3", "P4", "P5")
+# priority levels, highest first, then the weighted least-squares objective (the weighted
+# keypose targets, which are P3 targets of the spec, and the posture prior), and the fraction of
+# an equality's error each level corrects per iteration (contacts in full, style gently so it
+# only shapes what is left free)
+LEVELS = ("P0", "P1", "P2", "P3a", "P3", "P4", "objective")
 GAINS = (1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.3)
 # on a transition frame every level tracks its moving target in full (the warm start is close)
 FRAME_GAINS = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
-# largest step P5 may add per iteration (it is solved in the null space of the levels above,
+# largest step the objective may add per iteration (it is solved in the null space of the levels above,
 # but a large step there would bend them through the model's nonlinearity)
 LOW_LEVEL_STEP = 0.05
 

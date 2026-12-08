@@ -1,0 +1,22 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_grip_wider_than_arms",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: a barbell held at a grip half-width of 5.5 shoulder_half (hands about 2 m apart), wider than the arm span. The declared grip width is a contact (P0) that no arm can reach, so it is reported INFEASIBLE at P0; the hands stay on the bar as close to it as the arms allow.",
+  "muscles": {"primary": ["trapezius_upper"]},
+  "params": {
+    "rep_duration": {"v": 1.0, "unit": "s"},
+    "grip": {"type": "pronated", "half_width": {"v": 5.5, "unit": "shoulder_half"}}
+  },
+  "props": {"bar": {"kind": "barbell", "mass": {"v": 20, "unit": "kg"}}},
+  "contacts": [
+    {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+    {"site": ["palm_center.L", "palm_center.R"], "on": "prop.bar.shaft", "lock": "full",
+     "orient": {"knuckles": "bar_axis"}, "phase": "all"}
+  ],
+  "keyposes": {"hold": {"targets": {"knee_flex": {"max": 5}}}},
+  "phases": [{"hold": "hold", "dur": 1.0}],
+  "review": {"status": "draft"},
+  "provenance": {"authored_by": "opengym3d", "sources": ["designed to fail (F1b acceptance)"]}
+}

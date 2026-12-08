@@ -19,7 +19,7 @@ from titere_motion.motion.format import CompiledMotion
 from titere_motion.paths import SCHEMA_DIR
 
 FORMAT = "titere.qa/1"
-PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
+PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4}
 
 
 def evaluate(motion: CompiledMotion, gates=None, model=None) -> dict:
@@ -61,7 +61,7 @@ def infeasible(rep: dict) -> dict:
 
 
 def status_of(items: list) -> str:
-    """INFEASIBLE when an item blocks (every P0-P4 item); a weighted target (P5) never does."""
+    """INFEASIBLE when an item blocks (every item but a weighted P3 target)."""
     return "INFEASIBLE" if any(it["blocking"] for it in items) else "FEASIBLE"
 
 

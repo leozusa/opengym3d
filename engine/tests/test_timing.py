@@ -53,9 +53,18 @@ def test_controlled_eccentric_peaks_early_and_the_drive_late():
     assert peak("smooth") == pytest.approx(0.5, abs=0.01)
 
 
-def test_phase_shorter_than_a_frame_is_rejected():
-    with pytest.raises(ValueError, match="shorter than one frame"):
+def test_phase_shorter_than_a_frame_is_an_infeasible_tempo():
+    """No frame can sample it: the layout says which phase and by how much it is too short."""
+    with pytest.raises(timing.TempoInfeasible, match="shorter than one frame") as e:
         timing.layout([{"hold": "a", "dur": 0.001}, {"to": "a", "dur": 0.999, "ease": "linear"}], 1.0)
+    assert e.value.phase == 0 and e.value.duration_s == pytest.approx(0.001)
+    assert e.value.shortfall_s == pytest.approx(1.0 / 30.0 - 0.001)
+
+
+def test_a_rep_without_duration_is_not_a_tempo():
+    with pytest.raises(ValueError, match="positive") as e:
+        timing.layout([{"hold": "a", "dur": 1.0}], 0.0)
+    assert not isinstance(e.value, timing.TempoInfeasible)
 
 
 def test_easing_table_is_in_the_compiler_identity():

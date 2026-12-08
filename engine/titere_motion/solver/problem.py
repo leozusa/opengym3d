@@ -21,13 +21,15 @@ import dataclasses
 import numpy as np
 
 from titere_motion import skeleton
+from titere_motion.errors import MotionError
 from titere_motion.model import build_model
 from titere_motion.solver import timing as timing_mod
 
 
 
-class ProblemError(ValueError):
-    """The spec uses something the solver cannot compile yet."""
+class ProblemError(MotionError, ValueError):
+    """The spec uses something the solver cannot compile (yet): an error message, not a
+    traceback (the command line reports every MotionError)."""
 
 
 # Contact orientations the solver imposes, by contact kind: (orient key, values, how).
@@ -150,7 +152,10 @@ def build(resolved, profile: str) -> Problem:
     shoulder_half = abs(float(lm["sjc"][0]))
     scale = {"H": H, "m": 1.0, "hip_width": hip_width, "shoulder_half": shoulder_half}
 
-    tm = timing_mod.layout(doc["phases"], _q(params["rep_duration"], {"s": 1.0}, "params.rep_duration"))
+    rep_s = _q(params["rep_duration"], {"s": 1.0}, "params.rep_duration")
+    if not rep_s > 0:
+        raise ProblemError(f"params.rep_duration: a rep must last a positive time, got {rep_s!r} s")
+    tm = timing_mod.layout(doc["phases"], rep_s)      # TempoInfeasible: a phase shorter than one frame
 
     static = {}
     for name, cfg in props.items():
@@ -218,6 +223,14 @@ def build(resolved, profile: str) -> Problem:
     if doc.get("residuals"):
         raise ProblemError("residuals (overlay last-resort offsets) are not applied by the solver yet; "
                            "the spec cannot be compiled without losing them")
+    bal = doc.get("balance")
+    if bal and bal.get("com_over") == "midfoot":
+        # the solver keeps it as a P2 row and the balance gate judges it: never dropped silently
+        if "tol_H" not in bal:
+            raise ProblemError("balance: com_over 'midfoot' needs tol_H, the distance the solver and the "
+                               "balance gate allow")
+        if not {"sole.L", "sole.R"} <= {c.site for c in contacts if c.on == "floor"}:
+            raise ProblemError("balance: com_over 'midfoot' needs both soles on the floor (sole.L, sole.R)")
     families = list(resolved.families)
     sym = _symmetric(contacts, keyposes)
     return Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,

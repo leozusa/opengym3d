@@ -3,7 +3,7 @@
   "slug": "fail_heavy_curl",
   "rev": 1,
   "extends": "curl.standing@1",
-  "$comment": "Designed to fail: a standing curl with 40 kg in each hand. The solver meets its quasi-static P2 torque rows by swinging the upper arm back so the forearm stays near vertical, which only moves the load into the accelerations: the dynamics gate, with the full inverse dynamics, finds elbow flexion torque far above the reference population's capacity (P2) and reports it INFEASIBLE.",
+  "$comment": "Designed to fail: a standing curl with 40 kg in each hand. Held at 90 deg of elbow flexion the load needs far more elbow flexion torque than the reference population's capacity. The keyposes (forearm near vertical at the bottom and the top) keep the torque rows (P2); the transition cannot avoid the horizontal forearm, so the solver's audit reports the quasi-static elbow flexion torque beyond its fail line (P2, INFEASIBLE), and the dynamics gate, with the full inverse dynamics, finds it larger still. The upper arm stays by the side and the trunk moves a few degrees (leaning back where the centre of mass reaches the front of the feet): the torque is judged, not dodged by swinging the body.",
   "props": {
     "db_l": {"kind": "dumbbell", "mass": {"v": 40, "unit": "kg"}},
     "db_r": {"kind": "dumbbell", "mass": {"v": 40, "unit": "kg"}}

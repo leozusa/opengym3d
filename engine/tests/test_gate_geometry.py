@@ -16,7 +16,8 @@ def test_squat_passes_every_geometry_check(prof):
     g = run(hb.squat(prof))
     assert g["status"] == "PASS"
     assert set(g["checks"]) == {"bone_length", "joint_speed", "joint_acceleration", "root_speed", "root_turn",
-                                "symmetry", "loop_closure"}
+                                "root_acceleration", "root_angular_acceleration", "symmetry", "loop_closure"}
+    assert g["checks"]["root_acceleration"]["worst"] < 2.0           # far under the 30 m/s^2 cap
     assert g["checks"]["bone_length"]["worst"] < 1e-9
 
 
@@ -64,3 +65,37 @@ def test_rep_that_does_not_return_fails_loop_closure():
     c = run(hb.custom("male", [hb.squat_pose(k) for k in ks], symmetric=True))["checks"]["loop_closure"]
     assert c["status"] == "FAIL" and c["unit"] == "deg"
     assert c["detail"]["worst_dof"] == "hip_flex.L" or c["detail"]["worst_dof"].startswith(("hip", "knee"))
+
+
+def _root_frames(zs, turns=None):
+    """Standing frames with the root lifted by zs (m) and turned about the vertical by turns (deg)."""
+    from titere_motion.motion import compose
+    out = []
+    for k, z in enumerate(zs):
+        a = 0.0 if turns is None else turns[k]
+        quat = compose.axis_angle_quat((0, 0, 1), a)
+        out.append(({}, (np.array([0.0, 0.0, 0.95 + z]), quat)))
+    return out
+
+
+def test_a_root_pop_under_the_speed_cap_fails_the_root_acceleration_check():
+    """The pelvis 2 cm up for one frame and back: 0.6 m/s passes the 2 m/s root speed cap, the
+    second difference (4 cm over one frame squared, 36 m/s^2) does not pass the 30 m/s^2 cap."""
+    g = run(hb.custom("male", _root_frames([0.0, 0.0, 0.02, 0.0, 0.0])))
+    assert g["checks"]["root_speed"]["status"] == "PASS"
+    c = g["checks"]["root_acceleration"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[2, 2]] and c["threshold"]["max_m_s2"] == 30.0
+    assert c["worst"] == pytest.approx(0.04 * 900.0) and c["infeasible"]["priority"] == "P1"
+    assert c["infeasible"]["target"] == "trajectory:root"
+    ok = run(hb.custom("male", _root_frames([0.0, 0.0, 0.01, 0.0, 0.0])))["checks"]["root_acceleration"]
+    assert ok["status"] == "PASS" and ok["worst"] == pytest.approx(18.0)
+
+
+def test_a_root_twitch_fails_the_root_angular_acceleration_check():
+    """The pelvis turned 8 deg about the vertical for one frame: 240 deg/s passes the turn cap,
+    16 deg over one frame squared (14 400 deg/s^2) does not pass the 10 000 deg/s^2 cap."""
+    g = run(hb.custom("male", _root_frames([0.0] * 5, turns=[0.0, 0.0, 8.0, 0.0, 0.0])))
+    assert g["checks"]["root_turn"]["status"] == "PASS"
+    c = g["checks"]["root_angular_acceleration"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[2, 2]] and c["threshold"]["max_deg_s2"] == 10000.0
+    assert c["worst"] == pytest.approx(16.0 * 900.0, rel=1e-3) and c["infeasible"]["priority"] == "P1"
