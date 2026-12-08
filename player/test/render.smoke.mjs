@@ -79,6 +79,41 @@ try {
       frac: diff / (d.length / 4), unavailable, instanceOK: unavailable === window.api.PlayerUnavailableError.name };
   }, scene);
 
+  const nav = await page.evaluate(async (json) => {
+    const { createPlayer, parseScene, attachNavigation } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    player.load(parseScene(json));
+    const navigation = attachNavigation(player, { cube: document.getElementById("cube"), toolbar: document.getElementById("toolbar") });
+    const faces = [...document.querySelectorAll("#cube [data-view]")].map((e) => e.dataset.view);
+    const buttons = document.querySelectorAll("#toolbar button").length;
+    document.querySelector('#cube [data-view="right"]').click();
+    await new Promise((r) => setTimeout(r, 20));
+    await navigation.settled();
+    const cam = player.three.camera;
+    const target = navigation.target;
+    const rightX = cam.position.x - target.x;
+    const dirBefore = cam.position.clone().sub(target).normalize();
+    navigation.setProjection("orthographic");
+    const ortho = player.three.camera;
+    const dirAfter = ortho.position.clone().sub(target).normalize();
+    const kept = dirBefore.distanceTo(dirAfter);
+    navigation.setProjection("perspective");
+    const back = player.three.camera.isPerspectiveCamera;
+    await navigation.goView("top");
+    const topY = player.three.camera.position.y - target.y;
+    navigation.fit();
+    const cubeT = document.querySelector("#cube .cube").style.transform;
+    return { faces, buttons, rightX, isOrtho: ortho.isOrthographicCamera, kept, back, topY, cubeT };
+  }, scene);
+  assert.equal(nav.faces.length, 6, "six cube faces");
+  assert.ok(nav.buttons >= 5, "toolbar buttons");
+  assert.ok(nav.rightX < -0.5, `right view puts the camera on the -X side (${nav.rightX})`);
+  assert.ok(nav.isOrtho && nav.kept < 1e-6, "orthographic keeps the view direction");
+  assert.ok(nav.back, "back to perspective");
+  assert.ok(nav.topY > 0.5, "top view");
+  assert.match(nav.cubeT, /^matrix3d\(/, "cube is synced");
+  console.log("navigation smoke OK", JSON.stringify(nav));
+
   assert.deepEqual(errors, [], "page errors");
   assert.equal(res.n, res.geoms, "one mesh per geom");
   assert.ok(res.frac > 0.02, `non-background pixels ${res.frac}`);

@@ -35,8 +35,19 @@ export type Player = {
   setMuscles(on: boolean): void;
   refreshTokens(): void;
   resize(): void;
+  /** Redraw the current frame (camera moved). */
+  render(): void;
+  /** Called after every draw, e.g. to sync overlays with the camera. */
+  onDraw(cb: () => void): () => void;
+  /** Called after a bundle was loaded and the default camera was set. */
+  onLoad(cb: () => void): () => void;
+  /** Replace the active camera (projection switch); its aspect/frustum are fitted to the canvas. */
+  setCamera(c: THREE.PerspectiveCamera | THREE.OrthographicCamera): void;
+  /** Bounding box of the bundle's bodies over the whole motion, or null before load. */
+  bounds(): THREE.Box3 | null;
+  readonly canvas: HTMLCanvasElement;
   dispose(): void;
-  three: { scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera };
+  three: { scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera };
 };
 
 const QUALITY = {
@@ -82,7 +93,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   const mats: Materials = makeMaterials(tokens);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
+  let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f92, 1.15));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(2.5, 4.5, 3);
@@ -119,6 +130,8 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   let muscles = false;
   let disposed = false;
   const listeners = new Set<(i: number) => void>();
+  const drawListeners = new Set<() => void>();
+  const loadListeners = new Set<() => void>();
 
   function applyQuality(): void {
     const q = QUALITY[quality];
@@ -134,15 +147,25 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     const w = canvas.clientWidth || canvas.width || 300;
     const h = canvas.clientHeight || canvas.height || 150;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    fitCameraToCanvas(w / h);
     draw();
+  }
+
+  function fitCameraToCanvas(aspect: number): void {
+    if (camera instanceof THREE.OrthographicCamera) {
+      camera.left = -camera.top * aspect;
+      camera.right = camera.top * aspect;
+    } else {
+      camera.aspect = aspect;
+    }
+    camera.updateProjectionMatrix();
   }
 
   function draw(): void {
     if (disposed) return;
     renderer.setClearColor(new THREE.Color(tokens.stage), 1);
     renderer.render(scene, camera);
+    for (const cb of [...drawListeners]) cb();
   }
 
   function segmentsOfPhase(): Set<string> {
@@ -170,7 +193,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     }
   }
 
-  function frameCamera(b: SceneBundle): void {
+  function computeBounds(b: SceneBundle): THREE.Box3 {
     const box = new THREE.Box3();
     const v = new THREE.Vector3();
     for (let i = 0; i < b.n_frames; i += Math.max(1, Math.floor(b.n_frames / 24))) {
@@ -182,6 +205,12 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     }
     if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, b.stature_m, 0.5));
     box.min.y = Math.min(box.min.y, 0);
+    return box;
+  }
+
+  function frameCamera(b: SceneBundle): void {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    const box = computeBounds(b);
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 0.6);
     const dist = (r / Math.sin((camera.fov * Math.PI) / 360)) * 0.9;
@@ -251,6 +280,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       frameCamera(s);
       pose(0);
       draw();
+      for (const cb of [...loadListeners]) cb();
     },
     setFrame,
     get frame() {
@@ -298,10 +328,33 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       draw();
     },
     resize,
+    render: draw,
+    onDraw(cb) {
+      drawListeners.add(cb);
+      return () => void drawListeners.delete(cb);
+    },
+    onLoad(cb) {
+      loadListeners.add(cb);
+      return () => void loadListeners.delete(cb);
+    },
+    setCamera(c) {
+      camera = c;
+      const w = canvas.clientWidth || canvas.width || 300;
+      const h = canvas.clientHeight || canvas.height || 150;
+      fitCameraToCanvas(w / h);
+      this.three.camera = c;
+      draw();
+    },
+    bounds() {
+      return bundle ? computeBounds(bundle) : null;
+    },
+    canvas,
     dispose() {
       this.pause();
       disposed = true;
       listeners.clear();
+      drawListeners.clear();
+      loadListeners.clear();
       clearMeshes();
       grid.geometry.dispose();
       gridMat.dispose();
