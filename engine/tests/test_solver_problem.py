@@ -209,3 +209,73 @@ def test_toe_out_turns_each_foot_out_toward_its_own_side():
     s.set_active(frozenset(c.key for c in p.contacts))
     names = {r.name for r in s.rows(q, {"kp": "top", "targets": [], "prior": q})}
     assert {"contact:sole.L@floor:yaw", "contact:sole.R@floor:yaw"} <= names
+
+
+def test_a_grip_type_is_used_by_any_grip_on_a_held_prop():
+    """The grip type shapes the forearm of every palm on a held prop (the pronation-by-grip
+    coupling, P4), dumbbells included: it is used, not reported as ignored. A field of the grip the
+    solver has no rule for is reported on its own."""
+    for slug in ("example_dumbbell_curl", "example_dumbbell_press", "example_lateral_raise"):
+        assert "grip" not in build(slug).unused_params, slug
+    p = build("example_dumbbell_curl", edit=lambda d: d["params"]["grip"].update({"thumbs": "around"}))
+    assert p.unused_params == ["grip.thumbs"]
+    p = build("example_pushup", edit=lambda d: d["params"].update({"grip": {"type": "pronated"}}))
+    assert p.unused_params == ["grip"]                     # palms flat on the floor: no grip to shape
+
+
+def test_a_high_bar_position_is_the_bearing_patch_and_any_other_is_not_used():
+    """bar_position high_bar is where the solver rests the bar (the upper trapezius patch of a bar
+    on the upper back); a low bar has no patch yet and is reported, never silently replaced."""
+    assert "bar_position" not in build("example_back_squat").unused_params
+    p = build("example_back_squat", edit=lambda d: d["params"].update({"bar_position": "low_bar"}))
+    assert "bar_position" in p.unused_params
+
+
+def test_the_solver_measures_a_proxy_in_the_bench_pad_as_the_collision_gate_does():
+    """The solver's depth of a body proxy into the bench pad is the capsule's penetration of the
+    pad's box (its radius minus the signed distance of its axis), what the collision gate measures
+    with MuJoCo's geometry: a vertical depth sampled at five points of the axis read 6.7 mm for an
+    upper arm 12.1 mm into the pad's side, and the gate failed a bench press the solver had kept
+    inside its 8 mm."""
+    import mujoco
+    from titere_motion.solver import geometry
+    p = build("example_bench_press")
+    s = Solver(p)
+    m = p.model.mj
+    pad = p.model.props["bench"].geoms["pad"]
+    rng = np.random.default_rng(0)
+    q0 = s.model.rest_qpos()
+    k = next(k for k, (_, seg) in enumerate(s.geoms) if seg == "humerus.L")
+    g = s.geoms[k][0]
+    checked = 0
+    for _ in range(80):
+        q = q0.copy()
+        # an upper arm at random places and tilts around the pad's left edge
+        q[0:3] = [0.155 - 0.179 + rng.uniform(-0.08, 0.08), rng.uniform(-0.4, 0.4), 0.45 + rng.uniform(-0.1, 0.06)]
+        q[3:7] = [np.cos(rng.uniform(0, np.pi)), *rng.normal(size=3)]
+        q[3:7] /= np.linalg.norm(q[3:7])
+        b = s.kin.batch(q, perturb=False)
+        P1, P2 = geometry.capsule_ends(b.geom_xpos[:, s.geom_ids], b.geom_xmat[:, s.geom_ids], s.geom_half)
+        depth = float(s.bench_depths(P1, P2)[0, k])
+        d = p.model.forward(q, prop_poses={"bench": p.static_poses["bench"]})
+        dist = mujoco.mj_geomDistance(m, d, pad, g, 0.05, np.zeros(6))
+        if -0.02 < dist < 0.04:          # near the surface, where the gate's 1 cm is judged
+            assert depth == pytest.approx(-dist, abs=1e-3), (depth, dist)
+            checked += 1
+    assert checked >= 10
+
+
+def test_the_bound_of_a_weighted_target_is_a_hard_row():
+    """A weighted value with a bound ({v, w < 1, max}): the value is an objective row, the bound a
+    P3 row like any other bound (F1c-0 dropped it with the value into the objective, so a
+    deadlift's trunk went 10 deg past its declared max)."""
+    def edit(d):
+        d["keyposes"]["floor"]["targets"]["trunk_incl"] = {"v": 60, "w": 0.6, "max": 70}
+    p = build("example_deadlift", edit=edit)
+    s = Solver(p)
+    q = s.model.rest_qpos()
+    s.set_active(frozenset(c.key for c in p.contacts))
+    t = p.keyposes["floor"]["trunk_incl"]
+    rows = s.rows(q, {"kp": "floor", "targets": [("trunk_incl", t, t.v, t.hard)], "prior": q})
+    mine = [(r.level, r.kind) for r in rows if r.name == "target:floor.trunk_incl"]
+    assert ("objective", "eq") in mine and ("P3", "le") in mine

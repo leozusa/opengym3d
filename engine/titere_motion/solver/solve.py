@@ -17,8 +17,8 @@ can never undo them; hqp.solve):
        of the root (pelvis position and orientation) under the geometry gate's caps between
        frames (each at 90 % of its cap; the root's per axis, so its norm stays inside too)
   P2   centre of mass of body and held props inside the support polygon by the balance
-       gate's margin (plus a buffer), within the spec's tol_H of the midfoot when the spec
-       asks for it (an octagon inscribed in that circle), and, on a keypose, joint torque within
+       gate's margin (plus a buffer), within the spec's tol_H of the midfoot (less a buffer) when
+       the spec asks for it (an octagon inscribed in that circle), and, on a keypose, joint torque within
        capacity: the quasi-static active torque of every DOF and direction the capacity table
        judges (solver.torque: gravity, the held props' weight, support forces in friction
        pyramids, end stops; the dynamics gate's computation with the pose held still) at or
@@ -526,8 +526,8 @@ class Solver:
                 cen = self.grip_frame(b)[0]
                 lift = np.sum((cen - pts[:, top].mean(axis=1)) * up, axis=1)
                 r = self.model.props[self.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
-                out.append(self._le("P0", b, (np.cos(np.radians(settings.BEARING_TILT_DEG)) * r - lift)[:, None],
-                                    key + ":on_top"))
+                tilt = settings.BEARING_TILT_DEG - settings.BEARING_TILT_MARGIN_DEG
+                out.append(self._le("P0", b, (np.cos(np.radians(tilt)) * r - lift)[:, None], key + ":on_top"))
             else:
                 out.append(self._eq("P0", b, (loc - self.anchors[c.site][None]).reshape(b.size, -1), key))
         return out
@@ -601,19 +601,21 @@ class Solver:
         return out
 
     def bench_depths(self, P1, P2) -> np.ndarray:
-        """(B, g) how deep each body proxy reaches into the bench pad (its top surface, over its
-        rectangle and above its underside), sampled at five points along the proxy's axis; <= 0
-        when clear. The bench is a box of the pad's size; nothing is modelled under it."""
+        """(B, g) how deep each body proxy reaches into the bench pad: the capsule's radius minus the
+        signed distance of its axis to the pad's box (the pad's size, its top at the pad height;
+        nothing is modelled under it), the penetration the collision gate measures; <= 0 when
+        clear. The axis's distance is the least of the box's signed distance field at 33 points along
+        it (convex along a segment, so the sampled least is within a fraction of a millimetre)."""
         pos = self.p.static_poses[self.pad][0]
         dat = self.model.props[self.pad].data
-        t = np.linspace(0.0, 1.0, 5)
-        S = P1[:, :, None] + (P2 - P1)[:, :, None] * t[None, None, :, None]          # (B, g, 5, 3)
-        r = self.geom_r[None, :, None]
-        inside = (np.abs(S[..., 0] - pos[0]) <= 0.5 * dat["pad_width_m"] + r) & \
-                 (np.abs(S[..., 1] - pos[1]) <= 0.5 * dat["pad_length_m"] + r) & \
-                 (S[..., 2] + r >= pos[2] - tables.load("model_geometry")["props"]["bench"]["pad_thickness_m"])
-        depth = np.where(inside, pos[2] - (S[..., 2] - r), -np.inf)
-        return depth.max(axis=2)
+        th_ = tables.load("model_geometry")["props"]["bench"]["pad_thickness_m"]
+        centre = np.array([pos[0], pos[1], pos[2] - 0.5 * th_])
+        half = np.array([0.5 * dat["pad_width_m"], 0.5 * dat["pad_length_m"], 0.5 * th_])
+        t = np.linspace(0.0, 1.0, 33)
+        S = P1[:, :, None] + (P2 - P1)[:, :, None] * t[None, None, :, None]          # (B, g, 33, 3)
+        qd = np.abs(S - centre) - half
+        sdf = np.linalg.norm(np.maximum(qd, 0.0), axis=-1) + np.minimum(qd.max(axis=-1), 0.0)
+        return self.geom_r[None, :] - sdf.min(axis=2)
 
     def _bench_rows(self, b, P1, P2, margin) -> list:
         """P0: proxies of segments without a contact on the bench no deeper into its pad than the
@@ -674,6 +676,18 @@ class Solver:
                     G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (-step2 - dd[k]) * DEG
                 out.append(Rows("P1", "le", G * ANG, r * ANG, "trajectory:joint_acceleration"))
             out += self._root_rows(b, prev, prev2)
+        return out
+
+    def prop_centres(self, b) -> dict:
+        """name -> (B, 3) centre of every movable prop held on this pose: the barbell between the
+        palms, a dumbbell at its palm centre."""
+        out = {}
+        if self.bar_held():
+            out[self.bar] = self.grip_frame(b)[0]
+        for dn in self.dumbbells:
+            side = next((c.site.split(".")[1] for c in self.active_grips() if c.prop == dn), None)
+            if side is not None:
+                out[dn] = b.site_xpos[:, self.model.sites[f"palm_center.{side}"]]
         return out
 
     def _root_rows(self, b, prev, prev2) -> list:
@@ -746,7 +760,7 @@ class Solver:
             # regular octagon inscribed in it
             ang = np.arange(8) * np.pi / 4.0
             nrm = np.stack([np.cos(ang), np.sin(ang)], axis=1)               # (8, 2)
-            out.append(self._le("P2", b, d @ nrm.T - tol * np.cos(np.pi / 8.0), "balance:com_over_midfoot"))
+            out.append(self._le("P2", b, d @ nrm.T - (tol * np.cos(np.pi / 8.0) - settings.MIDFOOT_BUFFER_M), "balance:com_over_midfoot"))
         return out
 
     def _torque_rows(self, b) -> list:
@@ -777,6 +791,15 @@ class Solver:
                 if not hard:
                     if val is not None:
                         out.append(self._eq("objective", b, (k * (v - val))[:, None], key, float(t.w)))
+                    # a bound next to a weighted value is hard all the same (P3)
+                    band = 0.5 * self.target_tolerance(name, t)
+                    rows = []
+                    if t.lo is not None and mode.get("bounds", True):
+                        rows.append(t.lo - band - v)
+                    if t.hi is not None and mode.get("bounds", True):
+                        rows.append(v - t.hi - band)
+                    if rows:
+                        out.append(self._le("P3", b, k * np.stack(rows, axis=1), key))
                     continue
                 # a hard target is met within half the targets gate's tolerance: the solver
                 # never chases the last fraction of a degree by bending every free joint
@@ -790,6 +813,12 @@ class Solver:
                     rows.append(v - t.hi - band)
                 if rows:
                     out.append(self._le("P3", b, k * np.stack(rows, axis=1), key))
+                if val is not None and mode.get("kp") is None:
+                    # on a transition frame the path's value is also the objective inside its band:
+                    # left free within the band, consecutive frames wandered across it (a bar z band of
+                    # +-2.5 mm is a 9 m/s^2 jitter at 30 fps)
+                    out.append(self._eq("objective", b, (k * (v - val))[:, None], key + ":centre",
+                                        settings.FRAME_PATH_WEIGHT))
         if self.p.symmetric:
             G = np.zeros((len(self.pairs_lr), self.nv))
             r = np.zeros(len(self.pairs_lr))
@@ -834,7 +863,30 @@ class Solver:
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
             out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1])[:, None], f"prop.{self.bar}.path"))
+        if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
+            out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         return out
+
+    def j_curve_offsets(self, b, kp: str) -> np.ndarray:
+        """(B, k) how far the bar is from the end of its bench J on keypose kp (m): on 'bottom', its
+        centre's height along the thorax above the xiphoid's level and its gap to the chest proxy's
+        surface (resting on it); on 'top', its centre's distance along the body's long axis
+        (horizontal) from the midpoint of the shoulder joints (over them)."""
+        c = self.grip_frame(b)[0]
+        if kp == "bottom":
+            body, a, e, r = measures_mod.chest_points(self.model)
+            R = b.xmat[:, body].reshape(-1, 3, 3)
+            local = np.einsum("bji,bj->bi", R, c - b.xpos[:, body])
+            ab = e - a
+            u = np.clip((local - a) @ ab / (ab @ ab), 0.0, 1.0)
+            gap = np.linalg.norm(local - (a[None] + u[:, None] * ab[None]), axis=1) - r - \
+                self.model.props[self.bar].data["geoms"][0][3]
+            return np.stack([local[:, 2], gap], axis=1)
+        sh = 0.5 * (b.xpos[:, self.model.segments["humerus.L"]] + b.xpos[:, self.model.segments["humerus.R"]])
+        ax = b.xmat[:, self.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 2].copy()
+        ax[:, 2] = 0.0
+        ax /= np.maximum(np.linalg.norm(ax, axis=1, keepdims=True), 1e-9)
+        return np.sum((c - sh) * ax, axis=1)[:, None]
 
     def _style_rows(self, q, b, meas, mode) -> list:
         out = []

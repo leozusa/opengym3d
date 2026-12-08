@@ -218,3 +218,42 @@ def test_a_spec_the_solver_cannot_compile_is_an_error_message_not_a_traceback(tm
                          env=dict(os.environ, OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2"))
     assert out.returncode == 1 and "Traceback" not in out.stderr, out.stderr
     assert "error:" in out.stderr and "rep_duration" in out.stderr
+
+
+def test_a_param_the_solver_ignores_blocks_qa_green():
+    """Design 5.3: no silent unmet objective. A spec param the solver does not use (a path, a depth,
+    a placement it has no rule for) is a blocking P3 solver item: the compile is INFEASIBLE and the
+    QA report is not qa_green, so draft -> qa_green cannot promote a motion that ignores part of
+    its spec, whatever the gates say about the rest."""
+    import copy
+    from titere_motion import paths, resolve
+    roots = paths.discover(None, env={})
+    doc = copy.deepcopy(resolve.resolve_slug("example_pushup", roots).doc)
+    doc["params"]["hand_path"] = {"kind": "arc", "depth": {"v": 0.05, "unit": "H"}}
+    res = compile_mod.compile_resolved(resolve.resolve_doc(doc, roots), "male")
+    hits = [it for it in res.qa["solver"]["items"] if it["target"] == "param:hand_path"]
+    assert hits == [{"target": "param:hand_path", "priority": "P3", "residual": None, "unit": "param",
+                     "frame_ranges": [], "gate": "solver", "check": "param", "blocking": True}]
+    assert res.qa["solver"]["unused_params"] == ["hand_path"]
+    assert res.exit_code == 4 and res.infeasible["status"] == "INFEASIBLE"
+    assert not res.qa["qa_green"]
+    report.validate_infeasible(res.infeasible)
+
+
+def test_the_designed_heavy_curl_jerk_is_bounded_and_reported():
+    """The 40 kg curl (male) deflects its dumbbells past the thighs mid-transition. Per-frame IK
+    left a jerk there: 45 m/s^2 in F1b, 27 m/s^2 with one look-ahead pass; with a second look-ahead
+    pass it is 18 m/s^2, pinned here under 20. It is still beyond the 10 m/s^2 prop acceleration cap,
+    and both the solver's audit (P1, blocking) and the geometry gate say so: never hidden."""
+    res = compiled("fail_heavy_curl")
+    mo = res.motion
+    peak = max(float((np.linalg.norm(np.diff(pos, 2, axis=0), axis=1) * mo.fps ** 2).max())
+               for pos, _ in mo.prop_poses.values())
+    assert peak < 20.0, peak
+    root = float((np.linalg.norm(np.diff(mo.root_pos, 2, axis=0), axis=1) * mo.fps ** 2).max())
+    assert root < 3.0, root
+    c = res.qa["gates"]["geometry"]["checks"]["prop_acceleration"]
+    assert c["status"] == "FAIL" and c["worst"] == pytest.approx(peak, rel=1e-6)
+    items = [it for it in res.qa["solver"]["items"] if it["target"].startswith("trajectory:prop_acceleration.")]
+    assert {it["target"] for it in items} == {"trajectory:prop_acceleration.db_l", "trajectory:prop_acceleration.db_r"}
+    assert {(it["priority"], it["blocking"]) for it in items} == {("P1", True)}

@@ -99,3 +99,30 @@ def test_a_root_twitch_fails_the_root_angular_acceleration_check():
     c = g["checks"]["root_angular_acceleration"]
     assert c["status"] == "FAIL" and c["fail_frames"] == [[2, 2]] and c["threshold"]["max_deg_s2"] == 10000.0
     assert c["worst"] == pytest.approx(16.0 * 900.0, rel=1e-3) and c["infeasible"]["priority"] == "P1"
+
+
+def _bar_pop_frames(pops):
+    """A barbell hang whose bar is lifted pops[i] metres above the palms on frame i."""
+    m = hb.build_model("male", hb.BAR60)
+    out = []
+    for dz in pops:
+        root = hb.compose.feet_anchor(m, {**hb.compose.zero_joints(), **hb.HANG})
+        q = m.qpos(*root, {**hb.compose.zero_joints(), **hb.HANG})
+        pos, quat = hb.compose.bar_between_palms(m, q, (0.0, 0.0, 0.0))
+        out.append((hb.HANG, root, {"bar": (pos + np.array([0.0, 0.0, dz]), quat)}))
+    return out
+
+
+def test_a_held_load_jerking_for_one_frame_fails_the_prop_acceleration_check():
+    """The bar 1.5 cm up for one frame and back: the second difference of its centre (3 cm over one
+    frame squared, 27 m/s^2) is beyond the 10 m/s^2 cap (about 1 g: a held load in a controlled
+    lift); 5 mm (9 m/s^2) passes. A motion without a movable prop has nothing to judge."""
+    g = run(hb.custom("male", _bar_pop_frames([0.0, 0.0, 0.015, 0.0, 0.0]), props=hb.BAR60))
+    c = g["checks"]["prop_acceleration"]
+    # 13.5 m/s^2 on the frames around it, 27 on the frame itself
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[1, 3]] and c["threshold"]["max_m_s2"] == 10.0
+    assert c["worst"] == pytest.approx(0.03 * 900.0, rel=1e-6) and c["worst_frame"] == 2
+    assert c["infeasible"]["priority"] == "P1" and c["infeasible"]["target"] == "trajectory:prop.bar"
+    ok = run(hb.custom("male", _bar_pop_frames([0.0, 0.0, 0.005, 0.0, 0.0]), props=hb.BAR60))
+    assert ok["checks"]["prop_acceleration"]["status"] == "PASS"
+    assert "prop_acceleration" not in run(hb.squat("male"))["checks"]

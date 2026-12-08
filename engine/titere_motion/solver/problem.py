@@ -23,7 +23,14 @@ A barbell sits between the palms; a dumbbell in its palm.
 Contacts may be active in every phase (``phase: all``) or only in the keyposes they list
 (``phase: [kp, ...]``): see ``ContactSpec.active_in`` and ``Problem.active_frames``.
 
-A param the solver does not use is listed in ``unused_params`` (reported, never silent).
+A param the solver does not use is listed in ``unused_params`` and becomes a blocking P3
+solver item ``param:<name>`` (run.param_items): never silent, never qa_green. Used: the
+placement params above, ``rep_duration``, ``posture``, ``grip.half_width`` and ``grip.type``
+(with a palm on a held prop: the pronation-by-grip coupling), ``bar_position: high_bar`` (with a
+bar on the upper back: its bearing patch), ``bar_path`` of a kind the solver keeps (its other
+fields are listed one by one, ``bar_path.<field>``): vertical over the midfoot (a P3 row on
+every frame), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
+(keypose 'bottom'), P3 rows on those keyposes.
 """
 
 from __future__ import annotations
@@ -291,9 +298,26 @@ def build(resolved, profile: str) -> Problem:
                     place(site, x=sg * half)
         used.add("foot_half_width")
     grip_hw = None
-    if isinstance(params.get("grip"), dict) and "half_width" in params["grip"]:
-        grip_hw = _q(params["grip"]["half_width"], scale, "params.grip.half_width")
-        used.add("grip")
+    extra = []
+    grip = params.get("grip")
+    if isinstance(grip, dict):
+        # half_width places the hands on a bar; type shapes the forearm of every palm on a held prop
+        # (the pronation-by-grip coupling, P4); any other field is reported on its own
+        held = any(c.site.startswith("palm_center.") and c.prop is not None and model.props[c.prop].movable
+                   for c in contacts)
+        fields = set()
+        if "half_width" in grip:
+            grip_hw = _q(grip["half_width"], scale, "params.grip.half_width")
+            fields.add("half_width")
+        if "type" in grip and held:
+            fields.add("type")
+        if fields:
+            used.add("grip")
+            extra += [f"grip.{k}" for k in sorted(grip) if k not in fields]
+    if params.get("bar_position") == "high_bar" and any(c.site in BEARING_SITES for c in contacts):
+        # the bearing patch of a bar on the upper back (model_geometry upper_back_bar) is the high-bar
+        # place on the upper trapezius; a low bar has no patch yet
+        used.add("bar_position")
     bench = next((n for n, cfg in props.items() if cfg["kind"] == "bench"), None)
     if bench is not None and "sacrum" in sites:
         from titere_motion.solver import settings
@@ -303,12 +327,19 @@ def build(resolved, profile: str) -> Problem:
             used.add("sacrum_from_pad_end")
         place("sacrum", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
     bp = params.get("bar_path")
-    extra = []
     if isinstance(bp, dict) and bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
         # only a vertical path over the midfoot is a solver row (P3) and a gate; extra fields of
         # it are reported as not used
-        extra = [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over")]
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over")]
         bp = {"kind": "vertical", "over": "midfoot"}
+    elif isinstance(bp, dict) and bp.get("kind") == "j_curve" and bp.get("bottom") == "lower_sternum" and \
+            bp.get("top") == "over_shoulder" and bench is not None and \
+            any(cfg["kind"] == "barbell" for cfg in props.values()) and {"top", "bottom"} <= set(doc.get("keyposes", {})):
+        # a bench press's J: on the keypose 'bottom' the bar rests on the chest level with the
+        # xiphoid, on 'top' it is over the shoulder joints (P3 keypose rows and audit); the J between
+        # them comes from the keyposes' interpolation. Extra fields are reported as not used
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "bottom", "top")]
+        bp = {"kind": "j_curve", "bottom": "lower_sternum", "top": "over_shoulder"}
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None

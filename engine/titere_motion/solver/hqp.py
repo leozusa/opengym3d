@@ -45,13 +45,23 @@ class Level:
         return cls(np.zeros((0, nv)), np.zeros(0), np.zeros((0, nv)), np.zeros(0), max_step)
 
 
+def svd(M: np.ndarray):
+    """Thin SVD (U, S, Vt). LAPACK's divide-and-conquer driver (numpy's) can fail to converge on a
+    finite, badly scaled matrix; the QR-iteration driver (gesvd) is then used instead."""
+    try:
+        return np.linalg.svd(M, full_matrices=False)
+    except np.linalg.LinAlgError:
+        import scipy.linalg
+        return scipy.linalg.svd(M, full_matrices=False, lapack_driver="gesvd")
+
+
 def lsi(E: np.ndarray, f: np.ndarray, C: np.ndarray, d: np.ndarray, candidate: list | None = None) -> np.ndarray:
     """argmin ||E x - f|| subject to C x >= d, for E of full column rank (Lawson & Hanson);
     None when no feasible point is found. ``candidate``: a list that receives the point the
     reduction ended on (the unconstrained optimum when it judged the problem infeasible), for
     a caller that can back off from it toward a feasible point."""
     n = E.shape[1]
-    U, S, Vt = np.linalg.svd(E, full_matrices=False)
+    U, S, Vt = svd(E)
     K = Vt.T / S                                    # x = K (y + U^T f)
     x0 = K @ (U.T @ f)
     if C.shape[0] == 0:
@@ -161,7 +171,7 @@ def solve(levels: list, nv: int, lam: float = settings.DAMPING, tol: float = set
             held_h.append(lv.h + np.maximum(lv.G @ dq - lv.h, 0.0))
         if m:
             M = lv.A @ N
-            _, S, Vt = np.linalg.svd(M, full_matrices=False)
+            _, S, Vt = svd(M)
             keep = S > tol
             if keep.any():
                 V = Vt[keep]
