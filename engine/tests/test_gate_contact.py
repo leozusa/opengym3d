@@ -176,3 +176,27 @@ def test_dumbbell_curl_handles_turn_with_the_hands(prof):
     for s, db in (("L", "db_l"), ("R", "db_r")):
         c = g["checks"][f"grip.palm_center.{s}@prop.{db}.handle"]
         assert c["status"] == "PASS" and c["detail"]["slip_max_m"] < 1e-6
+
+
+# ------------------------------------------------------------------ heel lift (F1a review carry-over)
+
+def test_heels_lifted_ten_degrees_fail_a_full_lock_although_the_metatarsals_touch():
+    """Lock 'full' fixes position and orientation: a sole patch tilted 10 deg (heels about
+    3 cm up) fails even though its lowest points (metatarsal heads) sit on the floor."""
+    c = run(hb.heel_raise("male"))["checks"]["support.sole.L@floor"]
+    assert c["status"] == "FAIL" and abs(c["worst"]) < 0.003 and c["detail"]["height_frames"] == 0
+    assert c["detail"]["patch_top_max_m"] > 0.025 and c["detail"]["flat_frames"] == 4
+    assert c["infeasible"]["priority"] == "P0" and c["infeasible"]["target"] == "contact:sole.L@floor"
+
+
+def test_heels_rising_during_the_rep_fail_a_full_lock_on_drift():
+    """From flat to 3 deg: the heel points rise about 9 mm along the normal (no tangential slip
+    to speak of) and stay inside the height band: the 3-D drift catches it."""
+    c = run(hb.heel_raise("male", degs=(0.0, 1.0, 2.0, 3.0)))["checks"]["support.sole.R@floor"]
+    assert c["status"] == "FAIL" and c["detail"]["flat_frames"] == 0
+    assert c["detail"]["drift_max_m"] > 0.008 and c["detail"]["slip_frames"] >= 1
+
+
+def test_heels_rising_pass_a_position_lock_that_lets_the_foot_pivot():
+    c = run(hb.heel_raise("male", degs=(0.0, 1.0, 2.0, 3.0), lock="position"))["checks"]["support.sole.R@floor"]
+    assert c["status"] == "PASS", c["detail"]

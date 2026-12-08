@@ -206,3 +206,19 @@ def test_bar_released_by_the_hands_falls_out_of_equilibrium_on_the_released_fram
     # the body carries the bar only while it holds it
     assert np.allclose(ctx.dynamics["support_force"][:5], (ctx.model.body_mass + 60.0) * 9.81, rtol=1e-6)
     assert np.allclose(ctx.dynamics["support_force"][5:], ctx.model.body_mass * 9.81, rtol=1e-6)
+
+
+# ------------------------------------------------------------------ F1a review carry-over
+
+def test_hicks_moment_limit_uses_the_centre_of_mass_height_of_each_frame():
+    """1 % of (CoM height x peak external force) with the CoM height of the frame judged: a
+    plank (CoM about 0.3 m up) gets a third of the standing limit, not the standing one."""
+    ctx = Context(hb.plank("male"))
+    g = dynamics.run(ctx)
+    c = g["checks"]["residual_moment"]
+    fext = c["threshold"]["peak_external_force_N"]
+    i = c["worst_frame"]
+    assert c["threshold"]["moment_limit_Nm"] == pytest.approx(0.01 * ctx.com[i, 2] * fext, rel=1e-6)
+    assert c["threshold"]["moment_limit_Nm"] < 0.5 * 0.01 * ctx.model.standing_com_height * fext
+    lim = c["detail"]["moment_limit_per_frame_Nm"]
+    assert len(lim) == ctx.motion.n and lim[0] == pytest.approx(0.01 * ctx.com[0, 2] * fext, rel=1e-6)

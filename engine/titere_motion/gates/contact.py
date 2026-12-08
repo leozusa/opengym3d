@@ -11,9 +11,12 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
-                        (within 1 cm of its edge: the pad's plane is not the pad); with lock
-                        'full', each point drifts <= 5 mm along the surface from where the
-                        contact started
+                        (within 1 cm of its edge: the pad's plane is not the pad). Lock
+                        'full' fixes position and orientation: every patch point (not only
+                        the lowest) lies in the height band, so the patch is flat on its
+                        surface (a lifted heel fails), and each point drifts <= 5 mm in any
+                        direction from where the contact started. Lock 'position' lets the
+                        patch pivot: the contact site drifts <= 5 mm along the surface
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
@@ -98,45 +101,62 @@ def _support(ctx, c) -> dict:
     edge = th("contact", "support_pad_edge_tolerance_m")
     n = mo.n
     height = np.full(n, np.nan)
+    top = np.full(n, np.nan)
     slip = np.full(n, np.nan)
+    drift = np.full(n, np.nan)
     overhang = np.full(n, np.nan)
+    site = ctx.model.sites[c.site]
     anchor = None
     for i in range(n):
         if not c.active(i):
             anchor = None
             continue
         pts = ctx.patch_points(c.site, i)
-        height[i] = min(ctx.surface_height(c, i, p) for p in pts)
+        hs = [ctx.surface_height(c, i, p) for p in pts]
+        height[i] = min(hs)
+        top[i] = max(hs)
         overhang[i] = max(ctx.pad_overhang(c, i, p) for p in pts)
+        normal = ctx.support_normal(c, i)
         if c.lock == "full":
-            normal = ctx.support_normal(c, i)
             if anchor is None:
                 anchor = pts.copy()
             delta = pts - anchor
             tang = delta - np.outer(delta @ normal, normal)
             slip[i] = float(np.max(np.linalg.norm(tang, axis=1)))
+            drift[i] = float(np.max(np.linalg.norm(delta, axis=1)))
+        elif c.lock == "position":
+            p = ctx.site_xpos[i, site]
+            if anchor is None:
+                anchor = p.copy()
+            delta = p - anchor
+            slip[i] = drift[i] = float(np.linalg.norm(delta - (delta @ normal) * normal))
     act = ~np.isnan(height)
     bad_h = act & ((height < lo) | (height > hi))
+    bad_f = act & (top > hi) if c.lock == "full" else np.zeros(n, bool)
     bad_o = act & (overhang > edge)
-    bad_s = ~np.isnan(slip) & (slip > slip_max)
-    fail = bad_h | bad_o | bad_s
+    bad_s = ~np.isnan(drift) & (drift > slip_max)
+    fail = bad_h | bad_f | bad_o | bad_s
     status = FAIL if fail.any() else PASS
     dev = np.where(height < lo, lo - height, np.where(height > hi, height - hi, 0.0))
     resid = None
     if bad_h.any():
         resid = float(np.nanmax(np.where(bad_h, dev, np.nan)))
+    elif bad_f.any():
+        resid = float(np.nanmax(np.where(bad_f, top, np.nan)) - hi)
     elif bad_o.any():
         resid = float(np.nanmax(overhang) - edge)
     elif bad_s.any():
-        resid = float(np.nanmax(slip) - slip_max)
+        resid = float(np.nanmax(drift) - slip_max)
     w, wi = argworst(np.where(act, np.abs(height - 0.5 * (lo + hi)), -np.inf))
     return check(status, threshold={"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max,
-                                    "pad_edge_tolerance_m": edge},
+                                    "pad_edge_tolerance_m": edge, "lock": c.lock},
                  values=height, worst_value=None if wi is None else height[wi], worst_frame=wi, fail_mask=fail,
                  unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
-                 detail={"slip_max_m": _nmax(slip), "height_frames": int(bad_h.sum()), "slip_frames": int(bad_s.sum()),
+                 detail={"slip_max_m": _nmax(slip), "drift_max_m": _nmax(drift), "height_frames": int(bad_h.sum()),
+                         "patch_top_max_m": _nmax(top), "flat_frames": int(bad_f.sum()),
+                         "slip_frames": int(bad_s.sum()),
                          "off_pad_max_m": _nmax(overhang), "off_pad_frames": int(bad_o.sum()),
-                         "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
+                         "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in drift]})
 
 
 def _prop_contact(ctx, c) -> dict:

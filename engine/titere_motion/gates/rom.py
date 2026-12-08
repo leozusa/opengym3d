@@ -4,8 +4,13 @@ anatomical.<measure>   every frame, every degree measure (both sides), against
                        anatomical_limits: a joint limit (with the palm_support condition on
                        frames where that palm bears weight on the floor or a pad), else the
                        sanity range of the motion's posture; > tolerance outside is FAIL
-technique.<kp>.<m>     frames of each keypose against technique_windows of the motion's
-                       template families, nearest first; outside is WARN
+technique.<kp>.<m>     technique_windows of the motion's template families (nearest first) as
+                       corridors over every frame of the phases that hold or reach keypose
+                       kp: a hold phase stays in kp's window; a transition into kp stays in
+                       the envelope of the windows of the keypose it leaves and of kp (no
+                       overshoot past both mid-phase), or, when the keypose it leaves has no
+                       window for that measure, reaches kp's window on its last frame.
+                       Outside is WARN
 knee_valgus.<side>     > 10 deg: FAIL in the archetypes the rule lists, else WARN
 """
 
@@ -30,6 +35,41 @@ def _bounds(ctx, name: str, i: int):
     if hit is None:
         return None
     return hit[1]["min"], hit[1]["max"]
+
+
+def corridors(mo, meas) -> dict:
+    """technique.<kp>.<m> -> (family, {frame: (lo, hi, at the keypose)}, kp's window, measure names)."""
+    out = {}
+    phases = mo.phases
+    for idx, ph in enumerate(phases):
+        kp = ph.keypose
+        prev = phases[idx - 1].keypose if idx > 0 else phases[-1].keypose
+        a, b = ph.frames
+        seen = set()
+        for fam in mo.families:
+            for m in tables.load("technique_windows")["windows"].get(fam, {}).get(kp, {}):
+                if m in seen:
+                    continue
+                seen.add(m)
+                hit = tables.window(mo.families, kp, m)
+                fam_b, wb = hit
+                key = f"technique.{kp}.{m}"
+                names = [f"{m}.{s}" for s in ("L", "R")] if f"{m}.L" in meas else [m]
+                entry = out.setdefault(key, (fam_b, {}, wb, names))
+                if ph.name == "hold":
+                    for i in range(a, b + 1):
+                        entry[1][i] = (wb["min"], wb["max"], True)
+                    continue
+                wa = tables.window(mo.families, prev, m) if prev != kp else hit
+                if wa is None:
+                    entry[1][b] = (wb["min"], wb["max"], True)
+                    continue
+                wa = wa[1]
+                lo, hi = min(wa["min"], wb["min"]), max(wa["max"], wb["max"])
+                for i in range(a, b):
+                    entry[1].setdefault(i, (lo, hi, False))
+                entry[1][b] = (wb["min"], wb["max"], True)
+    return out
 
 
 def run(ctx) -> dict:
@@ -63,32 +103,26 @@ def run(ctx) -> dict:
             fail_mask=fail, unit="deg", target=f"rom:{name}", priority="P1",
             residual=None if wi is None else excess[wi])
 
-    # technique windows at keyposes
-    kf = mo.keypose_frames()
-    windows = tables.load("technique_windows")["windows"]
-    for kp, frames in sorted(kf.items()):
-        for fam in mo.families:
-            for m, w in windows.get(fam, {}).get(kp, {}).items():
-                key = f"technique.{kp}.{m}"
-                if key in checks:
-                    continue  # nearest family wins
-                names = [f"{m}.{s}" for s in ("L", "R")] if f"{m}.L" in meas else [m]
-                worst_dev, worst_i, worst_v = 0.0, None, None
-                warn = np.zeros(n, bool)
-                for nm in names:
-                    for i in frames:
-                        v = meas[nm][i]
-                        if np.isnan(v):
-                            continue
-                        dev = max(w["min"] - v, v - w["max"], 0.0)
-                        if dev > 0:
-                            warn[i] = True
-                        if worst_i is None or dev > worst_dev:
-                            worst_dev, worst_i, worst_v = dev, i, v
-                checks[key] = check(WARN if warn.any() else PASS,
-                                    threshold={"min": w["min"], "max": w["max"], "family": fam},
-                                    worst_value=worst_v, worst_frame=worst_i, warn_mask=warn, unit="deg")
-    if not kf:
+    # technique windows as corridors over every frame of each phase
+    for key, (fam, lo_hi, kp_window, names) in sorted(corridors(mo, meas).items()):
+        warn = np.zeros(n, bool)
+        worst_dev, worst_i, worst_v = 0.0, None, None
+        # keypose frames first: with nothing outside, the reported value is the keypose's
+        for i, (lo, hi, _) in sorted(lo_hi.items(), key=lambda kv: (not kv[1][2], kv[0])):
+            for nm in names:
+                v = meas[nm][i]
+                if np.isnan(v):
+                    continue
+                dev = max(lo - v, v - hi, 0.0)
+                if dev > 0:
+                    warn[i] = True
+                if worst_i is None or dev > worst_dev:
+                    worst_dev, worst_i, worst_v = dev, i, v
+        checks[key] = check(WARN if warn.any() else PASS,
+                            threshold={"min": kp_window["min"], "max": kp_window["max"], "family": fam,
+                                       "corridor": "phase"},
+                            worst_value=worst_v, worst_frame=worst_i, warn_mask=warn, unit="deg")
+    if not mo.phases:
         na.append("technique windows: the motion declares no keypose phases")
 
     rule = tables.load("anatomical_limits")["rules"]["knee_valgus_over_threshold"]

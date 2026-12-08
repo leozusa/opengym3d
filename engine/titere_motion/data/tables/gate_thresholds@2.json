@@ -1,0 +1,185 @@
+{
+  "table": "gate_thresholds",
+  "version": 2,
+  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases.",
+  "contact": {
+    "grip_axis_distance_max_m": {
+      "value": 0.01,
+      "basis": "policy",
+      "note": "palm centre to prop axis"
+    },
+    "grip_axis_angle_max_deg": {
+      "value": 30.0,
+      "basis": "own",
+      "note": "the prop axis must run across the palm: the angle between the hand's grip axis and the prop axis; beyond this the axis leaves the palm through its heel or the fingers"
+    },
+    "support_height_min_m": {
+      "value": -0.01,
+      "basis": "policy",
+      "note": "lowest support point of a sole (or other support patch) below its surface; also the closest patch point of a load-bearing contact on a movable prop without a grip (bar on the upper back) inside the prop part; with lock 'full' every patch point (not only the lowest) must lie in the band, so the patch stays flat on its surface"
+    },
+    "support_height_max_m": {
+      "value": 0.015,
+      "basis": "policy",
+      "note": "lowest support point above its surface; also the closest patch point of a load-bearing prop contact above the prop part's surface"
+    },
+    "slip_max_m": {
+      "value": 0.005,
+      "basis": "policy",
+      "note": "drift of a locked contact point since the contact started: tangential (on the surface for a support, in the prop frame for a load-bearing prop contact) for lock 'position', and in every direction for lock 'full' (position and orientation fixed, so a heel or a palm that lifts off moves its points along the normal too)"
+    },
+    "support_pad_edge_tolerance_m": {
+      "value": 0.01,
+      "basis": "own",
+      "note": "a support patch point on a static prop must project onto the pad's rectangle (pad_width_m x pad_length_m); beyond its edge by more than this it carries nothing and fails the support check (the pad's plane is not the pad). Same 1 cm as the other contact tolerances"
+    }
+  },
+  "rom": {
+    "note": "anatomical limits (hard) and technique windows (warning) come from the anatomical_limits and technique_windows tables",
+    "shoulder_plane_min_elevation_deg": {
+      "value": 20.0,
+      "basis": "own",
+      "note": "the plane of elevation is undefined with the arm hanging; it is judged only above this humerothoracic elevation"
+    }
+  },
+  "geometry": {
+    "bone_length_drift_max": {
+      "value": 0.005,
+      "basis": "policy",
+      "note": "relative change of a joint-centre distance along the chain"
+    },
+    "joint_speed_max_deg_s": {
+      "value": 600.0,
+      "basis": "own",
+      "note": "a controlled lift stays far below; a larger step between frames is a flip or a wrap"
+    },
+    "root_speed_max_m_s": {
+      "value": 2.0,
+      "basis": "own"
+    },
+    "root_turn_max_deg_s": {
+      "value": 600.0,
+      "basis": "own"
+    },
+    "symmetry_max_deg": {
+      "value": 5.0,
+      "basis": "policy",
+      "note": "left minus right, per DOF, for motions declared symmetric"
+    },
+    "loop_angle_max_deg": {
+      "value": 1.0,
+      "basis": "own",
+      "note": "first and last frame of a rep; same tolerance as the golden curves"
+    },
+    "loop_position_max_m": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "root and props, first and last frame; same tolerance as the golden effectors"
+    }
+  },
+  "balance": {
+    "com_margin_m": {
+      "value": 0.02,
+      "basis": "policy",
+      "note": "quasi-static: the centre of mass (body and held props) projected on the floor must lie inside the support polygon (the load-bearing support points) by at least this margin; inside by less, or outside, fails (design section 7 lists the margin among the hard gates)"
+    },
+    "bar_tilt_max_deg": {
+      "value": 3.0,
+      "basis": "policy",
+      "note": "barbell axis to the horizontal"
+    },
+    "bar_path_tolerance_H": {
+      "value": 0.03,
+      "basis": "own",
+      "note": "horizontal distance of the bar centre from its declared path (vertical over the midfoot)"
+    }
+  },
+  "collision": {
+    "self_overlap_max_m": {
+      "value": 0.01,
+      "basis": "policy",
+      "note": "proxy pairs not in the allow-list"
+    },
+    "prop_overlap_max_m": {
+      "value": 0.01,
+      "basis": "own",
+      "note": "body proxy into a prop or the floor without a scheduled contact; same as the self threshold"
+    },
+    "distance_cutoff_m": {
+      "value": 0.05,
+      "basis": "own",
+      "note": "distances above this are reported as the cutoff"
+    },
+    "barbell_leg_overlap_max_m": {
+      "value": 0.0,
+      "basis": "policy",
+      "segments": [
+        "femur",
+        "tibia"
+      ],
+      "note": "owner policy T4: the bar can never pass through the knees, shins or thighs; any overlap of a barbell part with a thigh or shank proxy fails, whatever contact is scheduled. Other props keep prop_overlap_max_m"
+    }
+  },
+  "dynamics": {
+    "friction_mu": {
+      "value": 0.8,
+      "basis": "own",
+      "note": "rubber sole or palm on a gym floor or pad; linearized as a 4-edge pyramid"
+    },
+    "residual_force_fraction": {
+      "value": 0.05,
+      "source": [
+        "Hicks et al. 2015"
+      ],
+      "note": "peak residual force at the pelvis over the peak net external force"
+    },
+    "residual_moment_fraction": {
+      "value": 0.01,
+      "source": [
+        "Hicks et al. 2015"
+      ],
+      "note": "peak residual moment over (centre-of-mass height on that frame x peak net external force); the height is the body's centre of mass above the floor on each frame, so a plank or a deep squat is judged against its own height, not quiet standing"
+    },
+    "end_stop_band_deg": {
+      "value": 0.5,
+      "basis": "own",
+      "note": "a DOF this close to a model end stop may hand torque into the stop instead of the muscles"
+    },
+    "end_stop_capacity_Nm": {
+      "value": 1000.0,
+      "basis": "own",
+      "note": "passive torque an end stop can carry; large, as in the S0 spike: a pose past a stop fails the ROM gate instead"
+    },
+    "torque_warn_above": {
+      "value": "mean",
+      "basis": "own",
+      "note": "active torque above the reference population mean is a warning for the physiotherapist"
+    },
+    "torque_fail_sd": {
+      "value": 2.0,
+      "basis": "own",
+      "note": "active torque above mean + this many SD (about the 98th percentile) is a failure"
+    }
+  },
+  "references": {
+    "Hicks et al. 2015": "Hicks JL, Uchida TK, Seth A, Rajagopal A, Delp SL. Is my model good enough? Best practices for verification and validation of musculoskeletal models and simulations of movement. J Biomech Eng 137(2):020905, 2015. doi:10.1115/1.4029304"
+  },
+  "targets": {
+    "note": "keypose targets of the spec, measured from the frames of the keyposes (hold phases and the last frame of each 'to' phase). A bound ({min}/{max}) or a value without a weight below 1 is a hard target: beyond the tolerance FAILs (priority P3). A value with a weight w < 1 is a preference the solver trades against other targets: beyond the tolerance WARNs, with its residual, for the physiotherapist",
+    "angle_tolerance_deg": {
+      "value": 2.0,
+      "basis": "own",
+      "note": "same as the anatomical limit tolerance"
+    },
+    "length_tolerance_H": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "distances in fractions of stature (about 9 mm at 1.79 m)"
+    },
+    "prop_tolerance_m": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "prop positions in metres; same as the golden effector tolerance"
+    }
+  }
+}

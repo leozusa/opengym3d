@@ -227,14 +227,33 @@ def plank_root(m, joints, incline_deg: float = 0.0):
     return np.array([0.0, 0.0, -palm]), quat
 
 
+def flat_plank_joints(m) -> dict:
+    """PLANK with the arm elevation, pronation and wrist extension that lay the palm patch
+    flat once the body pivots level on palms and toes (least squares on the corner heights)."""
+    from scipy.optimize import least_squares
+
+    def joints(x):
+        return {**PLANK, **both(gh_elevation=float(x[0]), forearm_pro=float(x[1]), wrist_flex=float(x[2]))}
+
+    def spread(x):
+        j = joints(x)
+        d = m.forward(m.qpos(*plank_root(m, j), {**compose.zero_joints(), **j}))
+        z = np.array([m.world(d, b, p)[2] for b, p in m.patch("palm_center.L")])
+        return z - z.mean()
+
+    x = least_squares(spread, [80.0, 75.0, -88.0], bounds=([50.0, 60.0, -94.0], [95.0, 79.0, -85.0])).x
+    return joints(np.round(x, 3))
+
+
 @lru_cache(maxsize=None)
 def plank(prof="male", n=8, palm_contacts=True):
     m = build_model(prof)
-    root = plank_root(m, PLANK)
+    joints = flat_plank_joints(m)
+    root = plank_root(m, joints)
     contacts = [Contact(f"toe_tip.{s}", "floor", "full", [(0, n - 1)]) for s in SIDES]
     if palm_contacts:
         contacts += [Contact(f"palm_center.{s}", "floor", "full", [(0, n - 1)]) for s in SIDES]
-    return custom(prof, [(PLANK, root) for _ in range(n)], contacts=contacts, symmetric=True, slug="plank",
+    return custom(prof, [(joints, root) for _ in range(n)], contacts=contacts, symmetric=True, slug="plank",
                   posture=None, families=["pushup.floor"])
 
 
@@ -303,3 +322,58 @@ def bar_on_back(prof="male", n=5, lift=0.0, slide=0.0, hands=False, back=True):
         contacts += [Contact(f"palm_center.{s}", "prop.bar.shaft", "full", [(0, n - 1)]) for s in SIDES]
     return custom(prof, frames, contacts=contacts, props=BAR60, symmetric=True, slug="bar_on_back",
                   families=["squat.barbell_back", "stance.standing"])
+
+
+# ------------------------------------------------------------------ heel lift (lock 'full' vs 'position')
+
+def heel_raise_root(m, deg: float):
+    """Root pose that tilts the whole body by ``deg`` about the line through the left foot's
+    metatarsal heads: the heels rise, the metatarsal heads stay on the floor."""
+    j = compose.zero_joints()
+    p, R = compose.rest_pose_of(m, "calcaneus.L")
+    d = m.forward(m.rest_qpos())
+    pivot = 0.5 * (d.site_xpos[m.sites["mt1_head.L"]] + d.site_xpos[m.sites["mt5_head.L"]])
+    Rx = quat2mat(compose.axis_angle_quat((1, 0, 0), deg))
+    return compose.anchor_root(m, j, "calcaneus.L", pivot + Rx @ (p - pivot), Rx @ R)
+
+
+@lru_cache(maxsize=None)
+def heel_raise(prof="male", degs=(10.0,) * 4, lock="full"):
+    """Standing, both heels lifted ``degs[i]`` degrees about the metatarsal heads on frame i."""
+    m = build_model(prof)
+    frames = [({}, heel_raise_root(m, d)) for d in degs]
+    n = len(frames)
+    return custom(prof, frames, contacts=compose.feet_contacts(n, lock), symmetric=True, slug="heel_raise",
+                  families=["stance.standing"])
+
+
+# ------------------------------------------------------------------ deadlift pull through the knees
+
+def pull_pose(k: float) -> dict:
+    """Deadlift-shaped pull at progress k (0 floor, 1 lockout), arms hanging, with the knees
+    driven forward in the middle of the pull: shins 5 deg ahead of vertical at the floor, up
+    to about 34 deg halfway, vertical at lockout."""
+    s = float(np.sin(np.pi * k)) ** 2
+    return both(hip_flex=80.0 * (1 - k), knee_flex=95.0 * (1 - k) * (0.6 + 0.4 * float(np.sin(np.pi * k))),
+                ankle_dorsi=30.0 * s + 5.0 * (1 - k), gh_plane_of_elevation=90.0, gh_axial_rot=-75.0,
+                forearm_pro=75.0)
+
+
+@lru_cache(maxsize=None)
+def pull_through_knees(prof="male", n=21):
+    """Bar held in both palms on a vertical path 3 cm ahead of the midfoot from the floor (on its
+    plates) to hip height while the knees travel forward of it: the bar passes through the
+    shins and knees during the pull."""
+    m = build_model(prof, BAR60)
+    d0 = m.forward(m.rest_qpos())
+    mid_y = 0.5 * (d0.site_xpos[m.sites["midfoot.L"]][1] + d0.site_xpos[m.sites["midfoot.R"]][1])
+    r = m.props["bar"].data["plate_radius_m"]
+    hip = m.anth.landmarks["hjc"][2]
+    frames = []
+    for k in np.linspace(0.0, 1.0, n):
+        j = pull_pose(float(k))
+        root = compose.feet_anchor(m, {**compose.zero_joints(), **j})
+        bar = (np.array([0.0, mid_y - 0.03, r + (hip - 0.25 - r) * float(k)]), compose.IDENTITY)
+        frames.append((j, root, {"bar": bar}))
+    return custom(prof, frames, contacts=grip_contacts(n), props=BAR60, symmetric=True, slug="pull_through_knees",
+                  families=["hinge.barbell_floor", "stance.standing"], bar_path={"kind": "vertical", "over": "midfoot"})
