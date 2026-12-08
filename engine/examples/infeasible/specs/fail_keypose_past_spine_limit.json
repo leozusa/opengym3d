@@ -1,0 +1,52 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_keypose_past_spine_limit",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: a keypose past an anatomical limit, although each of its targets is inside its own. Straight knees and near-vertical shins keep the thighs near vertical; 90 deg of hip flexion then tilts the pelvis about 90 deg forward, and an upright trunk on that pelvis needs about 80 deg of spinal extension, past the lumbar limit (30 deg) and the thoracic end stop. The limits (P1) win; the keypose targets (P3) are reported INFEASIBLE, and the ROM gate passes.",
+  "muscles": {
+    "primary": [
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 1.0,
+      "unit": "s"
+    }
+  },
+  "keyposes": {
+    "tilt": {
+      "targets": {
+        "knee_flex": {
+          "max": 5
+        },
+        "shin_incl": {
+          "min": 0,
+          "max": 5
+        },
+        "hip_flex": {
+          "min": 90
+        },
+        "trunk_incl": {
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "tilt",
+      "dur": 1.0
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "designed to fail (F1b acceptance)"
+    ]
+  }
+}

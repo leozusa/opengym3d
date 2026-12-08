@@ -1,10 +1,18 @@
 {
-  "$comment": "Designed-to-fail specs (F1b acceptance: INFEASIBLE reported on cases built to fail). For each: the compile exit code, and one INFEASIBLE item that must be reported (target, priority, the gate or 'solver' that reports it). absent lists targets that must not appear: what the higher priority keeps.",
-  "fail_lean": {"exit": 4, "target": "target:lean.shin_incl", "priority": "P3", "gate": "solver",
-                "absent_prefixes": ["balance:", "physics:"]},
-  "fail_hands_out_of_reach": {"exit": 4, "target": "contact:palm_center.L@floor", "priority": "P0", "gate": "solver"},
-  "fail_heavy_curl": {"exit": 2, "target": "torque:elbow_flex.L:elbow flexion", "priority": "P2", "gate": "dynamics",
-                      "absent_prefixes": ["collision:", "contact:"]},
-  "fail_bar_through_knees": {"exit": 4, "target": "prop.bar.path", "priority": "P3", "gate": "solver",
-                             "absent_prefixes": ["collision:"]}
+  "$comment": "Designed-to-fail specs (F1b acceptance: INFEASIBLE reported on cases built to fail). 'case' names the acceptance case each spec covers. For each: the compile exit code, and one INFEASIBLE item that must be reported (target, priority, the gate or 'solver' that reports it). absent lists targets that must not appear: what the higher priority keeps.",
+  "fail_bar_through_knees": {"case": "bar through the knees", "exit": 4, "target": "prop.bar.path", "priority": "P3",
+                             "gate": "solver", "absent_prefixes": ["collision:"]},
+  "fail_lean": {"case": "centre of mass outside the feet", "exit": 4, "target": "target:lean.shin_incl",
+                "priority": "P3", "gate": "solver", "absent_prefixes": ["balance:", "physics:"]},
+  "fail_grip_wider_than_arms": {"case": "grip wider than the arm span", "exit": 4, "target": "contact:grip@prop.bar",
+                                "priority": "P0", "gate": "solver"},
+  "fail_keypose_past_spine_limit": {"case": "keypose past an anatomical limit", "exit": 4,
+                                    "target": "target:tilt.trunk_incl", "priority": "P3", "gate": "solver",
+                                    "absent_prefixes": ["rom:"]},
+  "fail_fast_squat": {"case": "impossible tempo", "exit": 4, "target": "trajectory:joint_acceleration.knee_flex.L",
+                      "priority": "P1", "gate": "solver"},
+  "fail_hands_out_of_reach": {"case": "contact out of reach", "exit": 4, "target": "contact:palm_center.L@floor",
+                              "priority": "P0", "gate": "solver"},
+  "fail_heavy_curl": {"case": "load beyond joint capacity", "exit": 4, "target": "torque:elbow_flex.L:elbow flexion",
+                      "priority": "P2", "gate": "solver", "absent_prefixes": ["collision:", "contact:"]}
 }

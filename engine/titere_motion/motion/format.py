@@ -10,6 +10,7 @@ One rep of one exercise for one profile, sampled at a fixed rate:
       "posture": "standing", "symmetric": true,
       "props": {"bar": {"kind": "barbell", "mass_kg": 60}},       # what the model is built with
       "bar_path": {"kind": "vertical", "over": "midfoot"},       # optional, from the spec
+      "balance": {"com_over": "midfoot", "tol_H": 0.03},         # optional, the spec's balance block
       "root": {"pos": [[x, y, z], ...], "quat": [[w, x, y, z], ...]},   # pelvis (mid-hip) frame
       "joints": {"hip_flex.L": [deg, ...], ...},                # all 45 hinge DOFs, anatomical degrees
       "prop_poses": {"bar": {"pos": [[...]], "quat": [[...]]}}, # every prop, every frame
@@ -24,6 +25,9 @@ phase frame ranges are inclusive. A frame belongs to a keypose when it lies in a
 "hold" phase of that keypose, or is the last frame of a "to" phase. ``targets`` (optional,
 written by the solver) are the spec's keypose targets in the measure's unit (deg or H for a
 skeleton measure, m or deg for a prop), judged from the frames by the targets gate.
+``balance`` (optional, the spec's own block) is judged by the balance gate: with com_over
+"midfoot" the centre of mass stays within tol_H x stature of the midfoot (horizontally);
+"base_of_support" adds nothing to the support-polygon check every motion gets.
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -89,6 +93,7 @@ class CompiledMotion:
     posture: str | None = "standing"
     symmetric: bool = False
     bar_path: dict | None = None
+    balance: dict | None = None
     targets: dict = dataclasses.field(default_factory=dict)   # keypose -> {target: {unit, v, w, min, max}}
 
     @property
@@ -128,6 +133,7 @@ class CompiledMotion:
             "symmetric": bool(self.symmetric),
             "props": self.props,
             "bar_path": self.bar_path,
+            **({"balance": self.balance} if self.balance else {}),
             "root": {"pos": _rows(self.root_pos), "quat": _rows(self.root_quat)},
             "joints": {k: [float(x) for x in self.joints[k]] for k in sorted(self.joints)},
             "prop_poses": {k: {"pos": _rows(p), "quat": _rows(q)} for k, (p, q) in sorted(self.prop_poses.items())},
@@ -183,7 +189,24 @@ class CompiledMotion:
                    contacts=contacts, phases=phases, motion_key=doc.get("motion_key", ""), slug=doc.get("slug", ""),
                    profile=doc.get("profile", "male"), families=list(doc.get("families", [])),
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
-                   bar_path=doc.get("bar_path"), targets=_targets(doc.get("targets") or {}, phases))
+                   bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
+                   targets=_targets(doc.get("targets") or {}, phases))
+
+
+BALANCE_OVER = ("midfoot", "base_of_support")
+
+
+def _balance(b):
+    """The spec's balance block: com_over midfoot (with a positive tol_H) or base_of_support."""
+    if b is None:
+        return None
+    if not isinstance(b, dict) or b.get("com_over") not in BALANCE_OVER:
+        raise MotionFormatError(f"balance.com_over must be one of {BALANCE_OVER}, got {b!r}")
+    if b["com_over"] == "midfoot":
+        tol = b.get("tol_H")
+        if not isinstance(tol, (int, float)) or isinstance(tol, bool) or not tol > 0:
+            raise MotionFormatError(f"balance with com_over midfoot needs a positive tol_H, got {b!r}")
+    return dict(b)
 
 
 def _targets(t: dict, phases: list) -> dict:

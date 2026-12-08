@@ -1,0 +1,16 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_fast_squat",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Designed to fail: a bodyweight squat to 100 deg of knee flexion and back in 0.3 s. The joints would have to move faster and accelerate harder than the trajectory caps allow (P1); the solver keeps the caps, so the frames lag the declared ease and the tempo is reported INFEASIBLE at P1.",
+  "muscles": {"primary": ["quadriceps", "gluteus_maximus"]},
+  "params": {"rep_duration": {"v": 0.3, "unit": "s"}},
+  "keyposes": {
+    "top": {"targets": {"knee_flex": {"max": 5}}},
+    "bottom": {"targets": {"knee_flex": 100}}
+  },
+  "phases": [{"to": "bottom", "dur": 0.5, "ease": "smooth"}, {"to": "top", "dur": 0.5, "ease": "smooth"}],
+  "review": {"status": "draft"},
+  "provenance": {"authored_by": "opengym3d", "sources": ["designed to fail (F1b acceptance)"]}
+}

@@ -118,7 +118,7 @@ def test_posture_and_easing_tables_are_cited_or_own_and_in_the_identity():
     from titere_motion import hashing
     ident = hashing.compiler_identity()
     assert set(tables.SOLVER_TABLES) == {"easing", "postures"} <= set(ident["solver_tables"])
-    assert ident["solver"]["LEVELS"] == ("P0", "P1", "P2", "P3a", "P3", "P4", "P5")
+    assert ident["solver"]["LEVELS"] == ("P0", "P1", "P2", "P3a", "P3", "P4", "objective")
     for name, band in tables.load("postures")["postures"]["prone_plank"]["bands"].items():
         assert band["basis"] == "own" and band["min"] < band["max"], name
     for name, e in tables.load("easing")["eases"].items():
@@ -131,3 +131,24 @@ def test_plank_posture_keeps_hips_knees_and_upper_back_straight_in_the_solver_ro
     assert "toe_tip.L" in [c.site for c in s.supports] and not s.grips
     assert s.allowed["floor"] >= {"hand.L", "hand.R", "toes.L", "toes.R"}
     assert "calcaneus.L" not in s.allowed["floor"]
+
+
+def test_a_midfoot_balance_the_solver_could_not_keep_is_refused():
+    """com_over midfoot without a tolerance or without both soles on the floor would be dropped
+    by the solver and the gate: refused instead (an error, never a silent drop)."""
+    import copy
+
+    from conftest import ENGINE
+    from titere_motion.solver.problem import ProblemError
+    res = resolve.resolve_file(ENGINE / "examples/infeasible/specs/fail_lean.json", ROOTS)
+    pm.build(res, "male")
+    for bal, contacts, msg in (({"com_over": "midfoot"}, None, "tol_H"),
+                               (None, [{"site": "sole.L", "on": "floor", "lock": "full", "phase": "all"}], "both soles")):
+        bad = copy.copy(res)
+        bad.doc = copy.deepcopy(res.doc)
+        if bal is not None:
+            bad.doc["balance"] = bal
+        if contacts is not None:
+            bad.doc["contacts"] = contacts
+        with pytest.raises(ProblemError, match=msg):
+            pm.build(bad, "male")

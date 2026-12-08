@@ -6,6 +6,10 @@ com_support    the centre of mass of the body and the props it holds, projected 
                the contact height band of their surface and over the pad) by at least the
                margin (2 cm). Design section 7 lists the margin among the hard gates: inside
                by less, or outside, is FAIL
+com_midfoot    when the motion carries the spec's balance {com_over: midfoot, tol_H} and both
+               soles are on the floor: the horizontal distance of that centre of mass from
+               the midpoint of the two midfoot sites stays within tol_H x stature on every
+               frame (the solver keeps it as a P2 row); beyond it is FAIL, P2
 bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
 bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
                0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held
@@ -103,6 +107,27 @@ def run(ctx) -> dict:
                                   fail_mask=fail, unit="m", target="balance:com_over_support",
                                   priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
                                   detail={"support_points_min": int(min(n_pts)) if n else 0})
+
+    bal = mo.balance or {}
+    if bal.get("com_over") == "midfoot":
+        tol = float(bal["tol_H"]) * ctx.H
+        dev = np.full(n, np.nan)
+        for i in range(n):
+            soles = {c.site for c in mo.active_contacts(i) if c.on == "floor"}
+            if not {"sole.L", "sole.R"} <= soles:
+                continue
+            mid = 0.5 * (ctx.site_xpos[i, ctx.model.sites["midfoot.L"]] + ctx.site_xpos[i, ctx.model.sites["midfoot.R"]])
+            dev[i] = float(np.linalg.norm((system_com(ctx, i) - mid)[:2]))
+        bad = ~np.isnan(dev) & (dev > tol)
+        w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
+        checks["com_midfoot"] = check(FAIL if bad.any() else PASS, threshold={"tolerance_m": tol, "tol_H": bal["tol_H"]},
+                                      values=dev, worst_value=None if w is None or not np.isfinite(w) else w,
+                                      worst_frame=wi, fail_mask=bad, unit="m", target="balance:com_over_midfoot",
+                                      priority="P2", residual=None if w is None or not np.isfinite(w) else w - tol)
+    elif bal.get("com_over") == "base_of_support":
+        na.append("com_midfoot: balance com_over base_of_support (the com_support check)")
+    else:
+        na.append("com_midfoot: no balance block carried by the motion")
 
     tilt_max = th("balance", "bar_tilt_max_deg")
     tol = th("balance", "bar_path_tolerance_H") * ctx.H

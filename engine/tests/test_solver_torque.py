@@ -93,3 +93,20 @@ def test_the_audit_lists_torque_beyond_the_fail_line():
     assert hit and hit[0]["priority"] == "P2" and hit[0]["blocking"] and hit[0]["unit"] == "N m"
     assert hit[0]["residual"] == pytest.approx(s.torque.values(s.torque.active(q))[
         [e[0] for e in s.torque.entries].index("torque:elbow_flex.L:elbow flexion")] - (50.9 + 2 * 13.6), abs=1e-3)
+
+
+def test_torque_rows_are_keypose_rows_only():
+    """On a transition frame the torque rows are left out. Bound there, with the frame's speed
+    and acceleration rows above them, they made the 40 kg curl chatter (the spine swinging about
+    20 deg within two frames at the acceleration cap, the pelvis at 42-59 m/s^2). Keyposes keep
+    the torque within capacity where they can; the audit and the dynamics gate judge every frame."""
+    p = curl_problem()
+    s = Solver(p)
+    q0 = curled(p, s, 90.0)
+    s.fix_anchors(q0)
+    s._sel = {}
+    on_keypose = {r.name for r in s.rows(q0, {"kp": "top", "targets": [], "prior": q0.copy()})}
+    assert "torque" in on_keypose
+    s._sel = {}
+    frame = {"targets": [], "prior": q0.copy(), "prev": q0.copy(), "prev2": q0.copy(), "bounds": False}
+    assert "torque" not in {r.name for r in s.rows(q0, frame)}

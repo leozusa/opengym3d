@@ -7,6 +7,7 @@ import subprocess
 import sys
 from functools import lru_cache
 
+import numpy as np
 import pytest
 
 from conftest import ENGINE, EXAMPLES
@@ -39,6 +40,97 @@ def test_designed_to_fail_spec_reports_its_target_at_its_priority(slug):
         assert not [it for it in inf["items"] if it["target"].startswith(prefix)], prefix
 
 
+ACCEPTANCE_CASES = {"bar through the knees", "centre of mass outside the feet", "grip wider than the arm span",
+                    "keypose past an anatomical limit", "impossible tempo"}
+
+
+def test_the_designed_to_fail_specs_cover_every_acceptance_case_and_validate():
+    """Acceptance criterion 3 names five cases; each has a public spec that is a valid spec (it
+    reaches the solver, it is not refused by validation) and an expected item."""
+    from titere_motion.validate import validate_file
+    from titere_motion import paths
+    assert ACCEPTANCE_CASES <= {EXPECTED[k]["case"] for k in CASES}
+    assert {p.stem for p in (INFEASIBLE / "specs").glob("*.json")} == set(CASES)
+    roots = paths.discover(None, env={})
+    for slug in CASES:
+        rep = validate_file(INFEASIBLE / "specs" / f"{slug}.json", roots)
+        assert rep.errors == [], (slug, rep.errors)
+
+
+def test_a_keypose_past_an_anatomical_limit_keeps_the_limit():
+    """fail_keypose_past_spine_limit: the lumbar spine stops at its extension limit (P1) and the
+    ROM gate passes; the keypose's targets (P3) are what is given up."""
+    res = compiled("fail_keypose_past_spine_limit")
+    assert res.qa["gates"]["rom"]["status"] in ("PASS", "WARN")
+    assert min(res.motion.joints["lumbar_flex"]) >= -30.0
+    assert res.qa["gates"]["targets"]["checks"]["tilt.trunk_incl"]["status"] == "FAIL"
+
+
+def test_a_grip_wider_than_the_arms_is_an_unmet_contact():
+    res = compiled("fail_grip_wider_than_arms")
+    hit = [it for it in res.qa["solver"]["items"] if it["target"] == "contact:grip@prop.bar"]
+    assert hit and hit[0]["priority"] == "P0" and hit[0]["residual"] > 0.2       # tens of cm short
+
+
+def test_an_impossible_tempo_is_an_unmet_trajectory_row():
+    res = compiled("fail_fast_squat")
+    items = res.qa["solver"]["items"]
+    assert [it for it in items if it["target"].startswith("trajectory:joint_speed.")]
+    assert [it for it in items if it["target"].startswith("trajectory:joint_acceleration.")]
+    assert {it["priority"] for it in items if it["target"].startswith("trajectory:")} == {"P1"}
+
+
+def test_a_phase_shorter_than_one_frame_is_an_infeasible_tempo_not_a_traceback(tmp_path):
+    """A 0.02 s rep cannot give each phase a frame at 30 fps: no motion exists to judge. The
+    compile reports it as a blocking P1 tempo item (titere.infeasible/1, exit 4) and writes no
+    compiled motion or QA report, instead of failing with a traceback."""
+    spec = json.loads((INFEASIBLE / "specs" / "fail_fast_squat.json").read_text())
+    spec["slug"] = "fail_tempo_under_one_frame"
+    spec["params"]["rep_duration"] = {"v": 0.02, "unit": "s"}
+    path = tmp_path / "fail_tempo_under_one_frame.json"
+    path.write_text(json.dumps(spec))
+    env = dict(os.environ, OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    (out_dir / "fail_tempo_under_one_frame.male.compiled.json").write_text("stale")
+    out = subprocess.run([sys.executable, "-m", "titere_motion", "compile", str(path), "--profile", "male",
+                          "--out", str(out_dir)], capture_output=True, text=True, cwd=ENGINE, env=env)
+    assert out.returncode == 4, out.stdout + out.stderr
+    assert "Traceback" not in out.stderr and "INFEASIBLE" in out.stdout and "shorter than one frame" in out.stdout
+    inf = json.loads((out_dir / "fail_tempo_under_one_frame.male.infeasible.json").read_text())
+    report.validate_infeasible(inf)
+    assert inf["status"] == "INFEASIBLE" and len(inf["items"]) == 1
+    it = inf["items"][0]
+    assert (it["target"], it["priority"], it["unit"], it["gate"], it["blocking"]) == (
+        "trajectory:tempo", "P1", "s", "solver", True)
+    assert it["residual"] > 0.0 and it["frame_ranges"] == []
+    assert not (out_dir / "fail_tempo_under_one_frame.male.compiled.json").exists()      # stale file removed
+    assert not (out_dir / "fail_tempo_under_one_frame.male.qa.json").exists()
+
+
+@pytest.mark.parametrize("profile", ["male", "female"])
+def test_a_heavy_curl_does_not_thrash_the_trunk_or_the_pelvis(profile):
+    """40 kg dumbbells: the elbow torque is beyond capacity (the expected P2 item), but the
+    motion stays a curl. Before, the P2 torque rows bound on transition frames and the solver
+    chattered: lumbar and thoracic flexion swinging about 20 deg within two frames at the
+    acceleration cap, the pelvis at 1.1-2.3 m/s and 42-59 m/s^2 with the feet locked. Now the
+    spine moves a few degrees, and the pelvis peaks at about 5 (male) and 11 (female) m/s^2
+    where the support row starts binding as the dumbbells rise."""
+    res = compiled("fail_heavy_curl", profile)
+    mo = res.motion
+    fps = mo.fps
+    v = np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * fps
+    a = np.linalg.norm(np.diff(mo.root_pos, 2, axis=0), axis=1) * fps ** 2
+    assert v.max() < 0.6 and a.max() < 15.0, (v.max(), a.max())
+    for dof in ("lumbar_flex", "thoracic_flex"):
+        j = np.asarray(mo.joints[dof])
+        acc = np.abs(np.diff(j, 2)) * fps ** 2
+        assert acc.max() < 6000.0 and np.ptp(j) < 15.0, (dof, acc.max(), np.ptp(j))
+    g = res.qa["gates"]["geometry"]["checks"]
+    for name in ("root_speed", "root_acceleration", "root_angular_acceleration", "joint_acceleration"):
+        assert g[name]["status"] == "PASS", (name, g[name]["worst"])
+
+
 def test_the_bar_never_enters_the_legs_when_the_spec_asks_for_it():
     """fail_bar_through_knees: over the midfoot the bar would sit inside the shins; the solver
     keeps it in front (P0) and gives up the bar path (P3)."""
@@ -64,10 +156,11 @@ def pushup(profile, out=None):
 def test_public_pushup_compiles_qa_green_from_its_spec(profile):
     res = pushup(profile)
     assert res.exit_code == 0 and res.qa["qa_green"], report.summary(res.qa)
-    # the weighted bottom chest clearance is traded away: listed as a non-blocking P5 item
+    # the weighted bottom chest clearance is traded away: listed as a weighted P3 item that
+    # does not block
     assert res.infeasible["status"] == "FEASIBLE"
-    assert [(it["priority"], it["target"], it["blocking"]) for it in res.qa["solver"]["items"]] == [
-        ("P5", "target:bottom.chest_clearance", False)]
+    assert [(it["priority"], it["target"], it["weighted"], it["blocking"]) for it in res.qa["solver"]["items"]] == [
+        ("P3", "target:bottom.chest_clearance", True, False)]
     assert [it["target"] for it in res.infeasible["items"]] == ["target:bottom.chest_clearance"]
     mo = res.motion
     assert mo.n == 91 and mo.fps == 30 and mo.symmetric and mo.families[0] == "pushup.floor"
@@ -109,3 +202,15 @@ def test_cli_exit_code_four_writes_the_infeasible_report(tmp_path):
     assert inf["status"] == "INFEASIBLE" and [it for it in inf["items"] if it["blocking"]]
     assert (tmp_path / "fail_bar_through_knees.male.compiled.json").exists()
     assert (tmp_path / "fail_bar_through_knees.male.qa.json").exists()
+
+
+def test_a_spec_the_solver_cannot_compile_is_an_error_message_not_a_traceback(tmp_path):
+    spec = json.loads((INFEASIBLE / "specs" / "fail_lean.json").read_text())
+    spec["params"]["rep_duration"] = {"v": 0, "unit": "s"}
+    path = tmp_path / "zero_rep.json"
+    path.write_text(json.dumps(spec))
+    out = subprocess.run([sys.executable, "-m", "titere_motion", "compile", str(path), "--profile", "male",
+                          "--out", str(tmp_path / "out")], capture_output=True, text=True, cwd=ENGINE,
+                         env=dict(os.environ, OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2"))
+    assert out.returncode == 1 and "Traceback" not in out.stderr, out.stderr
+    assert "error:" in out.stderr and "rep_duration" in out.stderr

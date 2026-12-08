@@ -11,14 +11,22 @@ writes, in --out (default: the current directory):
     <slug>.<profile>.infeasible.json   titere.infeasible/1, only when something is unmet: the
                                        solver's items (what it could not satisfy, gate "solver")
                                        and every failed gate check. A weighted keypose target
-                                       (w < 1) beyond its tolerance is a P5 item that does not
-                                       block: the file is written, its status stays FEASIBLE
+                                       (w < 1) beyond its tolerance is a P3 item marked weighted
+                                       that does not block: the file is written, its status stays
+                                       FEASIBLE
 
 Exit code: 0 qa_green; 4 INFEASIBLE (the solver could not satisfy a blocking row of the
-spec: a contact, a limit, balance, joint torque or a hard target, at its priority); 2 not
-green otherwise (the solver met its rows but a gate it does not model fails, e.g. the full
-inverse dynamics or contact-force equilibrium, or a gate disagrees with it). Non-blocking
-P5 items never change the exit code.
+spec: a contact, a limit, a trajectory cap, balance, joint torque, symmetry, the posture or a
+hard target, at its priority); 2 not green otherwise (the solver met its rows but a gate it
+does not model fails, e.g. the full inverse dynamics or contact-force equilibrium, or a gate
+disagrees with it). Weighted items never change the exit code.
+
+A tempo too fast to sample (a phase shorter than one frame) has no frames to solve or judge:
+the compile writes only the INFEASIBLE report, with one blocking P1 item
+``trajectory:tempo`` (residual: how much shorter than one frame the phase is, in s), removes
+a compiled motion or QA report left by an earlier compile of the same slug and profile, and
+exits 4. A spec the solver cannot compile at all (a feature it does not support yet, a rep
+without a positive duration) is an error (exit 1), never a traceback.
 """
 
 from __future__ import annotations
@@ -44,6 +52,7 @@ class CompileResult:
     infeasible: dict
     exit_code: int
     files: dict
+    message: str = ""
 
 
 def resolve_target(target: str, roots):
@@ -65,9 +74,35 @@ def merge_infeasible(rep: dict, solver_items: list) -> dict:
     return out
 
 
+def tempo_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
+    """No motion: a phase is shorter than one frame. Only the INFEASIBLE report is written."""
+    slug = res.doc["slug"]
+    item = {"target": "trajectory:tempo", "priority": "P1", "residual": round(err.shortfall_s, 6), "unit": "s",
+            "frame_ranges": [], "gate": "solver", "check": "trajectory", "blocking": True}
+    inf = {"schema": "titere.infeasible/1", "motion_key": res.motion_key(profile), "slug": slug, "profile": profile,
+           "status": report.status_of([item]), "items": [item]}
+    report.validate_infeasible(inf)
+    files = {}
+    if out_dir is not None:
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        stem = f"{slug}.{profile}"
+        for kind in ("compiled", "qa"):
+            stale = out / f"{stem}.{kind}.json"
+            if stale.exists():
+                stale.unlink()
+        files["infeasible"] = out / f"{stem}.infeasible.json"
+        files["infeasible"].write_text(json.dumps(inf, sort_keys=True, indent=2) + "\n")
+    return CompileResult(slug, profile, None, None, inf, EXIT_INFEASIBLE, files, message=str(err))
+
+
 def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     from titere_motion.solver import compile_resolved as solve
-    motion, sol = solve(res, profile)
+    from titere_motion.solver.timing import TempoInfeasible
+    try:
+        motion, sol = solve(res, profile)
+    except TempoInfeasible as err:
+        return tempo_infeasible(res, profile, err, out_dir)
     rep = report.evaluate(motion)
     rep["solver"] = {
         "items": sol.items,
@@ -102,6 +137,13 @@ def compile_target(target: str, profile: str, specs_dir=None, out_dir=None) -> C
 
 
 def summary(res: CompileResult) -> str:
+    if res.qa is None:
+        it = res.infeasible["items"][0]
+        lines = [f"{res.slug} [{res.profile}]: no motion: {res.message}",
+                 f"  INFEASIBLE: {it['priority']} {it['target']} ({it['residual']} {it['unit']} short)",
+                 f"  exit {res.exit_code}: INFEASIBLE"]
+        lines += [f"  wrote {p}" for _, p in sorted(res.files.items())]
+        return "\n".join(lines) + "\n"
     lines = [report.summary(res.qa).rstrip("\n")]
     items = res.qa["solver"]["items"]
     if items:

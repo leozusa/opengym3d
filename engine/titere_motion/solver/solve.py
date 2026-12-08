@@ -13,14 +13,16 @@ can never undo them; hqp.solve):
        deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
        collision gate allows (less a 2 mm margin), plates not into the floor
   P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
-       included), joint speed and joint acceleration under the geometry gate's caps between
-       frames (each at 90 % of its cap)
+       included); on a transition frame, joint speed and joint acceleration of every hinge and
+       of the root (pelvis position and orientation) under the geometry gate's caps between
+       frames (each at 90 % of its cap; the root's per axis, so its norm stays inside too)
   P2   centre of mass of body and held props inside the support polygon by the balance
-       gate's margin (plus a buffer), CoM over the midfoot when the spec asks for it, and
-       joint torque within capacity: the quasi-static active torque of every DOF and
-       direction the capacity table judges (solver.torque: gravity, the held props' weight,
-       support forces in friction pyramids, end stops; the dynamics gate's computation with
-       the pose held still) at or under 95 % of the gate's fail line (mean + 2 SD)
+       gate's margin (plus a buffer), within the spec's tol_H of the midfoot when the spec
+       asks for it (an octagon inscribed in that circle), and, on a keypose, joint torque within
+       capacity: the quasi-static active torque of every DOF and direction the capacity table
+       judges (solver.torque: gravity, the held props' weight, support forces in friction
+       pyramids, end stops; the dynamics gate's computation with the pose held still) at or
+       under 95 % of the gate's fail line (mean + 2 SD)
   P3   first bilateral symmetry of symmetric specs and the alignment the posture declares
        (P3a), then the hard keypose targets (bounds; values without a weight below 1), each
        met within half the targets gate's tolerance, and the bar path: an unreachable target
@@ -30,13 +32,15 @@ can never undo them; hqp.solve):
        the outer 10 % of its range unless a higher rule needs it there (the wrist under a
        flat palm, the forearm rotation above it and the ankle and toes under a planted foot are
        left to their contact)
-  P5   one weighted least-squares objective: the weighted keypose targets (w < 1, each
-       row scaled by sqrt(w)) and a weak posture prior (the posture seed for the first
-       keypose, the previous keypose for the next ones, the two keyposes blended by the
-       eased progress on a transition frame). A weight below 1 declares a target
-       negotiable: it is traded against keeping every joint near its prior, so an
-       unreachable preference cannot drive the free joints to their anatomical limits.
-       Its residual is reported (targets gate: WARN), never hidden.
+  objective  one weighted least-squares objective below every level: the weighted keypose
+       targets (w < 1, each row scaled by sqrt(w)) and a weak posture prior (the posture seed
+       for the first keypose, the previous keypose for the next ones, the two keyposes blended
+       by the eased progress on a transition frame). A weighted target is a P3 target of the
+       spec (design 5.2) that its weight declares negotiable: it is traded against keeping
+       every joint near its prior, so an unreachable preference cannot drive the free joints to
+       their anatomical limits. An unmet one is reported as a weighted P3 item that does not
+       block (targets gate: WARN), never hidden. Whether it should sit in P3 and block is an
+       open question for the owner.
 
 KEYPOSE: each keypose is solved once, in order of first appearance, from a posture seed
 (then from the previous keypose). The first one places the contacts (params give their
@@ -44,8 +48,17 @@ lateral and fore-aft positions, the solver the rest) and fixes their anchors for
 PER-FRAME: each frame of a transition is re-solved warm-started from the previous frame,
 with the keypose targets interpolated in target space by the phase's ease (the measured
 values of the two solved keyposes; hard where either keypose has the target hard), P0-P3 as
-on a keypose, no P4 (the keyposes carry the style) and the prior blended between the two
-keyposes, a fixed number of iterations, no random seed. Hold frames and the last frame of
+on a keypose plus the joint and root trajectory rows, no torque rows and no P4 (the keyposes
+carry the style) and the prior blended between the two keyposes, a fixed number of
+iterations, no random seed.
+
+Torque rows are keypose rows only. Bound on a transition frame (where the load passes its
+largest lever arm between two keyposes that are within capacity), with only the frame's speed
+and acceleration caps above them, they made the frame chatter: each frame swung the trunk as far
+as the acceleration cap allowed to unload the joint, and the next swung it back (a 40 kg curl:
+lumbar and thoracic flexion reversing about 20 deg within two frames, the pelvis at up to
+59 m/s^2 with the feet locked). Between keyposes the torque is judged, not chased: the audit
+lists a frame beyond the fail line (P2, blocking) and the dynamics gate adds the inertial part. Hold frames and the last frame of
 each transition are the solved keypose itself, so a transition starts and ends exactly on
 its keyposes.
 
@@ -53,8 +66,8 @@ Each iteration linearizes every row by finite differences on a batch of poses (k
 solves the levels in order (hqp.py: inequality-constrained least squares per level, exact
 inequalities, the slack a level is left with frozen for the levels below).
 
-Joint torque enters as a quasi-static row (no velocities or accelerations: the solver sees
-one pose at a time), so it bounds the static part only; the inertial part (up to 27 N m at
+Joint torque enters as a quasi-static keypose row (no velocities or accelerations: the solver
+sees one pose at a time), so it bounds the static part only; the inertial part (up to 27 N m at
 the shoulders in example_pushup's concentric phase) and contact-force equilibrium are not solver
 rows. The dynamics gate judges both on the result with the full inverse dynamics, and a
 failure there is reported, never hidden.
@@ -76,7 +89,6 @@ from titere_motion.solver.problem import Problem
 from titere_motion.solver.torque import QuasiStatic
 
 LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
-PRIORITY = {name: name[:2] for name in settings.LEVELS}      # P3a and P3 are both P3
 DEG = np.pi / 180.0
 SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
@@ -330,7 +342,8 @@ class Solver:
         out += self._penetration_rows(b)
         out += self._limit_rows(q, b, meas, mode)
         out += self._balance_rows(b)
-        out += self._torque_rows(b)
+        if mode.get("kp") is not None:
+            out += self._torque_rows(b)          # keypose rows only (module docstring)
         out += self._target_rows(b, meas, mode)
         out += self._style_rows(q, b, meas, mode)
         return out
@@ -388,7 +401,7 @@ class Solver:
                 out.append(self._eq("P0", b, (n - 2.0 * self.p.grip_half_width_m)[:, None], key + ":width"))
             for s in SIDES:
                 g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
-                out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft"))
+                out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"))
             if self.placing:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
         return out
@@ -498,6 +511,33 @@ class Solver:
                     G[2 * k, dof], r[2 * k] = 1.0, (dd[k] - step2) * DEG
                     G[2 * k + 1, dof], r[2 * k + 1] = -1.0, (-step2 - dd[k]) * DEG
                 out.append(Rows("P1", "le", G * ANG, r * ANG, "trajectory:joint_acceleration"))
+            out += self._root_rows(b, prev, prev2)
+        return out
+
+    def _root_rows(self, b, prev, prev2) -> list:
+        """P1 on a transition frame: the root's speed and acceleration, linear and angular, under
+        90 % of the geometry gate's caps, per world axis (each axis within cap / sqrt(3), so the
+        norm the gate judges is within the cap too)."""
+        fps = self.p.timing.fps
+        k = 0.9 / np.sqrt(3.0)
+        out = []
+        pos = b.qpos[:, 0:3]
+        d = pos - prev[None, 0:3]
+        step = k * th("geometry", "root_speed_max_m_s") / fps
+        out.append(self._le("P1", b, np.concatenate([d - step, -d - step], axis=1), "trajectory:root_speed"))
+        turn = geometry.turns(prev[3:7], b.qpos[:, 3:7])                      # (B, 3) rad
+        step = k * np.radians(th("geometry", "root_turn_max_deg_s")) / fps
+        out.append(self._le("P1", b, ANG * np.concatenate([turn - step, -turn - step], axis=1),
+                            "trajectory:root_turn"))
+        if prev2 is not None:
+            dd = pos - 2.0 * prev[None, 0:3] + prev2[None, 0:3]
+            step2 = k * th("geometry", "root_acceleration_max_m_s2") / fps ** 2
+            out.append(self._le("P1", b, np.concatenate([dd - step2, -dd - step2], axis=1),
+                                "trajectory:root_acceleration"))
+            dw = turn - geometry.turns(prev2[3:7], prev[None, 3:7])
+            step2 = k * np.radians(th("geometry", "root_angular_acceleration_max_deg_s2")) / fps ** 2
+            out.append(self._le("P1", b, ANG * np.concatenate([dw - step2, -dw - step2], axis=1),
+                                "trajectory:root_angular_acceleration"))
         return out
 
     def support_points(self, b) -> np.ndarray:
@@ -532,7 +572,11 @@ class Solver:
             mid = 0.5 * (mids[0] + mids[1])[:2]
             tol = float(bal["tol_H"]) * self.H
             d = com - mid[None]
-            out.append(self._le("P2", b, np.concatenate([d - tol, -d - tol], axis=1), "balance:com_over_midfoot"))
+            # inside the circle of radius tol (what the audit and the balance gate judge): the
+            # regular octagon inscribed in it
+            ang = np.arange(8) * np.pi / 4.0
+            nrm = np.stack([np.cos(ang), np.sin(ang)], axis=1)               # (8, 2)
+            out.append(self._le("P2", b, d @ nrm.T - tol * np.cos(np.pi / 8.0), "balance:com_over_midfoot"))
         return out
 
     def _torque_rows(self, b) -> list:
@@ -558,7 +602,7 @@ class Solver:
                 key = f"target:{mode.get('kp', 'frame')}.{row}"
                 if not hard:
                     if val is not None:
-                        out.append(self._eq("P5", b, (k * (v - val))[:, None], key, float(t.w)))
+                        out.append(self._eq("objective", b, (k * (v - val))[:, None], key, float(t.w)))
                     continue
                 # a hard target is met within half the targets gate's tolerance: the solver
                 # never chases the last fraction of a degree by bending every free joint
@@ -675,7 +719,7 @@ class Solver:
         for k, dof in enumerate(self.hinge_dof):
             G[k, dof] = 1.0
             r[k] = q[self.hinge_q[k]] - prior[self.hinge_q[k]]
-        return Rows("P5", "eq", G * ANG * w, r * ANG * w, "prior")
+        return Rows("objective", "eq", G * ANG * w, r * ANG * w, "prior")
 
     def _windows(self, kp) -> dict:
         out = {}
@@ -691,7 +735,7 @@ class Solver:
     def step(self, q, mode) -> np.ndarray:
         rows = self.rows(q, mode)
         gains = settings.FRAME_GAINS if mode.get("prev") is not None else settings.GAINS
-        levels = [hqp.Level.empty(self.nv, settings.LOW_LEVEL_STEP if lv == "P5" else np.inf)
+        levels = [hqp.Level.empty(self.nv, settings.LOW_LEVEL_STEP if lv == "objective" else np.inf)
                   for lv in settings.LEVELS]
         acc = {lv: {"A": [], "b": [], "G": [], "h": []} for lv in settings.LEVELS}
         for r in rows:

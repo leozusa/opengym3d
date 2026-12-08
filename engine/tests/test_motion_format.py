@@ -39,9 +39,21 @@ def _doc():
     (lambda d: d["contacts"][0].update(on="prop.ghost.shaft"), "unknown surface"),
     (lambda d: d.update(fps=0), "fps"),
     (lambda d: d.update(props={"bar": {"kind": "barbell", "mass_kg": 60}}), "without poses"),
+    (lambda d: d.update(balance={"com_over": "midfoot"}), "tol_H"),
+    (lambda d: d.update(balance={"com_over": "the_moon", "tol_H": 0.03}), "com_over"),
 ])
 def test_invalid_motions_are_rejected(mutate, message):
     d = _doc()
     mutate(d)
     with pytest.raises(MotionFormatError, match=message):
         loads(json.dumps(d))
+
+
+def test_the_spec_balance_block_round_trips():
+    """balance {com_over, tol_H} of the spec is carried so the balance gate can judge it."""
+    import dataclasses
+    mo = dataclasses.replace(hb.standing("male", 3), balance={"com_over": "midfoot", "tol_H": 0.03})
+    back = loads(dumps(mo))
+    assert back.balance == {"com_over": "midfoot", "tol_H": 0.03}
+    assert json.loads(dumps(mo))["balance"] == {"com_over": "midfoot", "tol_H": 0.03}
+    assert "balance" not in json.loads(dumps(hb.standing("male", 3)))       # absent when not declared

@@ -57,3 +57,22 @@ def hull(points: np.ndarray) -> np.ndarray:
             upper.pop()
         upper.append(p)
     return np.array(lower[:-1] + upper[:-1])
+
+
+def turns(q_from, q_to) -> np.ndarray:
+    """World-frame rotation vectors (rad) taking orientation q_from to q_to (unit quaternions
+    w x y z, broadcast over leading axes): rotvec(q_to * conj(q_from)), the short way round.
+    The same convention as the geometry gate's root_turns."""
+    a = np.asarray(q_to, float)
+    b = np.asarray(q_from, float) * np.array([1.0, -1.0, -1.0, -1.0])
+    a, b = np.broadcast_arrays(a, b)
+    w1, x1, y1, z1 = np.moveaxis(a, -1, 0)
+    w2, x2, y2, z2 = np.moveaxis(b, -1, 0)
+    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
+    v = np.stack([w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+                  w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2], axis=-1)
+    sign = np.where(w < 0.0, -1.0, 1.0)
+    w, v = w * sign, v * sign[..., None]
+    s = np.linalg.norm(v, axis=-1)
+    scale = np.where(s > 1e-12, 2.0 * np.arctan2(s, w) / np.where(s > 1e-12, s, 1.0), 2.0)
+    return v * scale[..., None]

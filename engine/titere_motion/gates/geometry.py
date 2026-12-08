@@ -7,6 +7,10 @@ joint_acceleration    no DOF's second difference over the frames exceeds the acc
                       cap (a one-frame pop below the speed cap, a phase starting or stopping
                       at speed in one frame)
 root_speed/root_turn  the pelvis does not jump or spin between frames
+root_acceleration     the second difference of the pelvis position, and of its orientation
+root_angular_acc...   (world-frame rotation vectors between consecutive frames), stay under
+                      their caps: a pelvis popping for one frame or thrashing with the feet
+                      locked, which the speed caps let through
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
 loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
 """
@@ -49,6 +53,14 @@ def acceleration_check(joints: dict, fps: float) -> dict:
     return check(FAIL if fail.any() else PASS, threshold={"max_deg_s2": amax}, values=per, worst_value=w,
                  worst_frame=wi, fail_mask=fail, unit="deg/s^2", target=f"trajectory:{dof}", priority="P1",
                  residual=None if w is None else w - amax, detail={"fastest_dof": dof})
+
+
+def root_turns(quat) -> np.ndarray:
+    """(n - 1, 3) world-frame rotation vectors (rad) from each frame's root orientation to the
+    next: the convention of the solver's root rows (one implementation, solver.geometry)."""
+    from titere_motion.solver.geometry import turns
+    q = np.asarray(quat, float)
+    return turns(q[:-1], q[1:])
 
 
 def _angle_between_quats(q1, q2) -> float:
@@ -94,8 +106,22 @@ def run(ctx) -> dict:
         checks["root_turn"] = check(FAIL if (turn > tmax).any() else PASS, threshold={"max_deg_s": tmax},
                                     values=turn, worst_value=w, worst_frame=wi, fail_mask=turn > tmax, unit="deg/s",
                                     target="trajectory:root", priority="P1", residual=None if w is None else w - tmax)
+        ra = np.zeros(n)
+        rw = np.zeros(n)
+        if n > 2:
+            ra[1:-1] = np.linalg.norm(np.diff(mo.root_pos, 2, axis=0), axis=1) * mo.fps ** 2
+            rw[1:-1] = np.degrees(np.linalg.norm(np.diff(root_turns(mo.root_quat), axis=0), axis=1)) * mo.fps ** 2
+        for key, vals, cap, unit, thr in (
+                ("root_acceleration", ra, th("geometry", "root_acceleration_max_m_s2"), "m/s^2", "max_m_s2"),
+                ("root_angular_acceleration", rw, th("geometry", "root_angular_acceleration_max_deg_s2"), "deg/s^2",
+                 "max_deg_s2")):
+            w, wi = argworst(vals)
+            checks[key] = check(FAIL if (vals > cap).any() else PASS, threshold={thr: cap}, values=vals,
+                                worst_value=w, worst_frame=wi, fail_mask=vals > cap, unit=unit,
+                                target="trajectory:root", priority="P1", residual=None if w is None else w - cap)
     else:
-        na.append("joint_speed, joint_acceleration, root_speed, root_turn: a single frame")
+        na.append("joint_speed, joint_acceleration, root_speed, root_turn, root_acceleration, "
+                  "root_angular_acceleration: a single frame")
 
     if mo.symmetric:
         smax = th("geometry", "symmetry_max_deg")

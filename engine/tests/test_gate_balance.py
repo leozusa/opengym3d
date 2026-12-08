@@ -86,3 +86,27 @@ def test_feet_lifted_off_the_floor_are_no_support():
     root = hb.compose.feet_anchor(m, hb.compose.zero_joints(), shift=(0, 0, 0.03))
     ctx = Context(hb.custom("male", [({}, root) for _ in range(3)]))
     assert len(balance.support_points(ctx, 0)) == 0
+
+
+MIDFOOT = {"com_over": "midfoot", "tol_H": 0.03}
+
+
+def test_com_over_the_midfoot_is_judged_when_the_motion_declares_it():
+    """balance {com_over: midfoot, tol_H} of the spec, carried by the compiled motion: the
+    horizontal distance of the system CoM from the midpoint of the two midfoot sites stays
+    within tol_H x H. Upright at rest the CoM is about 7 cm behind the midfoot (inside the
+    feet by 4 cm, so the support check passes) and beyond 0.03 H (5.4 cm): FAIL P2. Leaning
+    4 deg forward on the ankles puts it over the midfoot."""
+    import dataclasses
+    rest = run(dataclasses.replace(hb.lean("male", ankle=0.0, n=3), balance=dict(MIDFOOT)))["checks"]
+    assert rest["com_support"]["status"] == "PASS"
+    c = rest["com_midfoot"]
+    assert c["status"] == "FAIL" and c["fail_frames"] == [[0, 2]]
+    assert c["threshold"]["tolerance_m"] == pytest.approx(0.03 * 1.79, abs=0.01)
+    assert c["worst"] == pytest.approx(0.0701, abs=2e-3)
+    assert c["infeasible"]["target"] == "balance:com_over_midfoot" and c["infeasible"]["priority"] == "P2"
+    lean = run(dataclasses.replace(hb.lean("male", ankle=4.0, n=3), balance=dict(MIDFOOT)))["checks"]
+    assert lean["com_midfoot"]["status"] == "PASS" and lean["com_midfoot"]["worst"] < 0.01
+    assert "com_midfoot" not in run(hb.lean("male", ankle=0.0, n=3))["checks"]       # not declared
+    base = dataclasses.replace(hb.lean("male", ankle=0.0, n=3), balance={"com_over": "base_of_support"})
+    assert "com_midfoot" not in run(base)["checks"]

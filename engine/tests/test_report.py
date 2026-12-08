@@ -59,28 +59,38 @@ def test_infeasible_schema_rejects_malformed_reports():
         report.validate_infeasible(bad)
 
 
-def test_infeasible_items_say_whether_they_block_and_p5_never_does():
+def test_infeasible_items_say_whether_they_block_and_only_a_weighted_target_does_not():
+    """A weighted keypose target (w < 1) is a P3 target like the design's trunk_incl {v, w}: an
+    unmet one is listed at P3 with weighted true and does not block; every other item blocks.
+    There is no priority below P4 style."""
     good = report.evaluate(hb.lean("male"))["infeasible"]
     assert {it["blocking"] for it in good["items"]} == {True}
+    assert "P5" not in report.PRIORITY_ORDER
     doc = copy.deepcopy(good)
-    doc["items"].append({"target": "target:top.body_incl", "priority": "P5", "residual": 4.8, "unit": "deg",
-                         "frame_ranges": [[0, 5]], "gate": "solver", "check": "target", "blocking": False})
+    doc["items"].append({"target": "target:top.body_incl", "priority": "P3", "weighted": True, "residual": 4.8,
+                         "unit": "deg", "frame_ranges": [[0, 5]], "gate": "solver", "check": "target",
+                         "blocking": False})
     report.validate_infeasible(doc)
+    for field, value in (("blocking", True), ("priority", "P5"), ("priority", "P4")):
+        bad = copy.deepcopy(doc)
+        bad["items"][-1][field] = value
+        with pytest.raises(jsonschema.ValidationError):
+            report.validate_infeasible(bad)
     bad = copy.deepcopy(doc)
-    bad["items"][-1]["blocking"] = True
+    del bad["items"][-1]["weighted"]                 # a non-blocking item must say it is weighted
     with pytest.raises(jsonschema.ValidationError):
         report.validate_infeasible(bad)
     bad = copy.deepcopy(good)
     del bad["items"][0]["blocking"]
     with pytest.raises(jsonschema.ValidationError):
         report.validate_infeasible(bad)
-    only_p5 = copy.deepcopy(doc)
-    only_p5["items"] = only_p5["items"][-1:]
-    only_p5["status"] = "FEASIBLE"
-    report.validate_infeasible(only_p5)
-    only_p5["status"] = "INFEASIBLE"
+    only_weighted = copy.deepcopy(doc)
+    only_weighted["items"] = only_weighted["items"][-1:]
+    only_weighted["status"] = "FEASIBLE"
+    report.validate_infeasible(only_weighted)
+    only_weighted["status"] = "INFEASIBLE"
     with pytest.raises(jsonschema.ValidationError):
-        report.validate_infeasible(only_p5)
+        report.validate_infeasible(only_weighted)
 
 
 def test_summary_lists_each_gate_and_every_non_pass_check():
