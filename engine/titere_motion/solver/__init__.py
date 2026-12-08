@@ -1,7 +1,7 @@
 """F1b solver: timing, priority differential IK, keypose and per-frame solves.
 
     from titere_motion.solver import compile_resolved
-    motion, solution = compile_resolved(resolve.resolve_slug("push_up", roots), "male")
+    motion, solution = compile_resolved(resolve.resolve_slug("example_pushup", roots), "male")
 """
 
 from __future__ import annotations
