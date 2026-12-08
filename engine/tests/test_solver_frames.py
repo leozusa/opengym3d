@@ -108,7 +108,8 @@ def test_bounds_only_targets_keep_their_envelope_and_are_not_interpolated():
 def test_each_transition_frame_starts_from_the_previous_frame(monkeypatch):
     """Warm start: the per-frame solve begins at the previous frame's solution (and is told it
     as the previous frame for the joint speed rows), for a fixed number of iterations, in each
-    of the two passes (the second one toward the look-ahead priors)."""
+    pass (the first toward the blend, each next one toward the look-ahead priors of the pass
+    before: 2 + settings.LOOK_AHEAD_EXTRA_PASSES passes)."""
     p = solved.problem(SLUG)
     calls = []
     original = Solver.solve_pose
@@ -122,17 +123,16 @@ def test_each_transition_frame_starts_from_the_previous_frame(monkeypatch):
     monkeypatch.setattr(Solver, "solve_pose", recording)
     sol = run.solve(p)
     frames = transition_frames(p.timing)
-    assert len(calls) == 2 * len(frames)
-    first = {i: out for i, (_, _, _, out) in zip(frames, calls[:len(frames)])}
-    for i, (q0, prev, iters, out) in zip(frames, calls[:len(frames)]):
-        start = first.get(i - 1, sol.frames[i - 1])            # a keypose frame is the same in both
-        assert np.array_equal(q0, start) and np.array_equal(prev, start), i
-        assert iters == settings.FRAME_ITERS
-    for i, (q0, prev, iters, out) in zip(frames, calls[len(frames):]):
-        assert np.array_equal(q0, sol.frames[i - 1]), i
-        assert np.array_equal(prev, sol.frames[i - 1]), i
-        assert iters == settings.FRAME_ITERS
-        assert np.array_equal(out, sol.frames[i]), i
+    passes = 2 + settings.LOOK_AHEAD_EXTRA_PASSES
+    assert passes == 3 and len(calls) == passes * len(frames)
+    for k in range(passes):
+        done = {i: out for i, (_, _, _, out) in zip(frames, calls[k * len(frames):(k + 1) * len(frames)])}
+        for i, (q0, prev, iters, out) in zip(frames, calls[k * len(frames):(k + 1) * len(frames)]):
+            start = done.get(i - 1, sol.frames[i - 1])         # a keypose frame is the same in all
+            assert np.array_equal(q0, start) and np.array_equal(prev, start), (k, i)
+            assert iters == settings.FRAME_ITERS
+            if k == passes - 1:
+                assert np.array_equal(out, sol.frames[i]), i
 
 
 def test_a_frame_starting_from_rest_moves_no_faster_than_the_acceleration_cap_allows():
