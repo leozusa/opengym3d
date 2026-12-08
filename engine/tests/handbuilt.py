@@ -291,17 +291,17 @@ def supine_on_bench(prof="male", n=6, gap=0.0, shift=0.0):
 # and down. The palms' grip axes are not aligned with the bar and the shoulders rotate
 # externally beyond their limit: a fixture for the load sharing, not for the grip or ROM gates
 BACK_LEAN = both(hip_flex=20.0)
-BACK_ARMS = both(gh_plane_of_elevation=-60.88, gh_elevation=13.47, gh_axial_rot=-60.27, elbow_flex=132.61,
-                 forearm_pro=-5.75, scap_upward_rot=6.735)
+BACK_ARMS = both(gh_plane_of_elevation=-52.32, gh_elevation=17.93, gh_axial_rot=-57.1, elbow_flex=136.53,
+                 forearm_pro=-6.5, scap_upward_rot=8.965)
 
 
 def bar_on_back_pose(m, joints, lift=0.0, slide=0.0):
-    """Bar pose resting across the top row of the upper-back patch (axis along X), raised by
-    ``lift`` and moved ``slide`` along its axis."""
+    """Bar pose resting across the upper back where a bar rests (the bearing patch of upper_back:
+    the upper trapezius; axis along X), raised by ``lift`` and moved ``slide`` along its axis."""
     j = {**compose.zero_joints(), **joints}
     root = compose.feet_anchor(m, j)
     d = m.forward(m.qpos(*root, j))
-    top = max((m.world(d, b, p) for b, p in m.patch("upper_back")), key=lambda p: p[2])
+    top = max((m.world(d, b, p) for b, p in m.patch("upper_back", bearing=True)), key=lambda p: p[2])
     r = m.props["bar"].data["geoms"][0][3]
     return root, (np.array([slide, top[1], top[2] + r + lift]), compose.IDENTITY)
 

@@ -1,0 +1,71 @@
+{
+  "table": "anthropometry",
+  "version": 2,
+  "description": "Segment lengths, mass fractions, centre-of-mass locations and radii of gyration for the canonical skeleton's profiles 'male' and 'female'. Segment rows are de Leva (1996) Table 4, used as printed for that sex (lengths in mm for the reference subject, scaled to the profile stature; mass in percent of body mass; centre of mass in percent of the segment length from the row's origin landmark; radii of gyration in percent of the segment length about the sagittal (antero-posterior), transverse (medio-lateral) and longitudinal axes). Values were cross-checked against an independent transcription of Table 4; the printed table itself was not accessed. Exception: the female thigh and shank lengths are re-split at the knee (geometry.thigh_to_shank). Widths, the foot, the hand sites and the shoulder girdle are not in de Leva's table: they are own estimates (basis 'own'), to be calibrated against the MPFB2 meshes in F2. Version 2 (owner decision T12, 2026-12-08): the profiles are the owner's athletic reference profiles, male 1.79 m / 80 kg and female 1.68 m / 63 kg; segment rows and geometry are unchanged from version 1.",
+  "reference_subjects": {
+    "male": {"stature_m": 1.741, "mass_kg": 73.0, "source": ["de Leva 1996"]},
+    "female": {"stature_m": 1.735, "mass_kg": 61.9, "source": ["de Leva 1996"]}
+  },
+  "profiles": {
+    "male": {"stature_m": 1.79, "mass_kg": 80.0, "basis": "policy", "note": "owner decision T12 (2026-12-08): athletic reference profile. The stature stays the mean of the youngest male group of Harbo et al. 2012 (the population of the joint_torque_capacity table); the mass is the owner's (that group's mean was 74 kg, version 1). Segment masses are the de Leva fractions of this mass"},
+    "female": {"stature_m": 1.68, "mass_kg": 63.0, "basis": "policy", "note": "owner decision T12 (2026-12-08): athletic reference profile. Stature as the youngest female group of Harbo et al. 2012; the mass is the owner's (that group's mean was 59 kg, version 1). Segment masses are the de Leva fractions of this mass"}
+  },
+  "segments": {
+    "head":    {"landmarks": ["VERT", "CERV"], "model_segment": "head", "source": ["de Leva 1996"], "note": "head and neck, vertex to cervicale (alternative endpoints row)",
+                "male":   {"length_mm": 242.9, "mass_pct": 6.94,  "com_pct": 50.02, "r_sagittal_pct": 30.3, "r_transverse_pct": 31.5, "r_longitudinal_pct": 26.1},
+                "female": {"length_mm": 243.7, "mass_pct": 6.68,  "com_pct": 48.41, "r_sagittal_pct": 27.1, "r_transverse_pct": 29.5, "r_longitudinal_pct": 26.1}},
+    "upper_trunk": {"landmarks": ["CERV", "XYPH"], "model_segment": "thorax", "source": ["de Leva 1996"], "note": "cervicale to xiphion (alternative endpoints row)",
+                "male":   {"length_mm": 242.1, "mass_pct": 15.96, "com_pct": 50.66, "r_sagittal_pct": 50.5, "r_transverse_pct": 32.0, "r_longitudinal_pct": 46.5},
+                "female": {"length_mm": 228.0, "mass_pct": 15.45, "com_pct": 50.5,  "r_sagittal_pct": 46.6, "r_transverse_pct": 31.4, "r_longitudinal_pct": 44.9}},
+    "middle_trunk": {"landmarks": ["XYPH", "OMPH"], "model_segment": "lumbar", "source": ["de Leva 1996"], "note": "xiphion to omphalion; printed as not adjusted (taken from Zatsiorsky et al.)",
+                "male":   {"length_mm": 215.5, "mass_pct": 16.33, "com_pct": 45.02, "r_sagittal_pct": 48.2, "r_transverse_pct": 38.3, "r_longitudinal_pct": 46.8},
+                "female": {"length_mm": 205.3, "mass_pct": 14.65, "com_pct": 45.12, "r_sagittal_pct": 43.3, "r_transverse_pct": 35.4, "r_longitudinal_pct": 41.5}},
+    "lower_trunk": {"landmarks": ["OMPH", "MIDH"], "model_segment": "pelvis", "source": ["de Leva 1996"], "note": "omphalion to mid-hip; the three trunk rows add up to cervicale to mid-hip",
+                "male":   {"length_mm": 145.7, "mass_pct": 11.17, "com_pct": 61.15, "r_sagittal_pct": 61.5, "r_transverse_pct": 55.1, "r_longitudinal_pct": 58.7},
+                "female": {"length_mm": 181.5, "mass_pct": 12.47, "com_pct": 49.2,  "r_sagittal_pct": 43.3, "r_transverse_pct": 40.2, "r_longitudinal_pct": 44.4}},
+    "upper_arm": {"landmarks": ["SJC", "EJC"], "model_segment": "humerus", "source": ["de Leva 1996"],
+                "male":   {"length_mm": 281.7, "mass_pct": 2.71,  "com_pct": 57.72, "r_sagittal_pct": 28.5, "r_transverse_pct": 26.9, "r_longitudinal_pct": 15.8},
+                "female": {"length_mm": 275.1, "mass_pct": 2.55,  "com_pct": 57.54, "r_sagittal_pct": 27.8, "r_transverse_pct": 26.0, "r_longitudinal_pct": 14.8}},
+    "forearm": {"landmarks": ["EJC", "WJC"], "model_segment": "ulna+radius", "source": ["de Leva 1996"], "note": "split equally between the ulna and radius bodies, same centre of mass",
+                "male":   {"length_mm": 268.9, "mass_pct": 1.62,  "com_pct": 45.74, "r_sagittal_pct": 27.6, "r_transverse_pct": 26.5, "r_longitudinal_pct": 12.1},
+                "female": {"length_mm": 264.3, "mass_pct": 1.38,  "com_pct": 45.59, "r_sagittal_pct": 26.1, "r_transverse_pct": 25.7, "r_longitudinal_pct": 9.4}},
+    "hand": {"landmarks": ["WJC", "MET3"], "model_segment": "hand", "source": ["de Leva 1996"],
+                "male":   {"length_mm": 86.2,  "mass_pct": 0.61,  "com_pct": 79.0,  "r_sagittal_pct": 62.8, "r_transverse_pct": 51.3, "r_longitudinal_pct": 40.1},
+                "female": {"length_mm": 78.0,  "mass_pct": 0.56,  "com_pct": 74.74, "r_sagittal_pct": 53.1, "r_transverse_pct": 45.4, "r_longitudinal_pct": 33.5}},
+    "thigh": {"landmarks": ["HJC", "KJC"], "model_segment": "femur", "source": ["de Leva 1996"],
+                "male":   {"length_mm": 422.2, "mass_pct": 14.16, "com_pct": 40.95, "r_sagittal_pct": 32.9, "r_transverse_pct": 32.9, "r_longitudinal_pct": 14.9},
+                "female": {"length_mm": 368.5, "mass_pct": 14.78, "com_pct": 36.12, "r_sagittal_pct": 36.9, "r_transverse_pct": 36.4, "r_longitudinal_pct": 16.2}},
+    "shank": {"landmarks": ["KJC", "AJC"], "model_segment": "tibia", "source": ["de Leva 1996"], "note": "knee to ankle joint centre (alternative endpoints row)",
+                "male":   {"length_mm": 440.3, "mass_pct": 4.33,  "com_pct": 43.95, "r_sagittal_pct": 25.1, "r_transverse_pct": 24.6, "r_longitudinal_pct": 10.2},
+                "female": {"length_mm": 438.6, "mass_pct": 4.81,  "com_pct": 43.52, "r_sagittal_pct": 26.7, "r_transverse_pct": 26.3, "r_longitudinal_pct": 9.2}},
+    "foot": {"landmarks": ["HEEL", "TTIP"], "model_segment": "talus+calcaneus+toes", "source": ["de Leva 1996"], "note": "printed as not adjusted (taken from Zatsiorsky et al.); split over talus, calcaneus and toes by mass_split, keeping the foot's centre of mass",
+                "male":   {"length_mm": 258.1, "mass_pct": 1.37,  "com_pct": 44.15, "r_sagittal_pct": 25.7, "r_transverse_pct": 24.5, "r_longitudinal_pct": 12.4},
+                "female": {"length_mm": 228.3, "mass_pct": 1.29,  "com_pct": 40.14, "r_sagittal_pct": 29.9, "r_transverse_pct": 27.9, "r_longitudinal_pct": 13.9}}
+  },
+  "geometry": {
+    "description": "Placement of the joint centres in the standing anatomical pose. Vertical: ankle height, then the shank and thigh rows at their scaled lengths; the four trunk and head rows are stacked on the mid-hip and scaled by one common factor so that the vertex lands exactly at the stature (de Leva's trunk landmarks are not vertically aligned, so their lengths add up to slightly more or less than the standing distance). Fractions of stature H unless stated.",
+    "thigh_to_shank":      {"male": null, "female": 0.979, "basis": "own", "note": "female only: de Leva's female thigh and shank rows put the knee joint centre too high (thigh 368.5 mm, shank 438.6 mm, ratio 0.84; hip joint centre at 0.504 H against 0.534 H for the male rows, whose ratio is 0.96). The model keeps the female rows' hip-to-ankle length (807.1 mm at 1.735 m) and splits it at this thigh-to-shank ratio, measured on the MPFB2 2.0.16 default female skeleton (young, average muscle and weight, the three race targets equally; hip, knee and ankle joint cubes: 0.9794). The same measurement on the MPFB2 male skeleton gives 0.9573, de Leva's male rows 0.9589. null: the rows are used as printed. F2 re-checks it against the calibrated MPFB2 female mesh"},
+    "ankle_height_H":      {"male": 0.039, "female": 0.039, "basis": "own", "note": "ankle joint centre above the floor; own estimate, close to the usual 0.039 H of segment-proportion figures"},
+    "hip_half_width_H":    {"male": 0.050, "female": 0.053, "basis": "own", "note": "half the distance between the hip joint centres; wider pelvis for the female profile"},
+    "shoulder_half_width_H": {"male": 0.100, "female": 0.095, "basis": "own", "note": "half the distance between the glenohumeral centres"},
+    "shoulder_below_cervicale_H": {"male": 0.045, "female": 0.045, "basis": "own", "note": "glenohumeral centre height below cervicale. Placing it by de Leva's mid-shoulder to mid-hip row instead lands within 0.5 cm (male) and 3.8 cm (female) of this"},
+    "sternoclavicular": {"lateral_H": 0.015, "anterior_H": 0.03, "above_shoulder_H": 0.01, "basis": "own", "note": "pivot of the clavicle-lever scapula (see the model README)"},
+    "acromioclavicular": {"above_shoulder_H": 0.02, "basis": "own", "note": "pivot of scapular upward rotation and winging"},
+    "foot": {"basis": "own", "note": "fractions of the foot length FL, measured from the heel; x positive laterally",
+             "ankle_from_heel_FL": 0.23, "mtp_from_heel_FL": 0.73,
+             "heel_points": {"from_heel_FL": 0.08, "half_spread_FL": 0.10},
+             "mt1_head": {"from_heel_FL": 0.72, "lateral_FL": -0.16},
+             "mt5_head": {"from_heel_FL": 0.65, "lateral_FL": 0.17},
+             "com_height_of_ankle": 0.35},
+    "hand": {"basis": "own", "note": "fractions of the hand length (wrist joint centre to third metacarpale); palmar is the palm's normal",
+             "palm_center_distal": 0.55, "palm_center_palmar": 0.15,
+             "palm_patch_half_length": 0.25, "palm_patch_half_width": 0.30},
+    "mass_split": {"basis": "own", "note": "segments the table does not separate; fractions of the row's mass, centre of mass of the row preserved",
+                   "foot": {"talus": 0.05, "calcaneus": 0.85, "toes": 0.10},
+                   "upper_trunk": {"thorax": 0.90, "scapula_each": 0.05}}
+  },
+  "references": {
+    "de Leva 1996": "de Leva P. Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters. J Biomech 29(9):1223-1230, 1996. doi:10.1016/0021-9290(95)00178-6",
+    "Harbo et al. 2012": "Harbo T, Brincks J, Andersen H. Maximal isokinetic and isometric muscle strength of major muscle groups related to age, body mass, height, and sex in 178 healthy subjects. Eur J Appl Physiol 112(1):267-275, 2012. doi:10.1007/s00421-011-1975-3"
+  }
+}

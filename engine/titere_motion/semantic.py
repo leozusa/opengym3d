@@ -258,14 +258,17 @@ def _check_params(doc, rep):
         rep.errors.append("params.rep_duration must be positive")
     for where, root in (("params", params), ("props", doc.get("props", {}))):
         for path, q in _quantities(root, where):
-            if ("min" in q and q["v"] < q["min"]) or ("max" in q and q["v"] > q["max"]):
-                rep.errors.append(f"{path}: v {q['v']!r} is outside its own [min, max]")
-            _check_quantity(path, q, in_props=(where == "props"), rep=rep)
+            # a per-profile value (by_profile) gets every check v gets
+            for p, value in [(path, q)] + [(f"{path}.by_profile.{k}", {**q, "v": x})
+                                           for k, x in sorted((q.get("by_profile") or {}).items())]:
+                if ("min" in q and value["v"] < q["min"]) or ("max" in q and value["v"] > q["max"]):
+                    rep.errors.append(f"{p}: v {value['v']!r} is outside its own [min, max]")
+                _check_quantity(p, value, in_props=(where == "props"), rep=rep)
 
 
 def _check_quantity(path, q, in_props, rep):
     """Sign and unit of a quantity: gravity and geometry are only as right as these."""
-    name = path.rsplit(".", 1)[1]
+    name = path.split(".by_profile.")[0].rsplit(".", 1)[1]
     v, unit = q["v"], q["unit"]
     if name == "mass" or name.endswith("_mass"):
         if unit != "kg":

@@ -1,9 +1,14 @@
 """Per-frame solve: keypose targets interpolated in target space by the phase's ease, each
 transition frame warm-started from the previous frame's solution."""
 
+import copy
+from functools import lru_cache
+
 import numpy as np
 
 import solved
+from titere_motion import resolve
+from titere_motion.solver import problem as pm
 from titere_motion.solver import run, settings
 from titere_motion.solver.solve import Solver
 
@@ -15,18 +20,31 @@ def transition_frames(tm):
 
 
 def hard_rows(problem, a, b, measured):
-    """Measured rows that are hard on a transition from keypose a to b (hard in either)."""
+    """Measured rows that are hard on a transition from keypose a to b: a hard value (v without
+    a weight below 1) in either keypose."""
     ta, tb = problem.keyposes.get(a, {}), problem.keyposes.get(b, {})
     out = []
     for row in sorted(set(measured[a]) & set(measured[b])):
         base = run._target_of(row, ta, tb)
-        if base and any(t.hard for t in base):
+        if base and any(t.v is not None and t.hard for t in base):
             out.append((row, base))
     return out
 
 
+@lru_cache(maxsize=None)
+def hard_pushup():
+    """The public push-up with its weighted lumbar and bottom elbow targets made hard values."""
+    res = resolve.resolve_slug(SLUG, solved.ROOTS)
+    doc = copy.deepcopy(res.doc)
+    for kp in ("top", "bottom"):
+        doc["keyposes"][kp]["targets"]["lumbar_flex"] = {"v": 0}
+    doc["keyposes"]["bottom"]["targets"]["elbow_flex"] = {"v": 95}
+    p = pm.build(resolve.resolve_doc(doc, solved.ROOTS), "male")
+    return p, run.solve(p)
+
+
 def test_hard_targets_follow_the_eased_interpolation_of_the_keypose_values_on_every_transition_frame():
-    p, sol = solved.problem(SLUG), solved.solution(SLUG)
+    p, sol = hard_pushup()
     s = Solver(p)
     tm = p.timing
     frames = transition_frames(tm)
@@ -63,9 +81,34 @@ def test_keypose_and_hold_frames_are_the_solved_keyposes_exactly():
             assert np.array_equal(sol.frames[i], sol.keyposes[a]), i
 
 
+def test_bounds_only_targets_keep_their_envelope_and_are_not_interpolated():
+    """A target that is only a bound (min/max) in both keyposes is a limit of each keypose: on a
+    transition frame the solver keeps the envelope of the two bounds, never a hard path through
+    the measured values (that tied coupled measures, a knee's flexion and its valgus, to
+    straight lines no posture can follow); a bound in only one keypose is that keypose's."""
+    p, sol = solved.problem(SLUG), solved.solution(SLUG)
+    s = Solver(p)
+    modes = run.frame_modes(s, sol.keyposes, sol.measured)
+    i = transition_frames(p.timing)[10]
+    rows = {row: (t, v, hard) for row, t, v, hard in modes[i]["targets"]}
+    # elbow_flex: max 10 at the top (a bound) and v 95 w 0.4 at the bottom (weighted): the
+    # interpolation is a weighted target of the frame, not a hard path
+    t, v, hard = rows["elbow_flex.L"]
+    assert not hard and t.w == 0.4 and t.lo is None and t.hi is None
+    import copy as cp
+    from titere_motion.solver.problem import Target
+    p2 = cp.copy(p)
+    p2.keyposes = {kp: dict(ts) for kp, ts in p.keyposes.items()}
+    p2.keyposes["bottom"]["elbow_flex"] = Target("elbow_flex", "deg", lo=80.0, hi=110.0)
+    rows2 = {row: (t, v, hard) for row, t, v, hard in run.frame_modes(Solver(p2), sol.keyposes, sol.measured)[i]["targets"]}
+    t, v, hard = rows2["elbow_flex.L"]
+    assert hard and v is None and t.lo is None and t.hi == 110.0       # envelope of max 10 and [80, 110]
+
+
 def test_each_transition_frame_starts_from_the_previous_frame(monkeypatch):
     """Warm start: the per-frame solve begins at the previous frame's solution (and is told it
-    as the previous frame for the joint speed rows), for a fixed number of iterations."""
+    as the previous frame for the joint speed rows), for a fixed number of iterations, in each
+    of the two passes (the second one toward the look-ahead priors)."""
     p = solved.problem(SLUG)
     calls = []
     original = Solver.solve_pose
@@ -79,8 +122,13 @@ def test_each_transition_frame_starts_from_the_previous_frame(monkeypatch):
     monkeypatch.setattr(Solver, "solve_pose", recording)
     sol = run.solve(p)
     frames = transition_frames(p.timing)
-    assert len(calls) == len(frames)
-    for i, (q0, prev, iters, out) in zip(frames, calls):
+    assert len(calls) == 2 * len(frames)
+    first = {i: out for i, (_, _, _, out) in zip(frames, calls[:len(frames)])}
+    for i, (q0, prev, iters, out) in zip(frames, calls[:len(frames)]):
+        start = first.get(i - 1, sol.frames[i - 1])            # a keypose frame is the same in both
+        assert np.array_equal(q0, start) and np.array_equal(prev, start), i
+        assert iters == settings.FRAME_ITERS
+    for i, (q0, prev, iters, out) in zip(frames, calls[len(frames):]):
         assert np.array_equal(q0, sol.frames[i - 1]), i
         assert np.array_equal(prev, sol.frames[i - 1]), i
         assert iters == settings.FRAME_ITERS
