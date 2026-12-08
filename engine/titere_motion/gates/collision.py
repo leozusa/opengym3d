@@ -11,6 +11,17 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
               a scheduled floor contact (the support check judges it); props below the
               floor by more than 1 cm always fail
+prop_pair     any overlap of a part of a movable prop with a part of another prop (the two
+              dumbbells converging over the head), solid to solid, fails on every frame
+              (prop_pair_overlap_max_m = 0, project QA policy); no contact or allow-list waives it.
+              Its detail carries the closest approach on each frame (clearance_m)
+allowance     what the allow-list waived, never hidden: for each (prop or floor, segment) that
+              entered deeper than the plain limit (1 cm) because an entry allowed it, the depth
+              used against the entry's max_overlap_m (none: any depth) on each frame, the worst
+              frame and whether the segment carries a contact force there (its own contact on
+              that prop) or not (an entry granted through contact_of: the thighs in a seat while
+              the sitting bones are on it). WARN when a segment without a contact force of its
+              own uses an allowance: a penetration the dynamics gives no reaction, for review
 """
 
 from __future__ import annotations
@@ -19,7 +30,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
 
 
 def _base(seg: str) -> tuple[str, str | None]:
@@ -69,6 +80,19 @@ def prop_allowance(ctx, kind: str, prop_name: str | None, seg: str, i: int):
     return None
 
 
+def bears_on(ctx, prop_name: str | None, seg: str, i: int) -> bool:
+    """Whether a scheduled contact of a site on this segment is on that prop (or the floor) on
+    frame i: the segment carries that contact's force."""
+    for c in ctx.motion.active_contacts(i):
+        if (prop_name is None) != (c.on == "floor"):
+            continue
+        if prop_name is not None and c.prop != prop_name:
+            continue
+        if ctx.model.site_segment(c.site) == seg:
+            return True
+    return False
+
+
 def leg_segment(seg: str) -> bool:
     """A thigh or shank segment, which a barbell may never overlap."""
     return _base(seg)[0] in tables.load("gate_thresholds")["collision"]["barbell_leg_overlap_max_m"]["segments"]
@@ -107,6 +131,21 @@ def run(ctx) -> dict:
     prop_worst = {k: [None] * n for k in model.props}
     floor_excess = np.zeros(n)
     floor_worst = [None] * n
+    pp_max = th("collision", "prop_pair_overlap_max_m")
+    pp_excess = np.zeros(n)
+    pp_worst = [None] * n
+    pp_clear = np.full(n, np.inf)       # closest approach of two props (m), capped at the distance cutoff
+    names = sorted(model.props)
+    prop_pairs = [(a, b) for x, a in enumerate(names) for b in names[x + 1:]
+                  if model.props[a].movable or model.props[b].movable]
+    used: dict = {}            # (surface, segment) -> {"allowed": m or inf, "depth": (n,), "unborne": (n,) bool}
+
+    def use(where, seg, allowed, depth, i, borne):
+        u = used.setdefault((where, seg), {"allowed": allowed, "depth": np.zeros(n), "unborne": np.zeros(n, bool)})
+        if depth > u["depth"][i]:
+            u["depth"][i] = depth
+        u["unborne"][i] |= not borne
+
     for i in range(n):
         d = ctx.data(i)
         for g1, g2, s1, s2, limit in pairs:
@@ -125,6 +164,7 @@ def run(ctx) -> dict:
                     if waivable:
                         allow = prop_allowance(ctx, p.kind, pname, seg, i)
                         if allow is not None:
+                            use(f"prop.{pname}", seg, allow, -dist, i, bears_on(ctx, pname, seg, i))
                             if -dist <= allow:
                                 continue
                             lim = allow
@@ -134,7 +174,9 @@ def run(ctx) -> dict:
                         prop_worst[pname][i] = f"{m.geom(pg).name}|{m.geom(g).name}:{-dist:.4f}"
         for g, seg in bg:
             dist = mujoco.mj_geomDistance(m, d, model.floor_geom, g, cutoff, ft)
-            if -dist > prop_max and not prop_allowed(ctx, "floor", None, seg, i):
+            if -dist > prop_max and prop_allowed(ctx, "floor", None, seg, i):
+                use("floor", seg, prop_allowance(ctx, "floor", None, seg, i), -dist, i, bears_on(ctx, None, seg, i))
+            elif -dist > prop_max:
                 ex = -dist - prop_max
                 if ex > floor_excess[i]:
                     floor_excess[i] = ex
@@ -149,6 +191,16 @@ def run(ctx) -> dict:
                     if ex > floor_excess[i]:
                         floor_excess[i] = ex
                         floor_worst[i] = f"floor|{m.geom(pg).name}:{-dist:.4f}"
+
+        for a, b in prop_pairs:
+            for pa, ga in model.props[a].geoms.items():
+                for pb, gb in model.props[b].geoms.items():
+                    dist = mujoco.mj_geomDistance(m, d, ga, gb, cutoff, ft)
+                    pp_clear[i] = min(pp_clear[i], dist)
+                    ex = -dist - pp_max
+                    if ex > 0 and ex > pp_excess[i]:
+                        pp_excess[i] = ex
+                        pp_worst[i] = f"{m.geom(ga).name}|{m.geom(gb).name}:{-dist:.4f}"
 
     checks = {}
 
@@ -168,4 +220,46 @@ def run(ctx) -> dict:
             thr["leg_overlap_max_m"] = th("collision", "barbell_leg_overlap_max_m")
         add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision", thr)
     add("floor", floor_excess, floor_worst, "collision", {"overlap_max_m": prop_max})
+    if prop_pairs:
+        add("prop_pair", pp_excess, pp_worst, "collision", {"overlap_max_m": pp_max})
+        cf = int(np.argmin(pp_clear))
+        checks["prop_pair"]["detail"].update({
+            "clearance_is": "closest approach of two props on each frame, solid to solid (m; the distance "
+                            "cutoff when farther)",
+            "clearance_m": series(np.minimum(pp_clear, cutoff)),
+            "min_clearance_m": num(min(pp_clear[cf], cutoff)), "min_clearance_frame": cf})
+    checks["allowance"] = allowance_check(used, prop_max, n)
     return gate(checks)
+
+
+def allowance_check(used: dict, plain: float, n: int) -> dict:
+    """What the allow-list waived beyond the plain limit, per (surface, segment): the depth used on
+    each frame against the entry's max_overlap_m. Only depths beyond the plain limit count as a
+    use. WARN when a segment uses it on a frame where it has no contact of its own on that surface
+    (no contact force: the depth has no reaction in the dynamics)."""
+    pairs, worst_all, warn = {}, np.zeros(n), np.zeros(n, bool)
+    for (where, seg), u in sorted(used.items()):
+        depth = np.where(u["depth"] > plain, u["depth"], 0.0)
+        if not depth.any():
+            continue
+        unborne = u["unborne"] & (depth > 0)
+        w, wi = argworst(depth)
+        allowed = None if not np.isfinite(u["allowed"]) else float(u["allowed"])
+        pairs[f"{where}|{seg}"] = {
+            "allowed_m": num(allowed), "worst_m": num(w), "worst_frame": int(wi),
+            "used_of_allowed": num(w / allowed) if allowed else None,
+            "frames": runs(depth > 0), "no_contact_force_frames": runs(unborne),
+            "per_frame": series(depth)}
+        worst_all = np.maximum(worst_all, np.where(unborne, depth, 0.0))
+        warn |= unborne
+    w, wi = argworst(worst_all)
+    return check(WARN if warn.any() else PASS, threshold={"plain_overlap_max_m": plain,
+                                                          "allowlist": "collision_allowlist.prop"},
+                 values=worst_all, worst_value=w, worst_frame=wi if warn.any() else None,
+                 warn_mask=warn if warn.any() else None, unit="m",
+                 detail={"per_frame_is": "deepest overlap the allow-list waived (beyond the plain limit) on a "
+                                         "segment without a contact force of its own there; every waived pair, "
+                                         "with or without a contact, is listed in pairs",
+                         "pairs": pairs,
+                         "warn_is": "a segment with no contact of its own on that surface uses an allowance: "
+                                    "a penetration without a reaction force"})

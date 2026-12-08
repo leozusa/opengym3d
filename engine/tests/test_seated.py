@@ -3,7 +3,9 @@
 seated seed, oriented pads in the gates and the solver, a thigh allowed into the seat only up to
 its allow-list depth, and the public seated dumbbell press compiled qa_green for both profiles
 with its form checked on the frames (back on the pad, forearms vertical under the dumbbells at
-the start, dumbbells over the shoulders at the top, never touching each other or the head)."""
+the start, dumbbells over the shoulders at the top, never touching each other or the head), the
+two dumbbells kept apart solid to solid (designed to fail when driven together) and what the
+allow-list waived reported by the collision gate."""
 
 import copy
 import json
@@ -184,8 +186,19 @@ def test_seated_dumbbell_press_compiles_qa_green_with_correct_form(profile):
     res = compiled(profile)
     assert res.exit_code == 0 and res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
     gates = res.qa["gates"]
-    for gate in ("contact", "geometry", "balance", "collision"):
+    for gate in ("contact", "geometry", "balance"):
         assert gates[gate]["status"] == "PASS", gate
+    for name, c in gates["collision"]["checks"].items():
+        assert c["status"] == "PASS" or name == "allowance", name
+    # the female's thighs rest in the 0.45 m seat (higher than her knee) with no contact force of
+    # their own: within the allow-list's 3 cm, and reported (WARN), never hidden
+    allowance = gates["collision"]["checks"]["allowance"]
+    thighs = {k: v for k, v in allowance["detail"]["pairs"].items() if "femur" in k}
+    if profile == "male":
+        assert allowance["status"] == "PASS" and not thighs
+    else:
+        assert allowance["status"] == "WARN" and set(thighs) == {"prop.bench|femur.L", "prop.bench|femur.R"}
+        assert all(0.01 < v["worst_m"] <= v["allowed_m"] == 0.03 for v in thighs.values())
     checks = gates["contact"]["checks"]
     for key in ("support.ischia@prop.bench.seat", "support.upper_back@prop.bench.back",
                 "support.sole.L@floor", "support.sole.R@floor"):
@@ -318,3 +331,133 @@ def test_a_dumbbell_head_is_measured_as_its_cylinder_against_the_gripping_forear
     forearm = next(j for j, (_, seg) in enumerate(s.geoms) if seg == "ulna.L")
     head = next(k for k, pt in enumerate(parts) if pt[0] == "prop.db_l.head.b")
     assert dist[head, forearm] > 0.02                                    # clear of the forearm
+
+
+# ------------------------------------------------------------------ props against each other
+
+
+def _two_dumbbells(profile="male"):
+    props = {n: {"kind": "dumbbell", "mass_kg": 10.0, "head_radius_m": 0.064, "head_width_m": 0.058}
+             for n in ("db_a", "db_b")}
+    return build_model(profile, props)
+
+
+def _quat(R):
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(R, float).flatten())
+    return q
+
+
+def _rot(axis, deg):
+    q = np.zeros(4)
+    mujoco.mju_axisAngle2Quat(q, np.asarray(axis, float) / np.linalg.norm(axis), np.radians(deg))
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, q)
+    return R.reshape(3, 3)
+
+
+def test_the_solver_measures_two_dumbbells_solid_to_solid_as_mujoco_does():
+    """geometry.part_distance between the parts of two dumbbells (heads as the cylinders they are,
+    handles as capsules) against mj_geomDistance: face to face, offset, tilted, side by side,
+    clear and overlapping: within a millimetre and a half when clear or less than 5 mm inside
+    (where the solver's row binds), an overlap no deeper than MuJoCo's penetration depth beyond."""
+    m = _two_dumbbells()
+    mj = m.mj
+    geoms = {n: m.props[n].data["geoms"] for n in ("db_a", "db_b")}
+    cases = [(np.array([0.30, 0.0, 1.5]), np.eye(3)),                         # face to face, 4.4 cm apart
+             (np.array([0.24, 0.0, 1.5]), np.eye(3)),                         # face to face, 1.6 cm inside
+             (np.array([0.25, 0.05, 1.53]), np.eye(3)),                       # offset
+             (np.array([0.27, 0.02, 1.5]), _rot([0, 0, 1], 30.0)),            # turned 30 deg
+             (np.array([0.22, 0.03, 1.48]), _rot([1, 1, 0], 50.0)),           # tilted, inside
+             (np.array([0.13, 0.0, 1.5]), _rot([0, 0, 1], 90.0)),             # side by side, touching
+             (np.array([0.10, 0.0, 1.5]), _rot([0, 0, 1], 90.0))]             # side by side, inside
+    checked = 0
+    for pos_b, R_b in cases:
+        poses = {"db_a": (np.array([0.0, 0.0, 1.5]), np.array([1.0, 0.0, 0.0, 0.0])), "db_b": (pos_b, _quat(R_b))}
+        d = m.forward(m.rest_qpos(), poses)
+        mujoco.mj_kinematics(mj, d)
+        frames = {"db_a": (poses["db_a"][0], np.eye(3)), "db_b": (pos_b, R_b)}
+        for pa, ka, ga, ra in geoms["db_a"]:
+            for pb, kb, gb, rb in geoms["db_b"]:
+                (oa, Ra), (ob, Rb) = frames["db_a"], frames["db_b"]
+                A = (oa + Ra @ np.array(ga[0], float))[None], (oa + Ra @ np.array(ga[1], float))[None], ra, ka
+                B = (ob + Rb @ np.array(gb[0], float))[None], (ob + Rb @ np.array(gb[1], float))[None], rb, kb
+                ref = mujoco.mj_geomDistance(mj, d, m.props["db_a"].geoms[pa], m.props["db_b"].geoms[pb], 0.2,
+                                             np.zeros(6))
+                if ref >= 0.2:
+                    continue
+                got = float(geometry.part_distance(A, B)[0])
+                if ref > -0.005:
+                    # clear or barely touching: where the solver's row binds
+                    assert got == pytest.approx(ref, abs=1.5e-3), (pa, pb, pos_b.tolist(), ref, got)
+                    checked += 1
+                else:
+                    # deeper: an overlap still, no deeper than MuJoCo's penetration depth
+                    assert ref - 1e-6 <= got < 0.0, (pa, pb, pos_b.tolist(), ref, got)
+    assert checked >= 20
+
+
+def test_the_collision_gate_fails_two_dumbbells_through_each_other():
+    """prop_pair: any overlap of one held dumbbell with the other fails, solid to solid; the
+    compiled press keeps them apart on every frame (the form: they converge without touching)."""
+    res = compiled("male")
+    mo = res.motion
+    good = res.qa["gates"]["collision"]["checks"]["prop_pair"]
+    assert good["status"] == "PASS" and good["worst"] == 0.0
+    ctx = Context(mo)
+    m = ctx.model.mj
+    gap = min(mujoco.mj_geomDistance(m, ctx.data(i), a, b, 0.5, np.zeros(6))
+              for i in range(mo.n) for a in ctx.model.props["db_l"].geoms.values()
+              for b in ctx.model.props["db_r"].geoms.values())
+    assert gap > 0.0
+    assert good["detail"]["min_clearance_m"] == pytest.approx(gap, abs=1e-6)
+    lock = mo.keypose_frames()["lockout"]
+    doc = copy.deepcopy(mo.to_dict())
+    for i in lock:
+        doc["prop_poses"]["db_r"]["pos"][i][0] += gap + 0.01 if doc["prop_poses"]["db_r"]["pos"][i][0] < 0 else 0.0
+    bad = evaluate(CompiledMotion.from_dict(doc))["gates"]["collision"]["checks"]["prop_pair"]
+    assert bad["status"] == "FAIL" and bad["fail_frames"] == [[lock[0], lock[-1]]]
+    assert "db_l" in bad["detail"]["worst_pair"] and "db_r" in bad["detail"]["worst_pair"]
+    assert bad["worst"] > 0.005
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_dumbbells_driven_into_each_other_stop_apart_and_report_the_path(profile):
+    """Designed to fail: a lockout 0.1 shoulder half-widths from the midline with 9 cm heads. P0
+    keeps the dumbbells apart (never touching); the lockout path (P3) is INFEASIBLE."""
+    from conftest import EXAMPLES as EX
+    res = compile_mod.compile_target(str(EX / "infeasible" / "specs" / "fail_dumbbells_through_each_other.json"),
+                                     profile)
+    assert res.exit_code == compile_mod.EXIT_INFEASIBLE
+    targets = {it["target"] for it in res.infeasible["items"] if it["blocking"]}
+    assert {"prop.db_l.path", "prop.db_r.path"} <= targets
+    assert not [t for t in targets if t.startswith("collision:")]
+    assert res.qa["gates"]["collision"]["checks"]["prop_pair"]["status"] == "PASS"
+    ctx = Context(res.motion)
+    m = ctx.model.mj
+    gap = min(mujoco.mj_geomDistance(m, ctx.data(i), a, b, 0.5, np.zeros(6))
+              for i in range(res.motion.n) for a in ctx.model.props["db_l"].geoms.values()
+              for b in ctx.model.props["db_r"].geoms.values())
+    assert gap > 0.0
+
+
+def test_the_collision_gate_reports_what_the_allow_list_waived():
+    """allowance: every depth the allow-list waived beyond the plain 1 cm, per surface and segment,
+    against the entry's max_overlap_m; WARN when the segment has no contact force of its own there
+    (the thighs in the seat while only the sitting bones are on it)."""
+    mo = compiled("male").motion
+    rep = evaluate(mo)["gates"]["collision"]["checks"]["allowance"]
+    assert rep["status"] == "PASS" and not [k for k in rep["detail"]["pairs"] if "femur" in k]
+    # the gripping hands are inside the handles (their own contact: no warning, but listed)
+    assert rep["detail"]["pairs"]["prop.db_l|hand.L"]["no_contact_force_frames"] == []
+    doc = copy.deepcopy(mo.to_dict())
+    doc["root"]["pos"] = [[x, y, z - 0.025] for x, y, z in doc["root"]["pos"]]
+    sunk = evaluate(CompiledMotion.from_dict(doc))["gates"]["collision"]["checks"]
+    assert sunk["prop.bench"]["status"] == "PASS"                             # within the 3 cm allowed
+    al = sunk["allowance"]
+    assert al["status"] == "WARN" and al["warn_frames"] == [[0, mo.n - 1]]
+    femur = al["detail"]["pairs"]["prop.bench|femur.L"]
+    assert femur["allowed_m"] == 0.03 and 0.01 < femur["worst_m"] <= 0.03
+    assert femur["used_of_allowed"] == pytest.approx(femur["worst_m"] / 0.03, abs=1e-4)
+    assert femur["no_contact_force_frames"] == [[0, mo.n - 1]]
+    assert al["worst"] >= femur["worst_m"]

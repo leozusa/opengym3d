@@ -9,7 +9,8 @@ can never undo them; hqp.solve):
        offsets, fingers or toes forward within 30 deg), grips (the bar through both palm
        centres at the declared grip width, each hand's grip axis along it; a dumbbell on its
        palm), held props never into a body proxy (the barbell not into a thigh or shank at
-       all: a hard inequality with a 2 mm margin), proxies of segments without a contact no
+       all: a hard inequality with a 2 mm margin) nor into each other (two dumbbells, with the
+       same margin), proxies of segments without a contact no
        deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
        collision gate allows (less a 2 mm margin), plates not into the floor
   P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
@@ -477,6 +478,19 @@ class Solver:
             d[:, k, fore] = sdf.min(axis=2) - self.geom_r[fore][None]
         return d
 
+    def prop_pairs(self, parts) -> list:
+        """[(i, j)] of the held parts on two different props (one dumbbell's head against the
+        other's): solids that may never pass through each other."""
+        prop = [p[0].split(".")[1] for p in parts]
+        return [(i, j) for i in range(len(parts)) for j in range(i + 1, len(parts)) if prop[i] != prop[j]]
+
+    def prop_pair_distances(self, parts, pairs) -> np.ndarray:
+        """(B, len(pairs)) signed distance (m, negative: overlap) of each pair of held parts on two
+        different props, solid to solid (geometry.part_distance: the heads as the cylinders they are)."""
+        return np.stack([geometry.part_distance((parts[i][1], parts[i][2], parts[i][3], parts[i][6]),
+                                                (parts[j][1], parts[j][2], parts[j][3], parts[j][6]))
+                         for i, j in pairs], axis=1)
+
     def prop_limits(self, parts) -> np.ndarray:
         """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh or shank,
         inf for the hand gripping it, the collision gate's prop overlap otherwise."""
@@ -673,6 +687,14 @@ class Solver:
             near = self._pick("prop_body", lambda: (d[0] < 0.15) & np.isfinite(lim))
             if near.any():
                 out.append(self._le("P0", b, (-d[:, near]) - (lim[near] - margin)[None], "collision:props"))
+            # two held props never into each other (the dumbbells converging over the head)
+            pairs = self.prop_pairs(parts)
+            if pairs:
+                dd = self.prop_pair_distances(parts, pairs)              # (B, pairs)
+                near = self._pick("prop_pair", lambda: dd[0] < 0.15)
+                if near.any():
+                    allow = th("collision", "prop_pair_overlap_max_m") - margin
+                    out.append(self._le("P0", b, -dd[:, near] - allow, "collision:prop_pair"))
         if self.bar_held():
             c = self.grip_frame(b)[0]
             pr = self.model.props[self.bar].data.get("plate_radius_m")

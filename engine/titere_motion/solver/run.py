@@ -1194,6 +1194,7 @@ ROW_AUDIT = {
     "contact:grip:centre": "contact:grip@prop.<bar>:centre: the bar off centre on the first keypose",
     "collision:props": "collision:prop.<p>.<part>|<segment>: a held prop into a body proxy",
     "collision:prop_floor": "collision:prop.<bar>|floor: the plates into the floor",
+    "collision:prop_pair": "collision:prop.<p>.<part>|prop.<q>.<part>: two held props into each other",
     "collision:floor": "collision:<floor|prop.<mat>>|<segment>: a proxy without a contact into the surface",
     "collision:bench": "collision:prop.<bench>|<segment>: a proxy without a contact on the bench into its pad",
     "collision:self": "collision:<segment>|<segment>: a proxy pair deeper than the collision gate allows",
@@ -1474,6 +1475,13 @@ def audit(solver: Solver, sol: Solution) -> list:
                 j = int(np.argmax(over))
                 if over[j] > 0:
                     add(f"collision:{name}|{solver.geoms[j][1]}", "P0", "m", i, over[j])
+            pairs = solver.prop_pairs(parts)
+            if pairs:
+                dd = solver.prop_pair_distances(parts, pairs)[0]
+                pp = th("collision", "prop_pair_overlap_max_m")
+                for k, (a, c) in enumerate(pairs):
+                    if -dd[k] > pp:
+                        add(f"collision:{parts[a][0]}|{parts[c][0]}", "P0", "m", i, float(-dd[k] - pp))
         low = np.minimum(P1[0, :, 2], P2[0, :, 2]) - solver.geom_r
         surf, where = np.zeros(len(solver.geoms)), ["floor"] * len(solver.geoms)
         if mat:
