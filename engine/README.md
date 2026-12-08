@@ -173,8 +173,12 @@ git submodule update --init --checkout engine/private
   fractions, centres of mass and radii of gyration are de Leva (1996) Table 4,
   per sex (`data/tables/anthropometry@1.json`); the trunk is pelvis (omphalion
   to mid-hip), lumbar (xiphion to omphalion), thorax (cervicale to xiphion) and
-  head (vertex to cervicale). Widths, foot and hand geometry are own estimates
-  marked as such; F2 calibrates them against the MPFB2 meshes.
+  head (vertex to cervicale). One exception: de Leva's female rows put the knee
+  too high (thigh 0.84 x shank, against 0.96 for the male rows), so the female
+  hip-to-ankle length is kept and split at the knee with the thigh-to-shank
+  ratio of the MPFB2 default female skeleton (0.979; `geometry.thigh_to_shank`).
+  Widths, foot and hand geometry are own estimates marked as such; F2
+  calibrates them against the MPFB2 meshes.
 * **Joints**: a free root at the mid-hip plus one hinge per skeleton DOF (45),
   on anatomical axes so each DOF moves in its positive anatomical direction; the
   right side mirrors the left. The glenohumeral joint is the ISB Y-X-Y sequence:

@@ -40,6 +40,34 @@ def test_de_leva_rows_are_consistent():
 
 
 @pytest.mark.parametrize("prof", PROFILES)
+def test_thigh_and_shank_have_plausible_proportions(prof):
+    """Thigh about as long as the shank (0.95-1.0 in de Leva's male rows and in the MPFB2 male
+    and female skeletons), hip joint centre at 0.50-0.55 H, both sexes."""
+    a = build_model(prof).anth
+    H = a.H
+    thigh, shank = a.lengths["thigh"], a.lengths["shank"]
+    assert 0.92 <= thigh / shank <= 1.05
+    assert 0.21 * H < thigh < 0.26 * H and 0.21 * H < shank < 0.26 * H
+    assert 0.50 * H < a.landmarks["hjc"][2] < 0.55 * H
+    assert np.linalg.norm(a.landmarks["hjc"] - a.landmarks["kjc"]) == pytest.approx(thigh, abs=1e-12)
+
+
+def test_female_leg_keeps_de_levas_length_split_at_the_mpfb2_knee():
+    """de Leva's female rows put the knee too high (thigh 0.84 x shank); the model keeps the
+    rows' hip-to-ankle length and splits it with the MPFB2 female thigh-to-shank ratio."""
+    t = tables.load("anthropometry")
+    seg, ref = t["segments"], t["reference_subjects"]["female"]["stature_m"]
+    a = build_model("female").anth
+    s = a.H / ref
+    total = (seg["thigh"]["female"]["length_mm"] + seg["shank"]["female"]["length_mm"]) / 1000.0 * s
+    assert a.lengths["thigh"] + a.lengths["shank"] == pytest.approx(total, abs=1e-12)
+    ratio = t["geometry"]["thigh_to_shank"]["female"]
+    assert a.lengths["thigh"] / a.lengths["shank"] == pytest.approx(ratio, abs=1e-12)
+    m = build_model("male").anth
+    assert m.lengths["thigh"] == pytest.approx(seg["thigh"]["male"]["length_mm"] / 1000.0 * m.H / 1.741)
+
+
+@pytest.mark.parametrize("prof", PROFILES)
 def test_body_mass_and_stature_match_the_profile(prof):
     m = build_model(prof)
     p = m.profile

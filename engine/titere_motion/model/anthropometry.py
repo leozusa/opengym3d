@@ -94,10 +94,19 @@ def anthropometry(prof: Profile) -> Anthropometry:
     def L(name):
         return _row(seg[name], sex)["length_mm"] / 1000.0 * s
 
+    # thigh and shank: the rows as printed, or their hip-to-ankle length split at the knee
+    # with the table's thigh-to-shank ratio (geometry.thigh_to_shank)
+    ratio = geo["thigh_to_shank"][sex]
+    if ratio is None:
+        thigh, shank = L("thigh"), L("shank")
+    else:
+        leg = L("thigh") + L("shank")
+        thigh, shank = leg * ratio / (1.0 + ratio), leg / (1.0 + ratio)
+
     # ---- vertical stack
     z_ajc = geo["ankle_height_H"][sex] * H
-    z_kjc = z_ajc + L("shank")
-    z_hjc = z_kjc + L("thigh")
+    z_kjc = z_ajc + shank
+    z_hjc = z_kjc + thigh
     trunk = [L("lower_trunk"), L("middle_trunk"), L("upper_trunk"), L("head")]
     k = (H - z_hjc) / sum(trunk)
     z_omph = z_hjc + k * trunk[0]
@@ -207,7 +216,7 @@ def anthropometry(prof: Profile) -> Anthropometry:
     f_norm = M / total
     inert = {b: Inertial(i.mass * f_norm, i.com, i.diag * f_norm) for b, i in inert.items()}
 
-    lengths = {"upper_arm": ua, "forearm": fa, "hand": ha, "thigh": L("thigh"), "shank": L("shank"),
+    lengths = {"upper_arm": ua, "forearm": fa, "hand": ha, "thigh": thigh, "shank": shank,
                "foot": fl, "trunk_scale": k}
     return Anthropometry(prof, lm, lengths, inert, foot, hand)
 
