@@ -1,0 +1,314 @@
+import * as THREE from "three";
+import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
+import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
+import type { Geom, SceneBundle } from "./scene.ts";
+
+export class PlayerUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlayerUnavailableError";
+  }
+}
+
+export class NotAvailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotAvailableError";
+  }
+}
+
+export type Quality = "preview" | "gold";
+export type Highlight = { segments: string[]; status: "FAIL" | "WARN" } | null;
+export type PlayerOptions = { theme?: "light" | "dark"; quality?: Quality };
+
+export type Player = {
+  load(s: SceneBundle): void;
+  setFrame(i: number): void;
+  readonly frame: number;
+  play(): void;
+  pause(): void;
+  readonly playing: boolean;
+  onFrame(cb: (i: number) => void): () => void;
+  setBody(b: "mannequin" | "skin" | "both"): void;
+  setQuality(q: Quality): void;
+  highlight(h: Highlight): void;
+  setMuscles(on: boolean): void;
+  refreshTokens(): void;
+  resize(): void;
+  dispose(): void;
+  three: { scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera };
+};
+
+const QUALITY = {
+  preview: { shadow: 1024, pixelRatio: 1 },
+  gold: { shadow: 2048, pixelRatio: 2 },
+};
+
+function geometryFor(g: Geom): THREE.BufferGeometry {
+  const s = g.size;
+  switch (g.kind) {
+    case "plane": {
+      // Engine plane normal is +Z, which is three +Y.
+      const p = new THREE.PlaneGeometry(10, 10);
+      p.rotateX(-Math.PI / 2);
+      return p;
+    }
+    case "capsule":
+      // Engine capsule axis is local Z, which is three local Y; size = [radius, half length].
+      return new THREE.CapsuleGeometry(s[0], 2 * (s[1] ?? 0), 8, 20);
+    case "sphere":
+      return new THREE.SphereGeometry(s[0], 28, 18);
+    case "cylinder":
+      return new THREE.CylinderGeometry(s[0], s[0], 2 * (s[1] ?? s[0]), 32);
+    case "box":
+      return new THREE.BoxGeometry(2 * s[0], 2 * (s[2] ?? s[0]), 2 * (s[1] ?? s[0]));
+    default:
+      return new THREE.BoxGeometry(0.05, 0.05, 0.05);
+  }
+}
+
+export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}): Player {
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  } catch (e) {
+    throw new PlayerUnavailableError(`WebGL could not start: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (!renderer.getContext()) throw new PlayerUnavailableError("WebGL could not start: no context");
+
+  const theme = opts.theme ?? "light";
+  let quality: Quality = opts.quality ?? "preview";
+  let tokens = readTokens(canvas, theme);
+  const mats: Materials = makeMaterials(tokens);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f92, 1.15));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(2.5, 4.5, 3);
+  sun.castShadow = true;
+  sun.shadow.camera.left = -3;
+  sun.shadow.camera.right = 3;
+  sun.shadow.camera.top = 3;
+  sun.shadow.camera.bottom = -3;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 14;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.radius = 4;
+  scene.add(sun);
+
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const grid = new THREE.GridHelper(4, 16, tokens.bandEdge, tokens.line);
+  const gridMat = grid.material as THREE.Material;
+  gridMat.transparent = true;
+  gridMat.opacity = 0.45;
+  grid.position.y = 0.0005;
+  scene.add(grid);
+
+  let bundle: SceneBundle | null = null;
+  let meshes: THREE.Mesh[] = [];
+  let geometries: THREE.BufferGeometry[] = [];
+  let frame = 0;
+  let playing = false;
+  let raf = 0;
+  let startedAt = 0;
+  let startFrame = 0;
+  let hl: Highlight = null;
+  let muscles = false;
+  let disposed = false;
+  const listeners = new Set<(i: number) => void>();
+
+  function applyQuality(): void {
+    const q = QUALITY[quality];
+    renderer.setPixelRatio(Math.min(q.pixelRatio, window.devicePixelRatio || 1));
+    if (sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.set(q.shadow, q.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  }
+
+  function resize(): void {
+    const w = canvas.clientWidth || canvas.width || 300;
+    const h = canvas.clientHeight || canvas.height || 150;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    draw();
+  }
+
+  function draw(): void {
+    if (disposed) return;
+    renderer.setClearColor(new THREE.Color(tokens.stage), 1);
+    renderer.render(scene, camera);
+  }
+
+  function segmentsOfPhase(): Set<string> {
+    const out = new Set<string>();
+    if (!bundle) return out;
+    const phases = bundle.phases;
+    let idx = phases.findIndex((p) => frame >= p.frames[0] && frame <= p.frames[1]);
+    if (idx < 0) idx = 0;
+    const entry = bundle.muscles.find((m) => m.phase === idx) ?? bundle.muscles[0];
+    for (const g of entry?.groups ?? []) for (const s of g.segments) out.add(s);
+    return out;
+  }
+
+  function applyMaterials(): void {
+    if (!bundle) return;
+    const hlSet = hl ? new Set(hl.segments) : null;
+    const muscleSet = muscles ? segmentsOfPhase() : null;
+    for (const mesh of meshes) {
+      const g = mesh.userData.geom as Geom;
+      if (g.kind === "plane") continue;
+      let m = g.role === "body" ? mats.clay : mats.prop;
+      if (muscleSet?.has(g.segment)) m = mats.muscle;
+      if (hlSet?.has(g.segment)) m = hl!.status === "FAIL" ? mats.fail : mats.warn;
+      mesh.material = m;
+    }
+  }
+
+  function frameCamera(b: SceneBundle): void {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (let i = 0; i < b.n_frames; i += Math.max(1, Math.floor(b.n_frames / 24))) {
+      b.geoms.forEach((g, k) => {
+        if (g.kind === "plane") return;
+        const [x, y, z] = toThreeAxes(b.frames.pos[i][k]);
+        box.expandByPoint(v.set(x, y, z));
+      });
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, b.stature_m, 0.5));
+    box.min.y = Math.min(box.min.y, 0);
+    const c = box.getCenter(new THREE.Vector3());
+    const r = Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 0.6);
+    const dist = (r / Math.sin((camera.fov * Math.PI) / 360)) * 0.9;
+    camera.position.set(c.x + dist * 0.62, c.y + dist * 0.38, c.z + dist * 0.68);
+    camera.lookAt(c);
+    camera.far = dist * 6;
+    camera.updateProjectionMatrix();
+  }
+
+  function clearMeshes(): void {
+    for (const m of meshes) scene.remove(m);
+    for (const g of geometries) g.dispose();
+    meshes = [];
+    geometries = [];
+  }
+
+  function pose(i: number): void {
+    if (!bundle) return;
+    const { pos, quat } = bundle.frames;
+    for (let k = 0; k < meshes.length; k++) {
+      const [x, y, z] = toThreeAxes(pos[i][k]);
+      const [qx, qy, qz, qw] = quatToThree(quat[i][k]);
+      meshes[k].position.set(x, y, z);
+      meshes[k].quaternion.set(qx, qy, qz, qw);
+    }
+  }
+
+  function setFrame(i: number): void {
+    if (!bundle) return;
+    const n = Math.min(Math.max(Math.round(i), 0), bundle.n_frames - 1);
+    const changed = n !== frame;
+    frame = n;
+    pose(n);
+    if (muscles && changed) applyMaterials();
+    draw();
+    if (changed) for (const cb of [...listeners]) cb(n);
+  }
+
+  function tick(now: number): void {
+    if (!playing || !bundle) return;
+    const f = frameAtTime((now - startedAt) / 1000 + startFrame / bundle.fps, bundle.fps, bundle.n_frames, true);
+    if (f !== frame) setFrame(f);
+    raf = requestAnimationFrame(tick);
+  }
+
+  applyQuality();
+
+  const player: Player = {
+    load(s) {
+      clearMeshes();
+      bundle = s;
+      s.geoms.forEach((g) => {
+        const geo = geometryFor(g);
+        geometries.push(geo);
+        const mesh = new THREE.Mesh(geo, g.kind === "plane" ? mats.floor : mats.clay);
+        mesh.name = `geom:${g.id}`;
+        mesh.userData.geom = g;
+        mesh.userData.segment = g.segment;
+        mesh.castShadow = g.kind !== "plane";
+        mesh.receiveShadow = g.kind === "plane";
+        scene.add(mesh);
+        meshes.push(mesh);
+      });
+      frame = 0;
+      applyMaterials();
+      resize();
+      frameCamera(s);
+      pose(0);
+      draw();
+    },
+    setFrame,
+    get frame() {
+      return frame;
+    },
+    play() {
+      if (playing || !bundle) return;
+      playing = true;
+      startedAt = performance.now();
+      startFrame = frame;
+      raf = requestAnimationFrame(tick);
+    },
+    pause() {
+      playing = false;
+      cancelAnimationFrame(raf);
+    },
+    get playing() {
+      return playing;
+    },
+    onFrame(cb) {
+      listeners.add(cb);
+      return () => void listeners.delete(cb);
+    },
+    setBody(b) {
+      if (b !== "mannequin") throw new NotAvailableError(`body "${b}" is not available yet`);
+    },
+    setQuality(q) {
+      quality = q;
+      applyQuality();
+      draw();
+    },
+    highlight(h) {
+      hl = h;
+      applyMaterials();
+      draw();
+    },
+    setMuscles(on) {
+      muscles = on;
+      applyMaterials();
+      draw();
+    },
+    refreshTokens() {
+      tokens = readTokens(canvas, theme);
+      updateMaterials(mats, tokens);
+      draw();
+    },
+    resize,
+    dispose() {
+      this.pause();
+      disposed = true;
+      listeners.clear();
+      clearMeshes();
+      grid.geometry.dispose();
+      gridMat.dispose();
+      disposeMaterials(mats);
+      renderer.dispose();
+    },
+    three: { scene, renderer, camera },
+  };
+  return player;
+}

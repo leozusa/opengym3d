@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>player smoke</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<style>:root{--stage:#f4f4f2;--clay:#a2a6a8;--clay-dark:#7d8386;--muscle:#c4291d;--fail:#9a3d1c;--warn:#a87d00;--line:#d8dad6;--band-edge:#c9cec9}
+html,body{margin:0}canvas{width:640px;height:400px;display:block}</style></head>
+<body><canvas id="c" width="640" height="400"></canvas>
+<script type="module">
+import { createPlayer, parseScene, PlayerUnavailableError } from "/dist/titere-player.js";
+window.__errors = [];
+addEventListener("error", (e) => window.__errors.push(String(e.message)));
+window.api = { createPlayer, parseScene, PlayerUnavailableError };
+window.__ready = true;
+</script></body></html>
