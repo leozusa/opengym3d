@@ -122,7 +122,7 @@ def cmd_scene(args) -> int:
                   f"{args.motion} has motion_key {motion.motion_key!r}", file=sys.stderr)
             return 2
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write(scene.dumps_scene(scene.export_scene(motion, qa)) + "\n")
+        f.write(scene.dumps_scene(scene.export_scene(motion, qa, added=args.added)) + "\n")
     print(f"wrote {args.out}")
     return 0
 
@@ -175,6 +175,8 @@ def main(argv=None) -> int:
                                       "QA file belongs to another motion)")
     sc.add_argument("motion", help="compiled motion (titere.compiled/1)")
     sc.add_argument("--qa", help="QA report of this motion (python -m titere_motion check --out): adds its issues")
+    sc.add_argument("--added", action="append", default=[], metavar="KEYPOSE",
+                    help="a keypose an overlay added (repeatable): marked added and freely removable")
     sc.add_argument("--out", required=True, help="scene bundle (JSON) to write")
     sc.set_defaults(func=cmd_scene)
     args = ap.parse_args(argv)

@@ -15,6 +15,7 @@
     "geoms",
     "frames",
     "phases",
+    "keyposes",
     "contacts",
     "series",
     "corridors",
@@ -177,6 +178,21 @@
               }
             }
           }
+        }
+      }
+    },
+    "keyposes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "frames", "kind", "origin", "removable"],
+        "properties": {
+          "name": {"type": "string"},
+          "frames": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2},
+          "kind": {"enum": ["hold", "end_of_to"]},
+          "origin": {"enum": ["spec", "added"]},
+          "removable": {"enum": ["free", "confirm", "never"]}
         }
       }
     },

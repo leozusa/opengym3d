@@ -19,7 +19,7 @@ import json
 import mujoco
 import numpy as np
 
-from titere_motion import skeleton, tables
+from titere_motion import pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates.context import Context
@@ -348,9 +348,40 @@ def _muscles(ctx: Context) -> list:
     return out
 
 
-def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | None = None) -> dict:
+def added_keyposes(provenance: dict) -> set:
+    """Names of the keyposes a resolved spec's overlay wrote (edit points the user added), from its
+    provenance map."""
+    out = set()
+    for ptr, layer in provenance.items():
+        toks = pointer.split(ptr)
+        if len(toks) >= 2 and toks[0] == "keyposes" and layer.get("layer") == "overlay":
+            out.add(toks[1])
+    return out
+
+
+def _keyposes(motion: CompiledMotion, added) -> list:
+    """The edit points of one rep in order: a hold phase is the frames it covers, a 'to' phase its
+    last frame. A name the overlay added is freely removable; a spec's own needs confirmation; the
+    first and last pose of the rep never go (by name, as the overlay op refuses them)."""
+    added = set(added or ())
+    ends = {motion.phases[0].keypose, motion.phases[-1].keypose} if motion.phases else set()
+    out = []
+    for ph in motion.phases:
+        a, b = ph.frames
+        hold = ph.name == "hold"
+        kp = ph.keypose
+        out.append({"name": kp, "frames": [int(a), int(b)] if hold else [int(b), int(b)],
+                    "kind": "hold" if hold else "end_of_to",
+                    "origin": "added" if kp in added else "spec",
+                    "removable": "never" if kp in ends else ("free" if kp in added else "confirm")})
+    return out
+
+
+def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | None = None,
+                 added=None) -> dict:
     """The scene bundle of a compiled motion. ``qa`` (the report of ``report.evaluate`` for this
-    motion) supplies the issues; without it the bundle has none."""
+    motion) supplies the issues; without it the bundle has none. ``added`` names the keyposes an
+    overlay added (see ``added_keyposes``)."""
     if qa is not None and qa.get("motion_key") != motion.motion_key:
         raise ValueError(f"the QA report is for motion_key {qa.get('motion_key')!r}, "
                          f"the motion has motion_key {motion.motion_key!r}")
@@ -380,6 +411,7 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
                             "quat": [_clean(q, QUAT_DECIMALS).tolist() for q in root_q]}},
         "skeleton": _skeleton(ctx),
         "phases": doc["phases"],
+        "keyposes": _keyposes(motion, added),
         "contacts": doc["contacts"],
         "series": _series(ctx),
         "corridors": _corridors(ctx),
