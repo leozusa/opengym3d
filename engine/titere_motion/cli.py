@@ -97,7 +97,12 @@ def cmd_sheet(args) -> int:
     from titere_motion import sheet
     from titere_motion.motion import load
     frames = [int(f) for f in args.frames.split(",")] if args.frames else None
-    out = sheet.write(load(args.motion), args.out, frames)
+    views = [v for v in args.views.split(",") if v] if args.views else None
+    try:
+        out = sheet.write(load(args.motion), args.out, frames, views=views, panel=args.panel)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(f"wrote {out}")
     return 0
 
@@ -175,6 +180,8 @@ def main(argv=None) -> int:
     sh.add_argument("motion", help="compiled motion (titere.compiled/1)")
     sh.add_argument("--out", required=True, help="PNG file to write")
     sh.add_argument("--frames", help="comma-separated frames instead of the default eight (e.g. 0,66)")
+    sh.add_argument("--views", help="comma-separated rows to draw, from front,side (default: both)")
+    sh.add_argument("--panel", type=int, help="side of each square panel in px (default 280)")
     sh.set_defaults(func=cmd_sheet)
     sc = sub.add_parser("scene", help="export a compiled motion as a scene bundle for the player (exit 2 when the "
                                       "QA file belongs to another motion)")

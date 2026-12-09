@@ -71,3 +71,39 @@ def test_cli_writes_the_png_with_chosen_frames(tmp_path):
     r = subprocess.run([sys.executable, "-m", "titere_motion", "sheet", str(tmp_path / "nope.json"), "--out",
                         str(out)], capture_output=True, text=True, cwd=ENGINE, env=env)
     assert r.returncode == 1 and "Traceback" not in r.stderr
+
+
+def test_views_and_panel_size_choose_the_layout():
+    mo = load(MOTION)
+    one = decode(sheet.render(mo, [0, 10, 20], views=["side"], panel=300))
+    assert one.shape == (sheet.HEADER_H + 300, sheet.ROW_LABEL_W + 3 * 300, 3)
+    both = decode(sheet.render(mo, [5], views=["front", "side"], panel=200))
+    assert both.shape == (sheet.HEADER_H + 2 * 200, sheet.ROW_LABEL_W + 200, 3)
+    # the default layout is unchanged
+    assert sheet.render(mo, [0, 10]) == sheet.render(mo, [0, 10], views=["front", "side"], panel=None)
+
+
+def test_bad_frames_views_and_panel_are_rejected():
+    import pytest
+    mo = load(MOTION)
+    with pytest.raises(ValueError, match="frames outside"):
+        sheet.render(mo, [mo.n])
+    with pytest.raises(ValueError, match="views"):
+        sheet.render(mo, [0], views=["top"])
+    with pytest.raises(ValueError, match="views"):
+        sheet.render(mo, [0], views=[])
+    with pytest.raises(ValueError, match="panel"):
+        sheet.render(mo, [0], panel=5000)
+
+
+def test_cli_views_and_panel(tmp_path):
+    out = tmp_path / "v.png"
+    env = dict(os.environ, OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2")
+    r = subprocess.run([sys.executable, "-m", "titere_motion", "sheet", str(MOTION), "--out", str(out),
+                        "--frames", "3", "--views", "front", "--panel", "256"],
+                       capture_output=True, text=True, cwd=ENGINE, env=env)
+    assert r.returncode == 0, r.stderr
+    assert decode(out.read_bytes()).shape == (sheet.HEADER_H + 256, sheet.ROW_LABEL_W + 256, 3)
+    r = subprocess.run([sys.executable, "-m", "titere_motion", "sheet", str(MOTION), "--out", str(out),
+                        "--views", "top"], capture_output=True, text=True, cwd=ENGINE, env=env)
+    assert r.returncode == 1 and "Traceback" not in r.stderr

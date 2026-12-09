@@ -27,6 +27,8 @@ from titere_motion.motion.format import CompiledMotion
 N_FRAMES = 8
 PANEL_W = 280
 PANEL_H = 280
+MIN_PANEL = 120
+MAX_PANEL = 512
 MARGIN = 14
 HEADER_H = 34
 LABEL_H = 22
@@ -296,11 +298,34 @@ def _skeleton(model, d) -> list:
     return segs
 
 
-def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context | None = None) -> bytes:
-    """PNG bytes of the contact sheet."""
+def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context | None = None,
+           views: tuple[str, ...] | list[str] | None = None, panel: int | None = None) -> bytes:
+    """PNG bytes of the contact sheet.
+
+    ``views`` picks the rows ("front", "side"; default both, in that order) and ``panel`` the side of a
+    square panel in pixels (default PANEL_W x PANEL_H), so a caller can ask for a few frames at a size
+    that keeps the image within a given width.
+    """
     ctx = Context(motion) if ctx is None else ctx
     model = ctx.model
     frames = select_frames(motion) if frames is None else list(frames)
+    bad = [f for f in frames if not 0 <= f < motion.n]
+    if bad:
+        raise ValueError(f"frames outside the motion (0..{motion.n - 1}): {bad}")
+    if views is None:
+        views_sel = VIEWS
+    else:
+        names = [str(v).lower() for v in views]
+        unknown = [v for v in names if v not in {n.lower() for n, _, _ in VIEWS}]
+        if unknown or not names or len(set(names)) != len(names):
+            raise ValueError(f"views must be a non-empty list of distinct names from front, side; got {list(views)}")
+        views_sel = tuple(v for n in names for v in VIEWS if v[0].lower() == n)
+    if panel is None:
+        pw, ph = PANEL_W, PANEL_H
+    else:
+        if not MIN_PANEL <= panel <= MAX_PANEL:
+            raise ValueError(f"panel must be between {MIN_PANEL} and {MAX_PANEL} px")
+        pw = ph = int(panel)
     d = mujoco.MjData(model.mj)
     scenes = []
     for f in frames:
@@ -316,7 +341,7 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
 
     # one scale for every panel, each view centred on its own extent
     extents = []
-    for _, hz, _ in VIEWS:
+    for _, hz, _ in views_sel:
         lo, hi = [np.inf, 0.0], [-np.inf, -np.inf]
         for shapes, _, _ in scenes:
             for _, kind, data, _, _ in shapes:
@@ -331,31 +356,31 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
                 hi = [max(hi[0], float(u.max()) + r), max(hi[1], float(z.max()) + r)]
         extents.append((np.array(lo), np.array(hi)))
     span = np.max([hi - lo for lo, hi in extents], axis=0)
-    scale = min((PANEL_W - 2 * MARGIN) / max(span[0], 1e-6), (PANEL_H - LABEL_H - 2 * MARGIN) / max(span[1], 1e-6))
+    scale = min((pw - 2 * MARGIN) / max(span[0], 1e-6), (ph - LABEL_H - 2 * MARGIN) / max(span[1], 1e-6))
 
-    W = ROW_LABEL_W + PANEL_W * len(frames)
-    Hh = HEADER_H + PANEL_H * len(VIEWS)
+    W = ROW_LABEL_W + pw * len(frames)
+    Hh = HEADER_H + ph * len(views_sel)
     cv = Canvas(W, Hh)
     title = (f"{motion.slug} {motion.profile}  {motion.n} frames @ {motion.fps:g} fps  "
              f"key {motion.motion_key[:12]}")
     cv.text(8, 10, title, INK, 2)
 
-    for r, (vname, hz, depth) in enumerate(VIEWS):
+    for r, (vname, hz, depth) in enumerate(views_sel):
         lo, hi = extents[r]
-        top_y = HEADER_H + r * PANEL_H
-        cv.text(8, top_y + PANEL_H // 2 - 7, vname, INK, 2)
+        top_y = HEADER_H + r * ph
+        cv.text(8, top_y + ph // 2 - 7, vname, INK, 2)
         for col, f in enumerate(frames):
-            x0 = ROW_LABEL_W + col * PANEL_W
+            x0 = ROW_LABEL_W + col * pw
             cu = 0.5 * (lo[0] + hi[0])
-            z_floor_px = top_y + PANEL_H - LABEL_H - MARGIN    # world z = lo[1] sits here
-            cv.line((x0, top_y), (x0, top_y + PANEL_H), 1, GRID)
+            z_floor_px = top_y + ph - LABEL_H - MARGIN    # world z = lo[1] sits here
+            cv.line((x0, top_y), (x0, top_y + ph), 1, GRID)
 
             def P(p, x0=x0, cu=cu, z_floor_px=z_floor_px, lo=lo, hz=hz):
                 p = np.asarray(p, float)
-                return np.array([x0 + PANEL_W / 2 + (p @ hz - cu) * scale, z_floor_px - (p[2] - lo[1]) * scale])
+                return np.array([x0 + pw / 2 + (p @ hz - cu) * scale, z_floor_px - (p[2] - lo[1]) * scale])
 
             gy = P(np.zeros(3))[1]
-            cv.line((x0 + 4, gy), (x0 + PANEL_W - 4, gy), 2, FLOOR)
+            cv.line((x0 + 4, gy), (x0 + pw - 4, gy), 2, FLOOR)
             shapes, skel, contacts = scenes[col]
             for _, kind, data, colr, _ in sorted(shapes, key=lambda s: (-float(s[0] @ depth), s[4])):
                 if kind == "capsule":
@@ -378,13 +403,13 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
                 cv.disc(P(c), 3.5, CONTACT)
             kp = _keypose_at(motion, f)
             label = f"F{f} {f / motion.fps:.2f}S" + (f" {kp}" if kp else "")
-            cv.text(x0 + 6, top_y + PANEL_H - LABEL_H + 4, label, INK, 2 if len(label) <= 18 else 1)
+            cv.text(x0 + 6, top_y + ph - LABEL_H + 4, label, INK, 2 if len(label) <= 18 else 1)
         cv.line((0, top_y), (W, top_y), 1, GRID)
     return cv.png()
 
 
-def write(motion: CompiledMotion, out, frames: list[int] | None = None) -> Path:
+def write(motion: CompiledMotion, out, frames: list[int] | None = None, views=None, panel: int | None = None) -> Path:
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(render(motion, frames))
+    out.write_bytes(render(motion, frames, views=views, panel=panel))
     return out
