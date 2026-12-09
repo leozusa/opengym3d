@@ -172,6 +172,119 @@ try {
   assert.equal(prev.flagOff, false);
   console.log("preview smoke OK");
 
+  // ---- joint editor: clicks on nodes, cycling, rings, drag ----
+  await page.evaluate((json) => {
+    const { createPlayer, parseScene, attachJointEditor } = window.api;
+    const canvas = document.createElement("canvas");
+    canvas.id = "ed";
+    canvas.width = 640; canvas.height = 400;
+    canvas.style.cssText = "position:fixed;left:0;top:0;z-index:50;width:640px;height:400px";
+    document.body.appendChild(canvas);
+    const player = createPlayer(canvas, { quality: "preview" });
+    player.load(parseScene(json));
+    player.setFrame(70); // a hold
+    const events = [], changes = [];
+    let sens = 1;
+    const editor = attachJointEditor(player, {
+      sensitivity: () => sens, labels: {},
+      onChange: (e) => changes.push(e), onSelect: (e) => events.push(e),
+    });
+    Object.assign(window, { ed: { player, editor, events, changes, setSens: (v) => { sens = v; } } });
+  }, scene);
+  const nodePx = (group) => page.evaluate((g) => {
+    const { player } = window.ed;
+    player.render();
+    let m; player.three.scene.traverse((o) => { if (o.name === `joint-node:${g}`) m = o; });
+    const v = m.position.clone().project(player.three.camera);
+    const r = player.canvas.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  }, group);
+  const handlePx = () => page.evaluate(() => {
+    const { player } = window.ed;
+    let h; player.three.scene.traverse((o) => { if (o.name === "ring-handle") h = o; });
+    const p = h.getWorldPosition(new h.position.constructor());
+    const v = p.project(player.three.camera);
+    const r = player.canvas.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  });
+  const sel = () => page.evaluate(() => ({ g: window.ed.editor.group, d: window.ed.editor.dof, n: window.ed.events.length }));
+  const click = async (group) => { const p = await nodePx(group); await page.mouse.click(p.x, p.y); };
+  await click("knee.L");
+  assert.deepEqual(await sel(), { g: "knee.L", d: "knee_flex.L", n: 1 }, "knee node selects knee.L");
+  await click("knee.L");
+  assert.equal((await sel()).d, "knee_flex.L", "a single-DOF joint stays on its DOF");
+  await click("hip.L");
+  assert.equal((await sel()).d, "hip_flex.L");
+  await click("hip.L");
+  assert.equal((await sel()).d, "hip_add.L", "clicking the hip twice selects hip_add.L");
+  const ringInfo = await page.evaluate(() => {
+    const { player, editor } = window.ed;
+    const names = []; player.three.scene.traverse((o) => { if (o.name.startsWith("ring-")) names.push(o.name); });
+    return { names, enabled: editor.enabled };
+  });
+  for (const n of ["ring-fan", "ring-range", "ring-tick", "ring-handle"]) assert.ok(ringInfo.names.includes(n), `ring part ${n}`);
+  assert.ok(ringInfo.enabled, "frame 70 is a keypose");
+  // the handle sits at the current value: drag it and compare the value to the ring angle
+  await click("elbow.L");
+  const centerPx = () => page.evaluate(() => {
+    const { player } = window.ed;
+    let g; player.three.scene.traverse((o) => { if (o.name === "joint-ring") g = o; });
+    const v = g.position.clone().project(player.three.camera);
+    const r = player.canvas.getBoundingClientRect();
+    return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+  });
+  // dragging the handle around the ring: the value turns with the pointer, whichever way the ring faces
+  const results = [];
+  const handleAngle = async () => { const c = await centerPx(), h = await handlePx(); return (Math.atan2(h.y - c.y, h.x - c.x) * 180) / Math.PI; };
+  const wrap = (d) => ((d + 540) % 360) - 180;
+  for (const turn of [20, -20]) {
+    const c = await centerPx(), h0 = await handlePx();
+    const v0 = await page.evaluate(() => window.ed.editor.overrides["elbow_flex.L"] ?? 94.9152 /* the recorded angle on frame 70 */);
+    const a0 = await handleAngle();
+    const ang = (turn * Math.PI) / 180; // screen coordinates run down: positive is clockwise on screen
+    const dx = h0.x - c.x, dy = h0.y - c.y;
+    const target = { x: c.x + dx * Math.cos(ang) - dy * Math.sin(ang), y: c.y + dx * Math.sin(ang) + dy * Math.cos(ang) };
+    await page.mouse.move(h0.x, h0.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) await page.mouse.move(h0.x + (target.x - h0.x) * i / 6, h0.y + (target.y - h0.y) * i / 6);
+    await page.mouse.up();
+    const v1 = await page.evaluate(() => window.ed.editor.overrides["elbow_flex.L"]);
+    results.push({ turn, dValue: v1 - v0, dHandle: wrap((await handleAngle()) - a0) });
+  }
+  for (const r of results) {
+    assert.ok(Math.abs(Math.abs(r.dValue) - 20) < 6, `value follows the pointer by about 20 degrees ${JSON.stringify(results)}`);
+    assert.ok(Math.sign(r.dHandle) === Math.sign(r.turn) && Math.abs(r.dHandle) > 8, `handle turns the way the pointer does ${JSON.stringify(results)}`);
+  }
+  assert.ok(Math.sign(results[0].dValue) === -Math.sign(results[1].dValue), "opposite turns, opposite changes");
+  const dragged = await page.evaluate(() => {
+    const { player, editor, changes } = window.ed;
+    return { n: changes.length, last: changes[changes.length - 1], preview: player.preview, keys: Object.keys(editor.overrides) };
+  });
+  assert.ok(dragged.n > 0 && dragged.keys.includes("elbow_flex.L") && dragged.preview, `drag edits the DOF ${JSON.stringify(dragged)}`);
+  assert.ok(dragged.last.value >= -5 && dragged.last.value <= 150, "inside the range");
+  // a half-sensitivity step of the arrow keys moves half as far
+  const stepOf = async (s) => {
+    await page.evaluate((v) => window.ed.setSens(v), s);
+    const a = await page.evaluate(() => window.ed.editor.overrides["elbow_flex.L"]);
+    await page.keyboard.press("ArrowUp");
+    const b = await page.evaluate(() => window.ed.editor.overrides["elbow_flex.L"]);
+    return b - a;
+  };
+  const full = await stepOf(1), half = await stepOf(0.5);
+  assert.ok(Math.abs(full - 1) < 1e-6 && Math.abs(half - 0.5) < 1e-6, `arrow steps ${full}, ${half}`);
+  // off a keypose the edit is refused and the edits are dropped on leaving the pose
+  const off = await page.evaluate(() => {
+    const { player, editor } = window.ed;
+    player.setFrame(30);
+    const dropped = Object.keys(editor.overrides).length === 0 && !player.preview;
+    const en = editor.enabled;
+    editor.nudge(5);
+    return { dropped, en, after: Object.keys(editor.overrides).length };
+  });
+  assert.deepEqual(off, { dropped: true, en: false, after: 0 }, "no edits off a keypose");
+  await page.evaluate(() => { window.ed.editor.select(null); window.ed.editor.dispose(); });
+  console.log("joint editor smoke OK", JSON.stringify({ dragged: dragged.last.value }));
+
   assert.deepEqual(errors, [], "page errors");
   assert.equal(res.n, res.geoms, "one mesh per geom");
   assert.ok(res.frac > 0.02, `non-background pixels ${res.frac}`);

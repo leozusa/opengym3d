@@ -82,7 +82,15 @@ export function measureRange(b: SceneBundle, dof: string): [number, number] {
 
 type World = Map<string, { pos: Vec3; quat: QuatWXYZ }>;
 
-function walk(b: SceneBundle, frame: number, hingeDeg: number[], virtualDelta: Map<string, number>): World {
+type JointFrame = { pos: Vec3; quat: QuatWXYZ };
+
+function walk(
+  b: SceneBundle,
+  frame: number,
+  hingeDeg: number[],
+  virtualDelta: Map<string, number>,
+  rec?: Map<string, JointFrame>,
+): World {
   const ix = indexOf(b);
   const out: World = new Map();
   for (const body of b.skeleton.bodies) {
@@ -98,10 +106,15 @@ function walk(b: SceneBundle, frame: number, hingeDeg: number[], virtualDelta: M
     }
     for (const { j, col } of ix.hingesOf.get(body.name) ?? []) {
       const anchor = add(pos, qrot(quat, j.pos));
+      rec?.set(j.dof, { pos: anchor, quat: qnorm(quat) });
       quat = qmul(quat, qaxis(j.axis, hingeDeg[col]));
       pos = sub(anchor, qrot(quat, j.pos));
     }
     const virt = ix.virtualOf.get(body.name);
+    if (virt && rec) {
+      const pivot = add(pos, qrot(quat, virt[0].pos));
+      for (const j of virt) rec.set(j.dof, { pos: pivot, quat: out.get(j.frame!)!.quat });
+    }
     if (virt && virt.some((j) => virtualDelta.get(j.dof))) {
       // controls turn the humerus about axes fixed in another body (the thorax), about its pivot
       let r: QuatWXYZ = [1, 0, 0, 0];
@@ -204,4 +217,49 @@ export function patchPoint(b: SceneBundle, frame: number, overrides: Record<stri
   const c = centroid(b, world, site);
   if (!c) throw new RangeError(`unknown contact site: ${site}`);
   return add(c, shift);
+}
+
+/** The joint as the skeleton describes it; throws on an unknown DOF. */
+export function jointOf(b: SceneBundle, dof: string): Joint {
+  const j = indexOf(b).joint.get(dof);
+  if (!j) throw new RangeError(`unknown degree of freedom: ${dof}`);
+  return j;
+}
+
+/**
+ * The angle of a DOF on `frame` in the units of its measure (degrees) with `overrides` applied
+ * (not clamped), or null when the motion does not record it on that frame.
+ */
+export function measureValue(b: SceneBundle, frame: number, overrides: Record<string, number>, dof: string): number | null {
+  const j = jointOf(b, dof);
+  if (overrides[dof] !== undefined) return overrides[dof];
+  if (j.virtual) return b.series[j.measure ?? dof]?.values[frame] ?? null;
+  return b.frames.joints[frame][indexOf(b).hinge.get(dof)!] * j.sign;
+}
+
+/**
+ * Where a DOF turns: the world pivot (shifted like `poseFrame`) and the world orientation of the
+ * frame its axis is expressed in, just before this DOF turns. The ring of a DOF is drawn here, so
+ * it does not turn with the DOF itself.
+ */
+export function jointFrameAt(b: SceneBundle, frame: number, overrides: Record<string, number>, dof: string): { pos: Vec3; quat: QuatWXYZ } {
+  jointOf(b, dof);
+  const ix = indexOf(b);
+  const hingeDeg = [...b.frames.joints[frame]];
+  const delta = new Map<string, number>();
+  for (const [name, raw] of Object.entries(overrides)) {
+    const j = ix.joint.get(name);
+    if (!j || !Number.isFinite(raw)) continue;
+    const [lo, hi] = measureRange(b, name);
+    const v = Math.min(Math.max(raw, lo), hi);
+    if (j.virtual) {
+      const now = b.series[j.measure ?? name]?.values[frame];
+      if (now !== null && now !== undefined) delta.set(name, v - now);
+    } else hingeDeg[ix.hinge.get(name)!] = v / j.sign;
+  }
+  const rec = new Map<string, JointFrame>();
+  walk(b, frame, hingeDeg, delta, rec);
+  const { shift } = solve(b, frame, overrides);
+  const r = rec.get(dof)!;
+  return { pos: add(r.pos, shift), quat: r.quat };
 }

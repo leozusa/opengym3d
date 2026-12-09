@@ -51,6 +51,10 @@ export type Player = {
   render(): void;
   /** Called after every draw, e.g. to sync overlays with the camera. */
   onDraw(cb: () => void): () => void;
+  /** Called just before every draw (move overlays that must be in the frame being drawn). */
+  onBeforeDraw(cb: () => void): () => void;
+  /** The loaded bundle, or null. */
+  readonly bundle: SceneBundle | null;
   /** Called after a bundle was loaded and the default camera was set. */
   onLoad(cb: () => void): () => void;
   /** Replace the active camera (projection switch); its aspect/frustum are fitted to the canvas. */
@@ -145,6 +149,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   let outlines: THREE.LineSegments[] = [];
   const listeners = new Set<(i: number) => void>();
   const drawListeners = new Set<() => void>();
+  const beforeDrawListeners = new Set<() => void>();
   const loadListeners = new Set<() => void>();
 
   function applyQuality(): void {
@@ -177,6 +182,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
 
   function draw(): void {
     if (disposed) return;
+    for (const cb of [...beforeDrawListeners]) cb();
     renderer.setClearColor(new THREE.Color(tokens.stage), 1);
     renderer.render(scene, camera);
     for (const cb of [...drawListeners]) cb();
@@ -399,6 +405,13 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     },
     resize,
     render: draw,
+    get bundle() {
+      return bundle;
+    },
+    onBeforeDraw(cb) {
+      beforeDrawListeners.add(cb);
+      return () => void beforeDrawListeners.delete(cb);
+    },
     onDraw(cb) {
       drawListeners.add(cb);
       return () => void drawListeners.delete(cb);
@@ -424,6 +437,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       disposed = true;
       listeners.clear();
       drawListeners.clear();
+      beforeDrawListeners.clear();
       loadListeners.clear();
       clearMeshes();
       grid.geometry.dispose();
