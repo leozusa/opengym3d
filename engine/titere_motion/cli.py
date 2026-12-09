@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene|edit ..."""
 
 import argparse
 import json
@@ -122,9 +122,14 @@ def cmd_scene(args) -> int:
                   f"{args.motion} has motion_key {motion.motion_key!r}", file=sys.stderr)
             return 2
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write(scene.dumps_scene(scene.export_scene(motion, qa)) + "\n")
+        f.write(scene.dumps_scene(scene.export_scene(motion, qa, added=args.added)) + "\n")
     print(f"wrote {args.out}")
     return 0
+
+
+def cmd_edit(args) -> int:
+    from titere_motion import edit_cli
+    return edit_cli.run(args.specs_dir, sys.stdin.read(), sys.stdout)
 
 
 def main(argv=None) -> int:
@@ -175,8 +180,14 @@ def main(argv=None) -> int:
                                       "QA file belongs to another motion)")
     sc.add_argument("motion", help="compiled motion (titere.compiled/1)")
     sc.add_argument("--qa", help="QA report of this motion (python -m titere_motion check --out): adds its issues")
+    sc.add_argument("--added", action="append", default=[], metavar="KEYPOSE",
+                    help="a keypose an overlay added (repeatable): marked added and freely removable")
     sc.add_argument("--out", required=True, help="scene bundle (JSON) to write")
     sc.set_defaults(func=cmd_scene)
+    ed = sub.add_parser("edit", help="build structural overlay ops from a JSON request on stdin "
+                                     "(actions: add, remove, retime, dependents); prints a JSON answer")
+    ed.add_argument("--specs-dir", help=f"private spec root (default: ${paths.ENV}, then engine/private)")
+    ed.set_defaults(func=cmd_edit)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

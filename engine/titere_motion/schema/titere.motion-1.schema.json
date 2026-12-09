@@ -176,10 +176,14 @@
       "required": ["targets"],
       "properties": {
         "targets": {
+          "description": "Empty for a new edit point the studio added; a joint rotated there becomes a hard target of the point.",
           "type": "object",
-          "minProperties": 1,
           "propertyNames": {"$ref": "#/$defs/target_name"},
           "additionalProperties": {"$ref": "#/$defs/target"}
+        },
+        "interpolate": {
+          "description": "An edit point the studio added: the solver starts it from the time blend of its neighbours in the phase sequence and keeps that blend for every joint it has no target for (the bar on a bench J included).",
+          "type": "boolean"
         },
         "note": {"type": "string"}
       },

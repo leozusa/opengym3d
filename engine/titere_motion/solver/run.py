@@ -24,6 +24,7 @@ from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import geometry, settings
 from titere_motion.solver.problem import Problem, Target
+from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
 
 SIDES = ("L", "R")
@@ -531,14 +532,70 @@ def frame_active(problem: Problem, i: int) -> frozenset:
     return frozenset(c.key for c in problem.contacts if problem.contact_active(c, i))
 
 
+def blend_points(problem: Problem) -> set:
+    """Keyposes solved from the time blend of their neighbours in the phase sequence: an edit point the
+    studio added (marked ``interpolate``, kept after joints are rotated there) or any keypose with no
+    targets. Never the first keypose of the rep."""
+    order = problem.timing.keypose_order()
+    return {kp for kp in order[1:] if kp in problem.interpolate or not problem.keyposes.get(kp)}
+
+
+def blend_neighbours(timing, blend: set) -> dict:
+    """kp -> (prev, nxt, alpha) for every keypose of ``blend`` reached by a 'to' phase: prev is the
+    keypose the rep leaves before that phase, nxt the one it reaches after it (other blended points
+    skipped, around the loop). alpha is where the point lies between them in time: the time fraction
+    between the frame the rep leaves prev and the frame it reaches nxt, through the phases' ease when
+    every phase between them has the same one (a phase the studio split keeps its ease on both sides,
+    so the point sits where the unsplit phase was at that time). The first keypose is never blended."""
+    spans = timing.spans
+    if not spans:
+        return {}
+    blend = set(blend) - {spans[0].keypose}
+    m, period = len(spans), timing.n - 1
+    out = {}
+    for j, sp in enumerate(spans):
+        if sp.name != "to" or sp.keypose not in blend or sp.keypose in out:
+            continue
+        chain = [sp]
+        k, shift = j - 1, 0
+        while True:
+            if k < 0:
+                k, shift = k + m, shift - period
+            if spans[k].keypose not in blend:
+                prev, t_prev = spans[k].keypose, spans[k].end + shift
+                break
+            chain.append(spans[k])
+            k -= 1
+        k, shift = j + 1, 0
+        while True:
+            if k >= m:
+                k, shift = k - m, shift + period
+            s = spans[k]
+            chain.append(s)
+            if s.keypose not in blend:
+                nxt, t_nxt = s.keypose, (s.start if s.name == "hold" else s.end) + shift
+                break
+            k += 1
+        frac = (sp.end - t_prev) / max(t_nxt - t_prev, 1)
+        eases = {(c.name, c.ease) for c in chain}
+        out[sp.keypose] = (prev, nxt, timing_ease(chain[0].ease, frac) if len(eases) == 1 and chain[0].name == "to"
+                           else frac)
+    return out
+
+
 def solve_keyposes(solver: Solver) -> dict:
     """Every keypose (kp -> qpos), in order of first appearance: the first from the posture seed,
-    the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed)."""
+    the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed). The
+    blended points (blend_points) are solved last, each from the time blend of its neighbours in the
+    phase sequence with its own targets (hard) and, on a bench J, the bar on the J."""
     problem = solver.p
     order = problem.timing.keypose_order()
+    neighbours = blend_neighbours(problem.timing, blend_points(problem))
     Q = {}
     q = seed(solver)
     for k, kp in enumerate(order):
+        if kp in neighbours:
+            continue
         solver.set_active(keypose_active(problem, kp))
         targets = problem.keyposes.get(kp, {})
         prior_weight = settings.SEED_PRIOR_WEIGHT if k == 0 else settings.PRIOR_WEIGHT
@@ -562,7 +619,68 @@ def solve_keyposes(solver: Solver) -> dict:
         # a residual moment over the Hicks limit there)
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
-    return Q
+    for kp in order:
+        if kp not in neighbours:
+            continue
+        prev, nxt, alpha = neighbours[kp]
+        q = (1.0 - alpha) * Q[prev] + alpha * Q[nxt]
+        q[3:7] /= np.linalg.norm(q[3:7])
+        targets = problem.keyposes.get(kp, {})
+        rows = [(n, t, t.v, t.hard) for n, t in targets.items()] + _blend_bar_rows(solver, Q, kp)
+        solver.set_active(keypose_active(problem, kp))
+        mode = {"kp": kp, "targets": rows, "prior": q.copy(), "prior_weight": settings.PRIOR_WEIGHT}
+        q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
+        if solver.fix_anchors(q, kp):
+            q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
+        Q[kp] = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS).copy()
+    return {kp: Q[kp] for kp in order}
+
+
+def _bar_ends(solver: Solver, Q: dict):
+    """Bar centre at the top and the bottom of a bench J, or None."""
+    if not (solver.bar and (solver.p.bar_path or {}).get("kind") == "j_curve") or not {"top", "bottom"} <= set(Q):
+        return None
+    out = {}
+    for kp in ("top", "bottom"):
+        solver.set_active(keypose_active(solver.p, kp))
+        out[kp] = solver.grip_frame(solver.kin.batch(Q[kp], perturb=False))[0][0]
+    return out
+
+
+def _own_bar_target(solver: Solver, kp: str) -> bool:
+    return any(n.startswith(f"prop.{solver.bar}.") for n in solver.p.keyposes.get(kp, {}))
+
+
+def _bar_depth(solver: Solver, keys) -> dict:
+    """Progress of the bar along the J (top 0, bottom 1) at every keypose of the bench J among ``keys``:
+    a blended point between the two (blend_neighbours) sits between them by time, unless it sets the
+    bar itself. Empty when the path is not a bench J."""
+    problem = solver.p
+    keys = set(keys)
+    if not {"top", "bottom"} <= keys:
+        return {}
+    out = {"top": 0.0, "bottom": 1.0}
+    for kp, (prev, nxt, a) in blend_neighbours(problem.timing, blend_points(problem)).items():
+        if kp in keys and kp not in out and {prev, nxt} == {"top", "bottom"} and not _own_bar_target(solver, kp):
+            out[kp] = (1.0 - a) * out[prev] + a * out[nxt]
+    return out
+
+
+def _blend_bar_rows(solver: Solver, Q: dict, kp: str) -> list:
+    """Hard bar-path rows for a blended point between the top and bottom of a bench J (and no bar target
+    of its own), so it lies on the line the frames around it follow."""
+    ends = _bar_ends(solver, Q)
+    depth = _bar_depth(solver, {*Q, kp}) if ends else {}
+    if kp not in depth or kp in ("top", "bottom"):
+        return []
+    ex = (solver.p.bar_path or {}).get("horizontal_exponent")
+    rows = []
+    for k, axis in ((1, "y"), (2, "z")):
+        d = depth[kp] ** ex if (ex is not None and k == 1) else depth[kp]
+        v = float(ends["top"][k] + d * (ends["bottom"][k] - ends["top"][k]))
+        row = f"prop.{solver.bar}.{axis}"
+        rows.append((row, Target(row, "m", v=v), v, True))
+    return rows
 
 
 def solve(problem: Problem) -> Solution:
@@ -721,6 +839,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         for kp, q in Q.items():
             solver.set_active(keypose_active(problem, kp))
             bar_at[kp] = solver.grip_frame(solver.kin.batch(q, perturb=False))[0][0]
+    depth = _bar_depth(solver, Q) if j_curve else {}
     com_via = {}
     for key, (_, qs, _) in vias.items():
         solver.set_active(keypose_active(problem, key[1]))
@@ -761,7 +880,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 hi = max(his) if len(his) == 2 else None
                 if lo is not None or hi is not None:
                     rows.append((row, Target(row, base[0].unit, lo=lo, hi=hi), None, True))
-        if j_curve and {a, bkp} == {"top", "bottom"}:
+        if j_curve and a != bkp and a in depth and bkp in depth:
             # between the ends of a bench J the bar's centre follows the eased straight line from one
             # end to the other in the sagittal plane (hard): a blend of the arms' joints moved it at a
             # very uneven speed (the plane of elevation turns about 110 deg). With a horizontal
@@ -774,10 +893,11 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 row = f"prop.{solver.bar}.{axis}"
                 if row not in have:
                     if ex is None or k == 2:
-                        v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                        d = (1.0 - alpha) * depth[a] + alpha * depth[bkp]
+                        v = float(bar_at["top"][k] + d * (bar_at["bottom"][k] - bar_at["top"][k]))
                     else:
-                        depth = alpha if bkp == "bottom" else 1.0 - alpha
-                        v = float(bar_at["top"][k] + depth ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
+                        d = (1.0 - alpha) * depth[a] + alpha * depth[bkp]
+                        v = float(bar_at["top"][k] + d ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
                     rows.append((row, Target(row, "m", v=v), v, True))
         if via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
