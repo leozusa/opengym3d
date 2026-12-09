@@ -198,8 +198,14 @@ def _skeleton(ctx: Context) -> dict:
     geoms = [{"id": g, "body": seg, "pos": _round(m.geom_pos[g], POS_DECIMALS),
               "quat": _round(m.geom_quat[g], QUAT_DECIMALS)} for g, seg in model.body_geoms]
     joints = _skeleton_joints(model)
+    patches = {}
+    for c in ctx.motion.contacts:
+        if c.site in patches:
+            continue
+        pts = model.patch(c.site)
+        patches[c.site] = {"body": m.body(pts[0][0]).name, "points": [_round(p, POS_DECIMALS) for _b, p in pts]}
     return {"bodies": bodies, "geoms": geoms, "joints": joints, "editable": editable_groups(joints),
-            "windows": _windows(ctx.motion)}
+            "windows": _windows(ctx.motion), "patches": dict(sorted(patches.items()))}
 
 
 def _quat(xmat) -> np.ndarray:

@@ -269,3 +269,24 @@ def test_skeleton_bytes_identical_across_processes(tmp_path):
     assert outs[0] == outs[1]
     sk = json.loads(outs[0])["skeleton"]
     assert sk["bodies"][0]["pos"] == [round(v, 5) for v in sk["bodies"][0]["pos"]]
+
+
+def test_skeleton_patches_place_every_body_contact_in_its_body(pushup_male):
+    """skeleton.patches: the points of each contact site that sits on the body (not on a prop), in the
+    frame of the body that carries them; forward kinematics of them reproduces the engine's world points."""
+    sc = json.loads(dumps_scene(export_scene(pushup_male)))
+    sk = sc["skeleton"]
+    sites = {c["site"] for c in sc["contacts"]}
+    assert sites and set(sk["patches"]) == sites
+    assert {b["name"] for b in sk["bodies"]} >= {p["body"] for p in sk["patches"].values()}
+    model = compile_mod.compile_target("example_pushup", "male").motion
+    ctx = Context(model)
+    d = ctx.data(10)
+    row = sc["frames"]["joints"][10]
+    root = sc["frames"]["root"]
+    world = fk(sk, row, root["pos"][10], root["quat"][10])
+    for site, p in sk["patches"].items():
+        want = np.mean([ctx.model.world(d, b, pt) for b, pt in ctx.model.patch(site)], axis=0)
+        pos, quat = world[p["body"]]
+        got = np.mean([pos + qrot(quat, pt) for pt in p["points"]], axis=0)
+        assert np.abs(got - want).max() < 1e-3, site

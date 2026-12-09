@@ -407,9 +407,10 @@
         "geoms",
         "joints",
         "editable",
-        "windows"
+        "windows",
+        "patches"
       ],
-      "description": "The kinematic skeleton: with frames.joints and frames.root a viewer poses the bodies without MuJoCo. bodies come parents first; pos/quat place a body in its parent's frame at rest (the pelvis, parent null, is placed by frames.root). A hinge entry of joints turns its body about axis (in the body's frame after the hinges listed before it) through pivot pos; range is the end stop in hinge degrees and measure = sign * hinge angle (null: no measure). A virtual joint (the shoulder's humerothoracic controls) has no hinge and no entry in frames.joints; its axis is in the frame of the body named by frame. plane: sagittal, frontal or transverse. editable: joint group -> control names in the order a repeated click cycles them. windows: keypose -> measure -> [lo, hi] technique window.",
+      "description": "The kinematic skeleton: with frames.joints and frames.root a viewer poses the bodies without MuJoCo. bodies come parents first; pos/quat place a body in its parent's frame at rest (the pelvis, parent null, is placed by frames.root). A hinge entry of joints turns its body about axis (in the body's frame after the hinges listed before it) through pivot pos; range is the end stop in hinge degrees and measure = sign * hinge angle (null: no measure). A virtual joint (the shoulder's humerothoracic controls) has no hinge and no entry in frames.joints; its axis is in the frame of the body named by frame. plane: sagittal, frontal or transverse. editable: joint group -> control names in the order a repeated click cycles them. windows: keypose -> measure -> [lo, hi] technique window. patches: contact site -> the body that carries it and its contact points in that body's frame.",
       "properties": {
         "bodies": {
           "type": "array",
@@ -579,6 +580,22 @@
               "type": "string"
             },
             "minItems": 1
+          }
+        },
+        "patches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["body", "points"],
+            "properties": {
+              "body": {"type": "string"},
+              "points": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+              }
+            }
           }
         },
         "windows": {
