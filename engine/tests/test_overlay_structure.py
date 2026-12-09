@@ -200,11 +200,46 @@ def test_retime_enforces_the_minimum_duration(make_root):
         edit_ops.retime(doc, 7, 1.0)
 
 
-def test_retime_reports_tempo_warnings(make_root):
+def tempo_doc(make_root):
+    """Eccentric 1.8 s (ok), pause 0.36 s (ok), concentric 0.72 s (already too short)."""
     doc = base_doc(make_root)
-    ops = edit_ops.retime(doc, 1, 1.2)
+    doc["params"]["rep_duration"]["v"] = 3.6
+    doc["phases"] = [
+        {"hold": "top", "dur": 0.2},
+        {"to": "bottom", "dur": 0.5, "ease": "eccentric_ctl"},
+        {"hold": "bottom", "dur": 0.1},
+        {"to": "top", "dur": 0.2, "ease": "concentric_drive"},
+    ]
+    return doc
+
+
+def test_retime_reports_only_the_new_tempo_warning(make_root):
+    doc = tempo_doc(make_root)
+    pre = "concentric phase lasts 0.72 s, outside [1.0, 1.5] s"
+    assert edit_ops.tempo_warnings(doc, []) == []
+    ops = edit_ops.retime(doc, 1, 2.3)   # eccentric 1.58 s, pause 0.58 s
     warns = edit_ops.tempo_warnings(doc, ops)
-    assert isinstance(warns, list)
+    assert warns == ["eccentric phase lasts 1.58 s, outside [1.8, 2.2] s"]
+    assert pre not in warns
+    # the unchanged spec problem is still there, it is just not new
+    assert pre in edit_ops.tempo.tempo_problems(edit_ops.apply_to_doc(doc, ops))
+
+
+def test_retime_within_tempo_reports_nothing_new(make_root):
+    doc = tempo_doc(make_root)
+    ops = edit_ops.retime(doc, 1, 2.7)       # eccentric 1.98 s, pause 0.18 s
+    assert edit_ops.tempo_warnings(doc, ops) == []
+
+
+def test_check_ops_reports_the_edited_spec(make_root):
+    doc = base_doc(make_root)
+    ok = edit_ops.check_ops(doc, edit_ops.retime(doc, 1, 1.2))
+    assert isinstance(ok, semantic.Report) and ok.errors == []
+    short = [{"op": "set", "path": "/phases", "value": [
+        {"hold": "top", "dur": 0.02}, {"to": "bottom", "dur": 0.48, "ease": "smooth"},
+        {"hold": "bottom", "dur": 0.1}, {"to": "top", "dur": 0.4, "ease": "smooth"}]}]
+    rep = edit_ops.check_ops(doc, short)
+    assert any("phase 0 lasts 0.06 s" in w for w in rep.warnings)
 
 
 # --- dependents ----------------------------------------------------------
