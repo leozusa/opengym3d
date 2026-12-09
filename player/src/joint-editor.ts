@@ -13,6 +13,8 @@ export type JointEditorOptions = {
   sensitivity: () => number;
   /** Names to show while hovering a joint node or a ring handle, keyed by group or DOF. */
   labels: Record<string, string>;
+  /** Host veto on editing (while playing, on an old version); keypose frames are required as well. Default: allowed. */
+  canEdit?: () => boolean;
   onChange: (e: JointChange) => void;
   onSelect: (e: JointSelection) => void;
   /** The pose changed under the edits (another frame, or a new bundle): they were dropped. */
@@ -386,7 +388,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
       player.render();
     },
     get enabled() {
-      return keypose();
+      return keypose() && (opts.canEdit?.() ?? true);
     },
     get group() {
       return group;

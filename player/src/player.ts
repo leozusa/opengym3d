@@ -343,6 +343,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       hl = null;
       frame = 0;
       draw();
+      for (const cb of [...loadListeners]) cb(); // the scene changed: attached editors drop what they drew
     },
     setFrame,
     get frame() {

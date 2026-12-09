@@ -187,6 +187,7 @@ try {
     let sens = 1;
     const editor = attachJointEditor(player, {
       sensitivity: () => sens, labels: {},
+      canEdit: () => window.ed.allow !== false,
       onChange: (e) => changes.push(e), onSelect: (e) => events.push(e),
     });
     Object.assign(window, { ed: { player, editor, events, changes, setSens: (v) => { sens = v; } } });
@@ -282,6 +283,26 @@ try {
     return { dropped, en, after: Object.keys(editor.overrides).length };
   });
   assert.deepEqual(off, { dropped: true, en: false, after: 0 }, "no edits off a keypose");
+  // the host can veto editing (playing, an old version): the keypose alone is not enough
+  const vetoed = await page.evaluate(() => {
+    const { player, editor } = window.ed;
+    player.setFrame(70);
+    window.ed.allow = false;
+    const en = editor.enabled;
+    editor.nudge(5);
+    const n = Object.keys(editor.overrides).length;
+    window.ed.allow = true;
+    return { en, n, back: editor.enabled };
+  });
+  assert.deepEqual(vetoed, { en: false, n: 0, back: true }, "canEdit vetoes edits");
+  // clearing the scene takes the joint nodes and the ring with it
+  const clearedNodes = await page.evaluate(() => {
+    const { player } = window.ed;
+    player.clear();
+    const names = []; player.three.scene.traverse((o) => { if (o.name.startsWith("joint-node:") || o.name.startsWith("ring-")) names.push(o.name); });
+    return names;
+  });
+  assert.deepEqual(clearedNodes, [], "no joint nodes or ring left after clear()");
   await page.evaluate(() => { window.ed.editor.select(null); window.ed.editor.dispose(); });
   console.log("joint editor smoke OK", JSON.stringify({ dragged: dragged.last.value }));
 
