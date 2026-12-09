@@ -232,10 +232,26 @@ def _check_target(doc, kp, name, t, families, rep):
                 f"({fam}; {', '.join(w['source'])})")
 
 
+def where_kp(kp):
+    return f"keypose {kp!r}"
+
+
 def _check_keyposes(doc, families, rep):
     for kp, pose in doc.get("keyposes", {}).items():
         for name, t in pose["targets"].items():
-            _check_target(doc, kp, name, t, families, rep)
+            by_profile = t.get("by_profile") if isinstance(t, dict) else None
+            if by_profile:
+                t = {k: v for k, v in t.items() if k != "by_profile"}
+            if t:
+                _check_target(doc, kp, name, t, families, rep)
+            measure = skeleton.measure_of(name)
+            for profile, entry in sorted((by_profile or {}).items()):
+                # a hard target for one profile gets every check an inline value gets
+                if measure is not None and entry["unit"] != skeleton.MEASURES[measure]["unit"]:
+                    rep.errors.append(f"{where_kp(kp)}: {name} by_profile.{profile} unit {entry['unit']} "
+                                      f"does not fit: {name} is in {skeleton.MEASURES[measure]['unit']}")
+                    continue
+                _check_target(doc, kp, name, {"v": entry["v"]}, families, rep)
 
 
 def _quantities(node, path):
