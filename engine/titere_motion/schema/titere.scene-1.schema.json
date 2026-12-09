@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "titere.scene/1",
   "title": "Scene bundle of a compiled motion",
-  "description": "The world transform of every geom of the motion's model on every frame, with the geom list (shape, MuJoCo size, owner), phases and contacts. World axes are the engine's (Z up, metres); quaternions are w, x, y, z. Positions are rounded to 5 decimals, quaternions to 6. The floor is a plane geom (MuJoCo plane size; 0 half extents mean infinite). series: every skeleton measure and hinge DOF per frame (degrees or fractions of stature H; undefined values null). corridors: the technique corridors of the ROM gate, as [from, to, lo, hi] runs per measure. issues: the non-PASS checks and INFEASIBLE items of a QA report. muscles: per phase, the muscle groups behind the sign of each joint's mean net torque.",
+  "description": "The world transform of every geom of the motion's model on every frame, with the geom list (shape, MuJoCo size, owner), phases and contacts. World axes are the engine's (Z up, metres); quaternions are w, x, y, z. Positions are rounded to 5 decimals, quaternions to 6. The floor is a plane geom (MuJoCo plane size; 0 half extents mean infinite). series: every skeleton measure and hinge DOF per frame (degrees or fractions of stature H; undefined values null). corridors: the technique corridors of the ROM gate, as [from, to, lo, hi] runs per measure. issues: the non-PASS checks and INFEASIBLE items of a QA report. muscles: per phase, the muscle groups behind the sign of each joint's mean net torque. skeleton: see its description; frames.joints and frames.root are the per-frame hinge angles and root pose it needs.",
   "type": "object",
   "required": [
     "format",
@@ -19,7 +19,8 @@
     "series",
     "corridors",
     "issues",
-    "muscles"
+    "muscles",
+    "skeleton"
   ],
   "additionalProperties": false,
   "properties": {
@@ -98,7 +99,9 @@
       "type": "object",
       "required": [
         "pos",
-        "quat"
+        "quat",
+        "joints",
+        "root"
       ],
       "additionalProperties": false,
       "properties": {
@@ -127,6 +130,51 @@
               },
               "minItems": 4,
               "maxItems": 4
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "description": "per frame, the hinge angles in degrees, in the order of the hinge (non-virtual) entries of skeleton.joints (null: undefined)",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "pos",
+            "quat"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pos": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "quat": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
             }
           }
         }
@@ -346,6 +394,221 @@
                   "pattern": "^[a-z_]+[+-]$"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "skeleton": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bodies",
+        "geoms",
+        "joints",
+        "editable",
+        "windows",
+        "patches"
+      ],
+      "description": "The kinematic skeleton: with frames.joints and frames.root a viewer poses the bodies without MuJoCo. bodies come parents first; pos/quat place a body in its parent's frame at rest (the pelvis, parent null, is placed by frames.root). A hinge entry of joints turns its body about axis (in the body's frame after the hinges listed before it) through pivot pos; range is the end stop in hinge degrees and measure = sign * hinge angle (null: no measure). A virtual joint (the shoulder's humerothoracic controls) has no hinge and no entry in frames.joints; its axis is in the frame of the body named by frame. plane: sagittal, frontal or transverse. editable: joint group -> control names in the order a repeated click cycles them. windows: keypose -> measure -> [lo, hi] technique window. patches: contact site -> the body that carries it and its contact points in that body's frame.",
+      "properties": {
+        "bodies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "parent",
+              "pos",
+              "quat"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pos": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "quat": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        "geoms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "body",
+              "pos",
+              "quat"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "body": {
+                "type": "string"
+              },
+              "pos": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "quat": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dof",
+              "body",
+              "pos",
+              "axis",
+              "range",
+              "measure",
+              "sign",
+              "plane"
+            ],
+            "properties": {
+              "dof": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "pos": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "axis": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "range": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              },
+              "measure": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sign": {
+                "enum": [
+                  -1,
+                  1
+                ]
+              },
+              "plane": {
+                "enum": [
+                  "sag",
+                  "fro",
+                  "tra",
+                  null
+                ]
+              },
+              "virtual": {
+                "const": true
+              },
+              "frame": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "editable": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "patches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["body", "points"],
+            "properties": {
+              "body": {"type": "string"},
+              "points": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+              }
+            }
+          }
+        },
+        "windows": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
             }
           }
         }

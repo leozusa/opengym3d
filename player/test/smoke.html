@@ -7,9 +7,9 @@ html,body{margin:0}canvas{width:640px;height:400px;display:block}</style></head>
 <div id="cube" style="position:absolute;right:14px;top:12px;width:74px;height:74px;perspective:400px"></div>
 <div id="toolbar" style="position:absolute;right:26px;top:98px"></div>
 <script type="module">
-import { createPlayer, parseScene, PlayerUnavailableError, attachNavigation } from "/dist/titere-player.js";
+import { createPlayer, parseScene, PlayerUnavailableError, attachNavigation, attachJointEditor } from "/dist/titere-player.js";
 window.__errors = [];
 addEventListener("error", (e) => window.__errors.push(String(e.message)));
-window.api = { createPlayer, parseScene, PlayerUnavailableError, attachNavigation };
+window.api = { createPlayer, parseScene, PlayerUnavailableError, attachNavigation, attachJointEditor };
 window.__ready = true;
 </script></body></html>

@@ -9,6 +9,7 @@ export type Tokens = {
   warn: string;
   line: string;
   bandEdge: string;
+  approx: string;
 };
 
 /** Values of the maqueta :root blocks, used only when a token is not defined on the page. */
@@ -22,6 +23,7 @@ const FALLBACK: Record<"light" | "dark", Tokens> = {
     warn: "#a87d00",
     line: "#d8dad6",
     bandEdge: "#c9cec9",
+    approx: "#6a4fa0",
   },
   dark: {
     stage: "#14171a",
@@ -32,6 +34,7 @@ const FALLBACK: Record<"light" | "dark", Tokens> = {
     warn: "#b88a1c",
     line: "#343a40",
     bandEdge: "#3d454c",
+    approx: "#c3aaf2",
   },
 };
 
@@ -44,6 +47,7 @@ const VARS: Record<keyof Tokens, string> = {
   warn: "--warn",
   line: "--line",
   bandEdge: "--band-edge",
+  approx: "--approx",
 };
 
 /** Reads the colour tokens from the CSS of the canvas' document, falling back to the maqueta values. */
@@ -66,6 +70,10 @@ export type Materials = {
   muscle: THREE.MeshStandardMaterial;
   fail: THREE.MeshStandardMaterial;
   warn: THREE.MeshStandardMaterial;
+  /** Approximate preview: translucent violet body. */
+  preview: THREE.MeshStandardMaterial;
+  /** Approximate preview: violet dashed outline. */
+  previewLine: THREE.LineDashedMaterial;
   floor: THREE.ShadowMaterial;
 };
 
@@ -79,6 +87,8 @@ export function makeMaterials(t: Tokens): Materials {
     muscle: std(t.muscle, 0.6),
     fail: std(t.fail, 0.6),
     warn: std(t.warn, 0.6),
+    preview: new THREE.MeshStandardMaterial({ color: new THREE.Color(t.approx), roughness: 0.8, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false }),
+    previewLine: new THREE.LineDashedMaterial({ color: new THREE.Color(t.approx), dashSize: 0.03, gapSize: 0.02 }),
     floor: new THREE.ShadowMaterial({ opacity: 0.22 }),
   };
 }
@@ -89,6 +99,8 @@ export function updateMaterials(m: Materials, t: Tokens): void {
   m.muscle.color.set(t.muscle);
   m.fail.color.set(t.fail);
   m.warn.color.set(t.warn);
+  m.preview.color.set(t.approx);
+  m.previewLine.color.set(t.approx);
 }
 
 export function disposeMaterials(m: Materials): void {

@@ -4,3 +4,6 @@ export * from "./player.ts";
 export * from "./materials.ts";
 export * from "./navigation.ts";
 export * from "./viewcube.ts";
+export * from "./kinematics.ts";
+export * from "./ring-math.ts";
+export * from "./joint-editor.ts";

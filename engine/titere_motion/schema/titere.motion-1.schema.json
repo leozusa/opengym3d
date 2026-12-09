@@ -11,6 +11,7 @@
     "schema_tag": {"type": "string", "pattern": "^titere\\.motion/1\\.[0-9]+$"},
     "ident": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
     "dotted": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"},
+    "target_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.([a-z0-9_]+|[LR]))*$"},
     "slug": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$"},
     "template_name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"},
     "template_ref": {
@@ -150,9 +151,21 @@
             "v": {"type": "number"},
             "w": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
             "min": {"type": "number"},
-            "max": {"type": "number"}
+            "max": {"type": "number"},
+            "by_profile": {
+              "description": "A hard target for a subject profile (the studio's ring correction): replaces the whole target for that profile, without weight. A profile not listed keeps the target as written; a target that only lists profiles does not exist for the others.",
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {"enum": ["male", "female"]},
+              "additionalProperties": {
+                "type": "object",
+                "required": ["v", "unit"],
+                "properties": {"v": {"type": "number"}, "unit": {"type": "string"}},
+                "additionalProperties": false
+              }
+            }
           },
-          "anyOf": [{"required": ["v"]}, {"required": ["min"]}, {"required": ["max"]}],
+          "anyOf": [{"required": ["v"]}, {"required": ["min"]}, {"required": ["max"]}, {"required": ["by_profile"]}],
           "dependentRequired": {"w": ["v"]},
           "additionalProperties": false
         }
@@ -165,7 +178,7 @@
         "targets": {
           "type": "object",
           "minProperties": 1,
-          "propertyNames": {"$ref": "#/$defs/dotted"},
+          "propertyNames": {"$ref": "#/$defs/target_name"},
           "additionalProperties": {"$ref": "#/$defs/target"}
         },
         "note": {"type": "string"}
