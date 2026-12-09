@@ -239,7 +239,7 @@ def test_check_ops_reports_the_edited_spec(make_root):
         {"hold": "top", "dur": 0.02}, {"to": "bottom", "dur": 0.48, "ease": "smooth"},
         {"hold": "bottom", "dur": 0.1}, {"to": "top", "dur": 0.4, "ease": "smooth"}]}]
     rep = edit_ops.check_ops(doc, short)
-    assert any("phase 0 lasts 0.06 s" in w for w in rep.warnings)
+    assert any("phase 1 lasts 0.06 s" in w for w in rep.warnings)
 
 
 # --- dependents ----------------------------------------------------------
