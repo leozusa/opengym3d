@@ -8,6 +8,7 @@ import {
   clampWithCoupling,
   effectiveOverrides,
   isKeypose,
+  tabBelongsToEditor,
   ringAngle,
   ringBasis,
   tiltToward,
@@ -110,4 +111,14 @@ test("keypose frames are the holds", () => {
   assert.equal(isKeypose(bundle, 0), true);
   assert.equal(isKeypose(bundle, 30), false);
   assert.equal(isKeypose(bundle, 70), true);
+});
+
+test("Tab is the editor's only when the canvas or nothing is focused", () => {
+  const canvas = { tagName: "CANVAS" };
+  const body = { tagName: "BODY" };
+  assert.equal(tabBelongsToEditor(null, canvas, body), true);
+  assert.equal(tabBelongsToEditor(body, canvas, body), true);
+  assert.equal(tabBelongsToEditor(canvas, canvas, body), true);
+  assert.equal(tabBelongsToEditor({ tagName: "BUTTON" }, canvas, body), false);
+  assert.equal(tabBelongsToEditor({ tagName: "A" }, canvas, body), false);
 });

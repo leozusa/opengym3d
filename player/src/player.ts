@@ -260,7 +260,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     for (const mesh of meshes) {
       const g = mesh.userData.geom as Geom;
       if (g.kind === "plane" || g.role !== "body") continue;
-      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 15), mats.previewLine);
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 50), mats.previewLine);
       line.computeLineDistances();
       line.name = "preview-outline";
       mesh.add(line);

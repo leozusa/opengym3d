@@ -188,3 +188,8 @@ export function keyposeAt(b: SceneBundle, frame: number): string | null {
 export function isKeypose(b: SceneBundle, frame: number): boolean {
   return b.phases.some((p) => p.name === "hold" && frame >= p.frames[0] && frame <= p.frames[1]);
 }
+
+/** Tab cycles the degrees of freedom only while focus is on the canvas or nowhere; on any other element it keeps its normal job. */
+export function tabBelongsToEditor(active: unknown, canvas: unknown, body: unknown): boolean {
+  return active === null || active === undefined || active === body || active === canvas;
+}

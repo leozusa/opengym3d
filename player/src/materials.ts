@@ -87,8 +87,8 @@ export function makeMaterials(t: Tokens): Materials {
     muscle: std(t.muscle, 0.6),
     fail: std(t.fail, 0.6),
     warn: std(t.warn, 0.6),
-    preview: new THREE.MeshStandardMaterial({ color: new THREE.Color(t.approx), roughness: 0.8, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false }),
-    previewLine: new THREE.LineDashedMaterial({ color: new THREE.Color(t.approx), dashSize: 0.018, gapSize: 0.012 }),
+    preview: new THREE.MeshStandardMaterial({ color: new THREE.Color(t.approx), roughness: 0.8, metalness: 0, transparent: true, opacity: 0.55, depthWrite: false }),
+    previewLine: new THREE.LineDashedMaterial({ color: new THREE.Color(t.approx), dashSize: 0.03, gapSize: 0.02 }),
     floor: new THREE.ShadowMaterial({ opacity: 0.22 }),
   };
 }

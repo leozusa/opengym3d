@@ -3,7 +3,7 @@ import { quatToThree, toThreeAxes } from "./frames.ts";
 import { jointFrameAt, jointOf, measureRange, measureValue } from "./kinematics.ts";
 import type { Player } from "./player.ts";
 import type { SceneBundle } from "./scene.ts";
-import { clampWithCoupling, effectiveOverrides, isKeypose, keyposeAt, ringAngle, ringBasis, tiltToward, valueFromDrag } from "./ring-math.ts";
+import { clampWithCoupling, effectiveOverrides, isKeypose, keyposeAt, ringAngle, ringBasis, tabBelongsToEditor, tiltToward, valueFromDrag } from "./ring-math.ts";
 
 export type JointChange = { group: string; dof: string; value: number; limitedBy: string | null; overrides: Record<string, number> };
 export type JointSelection = { group: string | null; dof: string | null };
@@ -136,7 +136,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
 
   const bundle = (): SceneBundle | null => player.bundle;
   const stature = (): number => bundle()?.stature_m ?? 1.7;
-  const radius = (): number => 0.14 * stature();
+  const radius = (): number => 0.17 * stature();
   const dofsOf = (g: string): string[] => bundle()?.skeleton.editable[g] ?? [];
   const activeDof = (): string | null => (group ? (dofsOf(group)[dofIdx] ?? null) : null);
   const keypose = (): boolean => {
@@ -209,18 +209,18 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     fan.renderOrder = 11;
     fan.name = "ring-fan";
     ring.add(fan);
-    const range = arc(a0, a1, R, 0.0029 * b.stature_m, colors.clayDark, 0.9);
+    const range = arc(a0, a1, R, 0.0046 * b.stature_m, colors.clayDark, 0.9);
     range.name = "ring-range";
     ring.add(range);
     const w = windowOf(b, player.frame, j.measure ?? dof);
     if (w) {
-      const win = arc(ringAngle(j, w[0]), ringAngle(j, w[1]), R, 0.0047 * b.stature_m, colors.approx, 0.75);
+      const win = arc(ringAngle(j, w[0]), ringAngle(j, w[1]), R, 0.0078 * b.stature_m, colors.approx, 0.75);
       win.name = "ring-window";
       ring.add(win);
     }
     for (const a of [a0, a1]) {
       const tick = new THREE.Mesh(
-        new THREE.BoxGeometry(0.0024 * b.stature_m, 0.018 * b.stature_m, 0.0024 * b.stature_m),
+        new THREE.BoxGeometry(0.0034 * b.stature_m, 0.026 * b.stature_m, 0.0034 * b.stature_m),
         new THREE.MeshBasicMaterial({ color: colors.clayDark, depthTest: false }),
       );
       tick.position.set(Math.cos(a * D2R) * R, Math.sin(a * D2R) * R, 0);
@@ -234,17 +234,17 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     handle = new THREE.Group();
     handle.name = "ring-handle";
     const hm = new THREE.MeshBasicMaterial({ color: col, depthTest: false });
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.013 * s, 16, 12), hm);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0175 * s, 16, 12), hm);
     ball.renderOrder = 13;
     handle.add(ball);
     for (const side of [1, -1]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.009 * s, 0.021 * s, 12), hm);
-      cone.position.set(0, side * 0.021 * s, 0);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.0125 * s, 0.03 * s, 12), hm);
+      cone.position.set(0, side * 0.034 * s, 0);
       if (side < 0) cone.rotation.z = Math.PI;
       cone.renderOrder = 13;
       handle.add(cone);
     }
-    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.034 * s, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
     handle.add(hit);
     hits = [hit, ball];
     ring.add(handle);
@@ -307,6 +307,12 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     return Math.min(Math.max(d / (1.8 * stature()), 0.55), 3);
   }
 
+  /** The ring grows with the camera distance and never gets smaller than 0.7. */
+  function ringScaleFor(at: THREE.Vector3): number {
+    const d = camera().position.distanceTo(at);
+    return Math.min(Math.max(d / (1.8 * stature()), 0.7), 3);
+  }
+
   function beforeDraw(): void {
     if (!bundle()) return;
     place();
@@ -314,7 +320,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     if (!ring.visible) return;
     ring.position.copy(base.pos);
     ring.quaternion.copy(base.quat);
-    ring.scale.setScalar(scaleFor(base.pos));
+    ring.scale.setScalar(ringScaleFor(base.pos));
     ring.updateMatrixWorld(true);
     const n = new THREE.Vector3(0, 0, 1).applyQuaternion(ring.quaternion);
     const tilt = tiltToward(n, toCamera(base.pos));
@@ -506,7 +512,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (!group || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.key === "Escape") editor.select(null);
-    else if (ev.key === "Tab" && dofsOf(group).length > 1) {
+    else if (ev.key === "Tab" && dofsOf(group).length > 1 && tabBelongsToEditor(canvas.ownerDocument.activeElement, canvas, canvas.ownerDocument.body)) {
       ev.preventDefault();
       editor.nextDof();
     } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
