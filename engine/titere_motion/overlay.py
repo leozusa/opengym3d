@@ -14,6 +14,10 @@ Rules:
   increasing in [0, 1], |delta| <= RESIDUAL_MAX_DEG. The same rule runs again in
   semantic.check on the resolved document, so a residual written directly in a
   spec is bounded too.
+* 'revert' ({"cids": [...]}, path "/") skips every op whose optional 'cid' is listed, so
+  undoing a saved correction never edits history. A revert is itself an op with a cid: reverting
+  it restores what it skipped (the latest effective revert wins; chronological by ts, then line).
+* A 'set' of null on /keyposes/<name> removes that keypose (with its targets).
 * identity, review and provenance are never changed by an overlay.
 """
 
@@ -75,7 +79,10 @@ def _check_residual(op: Op, tokens: list[str]):
 
 
 def _check_allowed(op: Op, tokens: list[str]):
-    kind, root = op.data["op"], tokens[0]
+    kind = op.data["op"]
+    if kind == "revert":
+        return
+    root = tokens[0]
     if root in ("schema", "slug", "rev", "extends", "review", "provenance") or root.startswith("x_"):
         raise OverlayError(f"{op.where}: overlay ops may not change /{root}")
     if kind == "residual":
@@ -87,6 +94,8 @@ def _check_allowed(op: Op, tokens: list[str]):
             raise OverlayError(f"{op.where}: use a 'residual' op for /residuals")
         if root not in SET_ROOTS:
             raise OverlayError(f"{op.where}: overlay ops may not change /{root}")
+    elif kind == "revert":
+        pass
     elif kind == "constraint":
         if root not in CONSTRAINT_ROOTS:
             raise OverlayError(f"{op.where}: constraint ops apply to /contacts, /balance or keypose targets")
@@ -100,7 +109,10 @@ def _set(doc: dict, tokens: list[str], value, op: Op) -> str:
         last = i == len(tokens) - 1
         if isinstance(node, dict):
             if last:
-                node[tok] = value
+                if value is None and ptr == "/keyposes":
+                    node.pop(tok, None)         # removing a keypose drops it with its targets
+                else:
+                    node[tok] = value
                 return pointer.join(ptr, tok)
             if tok not in node:
                 node[tok] = {}
@@ -120,6 +132,22 @@ def _set(doc: dict, tokens: list[str], value, op: Op) -> str:
     raise OverlayError(f"{op.where}: empty path")
 
 
+def reverted_cids(ops) -> set[str]:
+    """cids skipped by the effective revert ops (Op objects or dicts).
+
+    Reverts are walked latest first: a revert whose own cid was already skipped by a later revert
+    is itself undone, so what it skipped applies again."""
+    data = [getattr(o, "data", o) for o in ops]
+    order = sorted(range(len(data)), key=lambda i: (datetime.fromisoformat(data[i]["ts"]), i), reverse=True)
+    skipped: set[str] = set()
+    for i in order:
+        d = data[i]
+        if d["op"] != "revert" or d.get("cid") in skipped:
+            continue
+        skipped.update(d["value"]["cids"])
+    return skipped
+
+
 def apply(doc: dict, provenance: dict, ops: list[Op], rev: int) -> None:
     """Apply ops in precedence order, updating doc and provenance in place."""
     for op in ops:
@@ -127,7 +155,10 @@ def apply(doc: dict, provenance: dict, ops: list[Op], rev: int) -> None:
             raise ConcurrencyError(
                 f"{op.where}: base_rev {op.data['base_rev']} != spec rev {rev}; "
                 f"rebase the correction on the current spec")
+    skipped = reverted_cids(ops)
     for op in sorted(ops, key=lambda o: (RANK[o.data["source"]], o.ts, o.line)):
+        if op.data["op"] == "revert" or op.data.get("cid") in skipped:
+            continue
         tokens = pointer.split(op.data["path"])
         _check_allowed(op, tokens)
         written = _set(doc, tokens, json.loads(json.dumps(op.data["value"])), op)

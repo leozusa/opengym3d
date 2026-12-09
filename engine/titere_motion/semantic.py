@@ -13,7 +13,7 @@ time (whichever layer wrote them), non-draft review recorded for all profiles
 at once.
 
 Warnings: technique-window breaches and knee valgus over the threshold
-elsewhere (the physiotherapist reviews them), unused keyposes.
+elsewhere (the physiotherapist reviews them), unused keyposes, phases shorter than 0.1 s.
 """
 
 from dataclasses import dataclass, field
@@ -22,6 +22,7 @@ from titere_motion import muscles as muscle_vocab
 from titere_motion import skeleton, tables
 
 PHASE_SUM_TOL = 1e-6
+MIN_PHASE_S = 0.1
 RESIDUAL_MAX_DEG = 10.0
 
 # Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
@@ -93,6 +94,11 @@ def _check_phases(doc, rep):
     total = sum(p["dur"] for p in phases)
     if abs(total - 1.0) > PHASE_SUM_TOL:
         rep.errors.append(f"phase durations sum to {round(total, 6):g}, expected 1")
+    rep_s = (doc.get("params", {}).get("rep_duration") or {}).get("v")
+    if isinstance(rep_s, (int, float)) and rep_s > 0:
+        for i, p in enumerate(phases, start=1):
+            if p["dur"] * rep_s < MIN_PHASE_S - 1e-9:
+                rep.warnings.append(f"phase {i} lasts {p['dur'] * rep_s:.2f} s, under the {MIN_PHASE_S:g} s minimum")
     used = set()
     prev_end = None
     for i, p in enumerate(phases, start=1):

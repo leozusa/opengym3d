@@ -7,8 +7,8 @@
   "required": ["op", "path", "value", "base_rev", "source", "author", "ts", "evidence_sha"],
   "properties": {
     "op": {
-      "description": "set: change a parameter or target; constraint: the only op allowed on /contacts and /balance; residual: sparse bounded per-DOF timeline correction under /residuals/<dof>.",
-      "enum": ["set", "constraint", "residual"]
+      "description": "set: change a parameter or target; revert: skip every earlier or later op whose cid is listed in value.cids (path is \"/\"); constraint: the only op allowed on /contacts and /balance; residual: sparse bounded per-DOF timeline correction under /residuals/<dof>.",
+      "enum": ["set", "constraint", "residual", "revert"]
     },
     "path": {
       "description": "RFC 6901 JSON Pointer into the resolved spec.",
@@ -26,9 +26,27 @@
     "evidence_sha": {
       "oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[0-9a-f]{64}$"}]
     },
+    "cid": {"description": "Id of the saved correction this line belongs to (one correction may span several lines); a revert op lists cids.", "type": "string", "minLength": 1},
     "note": {"type": "string"}
   },
   "additionalProperties": false,
-  "if": {"properties": {"source": {"const": "video"}}, "required": ["source"]},
-  "then": {"properties": {"evidence_sha": {"type": "string"}}}
+  "allOf": [
+    {
+      "if": {"properties": {"source": {"const": "video"}}, "required": ["source"]},
+      "then": {"properties": {"evidence_sha": {"type": "string"}}}
+    },
+    {
+      "if": {"properties": {"op": {"const": "revert"}}, "required": ["op"]},
+      "then": {
+        "properties": {
+          "value": {
+            "type": "object",
+            "required": ["cids"],
+            "properties": {"cids": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  ]
 }
