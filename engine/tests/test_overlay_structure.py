@@ -92,9 +92,8 @@ def test_insert_inside_a_to_phase_splits_durations_exactly(make_root):
     assert phases[1]["ease"] == phases[2]["ease"] == "smooth"
     kp = next(o for o in ops if o["path"] == "/keyposes/mid")
     assert kp["op"] == "set"
-    # seeded by blending the numeric targets both neighbours share (schema needs a target)
-    assert kp["value"]["targets"]["trunk_incl"]["v"] == pytest.approx(40 * 0.7 / 1.2, abs=1e-3)
-    assert "knee_flex" not in kp["value"]["targets"]      # top has no scalar value to blend
+    # a new edit point carries no targets: only joints rotated there later become targets
+    assert kp["value"] == {"targets": {}}
     assert all(o["op"] == "set" for o in ops)
 
 
@@ -287,3 +286,52 @@ def test_semantic_warns_about_phases_under_the_minimum(make_root):
     rep = semantic.check(doc)
     assert rep.errors == [] and any("0.1 s" in w for w in rep.warnings)
     assert not any("0.1 s" in w for w in semantic.check(base_doc(make_root)).warnings)
+
+
+def test_insert_never_copies_a_neighbours_targets():
+    import json
+    from conftest import ENGINE
+    spec = json.loads((ENGINE / "examples" / "specs" / "example_bench_press.json").read_text())
+    doc = resolve.resolve_doc(spec, []).doc
+    t = next(lo + (hi - lo) / 2 for (lo, hi), p in zip(edit_ops._bounds(doc), doc["phases"]) if "to" in p)
+    ops = edit_ops.insert_keypose(doc, t, "mid")
+    kp = next(o for o in ops if o["path"] == "/keyposes/mid")
+    assert kp["value"] == {"targets": {}}
+    new = edit_ops.apply_to_doc(doc, ops)
+    assert semantic.check(new).errors == []
+
+
+def test_dependents_are_followed_transitively(make_root):
+    doc = base_doc(make_root)
+    ins = [op(path=o["path"], value=o["value"], cid="A", source="web_editor", ts="2026-12-07T10:00:00Z")
+           for o in edit_ops.insert_keypose(doc, 1.0, "mid")]
+    c = [op(path="/keyposes/mid2", value={"targets": {}}, cid="C", source="web_editor", ts="2026-12-07T11:00:00Z"),
+         op(path="/phases", value=ins[1]["value"][:1] + [{"to": "mid2", "dur": 0.1}] + ins[1]["value"][1:],
+            cid="C", source="web_editor", ts="2026-12-07T11:00:00Z")]
+    d = op(path="/keyposes/mid2/targets/knee_flex", value={"v": 30, "unit": "deg"}, cid="D",
+           source="web_editor", ts="2026-12-07T12:00:00Z")
+    ops = overlay_ops(make_root, ins + c + [d])
+    assert edit_ops.dependent_cids(ops, ["A"]) == ["C", "D"]
+    assert edit_ops.dependent_cids(ops, ["C"]) == ["D"]
+
+
+def test_an_older_retime_has_the_later_phases_write_as_dependent(make_root):
+    doc = base_doc(make_root)
+    t1 = edit_ops.retime(doc, 1, 1.2)
+    t2 = edit_ops.retime(edit_ops.apply_to_doc(doc, t1), 2, 1.4)
+    raw = [op(path=o["path"], value=o["value"], cid="T1", source="web_editor", ts="2026-12-07T10:00:00Z") for o in t1] + \
+          [op(path=o["path"], value=o["value"], cid="T2", source="web_editor", ts="2026-12-07T11:00:00Z") for o in t2]
+    ops = overlay_ops(make_root, raw)
+    assert edit_ops.dependent_cids(ops, ["T1"]) == ["T2"]
+    assert edit_ops.dependent_cids(ops, ["T2"]) == []          # the newest one reverts alone
+    rv = revert(["T2"], ts="2026-12-07T12:00:00Z")
+    assert edit_ops.dependent_cids(overlay_ops(make_root, raw + [rv]), ["T1"]) == []
+
+
+def test_an_older_keypose_removal_has_the_later_phases_write_as_dependent(make_root):
+    doc = base_doc(make_root)
+    rm = edit_ops.remove_keypose(doc, "bottom", confirm=True)
+    rt = edit_ops.retime(edit_ops.apply_to_doc(doc, rm), 0, 0.5)
+    raw = [op(path=o["path"], value=o["value"], cid="R", source="web_editor", ts="2026-12-07T10:00:00Z") for o in rm] + \
+          [op(path=o["path"], value=o["value"], cid="T", source="web_editor", ts="2026-12-07T11:00:00Z") for o in rt]
+    assert edit_ops.dependent_cids(overlay_ops(make_root, raw), ["R"]) == ["T"]

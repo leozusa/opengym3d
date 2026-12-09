@@ -5,7 +5,9 @@ Every helper takes the resolved spec (a dict), never changes it, and returns par
 Times are seconds inside the rep (0 .. params.rep_duration); phase durations are stored as
 fractions of the rep, as in the spec.
 
-* ``insert_keypose``: a new edit point strictly inside a 'to' phase splits it in two.
+* ``insert_keypose``: a new edit point strictly inside a 'to' phase splits it in two. It is
+  created with no targets: the solver passes it through the blend of its neighbours until a joint
+  is rotated there (that joint becomes a hard target of the point).
 * ``remove_keypose``: merges the phases that reach and hold the keypose into the next 'to'
   phase and drops the keypose with its targets (a 'set' of null on /keyposes/<name>).
 * ``retime``: moves the boundary between two neighbouring phases.
@@ -46,35 +48,6 @@ def _seconds_total_ok(doc: dict, phases: list[dict]):
         raise OverlayError(f"phase durations add up to {total:.3f} s, the rep lasts {_rep(doc):g} s")
 
 
-def _scalar(target):
-    if isinstance(target, bool):
-        return None
-    if isinstance(target, (int, float)):
-        return float(target)
-    if isinstance(target, dict) and isinstance(target.get("v"), (int, float)) and not isinstance(target["v"], bool):
-        return float(target["v"])
-    return None
-
-
-def _blend(doc: dict, before: str, after: str, u: float) -> dict:
-    """Targets for a keypose between two others: the scalar targets both define, blended by u."""
-    a, b = doc["keyposes"][before]["targets"], doc["keyposes"][after]["targets"]
-    out = {}
-    for name in b:
-        va, vb = _scalar(a.get(name)), _scalar(b[name])
-        if va is None or vb is None:
-            continue
-        entry = {"v": round(va + (vb - va) * u, 4)}
-        for extra in ("w", "unit"):
-            src = b[name] if isinstance(b[name], dict) else {}
-            if extra in src:
-                entry[extra] = src[extra]
-        out[name] = entry
-    if not out:                       # nothing blendable: start from the previous pose
-        out = copy.deepcopy(a)
-    return out
-
-
 def insert_keypose(spec: dict, frame_t: float, name: str) -> list[dict]:
     if not isinstance(name, str) or not _IDENT.match(name):
         raise OverlayError(f"keypose name {name!r} must be lower-case letters, digits and underscores")
@@ -102,12 +75,11 @@ def insert_keypose(spec: dict, frame_t: float, name: str) -> list[dict]:
     before = _key(phases[i - 1]) if i > 0 else None
     if before is None:
         raise OverlayError("cannot insert before the first keypose")
-    u = (frame_t - lo) / (hi - lo)
     new_phases = copy.deepcopy(phases[:i]) + [
         {"to": name, "dur": first, **ease}, {"to": ph["to"], "dur": second, **ease}] + copy.deepcopy(phases[i + 1:])
     return [
         {"op": "set", "path": "/keyposes/" + pointer.escape(name),
-         "value": {"targets": _blend(spec, before, ph["to"], u)}},
+         "value": {"targets": {}}},
         {"op": "set", "path": "/phases", "value": new_phases},
     ]
 
@@ -194,31 +166,47 @@ def tempo_warnings(spec: dict, ops: list[dict]) -> list[str]:
 
 
 def dependent_cids(overlay_ops, cids: list[str]) -> list[str]:
-    """cids of later corrections that reverting `cids` would orphan.
+    """cids of later corrections that reverting `cids` would orphan or leave without effect.
 
-    Keypose names whose existence the reverted ops change (a set on /keyposes/<name>, adding or
-    removing it) are collected; every other effective op that writes under /keyposes/<name>/ or
-    sets /phases to something naming it depends on them. Ops without a cid cannot be listed."""
+    * Keypose names whose existence the listed ops change (a set on /keyposes/<name>, adding or
+      removing it): every other effective op that writes under /keyposes/<name>/ or sets /phases to
+      something naming it depends on them.
+    * Every structural edit writes the whole /phases list, so a later effective op that sets /phases
+      has already absorbed the listed phases: reverting the older one would change nothing.
+    Dependents are followed transitively (a dependent's own keypose names and /phases writes count).
+    Ops without a cid cannot be listed."""
+    from datetime import datetime
     from titere_motion.overlay import reverted_cids
 
     data = [getattr(o, "data", o) for o in overlay_ops]
     gone = reverted_cids(overlay_ops)
+    order = sorted(range(len(data)), key=lambda i: (datetime.fromisoformat(data[i]["ts"]), i))
+    rank = {i: n for n, i in enumerate(order)}
     listed = set(cids)
-    names = set()
-    for d in data:
-        if d.get("cid") in listed and d["op"] == "set":
+    out: list[str] = []
+    changed = True
+    while changed:
+        changed = False
+        names, phases_at = set(), None
+        for i, d in enumerate(data):
+            if d.get("cid") not in listed or d["op"] == "revert":
+                continue
             t = pointer.split(d["path"])
-            if len(t) == 2 and t[0] == "keyposes":
+            if d["op"] == "set" and len(t) == 2 and t[0] == "keyposes":
                 names.add(t[1])
-    out = []
-    for d in data:
-        c = d.get("cid")
-        if not c or c in listed or c in gone or d["op"] == "revert" or c in out:
-            continue
-        t = pointer.split(d["path"])
-        hit = len(t) >= 2 and t[0] == "keyposes" and t[1] in names and len(t) > 2
-        if not hit and t == ["phases"] and isinstance(d["value"], list):
-            hit = any(_key(p) in names for p in d["value"])
-        if hit:
-            out.append(c)
+            if t == ["phases"] and (phases_at is None or rank[i] < phases_at):
+                phases_at = rank[i]
+        for i, d in enumerate(data):
+            c = d.get("cid")
+            if not c or c in listed or c in gone or d["op"] == "revert":
+                continue
+            t = pointer.split(d["path"])
+            hit = len(t) > 2 and t[0] == "keyposes" and t[1] in names
+            if t == ["phases"]:
+                hit = hit or (phases_at is not None and rank[i] > phases_at) or \
+                    (isinstance(d["value"], list) and any(_key(p) in names for p in d["value"]))
+            if hit:
+                listed.add(c)
+                out.append(c)
+                changed = True
     return out

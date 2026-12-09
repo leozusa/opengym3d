@@ -176,8 +176,8 @@
       "required": ["targets"],
       "properties": {
         "targets": {
+          "description": "Empty for a free edit point the studio added: the solver passes through the blend of its neighbours until a joint is rotated there.",
           "type": "object",
-          "minProperties": 1,
           "propertyNames": {"$ref": "#/$defs/target_name"},
           "additionalProperties": {"$ref": "#/$defs/target"}
         },

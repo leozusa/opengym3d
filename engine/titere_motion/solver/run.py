@@ -536,9 +536,14 @@ def solve_keyposes(solver: Solver) -> dict:
     the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed)."""
     problem = solver.p
     order = problem.timing.keypose_order()
+    # an edit point with no targets (added in the studio, nothing rotated there yet) is solved last,
+    # from the blend of the nearest keyposes that have targets
+    free = {kp for k, kp in enumerate(order) if 0 < k < len(order) - 1 and not problem.keyposes.get(kp)}
     Q = {}
     q = seed(solver)
     for k, kp in enumerate(order):
+        if kp in free:
+            continue
         solver.set_active(keypose_active(problem, kp))
         targets = problem.keyposes.get(kp, {})
         prior_weight = settings.SEED_PRIOR_WEIGHT if k == 0 else settings.PRIOR_WEIGHT
@@ -562,7 +567,79 @@ def solve_keyposes(solver: Solver) -> dict:
         # a residual moment over the Hicks limit there)
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
-    return Q
+    for kp in order:
+        if kp not in free:
+            continue
+        k = order.index(kp)
+        prev = next(x for x in reversed(order[:k]) if x not in free)
+        nxt = next(x for x in order[k + 1:] if x not in free)
+        reach = {x: _reach_frame(problem.timing, x) for x in (prev, kp, nxt)}
+        alpha = (reach[kp] - reach[prev]) / max(reach[nxt] - reach[prev], 1)
+        q = (1.0 - alpha) * Q[prev] + alpha * Q[nxt]
+        q[3:7] /= np.linalg.norm(q[3:7])
+        rows = _free_bar_rows(solver, Q, kp)
+        solver.set_active(keypose_active(problem, kp))
+        mode = {"kp": kp, "targets": rows, "prior": q.copy(), "prior_weight": settings.PRIOR_WEIGHT}
+        q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
+        if solver.fix_anchors(q, kp):
+            q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
+        Q[kp] = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS).copy()
+    return {kp: Q[kp] for kp in order}
+
+
+def _bar_ends(solver: Solver, Q: dict):
+    """Bar centre at the top and the bottom of a bench J, or None."""
+    if not (solver.bar and (solver.p.bar_path or {}).get("kind") == "j_curve") or not {"top", "bottom"} <= set(Q):
+        return None
+    out = {}
+    for kp in ("top", "bottom"):
+        solver.set_active(keypose_active(solver.p, kp))
+        out[kp] = solver.grip_frame(solver.kin.batch(Q[kp], perturb=False))[0][0]
+    return out
+
+
+def _bar_depth(solver: Solver, Q: dict) -> dict:
+    """Progress of the bar along the J (top 0, bottom 1) at every keypose of the bench J: an edit point
+    with no targets sits between the two by time. Empty when the path is not a bench J."""
+    tm = solver.p.timing
+    order = [k for k in tm.keypose_order() if k in Q]
+    if not {"top", "bottom"} <= set(order):
+        return {}
+    out = {"top": 0.0, "bottom": 1.0}
+    free = [k for k in order if k not in out]
+    for kp in free:
+        k = order.index(kp)
+        prev = next((x for x in reversed(order[:k]) if x in out and x not in free), None)
+        nxt = next((x for x in order[k + 1:] if x in out and x not in free), None)
+        if prev is None or nxt is None or {prev, nxt} != {"top", "bottom"}:
+            continue
+        r = {x: _reach_frame(tm, x) for x in (prev, kp, nxt)}
+        a = (r[kp] - r[prev]) / max(r[nxt] - r[prev], 1)
+        out[kp] = (1.0 - a) * out[prev] + a * out[nxt]
+    return out
+
+
+def _free_bar_rows(solver: Solver, Q: dict, kp: str) -> list:
+    """Hard bar-path rows for a target-free edit point between the top and bottom of a bench J, so it
+    lies on the line the frames around it follow."""
+    ends = _bar_ends(solver, Q)
+    depth = _bar_depth(solver, {**Q, kp: Q["top"]}) if ends else {}
+    if kp not in depth:
+        return []
+    ex = (solver.p.bar_path or {}).get("horizontal_exponent")
+    rows = []
+    for k, axis in ((1, "y"), (2, "z")):
+        d = depth[kp] ** ex if (ex is not None and k == 1) else depth[kp]
+        v = float(ends["top"][k] + d * (ends["bottom"][k] - ends["top"][k]))
+        row = f"prop.{solver.bar}.{axis}"
+        rows.append((row, Target(row, "m", v=v), v, True))
+    return rows
+
+
+def _reach_frame(timing, kp: str) -> int:
+    """Frame where the rep first reaches a keypose."""
+    sp = next(s for s in timing.spans if s.keypose == kp)
+    return sp.start if sp.name == "hold" else sp.end
 
 
 def solve(problem: Problem) -> Solution:
@@ -721,6 +798,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         for kp, q in Q.items():
             solver.set_active(keypose_active(problem, kp))
             bar_at[kp] = solver.grip_frame(solver.kin.batch(q, perturb=False))[0][0]
+    depth = _bar_depth(solver, Q) if j_curve else {}
     com_via = {}
     for key, (_, qs, _) in vias.items():
         solver.set_active(keypose_active(problem, key[1]))
@@ -761,7 +839,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 hi = max(his) if len(his) == 2 else None
                 if lo is not None or hi is not None:
                     rows.append((row, Target(row, base[0].unit, lo=lo, hi=hi), None, True))
-        if j_curve and {a, bkp} == {"top", "bottom"}:
+        if j_curve and a != bkp and a in depth and bkp in depth:
             # between the ends of a bench J the bar's centre follows the eased straight line from one
             # end to the other in the sagittal plane (hard): a blend of the arms' joints moved it at a
             # very uneven speed (the plane of elevation turns about 110 deg). With a horizontal
@@ -774,10 +852,11 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 row = f"prop.{solver.bar}.{axis}"
                 if row not in have:
                     if ex is None or k == 2:
-                        v = float((1.0 - alpha) * bar_at[a][k] + alpha * bar_at[bkp][k])
+                        d = (1.0 - alpha) * depth[a] + alpha * depth[bkp]
+                        v = float(bar_at["top"][k] + d * (bar_at["bottom"][k] - bar_at["top"][k]))
                     else:
-                        depth = alpha if bkp == "bottom" else 1.0 - alpha
-                        v = float(bar_at["top"][k] + depth ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
+                        d = (1.0 - alpha) * depth[a] + alpha * depth[bkp]
+                        v = float(bar_at["top"][k] + d ** ex * (bar_at["bottom"][k] - bar_at["top"][k]))
                     rows.append((row, Target(row, "m", v=v), v, True))
         if via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
