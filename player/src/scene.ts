@@ -12,6 +12,13 @@ export type Geom = {
   segment: string;
   size: number[];
 };
+export type Keypose = {
+  name: string;
+  frames: [number, number];
+  kind: "hold" | "end_of_to";
+  origin: "spec" | "added";
+  removable: "free" | "confirm" | "never";
+};
 export type Phase = { name: string; keypose: string; frames: [number, number] };
 export type Contact = { site: string; on: string; lock: string; frames: number[][] };
 export type Series = { unit: string; values: (number | null)[] };
@@ -69,6 +76,8 @@ export type SceneBundle = {
   };
   skeleton: Skeleton;
   phases: Phase[];
+  /** Edit points of one rep (absent in older bundles). */
+  keyposes?: Keypose[];
   contacts: Contact[];
   series: Record<string, Series>;
   corridors: Record<string, number[][]>;

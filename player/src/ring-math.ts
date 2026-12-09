@@ -184,8 +184,10 @@ export function keyposeAt(b: SceneBundle, frame: number): string | null {
   return b.phases.find((p) => frame >= p.frames[0] && frame <= p.frames[1])?.keypose ?? null;
 }
 
-/** True on the frames of a hold: the keypose itself, where corrections are written. */
+/** True on the frames of a keypose, where corrections are written: the holds, and with a keypose
+ *  list also the last frame of a movement that ends at an edit point without a pause. */
 export function isKeypose(b: SceneBundle, frame: number): boolean {
+  if (Array.isArray(b.keyposes) && b.keyposes.length) return b.keyposes.some((k) => frame >= k.frames[0] && frame <= k.frames[1]);
   return b.phases.some((p) => p.name === "hold" && frame >= p.frames[0] && frame <= p.frames[1]);
 }
 

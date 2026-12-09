@@ -113,6 +113,20 @@ test("keypose frames are the holds", () => {
   assert.equal(isKeypose(bundle, 70), true);
 });
 
+test("with a keypose list, the end of a movement towards an edit point is a keypose frame too", () => {
+  const kp = [
+    { name: "top", frames: [0, 6], kind: "hold", origin: "spec", removable: "never" },
+    { name: "edit_1", frames: [36, 36], kind: "end_of_to", origin: "added", removable: "free" },
+    { name: "bottom", frames: [67, 75], kind: "hold", origin: "spec", removable: "confirm" },
+  ];
+  const withList = { ...bundle, keyposes: kp } as SceneBundle;
+  assert.equal(isKeypose(withList, 36), true);
+  assert.equal(isKeypose(withList, 35), false);
+  assert.equal(isKeypose(withList, 70), true);
+  assert.equal(isKeypose(withList, 30), false);
+  assert.equal(isKeypose(bundle, 36), false, "without a list only holds count");
+});
+
 test("Tab is the editor's only when the canvas or nothing is focused", () => {
   const canvas = { tagName: "CANVAS" };
   const body = { tagName: "BODY" };

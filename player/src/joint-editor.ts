@@ -5,7 +5,7 @@ import type { Player } from "./player.ts";
 import type { SceneBundle } from "./scene.ts";
 import { clampWithCoupling, effectiveOverrides, isKeypose, keyposeAt, ringAngle, ringBasis, tabBelongsToEditor, tiltToward, valueFromDrag } from "./ring-math.ts";
 
-export type JointChange = { group: string; dof: string; value: number; limitedBy: string | null; overrides: Record<string, number> };
+export type JointChange = { group: string; dof: string; value: number; limitedBy: string | null; overrides: Record<string, number>; via: "drag" | "key" | "api" };
 export type JointSelection = { group: string | null; dof: string | null };
 
 export type JointEditorOptions = {
@@ -19,6 +19,8 @@ export type JointEditorOptions = {
   onSelect: (e: JointSelection) => void;
   /** The pose changed under the edits (another frame, or a new bundle): they were dropped. */
   onReset?: () => void;
+  /** A ring drag was released (one gesture is complete). */
+  onDragEnd?: () => void;
 };
 
 export type JointEditor = {
@@ -32,6 +34,8 @@ export type JointEditor = {
   readonly overrides: Record<string, number>;
   /** Drop the edits and show the exact frame. */
   reset(): void;
+  /** Replace the edits with a copy of `values` (undo and redo); no change event is emitted. */
+  setOverrides(values: Record<string, number>): void;
   /** True only on keypose frames of a loaded bundle. */
   readonly enabled: boolean;
   readonly group: string | null;
@@ -342,6 +346,21 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
     else player.setPreview(effective());
   }
 
+  function nudgeVia(deltaDeg: number, via: "drag" | "key" | "api"): void {
+    const dof = activeDof();
+    const b = bundle();
+    if (!dof || !b || !group || !editor.enabled || !Number.isFinite(deltaDeg)) return;
+    const cur = currentValue(dof);
+    if (cur === null) return;
+    const r = clampWithCoupling(b, player.frame, overrides, dof, cur + deltaDeg);
+    phaseOfEdits = b.phases.findIndex((p) => player.frame >= p.frames[0] && player.frame <= p.frames[1]);
+    overrides[dof] = r.value;
+    changed();
+    applyPreview();
+    player.render();
+    opts.onChange({ group, dof, value: r.value, limitedBy: r.limitedBy, overrides: { ...overrides }, via });
+  }
+
   const editor: JointEditor = {
     select(g) {
       const b = bundle();
@@ -370,18 +389,16 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
       emitSelect();
     },
     nudge(deltaDeg) {
-      const dof = activeDof();
+      nudgeVia(deltaDeg, "api");
+    },
+    setOverrides(values) {
       const b = bundle();
-      if (!dof || !b || !group || !editor.enabled || !Number.isFinite(deltaDeg)) return;
-      const cur = currentValue(dof);
-      if (cur === null) return;
-      const r = clampWithCoupling(b, player.frame, overrides, dof, cur + deltaDeg);
-      phaseOfEdits = b.phases.findIndex((p) => player.frame >= p.frames[0] && player.frame <= p.frames[1]);
-      overrides[dof] = r.value;
+      overrides = {};
+      for (const [k, v] of Object.entries(values)) if (Number.isFinite(v)) overrides[k] = v;
+      phaseOfEdits = b && Object.keys(overrides).length ? b.phases.findIndex((p) => player.frame >= p.frames[0] && player.frame <= p.frames[1]) : -1;
       changed();
       applyPreview();
       player.render();
-      opts.onChange({ group, dof, value: r.value, limitedBy: r.limitedBy, overrides: { ...overrides } });
     },
     get overrides() {
       return overrides;
@@ -484,7 +501,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
       const a = screenAngle(ev, drag.cx, drag.cy);
       const delta = valueFromDrag(jointOf(b, dof), drag.a, a, drag.facing, opts.sensitivity());
       drag.a = a;
-      if (delta !== 0) editor.nudge(delta);
+      if (delta !== 0) nudgeVia(delta, "drag");
       return;
     }
     if (ev.buttons) return;
@@ -505,6 +522,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
       // the pointer was already released
     }
     drag = null;
+    opts.onDragEnd?.();
   }
 
   function onKey(ev: KeyboardEvent): void {
@@ -517,7 +535,7 @@ export function attachJointEditor(player: Player, opts: JointEditorOptions): Joi
       editor.nextDof();
     } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
       ev.preventDefault();
-      editor.nudge((ev.key === "ArrowUp" ? 1 : -1) * opts.sensitivity());
+      nudgeVia((ev.key === "ArrowUp" ? 1 : -1) * opts.sensitivity(), "key");
     }
   }
 
