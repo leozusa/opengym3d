@@ -24,6 +24,7 @@ from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import geometry, settings
 from titere_motion.solver.problem import Problem, Target
+from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
 
 SIDES = ("L", "R")
@@ -531,18 +532,69 @@ def frame_active(problem: Problem, i: int) -> frozenset:
     return frozenset(c.key for c in problem.contacts if problem.contact_active(c, i))
 
 
+def blend_points(problem: Problem) -> set:
+    """Keyposes solved from the time blend of their neighbours in the phase sequence: an edit point the
+    studio added (marked ``interpolate``, kept after joints are rotated there) or any keypose with no
+    targets. Never the first keypose of the rep."""
+    order = problem.timing.keypose_order()
+    return {kp for kp in order[1:] if kp in problem.interpolate or not problem.keyposes.get(kp)}
+
+
+def blend_neighbours(timing, blend: set) -> dict:
+    """kp -> (prev, nxt, alpha) for every keypose of ``blend`` reached by a 'to' phase: prev is the
+    keypose the rep leaves before that phase, nxt the one it reaches after it (other blended points
+    skipped, around the loop). alpha is where the point lies between them in time: the time fraction
+    between the frame the rep leaves prev and the frame it reaches nxt, through the phases' ease when
+    every phase between them has the same one (a phase the studio split keeps its ease on both sides,
+    so the point sits where the unsplit phase was at that time). The first keypose is never blended."""
+    spans = timing.spans
+    if not spans:
+        return {}
+    blend = set(blend) - {spans[0].keypose}
+    m, period = len(spans), timing.n - 1
+    out = {}
+    for j, sp in enumerate(spans):
+        if sp.name != "to" or sp.keypose not in blend or sp.keypose in out:
+            continue
+        chain = [sp]
+        k, shift = j - 1, 0
+        while True:
+            if k < 0:
+                k, shift = k + m, shift - period
+            if spans[k].keypose not in blend:
+                prev, t_prev = spans[k].keypose, spans[k].end + shift
+                break
+            chain.append(spans[k])
+            k -= 1
+        k, shift = j + 1, 0
+        while True:
+            if k >= m:
+                k, shift = k - m, shift + period
+            s = spans[k]
+            chain.append(s)
+            if s.keypose not in blend:
+                nxt, t_nxt = s.keypose, (s.start if s.name == "hold" else s.end) + shift
+                break
+            k += 1
+        frac = (sp.end - t_prev) / max(t_nxt - t_prev, 1)
+        eases = {(c.name, c.ease) for c in chain}
+        out[sp.keypose] = (prev, nxt, timing_ease(chain[0].ease, frac) if len(eases) == 1 and chain[0].name == "to"
+                           else frac)
+    return out
+
+
 def solve_keyposes(solver: Solver) -> dict:
     """Every keypose (kp -> qpos), in order of first appearance: the first from the posture seed,
-    the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed)."""
+    the next ones from the keypose before them (a floor pull from its own seed, _hinge_seed). The
+    blended points (blend_points) are solved last, each from the time blend of its neighbours in the
+    phase sequence with its own targets (hard) and, on a bench J, the bar on the J."""
     problem = solver.p
     order = problem.timing.keypose_order()
-    # an edit point with no targets (added in the studio, nothing rotated there yet) is solved last,
-    # from the blend of the nearest keyposes that have targets
-    free = {kp for k, kp in enumerate(order) if 0 < k < len(order) - 1 and not problem.keyposes.get(kp)}
+    neighbours = blend_neighbours(problem.timing, blend_points(problem))
     Q = {}
     q = seed(solver)
     for k, kp in enumerate(order):
-        if kp in free:
+        if kp in neighbours:
             continue
         solver.set_active(keypose_active(problem, kp))
         targets = problem.keyposes.get(kp, {})
@@ -568,16 +620,13 @@ def solve_keyposes(solver: Solver) -> dict:
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
     for kp in order:
-        if kp not in free:
+        if kp not in neighbours:
             continue
-        k = order.index(kp)
-        prev = next(x for x in reversed(order[:k]) if x not in free)
-        nxt = next(x for x in order[k + 1:] if x not in free)
-        reach = {x: _reach_frame(problem.timing, x) for x in (prev, kp, nxt)}
-        alpha = (reach[kp] - reach[prev]) / max(reach[nxt] - reach[prev], 1)
+        prev, nxt, alpha = neighbours[kp]
         q = (1.0 - alpha) * Q[prev] + alpha * Q[nxt]
         q[3:7] /= np.linalg.norm(q[3:7])
-        rows = _free_bar_rows(solver, Q, kp)
+        targets = problem.keyposes.get(kp, {})
+        rows = [(n, t, t.v, t.hard) for n, t in targets.items()] + _blend_bar_rows(solver, Q, kp)
         solver.set_active(keypose_active(problem, kp))
         mode = {"kp": kp, "targets": rows, "prior": q.copy(), "prior_weight": settings.PRIOR_WEIGHT}
         q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
@@ -598,33 +647,31 @@ def _bar_ends(solver: Solver, Q: dict):
     return out
 
 
-def _bar_depth(solver: Solver, Q: dict) -> dict:
-    """Progress of the bar along the J (top 0, bottom 1) at every keypose of the bench J: an edit point
-    with no targets sits between the two by time. Empty when the path is not a bench J."""
-    tm = solver.p.timing
-    order = [k for k in tm.keypose_order() if k in Q]
-    if not {"top", "bottom"} <= set(order):
+def _own_bar_target(solver: Solver, kp: str) -> bool:
+    return any(n.startswith(f"prop.{solver.bar}.") for n in solver.p.keyposes.get(kp, {}))
+
+
+def _bar_depth(solver: Solver, keys) -> dict:
+    """Progress of the bar along the J (top 0, bottom 1) at every keypose of the bench J among ``keys``:
+    a blended point between the two (blend_neighbours) sits between them by time, unless it sets the
+    bar itself. Empty when the path is not a bench J."""
+    problem = solver.p
+    keys = set(keys)
+    if not {"top", "bottom"} <= keys:
         return {}
     out = {"top": 0.0, "bottom": 1.0}
-    free = [k for k in order if k not in out]
-    for kp in free:
-        k = order.index(kp)
-        prev = next((x for x in reversed(order[:k]) if x in out and x not in free), None)
-        nxt = next((x for x in order[k + 1:] if x in out and x not in free), None)
-        if prev is None or nxt is None or {prev, nxt} != {"top", "bottom"}:
-            continue
-        r = {x: _reach_frame(tm, x) for x in (prev, kp, nxt)}
-        a = (r[kp] - r[prev]) / max(r[nxt] - r[prev], 1)
-        out[kp] = (1.0 - a) * out[prev] + a * out[nxt]
+    for kp, (prev, nxt, a) in blend_neighbours(problem.timing, blend_points(problem)).items():
+        if kp in keys and kp not in out and {prev, nxt} == {"top", "bottom"} and not _own_bar_target(solver, kp):
+            out[kp] = (1.0 - a) * out[prev] + a * out[nxt]
     return out
 
 
-def _free_bar_rows(solver: Solver, Q: dict, kp: str) -> list:
-    """Hard bar-path rows for a target-free edit point between the top and bottom of a bench J, so it
-    lies on the line the frames around it follow."""
+def _blend_bar_rows(solver: Solver, Q: dict, kp: str) -> list:
+    """Hard bar-path rows for a blended point between the top and bottom of a bench J (and no bar target
+    of its own), so it lies on the line the frames around it follow."""
     ends = _bar_ends(solver, Q)
-    depth = _bar_depth(solver, {**Q, kp: Q["top"]}) if ends else {}
-    if kp not in depth:
+    depth = _bar_depth(solver, {*Q, kp}) if ends else {}
+    if kp not in depth or kp in ("top", "bottom"):
         return []
     ex = (solver.p.bar_path or {}).get("horizontal_exponent")
     rows = []
@@ -634,12 +681,6 @@ def _free_bar_rows(solver: Solver, Q: dict, kp: str) -> list:
         row = f"prop.{solver.bar}.{axis}"
         rows.append((row, Target(row, "m", v=v), v, True))
     return rows
-
-
-def _reach_frame(timing, kp: str) -> int:
-    """Frame where the rep first reaches a keypose."""
-    sp = next(s for s in timing.spans if s.keypose == kp)
-    return sp.start if sp.name == "hold" else sp.end
 
 
 def solve(problem: Problem) -> Solution:

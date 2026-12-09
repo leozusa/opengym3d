@@ -6,8 +6,9 @@ Times are seconds inside the rep (0 .. params.rep_duration); phase durations are
 fractions of the rep, as in the spec.
 
 * ``insert_keypose``: a new edit point strictly inside a 'to' phase splits it in two. It is
-  created with no targets: the solver passes it through the blend of its neighbours until a joint
-  is rotated there (that joint becomes a hard target of the point).
+  created with no targets and marked ``interpolate``: the solver passes it through the time blend
+  of its neighbours in the phase sequence; a joint rotated there becomes a hard target of the point
+  and the rest of the pose keeps the blend.
 * ``remove_keypose``: merges the phases that reach and hold the keypose into the next 'to'
   phase and drops the keypose with its targets (a 'set' of null on /keyposes/<name>).
 * ``retime``: moves the boundary between two neighbouring phases.
@@ -79,7 +80,7 @@ def insert_keypose(spec: dict, frame_t: float, name: str) -> list[dict]:
         {"to": name, "dur": first, **ease}, {"to": ph["to"], "dur": second, **ease}] + copy.deepcopy(phases[i + 1:])
     return [
         {"op": "set", "path": "/keyposes/" + pointer.escape(name),
-         "value": {"targets": {}}},
+         "value": {"targets": {}, "interpolate": True}},
         {"op": "set", "path": "/phases", "value": new_phases},
     ]
 

@@ -144,6 +144,9 @@ class Problem:
     descriptive_params: list = dataclasses.field(default_factory=list)
     params: dict = dataclasses.field(default_factory=dict)
     motion_key: str = ""
+    # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
+    # their neighbours in the phase sequence, their own targets as hard rows on top
+    interpolate: frozenset = frozenset()
 
     def contact_active(self, c: ContactSpec, i: int) -> bool:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
@@ -398,7 +401,9 @@ def build(resolved, profile: str) -> Problem:
                    bar_path=bp, balance=doc.get("balance"),
                    residuals=dict(doc.get("residuals", {})), unused_params=unused,
                    descriptive_params=sorted(descriptive), params=dict(params),
-                   motion_key=resolved.motion_key(profile))
+                   motion_key=resolved.motion_key(profile),
+                   interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
+                                         if pose.get("interpolate")))
 
 
 def is_descriptive(value) -> bool:

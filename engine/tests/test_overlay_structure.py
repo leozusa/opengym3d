@@ -93,7 +93,7 @@ def test_insert_inside_a_to_phase_splits_durations_exactly(make_root):
     kp = next(o for o in ops if o["path"] == "/keyposes/mid")
     assert kp["op"] == "set"
     # a new edit point carries no targets: only joints rotated there later become targets
-    assert kp["value"] == {"targets": {}}
+    assert kp["value"] == {"targets": {}, "interpolate": True}
     assert all(o["op"] == "set" for o in ops)
 
 
@@ -296,7 +296,7 @@ def test_insert_never_copies_a_neighbours_targets():
     t = next(lo + (hi - lo) / 2 for (lo, hi), p in zip(edit_ops._bounds(doc), doc["phases"]) if "to" in p)
     ops = edit_ops.insert_keypose(doc, t, "mid")
     kp = next(o for o in ops if o["path"] == "/keyposes/mid")
-    assert kp["value"] == {"targets": {}}
+    assert kp["value"] == {"targets": {}, "interpolate": True}
     new = edit_ops.apply_to_doc(doc, ops)
     assert semantic.check(new).errors == []
 
@@ -335,3 +335,27 @@ def test_an_older_keypose_removal_has_the_later_phases_write_as_dependent(make_r
     raw = [op(path=o["path"], value=o["value"], cid="R", source="web_editor", ts="2026-12-07T10:00:00Z") for o in rm] + \
           [op(path=o["path"], value=o["value"], cid="T", source="web_editor", ts="2026-12-07T11:00:00Z") for o in rt]
     assert edit_ops.dependent_cids(overlay_ops(make_root, raw), ["R"]) == ["T"]
+
+
+def test_an_edited_added_point_is_removed_or_reverted_with_its_marker(make_root):
+    doc = base_doc(make_root)
+    ins = [op(path=o["path"], value=o["value"], cid="k1", source="web_editor", ts="2026-12-07T10:00:00Z")
+           for o in edit_ops.insert_keypose(doc, 1.0, "mid")]
+    ring = op(path="/keyposes/mid/targets/knee_flex/by_profile/male", value={"v": 30, "unit": "deg"},
+              cid="t1", source="web_editor", ts="2026-12-07T11:00:00Z")
+    r = resolved(make_root, ins + [ring])
+    assert r.doc["keyposes"]["mid"]["interpolate"] is True
+    assert set(r.doc["keyposes"]["mid"]["targets"]) == {"knee_flex"}
+    assert semantic.check(r.doc).errors == []
+    # removing it drops the marker and the target with the point, and restores the phases
+    rm = [op(path=o["path"], value=o["value"], cid="rm", source="web_editor", ts="2026-12-07T12:00:00Z")
+          for o in edit_ops.remove_keypose(r.doc, "mid", confirm=False, provenance=dict(r.provenance))]
+    gone = resolved(make_root, ins + [ring] + rm).doc
+    assert "mid" not in gone["keyposes"]
+    assert [(list(p)[0], p["dur"]) for p in gone["phases"]] == \
+        [(list(p)[0], pytest.approx(p["dur"])) for p in doc["phases"]]
+    # reverting the insert needs the target edit reverted too, and gives back the spec
+    raw = ins + [ring]
+    assert edit_ops.dependent_cids(overlay_ops(make_root, raw), ["k1"]) == ["t1"]
+    back = resolved(make_root, raw + [revert(["k1", "t1"], ts="2026-12-07T12:00:00Z")]).doc
+    assert back["keyposes"] == doc["keyposes"] and back["phases"] == doc["phases"]
