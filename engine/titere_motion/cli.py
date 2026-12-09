@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene|edit ..."""
 
 import argparse
 import json
@@ -127,6 +127,11 @@ def cmd_scene(args) -> int:
     return 0
 
 
+def cmd_edit(args) -> int:
+    from titere_motion import edit_cli
+    return edit_cli.run(args.specs_dir, sys.stdin.read(), sys.stdout)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="titere_motion", description="titere.motion/1 specs")
     ap.add_argument("--version", action="version", version=__version__)
@@ -179,6 +184,10 @@ def main(argv=None) -> int:
                     help="a keypose an overlay added (repeatable): marked added and freely removable")
     sc.add_argument("--out", required=True, help="scene bundle (JSON) to write")
     sc.set_defaults(func=cmd_scene)
+    ed = sub.add_parser("edit", help="build structural overlay ops from a JSON request on stdin "
+                                     "(actions: add, remove, retime, dependents); prints a JSON answer")
+    ed.add_argument("--specs-dir", help=f"private spec root (default: ${paths.ENV}, then engine/private)")
+    ed.set_defaults(func=cmd_edit)
     args = ap.parse_args(argv)
     try:
         return args.func(args)
