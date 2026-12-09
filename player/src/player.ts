@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
 import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
+import { poseFrame } from "./kinematics.ts";
 import type { Geom, SceneBundle } from "./scene.ts";
 
 export class PlayerUnavailableError extends Error {
@@ -37,6 +38,15 @@ export type Player = {
   setMuscles(on: boolean): void;
   refreshTokens(): void;
   resize(): void;
+  /**
+   * Draw the current frame with some degrees of freedom replaced (degrees of the measure per DOF
+   * name, clamped to the range; the support contact keeps its place): an approximate pose in
+   * violet dashed outline. null returns to the exact frame. Throws on an unknown DOF and then
+   * leaves the previous state.
+   */
+  setPreview(overrides: Record<string, number> | null): void;
+  /** True while an approximate pose is drawn. */
+  readonly preview: boolean;
   /** Redraw the current frame (camera moved). */
   render(): void;
   /** Called after every draw, e.g. to sync overlays with the camera. */
@@ -131,6 +141,8 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   let hl: Highlight = null;
   let muscles = false;
   let disposed = false;
+  let overrides: Record<string, number> | null = null;
+  let outlines: THREE.LineSegments[] = [];
   const listeners = new Set<(i: number) => void>();
   const drawListeners = new Set<() => void>();
   const loadListeners = new Set<() => void>();
@@ -188,7 +200,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     for (const mesh of meshes) {
       const g = mesh.userData.geom as Geom;
       if (g.kind === "plane") continue;
-      let m = g.role === "body" ? mats.clay : mats.prop;
+      let m = g.role === "body" ? (overrides ? mats.preview : mats.clay) : mats.prop;
       if (muscleSet?.has(g.segment)) m = mats.muscle;
       if (hlSet?.has(g.segment)) m = hl!.status === "FAIL" ? mats.fail : mats.warn;
       mesh.material = m;
@@ -223,18 +235,49 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   }
 
   function clearMeshes(): void {
+    clearOutlines();
     for (const m of meshes) scene.remove(m);
     for (const g of geometries) g.dispose();
     meshes = [];
     geometries = [];
   }
 
+  function clearOutlines(): void {
+    for (const l of outlines) {
+      l.parent?.remove(l);
+      l.geometry.dispose();
+    }
+    outlines = [];
+  }
+
+  function addOutlines(): void {
+    for (const mesh of meshes) {
+      const g = mesh.userData.geom as Geom;
+      if (g.kind === "plane" || g.role !== "body") continue;
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 15), mats.previewLine);
+      line.computeLineDistances();
+      line.name = "preview-outline";
+      mesh.add(line);
+      outlines.push(line);
+    }
+  }
+
   function pose(i: number): void {
     if (!bundle) return;
-    const { pos, quat } = bundle.frames;
+    let pos: number[][] = bundle.frames.pos[i];
+    let quat: number[][] = bundle.frames.quat[i];
+    if (overrides) {
+      try {
+        const p = poseFrame(bundle, i, overrides);
+        pos = p.geomPos;
+        quat = p.geomQuat;
+      } catch {
+        // an angle the motion does not record on this frame: show the exact frame
+      }
+    }
     for (let k = 0; k < meshes.length; k++) {
-      const [x, y, z] = toThreeAxes(pos[i][k]);
-      const [qx, qy, qz, qw] = quatToThree(quat[i][k]);
+      const [x, y, z] = toThreeAxes(pos[k]);
+      const [qx, qy, qz, qw] = quatToThree(quat[k]);
       meshes[k].position.set(x, y, z);
       meshes[k].quaternion.set(qx, qy, qz, qw);
     }
@@ -264,6 +307,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     load(s) {
       clearMeshes();
       bundle = s;
+      overrides = null;
       s.geoms.forEach((g) => {
         const geo = geometryFor(g);
         geometries.push(geo);
@@ -289,6 +333,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       cancelAnimationFrame(raf);
       clearMeshes();
       bundle = null;
+      overrides = null;
       hl = null;
       frame = 0;
       draw();
@@ -337,6 +382,20 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       tokens = readTokens(canvas, theme);
       updateMaterials(mats, tokens);
       draw();
+    },
+    setPreview(next) {
+      if (!bundle) return;
+      if (next !== null) poseFrame(bundle, frame, next); // validates before anything changes
+      const was = overrides !== null;
+      overrides = next === null ? null : { ...next };
+      if (overrides && !was) addOutlines();
+      if (!overrides && was) clearOutlines();
+      applyMaterials();
+      pose(frame);
+      draw();
+    },
+    get preview() {
+      return overrides !== null;
     },
     resize,
     render: draw,

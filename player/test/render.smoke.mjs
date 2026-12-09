@@ -138,6 +138,40 @@ try {
   }, scene);
   assert.ok(cleared.before > 0 && cleared.after === 0 && cleared.bounds === null, `clear() removes the meshes ${JSON.stringify(cleared)}`);
 
+  const prev = await page.evaluate(async (json) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    player.load(parseScene(json));
+    player.setFrame(60);
+    const tibia = () => { let m; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.segment === "tibia.L") m = o; }); return m; };
+    const snap = () => { const m = tibia(); return { p: m.position.toArray(), q: m.quaternion.toArray(), mat: m.material.uuid, kids: m.children.length, dashed: m.children.some((c) => c.material?.isLineDashedMaterial) }; };
+    const exact = snap();
+    const flagBefore = player.preview;
+    player.setPreview({ "knee_flex.L": 80 });
+    const approx = snap();
+    const flagOn = player.preview;
+    const color = tibia().material.color.getHex();
+    let threw = "";
+    try { player.setPreview({ nope: 1 }); } catch (e) { threw = String(e.message); }
+    const stillOn = player.preview;
+    player.setFrame(61);
+    const moved = snap();
+    player.setFrame(60);
+    player.setPreview(null);
+    const back = snap();
+    return { exact, approx, flagBefore, flagOn, color, threw, stillOn, moved, back, flagOff: player.preview };
+  }, scene);
+  assert.equal(prev.flagBefore, false);
+  assert.ok(prev.flagOn && prev.stillOn, "preview flag");
+  assert.notDeepEqual(prev.approx.p, prev.exact.p, "knee override moves the tibia");
+  assert.notEqual(prev.approx.mat, prev.exact.mat, "preview material differs");
+  assert.ok(prev.approx.dashed && prev.exact.kids === 0, "dashed outline only in preview");
+  assert.match(prev.threw, /nope/);
+  assert.notDeepEqual(prev.moved.p, prev.approx.p, "preview follows the frame");
+  assert.deepEqual(prev.back, prev.exact, "setPreview(null) restores the exact frame");
+  assert.equal(prev.flagOff, false);
+  console.log("preview smoke OK");
+
   assert.deepEqual(errors, [], "page errors");
   assert.equal(res.n, res.geoms, "one mesh per geom");
   assert.ok(res.frac > 0.02, `non-background pixels ${res.frac}`);

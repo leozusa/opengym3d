@@ -26,7 +26,7 @@ test("parseScene rejects another format and non-objects", () => {
 });
 
 test("parseScene rejects missing or mistyped keys", () => {
-  for (const k of ["slug", "profile", "motion_key", "fps", "stature_m", "geoms", "frames", "phases", "contacts", "series", "corridors", "issues", "muscles"]) {
+  for (const k of ["slug", "profile", "motion_key", "fps", "stature_m", "geoms", "frames", "phases", "contacts", "series", "corridors", "issues", "muscles", "skeleton"]) {
     const o = { ...fixture }; delete o[k];
     assert.throws(() => parseScene(o), new RegExp(k), k);
   }
@@ -49,4 +49,17 @@ test("parseScene checks series length and values", () => {
   const series = structuredClone(fixture.series); const k = Object.keys(series)[0];
   series[k].values = series[k].values.slice(1);
   assert.throws(() => parseScene(bad({ series })), new RegExp(`series.${k}`));
+});
+
+test("parseScene checks the skeleton and the hinge tables", () => {
+  const sk = structuredClone(fixture.skeleton); sk.bodies[1].parent = "nowhere";
+  assert.throws(() => parseScene(bad({ skeleton: sk })), /skeleton\.bodies\[1\]\.parent/);
+  const sk2 = structuredClone(fixture.skeleton); sk2.joints[0].sign = 2;
+  assert.throws(() => parseScene(bad({ skeleton: sk2 })), /skeleton\.joints\[0\]\.sign/);
+  const sk3 = structuredClone(fixture.skeleton); delete sk3.patches;
+  assert.throws(() => parseScene(bad({ skeleton: sk3 })), /skeleton\.patches/);
+  const joints = structuredClone(fixture.frames.joints); joints[4].pop();
+  assert.throws(() => parseScene(bad({ frames: { ...fixture.frames, joints } })), /frames\.joints\[4\]/);
+  const { root: _r, ...noRoot } = fixture.frames;
+  assert.throws(() => parseScene(bad({ frames: noRoot })), /frames\.root/);
 });
