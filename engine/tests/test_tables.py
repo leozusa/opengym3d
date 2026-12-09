@@ -100,7 +100,9 @@ def test_versions_are_part_of_the_compiler_identity():
 
 # --- every degree measure is bounded ------------------------------------------------------
 
-DEG_MEASURES = sorted(m for m, d in skeleton.MEASURES.items() if d["unit"] == "deg")
+# the opt-in measures are bounded by the model's end stops instead (tests/test_scene_skeleton.py)
+DEG_MEASURES = sorted(m for m, d in skeleton.MEASURES.items()
+                      if d["unit"] == "deg" and m not in skeleton.OPT_IN_MEASURES)
 
 
 @pytest.mark.parametrize("measure", DEG_MEASURES)

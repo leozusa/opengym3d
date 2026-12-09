@@ -124,6 +124,8 @@ class Solver:
         self.nv = self.kin.nv
         m = self.model.mj
         self.H = self.model.profile.stature_m
+        # opt-in measures (skeleton.OPT_IN_MEASURES) the keypose targets name; measured and bounded
+        self.extra_measures = skeleton.targeted_opt_in(problem.keyposes)
         self.anchors: dict = {}
         self._sel: dict = {}
         # proxies
@@ -259,15 +261,17 @@ class Solver:
         """(measure name, lo, hi, palm side or None) of every degree measure the ROM gate bounds."""
         out = []
         for base, spec in skeleton.MEASURES.items():
-            if spec["unit"] != "deg":
+            if spec["unit"] != "deg" or (base in skeleton.OPT_IN_MEASURES and base not in self.extra_measures):
                 continue
-            names = [base] if base in ("trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl") \
+            names = [base] if base in skeleton.UNSIDED_MEASURES \
                 else [f"{base}.{s}" for s in SIDES]
             for nm in names:
                 side = nm.split(".")[1] if "." in nm else None
                 cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and self.palm_on_support[side] \
                     else None
                 lim = tables.limit(base, cond)
+                if lim is None:
+                    lim = tables.own_range(base)
                 if lim is None:
                     hit = tables.orientation_range(base, self.p.posture)
                     if hit is None:
@@ -386,7 +390,8 @@ class Solver:
         # the shoulder plane is bounded from half the elevation at which the ROM gate starts
         # judging it, so an arm rising through that elevation is already inside its range
         return measures_mod.compute(self.model, b.xpos, b.xmat, b.joints, surf,
-                                    plane_min_elevation_deg=0.5 * th("rom", "shoulder_plane_min_elevation_deg"))
+                                    plane_min_elevation_deg=0.5 * th("rom", "shoulder_plane_min_elevation_deg"),
+                                    extra=self.extra_measures)
 
     # ------------------------------------------------------------ rows
 

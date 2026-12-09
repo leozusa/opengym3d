@@ -273,7 +273,8 @@ class Context:
     def _compute_measures(self) -> dict:
         joints = {k: self.joint_deg(k) for k in self.motion.joints}
         return measures.compute(self.model, self.xpos, self.xmat, joints, self.support_surface_z(),
-                                plane_min_elevation_deg=_plane_min())
+                                plane_min_elevation_deg=_plane_min(),
+                                extra=skeleton.targeted_opt_in(self.motion.targets))
 
 
 def measure_base(name: str) -> str:

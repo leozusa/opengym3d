@@ -77,11 +77,142 @@ def _geom_list(model: Model) -> list:
     return out
 
 
+# The joints the Estudio lets a physiotherapist turn, in the order a repeated click cycles them:
+# (group, [(control name, plane)]). A control is a hinge of the model (measure = sign * hinge angle) or,
+# for the shoulder, a humerothoracic angle with no single hinge behind it (a virtual joint).
+SAG, FRO, TRA = "sag", "fro", "tra"
+EDIT_CYCLE = (
+    ("hip", (("hip_flex", SAG), ("hip_add", FRO), ("hip_rot", TRA)), True),
+    ("knee", (("knee_flex", SAG),), True),
+    ("ankle", (("ankle_dorsi", SAG), ("subtalar_inv", FRO)), True),
+    ("lumbar", (("lumbar_flex", SAG), ("lumbar_lat_bend", FRO), ("lumbar_axial_rot", TRA)), False),
+    ("shoulder", (("shoulder_flex", SAG), ("shoulder_abd", FRO), ("shoulder_rot", TRA)), True),
+    ("elbow", (("elbow_flex", SAG), ("forearm_pro", TRA)), True),
+)
+# hinge -> (measure, sign): the measure is sign * the hinge angle; hinges not listed carry no measure of their own
+HINGE_MEASURE = {
+    "lumbar_flex": ("lumbar_flex", 1), "cervical_flex": ("cervical_flex", 1),
+    "scap_abduction": ("scap_retract", -1), "scap_elevation": ("scap_elev", 1),
+    "elbow_flex": ("elbow_flex", 1), "forearm_pro": ("forearm_pro", 1),
+    "wrist_flex": ("wrist_flex", 1), "wrist_dev": ("wrist_ulnar_dev", 1),
+    "hip_flex": ("hip_flex", 1), "hip_add": ("hip_abd", -1), "hip_rot": ("hip_rot", 1),
+    "knee_flex": ("knee_flex", 1), "ankle_dorsi": ("ankle_dorsi", 1), "subtalar_inv": ("subtalar_inv", 1),
+    "mtp_ext": ("mtp_ext", 1), "lumbar_lat_bend": ("lumbar_lat_bend", 1),
+    "lumbar_axial_rot": ("lumbar_axial_rot", 1),
+}
+# the shoulder's controls, as rotations of the humerus in the thorax frame (left axes; the right
+# side reflects through the sagittal plane: (x, y, z) -> (x, -y, -z)): flexion about -x, abduction
+# about -y, external rotation about +z
+SHOULDER_AXES = {"shoulder_flex": (-1.0, 0.0, 0.0), "shoulder_abd": (0.0, -1.0, 0.0), "shoulder_rot": (0.0, 0.0, 1.0)}
+# measures that are the negation of an editable one: their technique windows are mirrored onto it
+NEGATED = {"hip_ext": "hip_flex", "shoulder_ext": "shoulder_flex", "wrist_ext": "wrist_flex"}
+PLANE_OF = {name: plane for _g, controls, _s in EDIT_CYCLE for name, plane in controls}
+
+
+def editable_groups(joints: list) -> dict:
+    """{group: [control names in cycle order]} of the joints list: a control with no measure or no
+    range is left out, and so is a group left with none."""
+    by_name = {j["dof"]: j for j in joints}
+    out = {}
+    for group, controls, sided in EDIT_CYCLE:
+        for side in (("L", "R") if sided else (None,)):
+            names = []
+            for base, _plane in controls:
+                name = f"{base}.{side}" if side else base
+                j = by_name.get(name)
+                if j and j.get("measure") and j.get("range"):
+                    names.append(name)
+            if names:
+                out[f"{group}.{side}" if side else group] = names
+    return out
+
+
+def _round(v, decimals):
+    return [float(x) for x in _clean(v, decimals)]
+
+
+def _joint_entry(name, body, pos, axis, rng, measure, sign):
+    base = name.rsplit(".", 1)[0] if name[-2:] in (".L", ".R") else name
+    return {"dof": name, "body": body, "pos": _round(pos, POS_DECIMALS), "axis": _round(axis, 6),
+            "range": None if rng is None else [float(rng[0]), float(rng[1])],
+            "measure": measure, "sign": sign, "plane": PLANE_OF.get(base)}
+
+
+def _skeleton_joints(model: Model) -> list:
+    m = model.mj
+    out = []
+    for name in model.dof_names:
+        j = m.joint(name).id
+        base = name.rsplit(".", 1)[0] if name[-2:] in (".L", ".R") else name
+        side = name[-1] if name[-2:] in (".L", ".R") else None
+        meas, sign = HINGE_MEASURE.get(base, (None, 1))
+        measure = None if meas is None else (f"{meas}.{side}" if side and meas not in skeleton.UNSIDED_MEASURES
+                                             else meas)
+        out.append(_joint_entry(name, m.body(int(m.jnt_bodyid[j])).name, m.jnt_pos[j], m.jnt_axis[j],
+                                model.range_deg[name], measure, sign))
+    # the shoulder's humerothoracic controls: virtual joints, turned in the thorax frame
+    for side in ("L", "R"):
+        for base, ax in SHOULDER_AXES.items():
+            lim = tables.limit(base)
+            axis = np.asarray(ax) if side == "L" else np.array([ax[0], -ax[1], -ax[2]])
+            e = _joint_entry(f"{base}.{side}", f"humerus.{side}", np.zeros(3), axis,
+                             None if lim is None else (lim["min"], lim["max"]), f"{base}.{side}", 1)
+            e["virtual"] = True
+            e["frame"] = "thorax"
+            out.append(e)
+    return out
+
+
+def _windows(motion: CompiledMotion) -> dict:
+    """{keypose: {measure: [lo, hi]}}: the technique windows of the motion's families, nearest first."""
+    tw = tables.load("technique_windows")["windows"]
+    out = {}
+    for ph in motion.phases:
+        kp = ph.keypose
+        if kp in out:
+            continue
+        names = sorted({m for fam in motion.families for m in tw.get(fam, {}).get(kp, {})})
+        wins = {}
+        for m in names:
+            _fam, w = tables.window(motion.families, kp, m)
+            wins[m] = [w["min"], w["max"]]
+        for neg, pos_ in NEGATED.items():
+            if neg in wins and pos_ not in wins:
+                wins[pos_] = [-wins[neg][1], -wins[neg][0]]
+        out[kp] = dict(sorted(wins.items()))
+    return out
+
+
+def _skeleton(ctx: Context) -> dict:
+    """The kinematic skeleton a viewer needs to pose the body from hinge angles: bodies (parents
+    first, each placed in its parent's frame at rest), hinges in the order MuJoCo applies them on a
+    body (axis in the body's frame after the earlier hinges, pivot ``pos`` in the same frame), the
+    body proxies' pose in their body, the editable controls with their ranges and technique windows."""
+    model = ctx.model
+    m = model.mj
+    bodies = []
+    for name, b in model.segments.items():
+        parent = int(m.body_parentid[b])
+        bodies.append({"name": name, "parent": None if parent == 0 else m.body(parent).name,
+                       "pos": _round(m.body_pos[b], POS_DECIMALS), "quat": _round(m.body_quat[b], QUAT_DECIMALS)})
+    geoms = [{"id": g, "body": seg, "pos": _round(m.geom_pos[g], POS_DECIMALS),
+              "quat": _round(m.geom_quat[g], QUAT_DECIMALS)} for g, seg in model.body_geoms]
+    joints = _skeleton_joints(model)
+    return {"bodies": bodies, "geoms": geoms, "joints": joints, "editable": editable_groups(joints),
+            "windows": _windows(ctx.motion)}
+
+
 def _quat(xmat) -> np.ndarray:
     q = np.zeros(4)
     mujoco.mju_mat2Quat(q, np.asarray(xmat, float))
     q /= np.linalg.norm(q)
     return -q if q[0] < 0 else q          # one of the two equal rotations: w >= 0
+
+
+def _quat_of(q) -> np.ndarray:
+    q = np.asarray(q, float)
+    q = q / np.linalg.norm(q)
+    return -q if q[0] < 0 else q
 
 
 def _val(v, decimals):
@@ -226,6 +357,8 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
         pos.append(_clean(d.geom_xpos[ids], POS_DECIMALS).tolist())
         quat.append([_clean(_quat(d.geom_xmat[g]), QUAT_DECIMALS).tolist() for g in ids])
     doc = motion.to_dict()
+    hinges = ctx.model.dof_names
+    root_q = [_quat_of(q) for q in motion.root_quat]
     return {
         "format": FORMAT,
         "slug": motion.slug,
@@ -235,7 +368,11 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
         "n_frames": motion.n,
         "stature_m": round(float(ctx.H), 5),
         "geoms": geoms,
-        "frames": {"pos": pos, "quat": quat},
+        "frames": {"pos": pos, "quat": quat,
+                   "joints": [[_val(motion.joints[n][i], SERIES_DECIMALS) for n in hinges] for i in range(motion.n)],
+                   "root": {"pos": [_clean(p, POS_DECIMALS).tolist() for p in motion.root_pos],
+                            "quat": [_clean(q, QUAT_DECIMALS).tolist() for q in root_q]}},
+        "skeleton": _skeleton(ctx),
         "phases": doc["phases"],
         "contacts": doc["contacts"],
         "series": _series(ctx),
