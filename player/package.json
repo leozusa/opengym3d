@@ -1,0 +1,18 @@
+{
+  "name": "@titere/player",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Shared three.js player for compiled exercise motions",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "peerDependencies": {
+    "three": "0.170.0"
+  }
+}

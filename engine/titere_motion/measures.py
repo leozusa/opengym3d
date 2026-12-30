@@ -102,10 +102,12 @@ def dumbbell_offsets(model, xpos, centre, side: str) -> dict:
             "half_width": lat * (centre[:, 0] - mid[:, 0])}
 
 
-def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_min_elevation_deg=20.0) -> dict:
+def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_min_elevation_deg=20.0,
+            extra=()) -> dict:
     """measure name (with .L/.R for sided ones) -> (B,) values, degrees or H.
 
-    ``names``: only these measures (all when None)."""
+    ``names``: only these measures (all when None). ``extra``: the opt-in measures
+    (skeleton.OPT_IN_MEASURES) to compute besides the default ones."""
     B = xpos.shape[0]
     seg = model.segments
     H = model.profile.stature_m
@@ -129,6 +131,9 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
         out["lumbar_flex"] = J("lumbar_flex")
     if want("cervical_flex"):
         out["cervical_flex"] = J("cervical_flex")
+    for m in ("lumbar_lat_bend", "lumbar_axial_rot"):
+        if m in extra and want(m):
+            out[m] = J(m)
     if want("body_incl"):
         ankle_mid = 0.5 * (pos("talus.L") + pos("talus.R"))
         sh_mid = 0.5 * (pos("humerus.L") + pos("humerus.R"))
@@ -168,6 +173,9 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
                           (f"forearm_incl.{s}", lambda: _from_up(pos(f"hand.{s}") - pos(f"ulna.{s}")))):
             if want(name):
                 out[name] = val()
+        for m in ("hip_rot", "subtalar_inv"):
+            if m in extra and want(f"{m}.{s}"):
+                out[f"{m}.{s}"] = J(f"{m}.{s}")
         if want(f"knee_valgus.{s}"):
             # frontal-plane projection angle (hip-knee-ankle) in the frontal plane of the pelvis
             # (its medio-lateral axis and the vertical). Undefined (NaN, not judged) when the

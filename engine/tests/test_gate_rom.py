@@ -18,7 +18,7 @@ def run(mo):
 def test_every_degree_measure_is_judged():
     g = run(hb.standing("male"))
     judged = {k.split(".", 1)[1].split(".")[0] for k in g["checks"] if k.startswith("anatomical.")}
-    deg = {m for m, d in skeleton.MEASURES.items() if d["unit"] == "deg"}
+    deg = {m for m, d in skeleton.MEASURES.items() if d["unit"] == "deg" and m not in skeleton.OPT_IN_MEASURES}
     assert judged == deg
 
 

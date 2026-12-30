@@ -111,6 +111,16 @@ def limit(measure: str, condition: str | None = None):
     return t["limits"].get(measure)
 
 
+def own_range(measure: str):
+    """The model's end stop (model_geometry joint_ranges) of an opt-in measure (skeleton.OPT_IN_MEASURES),
+    the range the ROM gate and the spec checks use for it; None for any other measure."""
+    from titere_motion import skeleton
+    if measure not in skeleton.OPT_IN_MEASURES:
+        return None
+    jr = load("model_geometry")["joint_ranges"].get(measure)
+    return None if jr is None or "min" not in jr else {"min": jr["min"], "max": jr["max"]}
+
+
 def orientation_range(measure: str, posture: str | None = None):
     """(label, range) of a segment-orientation sanity range: the posture's, else 'any'."""
     o = load("anatomical_limits").get("orientation", {}).get("measures", {}).get(measure)
@@ -134,6 +144,11 @@ def rom_violation(measure: str, value: float, posture: str | None = None,
         if lim["min"] - tol <= value <= lim["max"] + tol:
             return None
         return f"is outside the anatomical limit [{lim['min']}, {lim['max']}] deg"
+    own = own_range(measure)
+    if own is not None:
+        if own["min"] - tol <= value <= own["max"] + tol:
+            return None
+        return f"is outside the anatomical limit [{own['min']}, {own['max']}] deg"
     hit = orientation_range(measure, posture)
     if hit is None:
         return "has no anatomical limit or sanity range"
