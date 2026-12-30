@@ -46,6 +46,15 @@ def test_added_keyposes_from_provenance():
     assert added_keyposes(prov) == {"mid"}
 
 
+def test_added_keyposes_matches_only_the_exact_pointer():
+    prov = {"/keyposes/bottom/targets/knee_flex/by_profile/male": {"layer": "overlay"},
+            "/keyposes/bottom/targets": {"layer": "overlay"},
+            "/keyposes/edit_1": {"layer": "overlay"},
+            "/keyposes/edit_2": {"layer": "template"},
+            "/keyposes": {"layer": "overlay"}}
+    assert added_keyposes(prov) == {"edit_1"}
+
+
 def test_deterministic_and_schema_valid(motions):
     sc = export_scene(motions["male"])
     assert dumps_scene(sc) == dumps_scene(export_scene(motions["male"]))

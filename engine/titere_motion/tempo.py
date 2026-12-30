@@ -27,7 +27,10 @@ def phase_seconds(doc: dict) -> dict:
     for k, ph in enumerate(phases):
         sec = float(ph["dur"]) * rep
         if kinds[k] in ("eccentric", "concentric"):
-            out[kinds[k]].append(sec)
+            if k and kinds[k - 1] == kinds[k]:      # a movement split by an added point is one movement
+                out[kinds[k]][-1] += sec
+            else:
+                out[kinds[k]].append(sec)
         elif kinds[k] == "hold" and 0 < k < len(phases) - 1 and \
                 {kinds[k - 1], kinds[k + 1]} == {"eccentric", "concentric"}:
             out["pause"].append(sec)

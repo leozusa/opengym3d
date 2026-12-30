@@ -349,12 +349,13 @@ def _muscles(ctx: Context) -> list:
 
 
 def added_keyposes(provenance: dict) -> set:
-    """Names of the keyposes a resolved spec's overlay wrote (edit points the user added), from its
-    provenance map."""
+    """Names of the keyposes a resolved spec's overlay created (edit points the user added), from its
+    provenance map: only the exact pointer ``/keyposes/<name>`` counts, since a deeper pointer such as
+    ``/keyposes/<name>/targets/...`` is an edit of a pose that already existed."""
     out = set()
     for ptr, layer in provenance.items():
         toks = pointer.split(ptr)
-        if len(toks) >= 2 and toks[0] == "keyposes" and layer.get("layer") == "overlay":
+        if len(toks) == 2 and toks[0] == "keyposes" and layer.get("layer") == "overlay":
             out.add(toks[1])
     return out
 
