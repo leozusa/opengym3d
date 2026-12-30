@@ -1,6 +1,7 @@
-"""The calibrated canonical skeleton (TITERE_CALIBRATION=mpfb2@1): it reproduces the measured
-MPFB2 athletes, passes the residual gate, and stays a sound model (mass, stature, flat feet,
-rigid bones, no unexpected overlaps at rest)."""
+"""The calibrated canonical skeleton (TITERE_CALIBRATION=mpfb2@2): anatomical joint centres of the
+measured MPFB2 athletes; against the rig corrected by the set's per-joint offsets it passes the
+residual gate, and it stays a sound model (mass, stature, flat feet, rigid bones, no unexpected
+overlaps at rest beyond the reviewed allow-list)."""
 
 import json
 
@@ -15,7 +16,7 @@ from titere_motion.gates import collision, geometry
 from titere_motion.gates.context import Context
 from titere_motion.model import build_model, profile
 
-SET = "mpfb2@1"
+SET = "mpfb2@2"
 PROFILES = ("male", "female")
 
 
@@ -25,16 +26,25 @@ def calibrated(monkeypatch):
     yield
 
 
+def doc(sex):
+    return fit.load_measurement(fit.CAL_DIR / switch.manifest(SET)["measurements"][sex])
+
+
 def subject(sex):
-    man = switch.manifest(SET)
-    return fit.Subject.from_doc(fit.load_measurement(fit.CAL_DIR / man["measurements"][sex]))
+    """The measured rig as it is."""
+    return fit.Subject.from_doc(doc(sex))
+
+
+def corrected(sex):
+    """The measured rig corrected by the calibrated table's per-joint offsets."""
+    return residual.offset_subject(doc(sex), residual.rig_offsets(sex))
 
 
 @pytest.mark.parametrize("prof", PROFILES)
-def test_every_joint_is_within_the_residual_gate_of_the_mpfb2_rig(prof):
+def test_every_joint_is_within_the_residual_gate_of_the_corrected_mpfb2_rig(prof):
     limit = switch.manifest(SET)["gate"]["joint_residual_max_m"]["value"]
     assert limit == 0.015                                              # design 5.1
-    res = residual.residuals(build_model(prof), subject(prof))
+    res = residual.residuals(build_model(prof), corrected(prof))
     assert set(res) == set(residual.JOINT_ORDER)
     for k, v in res.items():
         assert v["residual_m"] <= limit, (k, v["residual_m"])
@@ -52,8 +62,8 @@ def test_the_default_skeleton_fails_the_same_gate(prof, monkeypatch):
 
 
 @pytest.mark.parametrize("prof", PROFILES)
-def test_segment_lengths_are_the_mpfb2_rig_lengths(prof):
-    for k, v in residual.lengths(build_model(prof), subject(prof)).items():
+def test_segment_lengths_are_the_corrected_rig_lengths(prof):
+    for k, v in residual.lengths(build_model(prof), corrected(prof)).items():
         assert v["ratio"] == pytest.approx(1.0, abs=1e-4), k
 
 
@@ -142,4 +152,4 @@ def test_measurement_files_are_what_the_table_names():
         p = fit.CAL_DIR / e["file"]
         assert hashing.sha256_hex(p.read_bytes()) == e["sha256"]
         doc = json.loads(p.read_text())
-        assert doc["subject"] == sex and doc["format"] == fit.MEASUREMENT_FORMAT
+        assert doc["subject"] == sex and doc["format"] == fit.MEASUREMENT_FORMAT_2

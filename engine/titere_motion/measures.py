@@ -25,17 +25,27 @@ def _sag_incl(v):
     return np.degrees(np.arctan2(-v[:, 1], v[:, 2]))
 
 
-def chest_points(model):
-    """(body id, end a, end b, radius) of the chest proxy, in the thorax body frame."""
-    m = model.mj
-    g = m.geom("thorax:chest").id
+def _capsule_ends(m, g):
+    import mujoco
     half = float(m.geom_size[g][1])
     R = np.zeros(9)
-    import mujoco
     mujoco.mju_quat2Mat(R, m.geom_quat[g])
     ax = R.reshape(3, 3)[:, 2]
     c = m.geom_pos[g]
     return int(m.geom_bodyid[g]), c - half * ax, c + half * ax, float(m.geom_size[g][0])
+
+
+def chest_capsules(model) -> list:
+    """[(body id, end a, end b, radius)] of every thorax proxy, in the thorax body frame: the
+    default model has one ("thorax:chest"); a calibrated model may stack several over the chest."""
+    m = model.mj
+    return [_capsule_ends(m, g) for g in range(m.ngeom) if m.geom(g).name.startswith("thorax:")]
+
+
+def chest_points(model):
+    """(body id, end a, end b, radius) of the first thorax proxy (the chest proxy of the default
+    model), in the thorax body frame."""
+    return chest_capsules(model)[0]
 
 
 def bench_bar(model, xpos, xmat, centre, bar_radius: float) -> dict:
@@ -45,12 +55,16 @@ def bench_bar(model, xpos, xmat, centre, bar_radius: float) -> dict:
     the xiphoid's level (the thorax origin), and ``gap``, its surface's distance to the chest
     proxy's surface (m). ``xpos`` (B, nbody, 3), ``xmat`` (B, nbody, 9), ``centre`` (B, 3)."""
     seg = model.segments
-    body, a, e, r = chest_points(model)
+    caps = chest_capsules(model)
+    body = caps[0][0]
     R = xmat[:, body].reshape(-1, 3, 3)
     local = np.einsum("bji,bj->bi", R, centre - xpos[:, body])
-    ab = e - a
-    u = np.clip((local - a) @ ab / (ab @ ab), 0.0, 1.0)
-    gap = np.linalg.norm(local - (a[None] + u[:, None] * ab[None]), axis=1) - r - bar_radius
+    gap = None
+    for _, a, e, r in caps:
+        ab = e - a
+        u = np.clip((local - a) @ ab / (ab @ ab), 0.0, 1.0)
+        g = np.linalg.norm(local - (a[None] + u[:, None] * ab[None]), axis=1) - r - bar_radius
+        gap = g if gap is None else np.minimum(gap, g)
     sh = 0.5 * (xpos[:, seg["humerus.L"]] + xpos[:, seg["humerus.R"]])
     ax = xmat[:, seg["thorax"]].reshape(-1, 3, 3)[:, :, 2].copy()
     ax[:, 2] = 0.0
@@ -93,12 +107,15 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
     if want("hip_height"):
         out["hip_height"] = 0.5 * (pos("femur.L")[:, 2] + pos("femur.R")[:, 2]) / H
     if want("chest_clearance"):
-        body, a, b, r = chest_points(model)
-        Rt = xmat[:, body].reshape(B, 3, 3)
-        za = (xpos[:, body] + Rt @ a)[:, 2]
-        zb = (xpos[:, body] + Rt @ b)[:, 2]
+        low = None
+        for body, a, b, r in chest_capsules(model):
+            Rt = xmat[:, body].reshape(B, 3, 3)
+            za = (xpos[:, body] + Rt @ a)[:, 2]
+            zb = (xpos[:, body] + Rt @ b)[:, 2]
+            z = np.minimum(za, zb) - r
+            low = z if low is None else np.minimum(low, z)
         s = np.zeros(B) if surface_z is None else np.asarray(surface_z, float)
-        out["chest_clearance"] = (np.minimum(za, zb) - r - s) / H
+        out["chest_clearance"] = (low - s) / H
     pelvis_R = R("pelvis")
     thorax_R = R("thorax")
     for s in SIDES:

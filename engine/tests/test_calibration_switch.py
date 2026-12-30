@@ -7,7 +7,7 @@ from titere_motion import hashing, tables
 from titere_motion.calibration import switch
 from titere_motion.model import anthropometry, build_model, profile
 
-SET = "mpfb2@1"
+SET = "mpfb2@2"
 
 
 @pytest.fixture
@@ -55,8 +55,11 @@ def test_switch_redirects_the_anthropometry_and_the_identity_names_it(calibrated
     assert t["table"] == "anthropometry_mpfb" and t["calibration"]["name"] == SET
     # an explicit version still reads the default table
     assert tables.load("anthropometry", 2)["table"] == "anthropometry"
-    ident = hashing.compiler_identity()["model_tables"]["anthropometry"]
-    assert ident.startswith("anthropometry_mpfb@1:")
+    ident = hashing.compiler_identity()["model_tables"]
+    assert ident["anthropometry"].startswith("anthropometry_mpfb@2:")
+    assert ident["model_geometry"].startswith("model_geometry_mpfb@1:")
+    assert ident["collision_allowlist"].startswith("collision_allowlist_mpfb@1:")
+    assert tables.load("model_geometry", 2)["table"] == "model_geometry"
 
 
 def test_model_and_caches_follow_the_switch_inside_one_process(off, monkeypatch):

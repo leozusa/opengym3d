@@ -1,0 +1,530 @@
+{
+  "calibration": {
+    "base_table": "collision_allowlist@2",
+    "name": "mpfb2@2",
+    "note": "review: every self pair whose calibrated capsules overlap at rest by more than the gate's threshold (rest_overlap_m: the larger sex, at the profile's stature), its allowance before (was; null: not listed) and after",
+    "review": [
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "calcaneus",
+          "tibia"
+        ],
+        "rest_overlap_m": 0.0182,
+        "same_side": true,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "calcaneus",
+          "toes"
+        ],
+        "rest_overlap_m": 0.0268,
+        "same_side": true,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.04,
+        "pair": [
+          "femur",
+          "femur"
+        ],
+        "rest_overlap_m": 0.0233,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.09,
+        "pair": [
+          "femur",
+          "hand"
+        ],
+        "rest_overlap_m": 0.0594,
+        "same_side": true,
+        "was": 0.03
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "femur",
+          "pelvis"
+        ],
+        "rest_overlap_m": 0.1893,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "femur",
+          "tibia"
+        ],
+        "rest_overlap_m": 0.0826,
+        "same_side": true,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.1,
+        "pair": [
+          "femur",
+          "ulna"
+        ],
+        "rest_overlap_m": 0.061,
+        "same_side": true,
+        "was": 0.03
+      },
+      {
+        "max_overlap_m": 0.04,
+        "pair": [
+          "hand",
+          "pelvis"
+        ],
+        "rest_overlap_m": 0.0252,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "hand",
+          "ulna"
+        ],
+        "rest_overlap_m": 0.0407,
+        "same_side": true,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "head",
+          "thorax"
+        ],
+        "rest_overlap_m": 0.1055,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.11,
+        "pair": [
+          "humerus",
+          "lumbar"
+        ],
+        "rest_overlap_m": 0.0797,
+        "same_side": false,
+        "was": 0.03
+      },
+      {
+        "max_overlap_m": 0.03,
+        "pair": [
+          "humerus",
+          "pelvis"
+        ],
+        "rest_overlap_m": 0.0161,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.19,
+        "pair": [
+          "humerus",
+          "thorax"
+        ],
+        "rest_overlap_m": 0.1463,
+        "same_side": false,
+        "was": 0.04
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "humerus",
+          "ulna"
+        ],
+        "rest_overlap_m": 0.078,
+        "same_side": true,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "lumbar",
+          "pelvis"
+        ],
+        "rest_overlap_m": 0.1459,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": null,
+        "pair": [
+          "lumbar",
+          "thorax"
+        ],
+        "rest_overlap_m": 0.2142,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.06,
+        "pair": [
+          "lumbar",
+          "ulna"
+        ],
+        "rest_overlap_m": 0.0431,
+        "same_side": false,
+        "was": null
+      },
+      {
+        "max_overlap_m": 0.1,
+        "pair": [
+          "pelvis",
+          "ulna"
+        ],
+        "rest_overlap_m": 0.0665,
+        "same_side": false,
+        "was": 0.03
+      }
+    ],
+    "threshold_m": 0.01
+  },
+  "description": "Collision allow-list reviewed against the calibrated collision proxies (calibration mpfb2@2), opt-in. collision_allowlist@2 copied, except the self pairs whose fitted capsules (which contain the skin) overlap in the standing rest pose: their allowance is the rest overlap of the larger sex plus the base allowance, so a segment driven deeper into its neighbour than at rest still fails by the same margin as before. Built by titere_motion.calibration.proxies; review: calibration.review.",
+  "prop": [
+    {
+      "basis": "own",
+      "prop": "barbell",
+      "reason": "the shaft sits inside the closed hand during a grip",
+      "segment": "hand"
+    },
+    {
+      "basis": "own",
+      "prop": "barbell",
+      "reason": "bar resting on the upper back or the chest while that contact is scheduled",
+      "segment": "thorax"
+    },
+    {
+      "basis": "own",
+      "prop": "dumbbell",
+      "reason": "the handle sits inside the closed hand during a grip",
+      "segment": "hand"
+    },
+    {
+      "basis": "own",
+      "prop": "bench",
+      "reason": "lying on the pad",
+      "segment": "pelvis"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "prop": "bench",
+      "reason": "lying on the pad",
+      "segment": "lumbar"
+    },
+    {
+      "basis": "own",
+      "prop": "bench",
+      "reason": "lying on the pad",
+      "segment": "thorax"
+    },
+    {
+      "basis": "own",
+      "prop": "bench",
+      "reason": "lying on the pad",
+      "segment": "head"
+    },
+    {
+      "basis": "own",
+      "prop": "floor",
+      "reason": "standing; the sole gate judges the foot's height",
+      "segment": "calcaneus"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "prop": "floor",
+      "reason": "standing or a plank on the toes",
+      "segment": "toes"
+    },
+    {
+      "basis": "own",
+      "prop": "floor",
+      "reason": "palm on the floor",
+      "segment": "hand"
+    },
+    {
+      "basis": "own",
+      "prop": "floor",
+      "reason": "lying on the floor",
+      "segment": "pelvis"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "prop": "floor",
+      "reason": "lying on the floor",
+      "segment": "lumbar"
+    },
+    {
+      "basis": "own",
+      "prop": "floor",
+      "reason": "lying on the floor",
+      "segment": "thorax"
+    },
+    {
+      "basis": "own",
+      "prop": "floor",
+      "reason": "lying on the floor",
+      "segment": "head"
+    },
+    {
+      "basis": "own",
+      "prop": "mat",
+      "reason": "standing; the sole gate judges the foot's height",
+      "segment": "calcaneus"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "prop": "mat",
+      "reason": "standing or a plank on the toes",
+      "segment": "toes"
+    },
+    {
+      "basis": "own",
+      "prop": "mat",
+      "reason": "palm on the mat",
+      "segment": "hand"
+    },
+    {
+      "basis": "own",
+      "prop": "mat",
+      "reason": "lying on the mat",
+      "segment": "pelvis"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "prop": "mat",
+      "reason": "lying on the mat",
+      "segment": "lumbar"
+    },
+    {
+      "basis": "own",
+      "prop": "mat",
+      "reason": "lying on the mat",
+      "segment": "thorax"
+    },
+    {
+      "basis": "own",
+      "prop": "mat",
+      "reason": "lying on the mat",
+      "segment": "head"
+    }
+  ],
+  "self": [
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "pelvis",
+        "lumbar"
+      ],
+      "reason": "joint neighbours: lumbar joint"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "lumbar",
+        "thorax"
+      ],
+      "reason": "joint neighbours: thoracic joint"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.08,
+      "pair": [
+        "pelvis",
+        "thorax"
+      ],
+      "reason": "abdomen folds between them in trunk flexion"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "thorax",
+        "head"
+      ],
+      "reason": "joint neighbours: cervical joint"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.19,
+      "pair": [
+        "thorax",
+        "humerus"
+      ],
+      "reason": "shoulder girdle: the upper arm rests against the chest wall; a humerus driven deeper into the trunk still fails; calibrated proxies: 0.15 m overlap at rest added"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.11,
+      "pair": [
+        "lumbar",
+        "humerus"
+      ],
+      "reason": "arm resting against the flank; calibrated proxies: 0.08 m overlap at rest added"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.1,
+      "pair": [
+        "pelvis",
+        "ulna"
+      ],
+      "reason": "hanging forearm resting against the hip; calibrated proxies: 0.07 m overlap at rest added"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.1,
+      "pair": [
+        "femur",
+        "ulna"
+      ],
+      "reason": "hanging forearm resting against the thigh; calibrated proxies: 0.07 m overlap at rest added",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.09,
+      "pair": [
+        "femur",
+        "hand"
+      ],
+      "reason": "hanging hand resting against the thigh; calibrated proxies: 0.06 m overlap at rest added",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "humerus",
+        "ulna"
+      ],
+      "reason": "joint neighbours: elbow; forearm against upper arm in deep elbow flexion",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "ulna",
+        "hand"
+      ],
+      "reason": "joint neighbours through the radius: wrist",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "pelvis",
+        "femur"
+      ],
+      "reason": "joint neighbours: hip"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.06,
+      "pair": [
+        "lumbar",
+        "femur"
+      ],
+      "reason": "thigh against the abdomen in deep hip flexion (deep squat, knees to chest)"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "femur",
+        "tibia"
+      ],
+      "reason": "joint neighbours: knee; thigh against calf in deep squat",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "tibia",
+        "calcaneus"
+      ],
+      "reason": "joint neighbours through the talus: ankle",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": null,
+      "pair": [
+        "calcaneus",
+        "toes"
+      ],
+      "reason": "joint neighbours: metatarsophalangeal joints",
+      "same_side": true
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.04,
+      "pair": [
+        "femur",
+        "femur"
+      ],
+      "reason": "calibrated proxies: the skins touch in the rest pose"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.04,
+      "pair": [
+        "hand",
+        "pelvis"
+      ],
+      "reason": "calibrated proxies: the skins touch in the rest pose"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.03,
+      "pair": [
+        "humerus",
+        "pelvis"
+      ],
+      "reason": "calibrated proxies: the skins touch in the rest pose"
+    },
+    {
+      "basis": "own",
+      "max_overlap_m": 0.06,
+      "pair": [
+        "lumbar",
+        "ulna"
+      ],
+      "reason": "calibrated proxies: the skins touch in the rest pose"
+    }
+  ],
+  "table": "collision_allowlist_mpfb",
+  "version": 1
+}
