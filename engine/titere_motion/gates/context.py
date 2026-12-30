@@ -19,7 +19,7 @@ from titere_motion.motion.format import CompiledMotion
 SIDES = ("L", "R")
 SUPPORT_KINDS = ("bench", "mat", "adjustable_bench")
 GRIP_KINDS = ("barbell", "dumbbell")
-VALGUS_MIN_PROJECTION = 0.5
+VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6
 
 

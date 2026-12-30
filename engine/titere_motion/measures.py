@@ -17,7 +17,12 @@ from __future__ import annotations
 import numpy as np
 
 SIDES = ("L", "R")
-VALGUS_MIN_PROJECTION = 0.5
+# The frontal-plane projection angle is judged only while the thigh (and the shank) project onto the
+# frontal plane at least this fraction of their length: thigh within about 53 deg of the vertical.
+# Nearer the horizontal the angle grows by foreshortening alone: in a squat with the knee within 2 cm
+# of the ankle, sideways, it read -14 deg at 0.6 and -19 at 0.5, against a -20 deg limit, and that
+# limit stopped the descent at 86-92 deg of knee flexion.
+VALGUS_MIN_PROJECTION = 0.6
 
 
 def _sag_incl(v):

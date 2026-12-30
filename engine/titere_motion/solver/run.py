@@ -599,6 +599,104 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
     return pose(j)
 
 
+SQUAT_DOFS = ("ankle_dorsi", "knee_flex", "hip_flex", "hip_add", "hip_rot", "lumbar_flex", "thoracic_flex")
+# fixed starts of the squat fit (SQUAT_DOFS order): parallel with an upright and with a leaning trunk
+SQUAT_STARTS = ((30.0, 110.0, 95.0, -10.0, 0.0, 5.0, 0.0),
+                (25.0, 105.0, 110.0, -15.0, 0.0, 5.0, 0.0))
+# a keypose that bends the knees at least this much more than the one before gets a squat seed (deg)
+SQUAT_KNEE_STEP_DEG = 40.0
+
+
+def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
+    """Seed of the bottom of a squat with a bar borne on the back: a least-squares fit of the legs
+    (mirrored) and the lumbar and thoracic spine from the keypose before it (``q0``, whose arms and
+    shoulder girdle it keeps, so the bar stays on the back), with both soles on their anchors, the bar
+    over the midfoot, the centre of mass within the balance tolerance, every anatomical limit, posture
+    band and bound of the keypose kept with HINGE_MARGIN_DEG to spare, and the keypose's weighted
+    targets pulling weakly. Solved from the standing pose alone the bottom stopped at 92 deg of knee
+    flexion against a 110 deg target, the knees at their outward limit and the spine at the top of its
+    band. Deterministic: fixed starts, the best fit wins, ties to the earliest."""
+    from scipy.optimize import least_squares
+
+    p, model = solver.p, solver.model
+    base = {n: float(np.degrees(q0[model.qadr[n]])) for n in model.dof_names}
+    names = [f"{k}.L" if f"{k}.L" in model.range_deg else k for k in SQUAT_DOFS]
+    lo = np.array([model.range_deg[n][0] for n in names]) + HINGE_MARGIN_DEG
+    hi = np.array([model.range_deg[n][1] for n in names]) - HINGE_MARGIN_DEG
+    bands = (tables.load("postures")["postures"].get(p.posture) or {}).get("bands", {})
+    bounds = [(name, t.lo, t.hi) for name, t in targets.items()
+              if not name.startswith("prop.") and (t.lo is not None or t.hi is not None)]
+    valued = [(n, t) for n, t in targets.items() if t.v is not None and not n.startswith("prop.")]
+    bal = p.balance or {}
+    tol_com = float(bal["tol_H"]) * solver.H if bal.get("com_over") == "midfoot" and "tol_H" in bal else None
+    legs = {f"{k}.{s}" for k in ("hip_flex", "hip_add", "hip_rot", "knee_flex", "ankle_dorsi") for s in SIDES}
+    soles = [s for s in SIDES if f"sole.{s}" in solver.anchors]
+
+    def pose(x):
+        j = dict(base)
+        for k, n, v in zip(SQUAT_DOFS, names, x):
+            j.update(both(**{k: float(v)}) if n.endswith(".L") else {k: float(v)})
+        pos, quat = compose.feet_anchor(model, j)
+        q = model.qpos(pos, quat, j)
+        now, want = sole_points(solver.kin.batch(q, perturb=False))
+        q[0:3] += want.mean(axis=0) - now.mean(axis=0)
+        return q, j
+
+    def sole_points(b):
+        now = np.concatenate([np.stack([b.points(bd, lc)[0] for bd, lc in model.patch(f"sole.{s}")]) for s in soles])
+        return now, np.concatenate([solver.anchors[f"sole.{s}"] for s in soles])
+
+    def residual(x):
+        q, j = pose(x)
+        b = solver.kin.batch(q, perturb=False)
+        meas = solver.measures(b)
+        mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
+        now, want = sole_points(b)
+        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1])]]
+        pen = []
+        for nm, a, b_ in solver.limits:
+            if nm.endswith(".R"):
+                continue
+            v = float(meas[nm][0])
+            pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
+        for name, a, b_ in bounds:
+            for _, v in solver.target_values(b, meas, name)[:1]:
+                v = float(v[0])          # undefined at the pose (knee valgus, deep): not judged
+                pen.append(0.0 if a is None or np.isnan(v) else a + HINGE_MARGIN_DEG - v)
+                pen.append(0.0 if b_ is None or np.isnan(v) else v - b_ + HINGE_MARGIN_DEG)
+        for dof, bd in bands.items():
+            if f"{dof}.L" in legs:
+                continue
+            v = float(j.get(dof, j.get(f"{dof}.L", 0.0)))
+            pen += [bd["min"] + HINGE_MARGIN_DEG - v, v - bd["max"] + HINGE_MARGIN_DEG]
+        out.append(0.05 * np.maximum(0.0, pen))
+        if tol_com is not None:
+            com = solver.system_com(b)[0]
+            out.append([10.0 * max(0.0, float(np.linalg.norm(com[:2] - mid[:2])) - 0.8 * tol_com)])
+        weak = [0.002 * j["lumbar_flex"], 0.002 * j["thoracic_flex"], 0.002 * j["hip_rot.L"]]
+        for n, t in valued:
+            v = float(solver.target_values(b, meas, n)[0][1][0])
+            weak.append(0.0 if np.isnan(v) else 0.01 * np.sqrt(float(t.w if t.w is not None else 1.0)) * (1.0 if t.unit == "deg" else 100.0) * (v - t.v))
+        out.append(weak)
+        return np.concatenate([np.ravel(o) for o in out])
+
+    best = None
+    for start in SQUAT_STARTS:
+        fit = least_squares(residual, np.clip(np.array(start), lo, hi), bounds=(lo, hi), max_nfev=200)
+        if best is None or fit.cost < best.cost - 1e-12:
+            best = fit
+    return pose(np.round(best.x, 6))[0]
+
+
+def _deep_squat(solver: Solver, targets: dict, q: np.ndarray) -> bool:
+    """Whether a keypose is the bottom of a squat with the bar on the back, reached from pose ``q``."""
+    t = targets.get("knee_flex")
+    if not solver.bearing or t is None or not solver.anchors:
+        return False
+    now = float(np.degrees(q[solver.model.qadr["knee_flex.L"]]))
+    return _value(targets, "knee_flex", 0.0) - now >= SQUAT_KNEE_STEP_DEG
+
+
 def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
     """Seed of the bottom of a bench J: the pose before it with both arms refitted (_fit_arms: every
     anatomical limit kept, the grip's pronation window and a near-neutral wrist) so that the bar
@@ -717,6 +815,9 @@ def solve_keyposes(solver: Solver) -> dict:
         if z_bar is not None:
             # a floor pull: the keypose starts from its own seed and stays near it
             q, prior_weight = _hinge_seed(solver, targets, z_bar), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and _deep_squat(solver, targets, q):
+            # the bottom of a squat: from its own seed, not from standing
+            q, prior_weight = _squat_seed(solver, targets, q), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and kp == "bottom" and (problem.bar_path or {}).get("kind") == "j_curve":
             # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
             q, prior_weight = _bench_bottom_seed(solver, q), settings.SEED_PRIOR_WEIGHT
