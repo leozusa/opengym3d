@@ -86,9 +86,16 @@ No spec needs a seed of its own.
 | `supine_free` | on the back with trunk and legs free: crunch, sit-up, leg raise, alternating limbs |
 | `side_lying`, `floor_seated`, `rear_support` | on the side; sitting on the floor; hands behind the body (dips, reverse planks) |
 
-`standing`, `seated`, `supine`, `supine_bench` and `prone_plank` keep their own seeds, unchanged. In the
-postures above a keypose's own target wins over the posture's band for that joint (a stretch that rounds
-the back says so); the bands hold the joints the keypose does not name.
+`standing`, `seated`, `supine`, `supine_bench` and `prone_plank` keep their own seeds, unchanged.
+
+A name the table does not know is refused, and so is a posture without the contacts that make it one
+(`postures@4` `defining_contacts`: `kneeling` needs a `knee`, `side_plank` an arm and a foot or a knee).
+
+In the postures above a keypose's own target wins over the posture's band for that joint (a stretch that
+rounds the back says so): a hard target or a bound lifts the band, a weighted one widens it just to its
+value, because the solver may miss it. The bands hold the joints the keypose does not name.
+The pelvis stays level and facing forward within `square` (5 deg) as a preference; where it does not, the QA
+report lists `posture:<posture>.square.turned` or `.tipped` without blocking.
 
 A contact may say where it goes, and a site may have several contacts as long as they are never active in
 the same keypose. A foot that steps is two contacts:

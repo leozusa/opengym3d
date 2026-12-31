@@ -72,7 +72,7 @@ import dataclasses
 
 import numpy as np
 
-from titere_motion import skeleton, tables
+from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
 from titere_motion.model import build_model
@@ -320,6 +320,17 @@ def static_pose(name: str, spec: dict, height_m: float):
             np.array([np.cos(half), 0.0, 0.0, np.sin(half)]))
 
 
+def _together(a: ContactSpec, b: ContactSpec) -> bool:
+    return a.keyposes is None or b.keyposes is None or bool(a.keyposes & b.keyposes)
+
+
+def check_posture(doc: dict) -> None:
+    """Refuse a posture the engine does not know (its bands and its start would be dropped in silence)
+    and one without the contacts that define it (postures table, ``defining_contacts``)."""
+    for msg in semantic.posture_problems(doc):
+        raise ProblemError(msg)
+
+
 def _sites(c) -> list:
     return list(c["site"]) if isinstance(c["site"], list) else [c["site"]]
 
@@ -351,6 +362,8 @@ def build(resolved, profile: str) -> Problem:
     if sum(1 for cfg in props.values() if cfg["kind"] == "mat") > 1:
         raise ProblemError("props: one mat per spec is supported by the solver yet")
 
+    check_posture(doc)
+    held = {sp.keypose for sp in tm.spans}
     contacts, own_at = [], []
     for c in doc.get("contacts", []):
         phase = c.get("phase", "all")

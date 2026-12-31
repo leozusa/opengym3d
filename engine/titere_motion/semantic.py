@@ -363,6 +363,20 @@ def _check_residuals(doc, rep):
         rep.errors += [f"residuals.{dof}: {m}" for m in residual_problems(track)]
 
 
+def posture_problems(doc: dict) -> list:
+    """Why params.posture does not fit the spec: a name the postures table does not know (its bands and
+    its start would be dropped in silence), or without the contacts that define it."""
+    name = doc.get("params", {}).get("posture")
+    if name is None:
+        return []
+    known = tables.load("postures")["defining_contacts"]["postures"]
+    if name not in known:
+        return [f"params.posture: unknown posture {name!r} (known: {', '.join(sorted(known))})"]
+    have = {s.split(".")[0] for c in doc.get("contacts", []) for s in _sites(c)}
+    return [f"params.posture: {name} needs a contact of {' or '.join(any_of)}" for any_of in known[name]
+            if not have & set(any_of)]
+
+
 def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
@@ -372,6 +386,7 @@ def check(doc: dict, family=None) -> Report:
     _check_phases(doc, rep)
     _check_keyposes(doc, families, rep)
     _check_params(doc, rep)
+    rep.errors += posture_problems(doc)
     _check_review(doc, rep)
     _check_residuals(doc, rep)
     return rep

@@ -208,6 +208,7 @@ def test_segment_inclination_sanity_depends_on_posture():
     doc["keyposes"]["bottom"]["targets"]["trunk_incl"] = -90
     assert any("trunk_incl -90 is outside the standing sanity range" in x for x in errs(doc))
     doc["params"]["posture"] = "supine_bench"
+    doc["contacts"].append({"site": "sacrum", "on": "floor", "lock": "position"})
     assert errs(doc) == []
     doc["keyposes"]["bottom"]["targets"]["body_incl"] = 95
     assert any("body_incl 95 is outside the sanity range [-90, 90] deg" in x for x in errs(doc))
