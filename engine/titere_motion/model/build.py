@@ -217,6 +217,7 @@ class Model:
         (model_geometry contact_outward and contact_sites ``outward``; the palm's anatomical normal)."""
         g = tables.load("model_geometry")
         table = {**g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
+        table["mid_back"] = table["upper_back"]                 # lower on the same side of the trunk (bar_places)
         rest = self.forward(self.rest_qpos())
         out = {}
         for name in self.sites:
