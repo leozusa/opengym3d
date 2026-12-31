@@ -1,0 +1,125 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dead_hang",
+  "rev": 1,
+  "$comment": "Public example: a hang from a fixed bar with straight arms, the shoulder blades drawn down and let up again (feet free). Shows a static bar in the hands carrying the body, with no contact on the floor.",
+  "muscles": {
+    "primary": [
+      "trapezius_middle",
+      "latissimus_dorsi",
+      "forearm_flexors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "hanging",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.3,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "rig": {
+      "kind": "fixed_bar",
+      "height": {
+        "v": 2.35,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.rig.bar",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "v": 3,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "v": 25,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 3,
+          "w": 0.6
+        }
+      }
+    },
+    "active": {
+      "targets": {
+        "elbow_flex": {
+          "v": 3,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "v": 3,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 3,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.05
+    },
+    {
+      "to": "active",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "active",
+      "dur": 0.075
+    },
+    {
+      "to": "hang",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

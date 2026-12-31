@@ -18,7 +18,12 @@ Per frame:
      (gates.context.Context.prop_floor_points) push up inside their friction pyramids,
      and the floor's forces never reach the body. A prop resting on nothing keeps the
      whole m (a - g) as its residual;
-  4. support contacts (floor, bench pad) on their load-bearing patch points (in the
+     A cable or a band pulls its prop toward the anchor (model.equipment.pull_force): that force and
+     its moment are taken off what the body must supply, and a band anchored under the feet
+     pulls them the opposite way. A guided bar's rail pushes it across the rail: the push passes
+     through the bar to what holds it (the bearing patch, else the hands) and is found with the
+     support forces (one free force, contacts.guide_column);
+  4. support contacts (floor, bench pad, a static bar in the hands) on their load-bearing patch points (in the
      height band and over the pad), friction pyramid, two-stage NNLS
      (physics.contacts.distribute); the remainder on the root rows is the residual;
   5. joint end stops: a DOF within the band of a model range end hands the torque
@@ -32,6 +37,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion.model import equipment
 from titere_motion.physics import contacts
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
@@ -75,13 +81,16 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
     d = mujoco.MjData(m)
     dt = 1.0 / motion.fps
     qvel, qacc = finite_differences(m, ctx.qpos, dt)
-    prop_acc = {k: point_acc(p, dt) for k, (p, _) in motion.prop_poses.items()}
+    # a prop's inertia acts at its centre of mass (its origin, unless its geometry says otherwise)
+    prop_com = {k: (p if "com" not in model.props[k].data else ctx.prop_com(k)) for k, (p, _) in motion.prop_poses.items()}
+    prop_acc = {k: point_acc(p, dt) for k, p in prop_com.items()}
     rd = model.root_dofs
     n = motion.n
     out = {
         "residual_force": np.zeros(n), "residual_moment": np.zeros(n), "required_force": np.zeros(n),
         "tau": np.zeros((n, m.nv)), "active": np.zeros((n, m.nv)), "stop": np.zeros((n, m.nv)),
-        "support_force": np.zeros(n), "loads": [],
+        "support_force": np.zeros(n), "support_vertical": np.zeros(n), "loads": [],
+        "pressure": np.full((n, 2), np.nan),       # where the supports' vertical forces act (x, y)
         "prop_residual_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_residual_moment": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_required_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
@@ -98,15 +107,23 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         ext = np.zeros(m.nv)
         loads = {}
         active = motion.active_contacts(i)
+        rail = []
         for pname, prop in model.props.items():
             if not prop.movable:
                 continue
             held = [c for c in active if c.prop == pname]
             wrench = np.concatenate([prop.mass_kg * (prop_acc[pname][i] - GRAVITY), np.zeros(3)])
+            centre = d.xpos[prop.body].copy() if "com" not in prop.data else prop_com[pname][i].copy()
+            pull = ctx.held_pull(pname, i) if "pull" in prop.data else None
+            if pull is not None:
+                # the line's pull is an outside force on the prop: the body supplies the rest of what it
+                # needs, and holds the anchor when that is under its feet
+                for q in pull["pulls"]:
+                    wrench -= np.concatenate([q.force, contacts.cross(q.attach - centre, q.force)])
             out["prop_required_force"][pname][i] = float(np.linalg.norm(wrench[:3]))
             if not held:
                 floor = [("floor", -1, w, FLOOR_NORMAL) for w in ctx.prop_floor_points(pname, i)]
-                sol = contacts.distribute_prop(d.xpos[prop.body].copy(), [], floor, mu, wrench)
+                sol = contacts.distribute_prop(centre, [], floor, mu, wrench)
                 out["prop_residual_force"][pname][i] = sol["residual_force"]
                 out["prop_residual_moment"][pname][i] = sol["residual_moment"]
                 out["prop_support"][pname][i] = "floor" if floor else "none"
@@ -119,7 +136,14 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                     grips.append((c.site, int(m.site_bodyid[sid]), d.site_xpos[sid].copy()))
                 else:
                     bearing += [(c.site, body, w, push) for body, _, w, _, push in ctx.prop_bearing_points(c, i)]
-            sol = contacts.distribute_prop(d.xpos[prop.body].copy(), grips, bearing, mu, wrench)
+            if "strand_m" in prop.data:
+                sol = contacts.distribute_rope(grips, pull["pulls"][0].attach, pull["force"],
+                                               prop.mass_kg * (prop_acc[pname][i] - GRAVITY))
+            elif equipment.own_strand(prop.data):
+                sol = contacts.distribute_strands(grips, [q.force for q in pull["pulls"]],
+                                                  prop.mass_kg * (prop_acc[pname][i] - GRAVITY))
+            else:
+                sol = contacts.distribute_prop(centre, grips, bearing, mu, wrench)
             on_body = {}
             for site, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)
@@ -128,21 +152,35 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             for site, body, tau in sol["moments"]:
                 ext += contacts.generalized_moment(m, d, body, -tau)
                 moments[site] = (-tau).tolist()
+            for site, body, point, f in pull["reactions"] if pull is not None else ():
+                ext += contacts.generalized_force(m, d, body, point, f)
+                on_body[site] = on_body.get(site, np.zeros(3)) + f
             out["prop_residual_force"][pname][i] = sol["residual_force"]
             out["prop_residual_moment"][pname][i] = sol["residual_moment"]
             loads[pname] = {"force_on_body": {k: v.tolist() for k, v in sorted(on_body.items())},
                             "moment_on_body": dict(sorted(moments.items())),
                             "sites": sorted({c.site for c in held}),
                             "residual_force": sol["residual_force"], "residual_moment": sol["residual_moment"]}
+            if pull is not None:
+                loads[pname].update(pull_N=pull["force"].tolist(), tension_N=pull["tension"])
+            if "guide" in prop.data:
+                rail.append((pname, contacts.guide_column(m, d, prop.data["guide"][1],
+                                                          [(b_, w) for _, b_, w, _ in bearing] or
+                                                          [(b_, w) for _, b_, w in grips])))
         points = []
         for c in active:
+            if ctx.is_static_grip(c):
+                points += ctx.hold_contacts(c, i)
+                continue
             normal = ctx.support_normal(c, i)
             if normal is None:
                 continue
             for body, _, w in ctx.support_points(c, i):
                 points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
-        sol = contacts.distribute(m, d, points, mu, b)
+        sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
+        for (pname, _), f in zip(rail, sol.get("free", ())):
+            loads[pname]["guide_N"] = float(f)
         tau = b - sol["generalized"]
         stop = np.zeros(m.nv)
         for name, k in dof_idx.items():
@@ -160,5 +198,8 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         out["stop"][i] = stop
         out["active"][i] = act
         out["support_force"][i] = float(np.linalg.norm(sol["forces"].sum(axis=0))) if len(sol["forces"]) else 0.0
+        out["support_vertical"][i] = float(sol["forces"][:, 2].sum()) if len(sol["forces"]) else 0.0
+        if out["support_vertical"][i] > 0.0:
+            out["pressure"][i] = sol["forces"][:, 2] @ np.array([p[1][:2] for p in points]) / out["support_vertical"][i]
         out["loads"].append(loads)
     return out

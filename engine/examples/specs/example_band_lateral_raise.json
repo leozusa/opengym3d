@@ -1,0 +1,116 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_band_lateral_raise",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a one-arm lateral raise with a band under the foot of the same side, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a band held in one hand and an off-midline pull with no reaction on anything but that foot.",
+  "muscles": {
+    "primary": [
+      "deltoid_lateral"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "band": {
+      "kind": "band",
+      "rest_length": {
+        "v": 0.65,
+        "unit": "m"
+      },
+      "stiffness": {
+        "v": 60,
+        "unit": "N/m",
+        "by_profile": {
+          "male": 60,
+          "female": 35
+        }
+      },
+      "anchor": "feet",
+      "attachment": "handle"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.band.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_abd.L": {
+          "v": 15,
+          "w": 0.6
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_abd.L": {
+          "v": 85,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

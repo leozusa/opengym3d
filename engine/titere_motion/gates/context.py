@@ -12,13 +12,13 @@ import mujoco
 import numpy as np
 
 from titere_motion import measures, skeleton
-from titere_motion.model import pads
+from titere_motion.model import equipment, pads
 from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
 SUPPORT_KINDS = ("bench", "mat", "adjustable_bench")
-GRIP_KINDS = ("barbell", "dumbbell")
+GRIP_KINDS = ("barbell", "dumbbell") + equipment.HELD_KINDS
 VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6
 
@@ -54,8 +54,10 @@ def _th(group, key):
 def part_distance(kind: str, geom, size, p) -> float:
     """Signed distance (negative inside) from a point to a prop part, all in the prop frame.
     ``kind``/``geom``/``size`` as in mjcf.prop_geometry: capsule and cylinder (end points,
-    radius), box (centre, half sizes)."""
+    radius), sphere (centre, radius), box (centre, half sizes)."""
     p = np.asarray(p, float)
+    if kind == "sphere":
+        return float(np.linalg.norm(p - np.asarray(geom, float)) - size)
     if kind == "box":
         q = np.abs(p - np.asarray(geom, float)) - np.asarray(size, float)
         return float(np.linalg.norm(np.maximum(q, 0.0)) + min(float(q.max()), 0.0))
@@ -129,6 +131,54 @@ class Context:
         return (p is not None and p.movable and p.kind in GRIP_KINDS
                 and contact.site.startswith("palm_center."))
 
+    def is_static_grip(self, contact) -> bool:
+        """A palm gripping a static bar (a pull-up bar, dip bars) that carries the body."""
+        p = self.model.props.get(contact.prop)
+        return p is not None and "holds" in p.data and contact.site.startswith("palm_center.")
+
+    def hold_line(self, contact, i: int):
+        """(point, unit axis, half length) in the world of the static bar a palm grips on frame i."""
+        p = self.model.props[contact.prop]
+        o, ax, half = p.data["holds"][contact.site.split(".")[1]]
+        R = self.xmat[i, p.body].reshape(3, 3)
+        return self.xpos[i, p.body] + R @ o, R @ ax, half
+
+    def hold_contacts(self, contact, i: int) -> list:
+        """[(body, point, normal)] where a static bar bears on a palm that grips it on frame i; empty
+        when the bar does not lie in the hand."""
+        if not self.support_points(contact, i):
+            return []
+        _, ax, _ = self.hold_line(contact, i)
+        p = self.model.props[contact.prop].data
+        sid = self.model.sites[contact.site]
+        body = int(self.model.mj.site_bodyid[sid])
+        return [(body, w, n) for w, n in equipment.grip_contacts(self.site_xpos[i, sid], ax, p["radius_m"], p["grip_half_m"])]
+
+    def held_pull(self, name: str, i: int) -> dict:
+        """What pulls a cable or band prop on frame i: ``pulls`` (equipment.Pull, world), the total
+        ``force`` on the prop and the ``tension`` of each (N), ``lines`` [(name, end, end)] and
+        ``reactions`` [(site, body, point, force on the body)] of an anchor under the feet."""
+        p = self.model.props[name]
+        c, R = self.xpos[i, p.body], self.xmat[i, p.body].reshape(3, 3)
+
+        def site(n):
+            return self.site_xpos[i, self.model.sites[n]]
+
+        palms = {s: site(f"palm_center.{s}") for s in SIDES}
+        pulls = equipment.pulls(p.data, c, R, palms, site)
+        return {"pulls": pulls, "force": sum(q.force for q in pulls),
+                "tension": [float(np.linalg.norm(q.force)) for q in pulls],
+                "lines": equipment.line_segments(p.data, palms, pulls),
+                "reactions": [(n, int(self.model.mj.site_bodyid[self.model.sites[n]]), site(n).copy(), -w * q.force)
+                              for q in pulls for n, w in q.holds]}
+
+    def prop_com(self, name: str) -> np.ndarray:
+        """(n, 3) centre of mass of a movable prop."""
+        p = self.model.props[name]
+        c = self.xpos[:, p.body]
+        return c if "com" not in p.data else \
+            equipment.com(p.data, c, self.xmat[:, p.body].reshape(-1, 3, 3))
+
     def pad_frame(self, contact, i: int):
         """(pad, world origin, world axes) of the static pad a support contact names on frame i
         (model.pads: a flat bench's pad, a mat, an adjustable bench's seat or backrest)."""
@@ -145,6 +195,8 @@ class Context:
         p = self.model.props.get(contact.prop)
         if p is None or p.movable:
             return None
+        if self.is_static_grip(contact):
+            return np.array([0.0, 0.0, 1.0])            # the bar carries the hand from below
         return self.pad_frame(contact, i)[2][:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
@@ -167,7 +219,17 @@ class Context:
 
     def support_points(self, contact, i: int) -> list:
         """Patch points of a support contact that can bear load on frame i: within the height
-        band of the surface and over the pad (within the edge tolerance). [(body, local, world)]."""
+        band of the surface and over the pad (within the edge tolerance). [(body, local, world)].
+        A palm gripping a static bar bears on two points of its grip line (Model.grip_patch) while the
+        bar lies in the hand, within the grip's distance of its axis."""
+        if self.is_static_grip(contact):
+            pc = self.site_xpos[i, self.model.sites[contact.site]]
+            o, ax, half = self.hold_line(contact, i)
+            t = float((pc - o) @ ax)
+            if np.linalg.norm(pc - o - t * ax) > _th("contact", "grip_axis_distance_max_m") or abs(t) > half:
+                return []
+            return [(body, local, self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local)
+                    for body, local in self.model.grip_patch(contact.site)]
         lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
         edge = _th("contact", "support_pad_edge_tolerance_m")
         out = []
@@ -223,6 +285,9 @@ class Context:
         up = np.array([0.0, 0.0, 1.0])
         cands = []
         for _, kind, geom, size in p.data["geoms"]:
+            if kind == "sphere":
+                cands.append(o + R @ np.asarray(geom, float) - size * up)
+                continue
             if kind == "box":
                 c, h = np.asarray(geom, float), np.asarray(size, float)
                 cands += [o + R @ (c + h * np.array(s)) for s in
@@ -253,7 +318,7 @@ class Context:
     def palm_support(self, side: str, i: int) -> bool:
         for c in self.motion.active_contacts(i):
             if c.site == f"palm_center.{side}" and (c.on == "floor" or (
-                    c.prop in self.model.props and not self.model.props[c.prop].movable)):
+                    c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS)):
                 return True
         return False
 
@@ -272,7 +337,7 @@ class Context:
         for i in range(self.motion.n):
             for c in self.motion.active_contacts(i):
                 p = self.model.props.get(c.prop)
-                if p is not None and not p.movable:
+                if p is not None and p.kind in SUPPORT_KINDS:
                     out[i] = max(out[i], float(self.xpos[i, p.body][2]))
         return out
 

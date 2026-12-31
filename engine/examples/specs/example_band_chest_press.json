@@ -1,0 +1,167 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_band_chest_press",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a standing chest press with a band tied behind the back, one end in each hand, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows two strands from one point, a pull from behind that grows as the arms extend, and the balance it asks for.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "deltoid_anterior",
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.15,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 1.4,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "band": {
+      "kind": "band",
+      "rest_length": {
+        "v": 0.9,
+        "unit": "m"
+      },
+      "stiffness": {
+        "v": 70,
+        "unit": "N/m",
+        "by_profile": {
+          "male": 70,
+          "female": 40
+        }
+      },
+      "anchor": {
+        "height": {
+          "v": 1.3,
+          "unit": "m"
+        },
+        "forward": {
+          "v": -1.2,
+          "unit": "m"
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.band.grip",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "in": {
+      "targets": {
+        "elbow_flex": {
+          "v": 100,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 50,
+          "w": 0.5
+        },
+        "forearm_incl": {
+          "v": 85,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 10,
+          "w": 0.6
+        }
+      }
+    },
+    "out": {
+      "targets": {
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 80,
+          "w": 0.6
+        },
+        "forearm_incl": {
+          "v": 95,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 10,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "in",
+      "dur": 0.05
+    },
+    {
+      "to": "out",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "out",
+      "dur": 0.075
+    },
+    {
+      "to": "in",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "in",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

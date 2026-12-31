@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion import grip
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -164,8 +165,9 @@ def run(ctx) -> dict:
 
     if mo.symmetric:
         smax = th("geometry", "symmetry_max_deg")
+        own = grip.ARM_DOFS if mo.arms_differ else ()          # a mixed grip: each arm turned its own way
         diffs = {k[:-2]: np.abs(np.asarray(mo.joints[k]) - np.asarray(mo.joints[k[:-2] + ".R"]))
-                 for k in mo.joints if k.endswith(".L")}
+                 for k in mo.joints if k.endswith(".L") and k[:-2] not in own}
         per = np.max(np.stack(list(diffs.values())), axis=0)
         fail = per > smax
         w, wi = argworst(per)
@@ -173,7 +175,8 @@ def run(ctx) -> dict:
         checks["symmetry"] = check(FAIL if fail.any() else PASS, threshold={"max_deg": smax}, values=per,
                                    worst_value=w, worst_frame=wi, fail_mask=fail, unit="deg",
                                    target=f"symmetry:{dof}", priority="P3",
-                                   residual=None if w is None else w - smax, detail={"worst_dof": dof})
+                                   residual=None if w is None else w - smax, detail={
+                                       "worst_dof": dof, **({"not_compared": list(own)} if own else {})})
     else:
         na.append("symmetry: the motion is not declared symmetric")
 

@@ -8,6 +8,9 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
               when it has one). The bar can never pass through
               the legs: a barbell part may not overlap a thigh or shank proxy at all
               (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
+line.<name>   a cable, a band or a rope of a held prop, as the straight line it is, entering a body
+              proxy by more than 1 cm fails (it would run through the body); the hands holding it
+              and, for a band anchored under the feet, the feet are left out
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
               a scheduled floor contact (the support check judges it); props below the
               floor by more than 1 cm always fail
@@ -31,6 +34,7 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
+from titere_motion.model import equipment
 
 
 def _base(seg: str) -> tuple[str, str | None]:
@@ -60,7 +64,7 @@ def prop_allowance(ctx, kind: str, prop_name: str | None, seg: str, i: int):
     entry's max_overlap_m (inf without one) when the list has (kind, segment) and a contact of the
     right segment with that prop is scheduled; None when it is not allowed."""
     b, side = _base(seg)
-    for e in tables.load("collision_allowlist")["prop"]:
+    for e in equipment.allow_entries():
         if e["prop"] != kind or e["segment"] != b:
             continue
         of = e.get("contact_of")
@@ -103,6 +107,63 @@ def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
     if kind == "barbell" and leg_segment(seg):
         return th("collision", "barbell_leg_overlap_max_m"), False
     return th("collision", "prop_overlap_max_m"), True
+
+
+def line_exempt(data: dict, seg: str) -> bool:
+    """A segment a held prop's line may touch: a hand that holds it, a foot that stands on its band."""
+    b, side = _base(seg)
+    return (b == "hand" and side in data["hands"]) or \
+        (equipment.on_feet(data) and b in ("talus", "calcaneus", "toes"))
+
+
+def _lines(ctx, name: str) -> tuple:
+    """(excess (n,), worst pair per frame) of a held prop's lines beyond the allowed overlap."""
+    from titere_motion.solver import geometry
+    m, n = ctx.model.mj, ctx.motion.n
+    data = ctx.model.props[name].data
+    lim, r = th("collision", "prop_overlap_max_m"), data["line_radius_m"]
+    bg = [(g, s) for g, s in ctx.model.body_geoms if not line_exempt(data, s)]
+    ids = np.array([g for g, _ in bg])
+    half = np.array([m.geom_size[g][1] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0 for g in ids])
+    rad = np.array([m.geom_size[g][0] for g in ids])
+    names = [m.geom(int(g)).name for g in ids]
+    hips = _hips(ctx, ids, [s for _, s in bg])
+    if hips is not None:
+        rad, names = np.append(rad, min(rad[hips[0][0]], rad[hips[1][0]])), names + ["pelvis:between_thighs"]
+    excess, worst_pair = np.zeros(n), [None] * n
+    for i in range(n):
+        d = ctx.data(i)
+        P1, P2 = geometry.capsule_ends(d.geom_xpos[ids][None], d.geom_xmat[ids][None], half)
+        if hips is not None:
+            a, b = ((P1, P2)[end][:, k:k + 1] for k, end in hips)
+            P1, P2 = np.concatenate([P1, a], axis=1), np.concatenate([P2, b], axis=1)
+        for part, a, b in ctx.held_pull(name, i)["lines"]:
+            depth = r + rad - geometry.seg_dist_any(a[None, None], b[None, None], P1, P2)[0]
+            k = int(np.argmax(depth))
+            if depth[k] - lim > excess[i]:
+                excess[i] = depth[k] - lim
+                worst_pair[i] = f"prop.{name}.{part}|{names[k]}:{depth[k]:.4f}"
+    return excess, worst_pair
+
+
+def _hips(ctx, ids, segments):
+    """[(index of the thigh proxy nearest its hip joint, 0 or 1: the end at the hip)] left and right. The
+    proxies leave a gap where the thighs meet the pelvis; a line through it would run through the body, so a
+    line is also kept off the capsule that joins the two upper thighs."""
+    m, d = ctx.model.mj, ctx.data(0)
+    from titere_motion.solver import geometry
+    out = []
+    for s in ("L", "R"):
+        near = []
+        for k, (g, seg) in enumerate(zip(ids, segments)):
+            if seg == f"femur.{s}":
+                h = np.array([m.geom_size[g][1] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0])
+                ends = geometry.capsule_ends(d.geom_xpos[[g]][None], d.geom_xmat[[g]][None], h)
+                near += [(float(np.linalg.norm(e[0, 0] - d.xpos[ctx.model.segments[seg]])), k, i) for i, e in enumerate(ends)]
+        if not near:
+            return None
+        out.append(min(near)[1:])
+    return out
 
 
 def run(ctx) -> dict:
@@ -219,6 +280,9 @@ def run(ctx) -> dict:
         if model.props[pname].kind == "barbell":
             thr["leg_overlap_max_m"] = th("collision", "barbell_leg_overlap_max_m")
         add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision", thr)
+    for pname in sorted(model.props):
+        if "pull" in model.props[pname].data:
+            add(f"line.{pname}", *_lines(ctx, pname), "collision", {"overlap_max_m": prop_max})
     add("floor", floor_excess, floor_worst, "collision", {"overlap_max_m": prop_max})
     if prop_pairs:
         add("prop_pair", pp_excess, pp_worst, "collision", {"overlap_max_m": pp_max})

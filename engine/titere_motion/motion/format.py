@@ -45,6 +45,7 @@ from pathlib import Path
 
 import numpy as np
 
+from titere_motion import grip
 from titere_motion.model.build import hinge_dofs
 
 FORMAT = "titere.compiled/1"
@@ -101,6 +102,13 @@ class CompiledMotion:
     targets: dict = dataclasses.field(default_factory=dict)   # keypose -> {target: {unit, v, w, min, max}}
     dumbbell_path: dict | None = None     # optional: a dumbbell press path, metres (solver.problem)
     calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
+    grip: dict | None = None        # optional: {type: {L, R}} when the hands differ, {style: {L?, R?}} as drawn
+
+    @property
+    def arms_differ(self) -> bool:
+        """The hands hold with a different grip type each: symmetric but for the arms (titere_motion.grip)."""
+        t = (self.grip or {}).get("type")
+        return bool(t) and t["L"] != t["R"]
 
     @property
     def n(self) -> int:
@@ -149,6 +157,7 @@ class CompiledMotion:
             **({"targets": self.targets} if self.targets else {}),
             **({"dumbbell_path": self.dumbbell_path} if self.dumbbell_path else {}),
             **({"calibration": self.calibration} if self.calibration is not None else {}),
+            **({"grip": self.grip} if self.grip else {}),
         }
 
     @classmethod
@@ -199,7 +208,17 @@ class CompiledMotion:
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
                    targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
-                   calibration=_calibration(doc.get("calibration")))
+                   calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")))
+
+
+def _grip(g):
+    """How the hands grip, when the spec says more than one type for both: see titere_motion.grip."""
+    if g is None:
+        return None
+    if not isinstance(g, dict) or not g or set(g) - {"type", "style"} or not all(isinstance(v, dict) for v in g.values()) \
+            or grip.problems({"grip": g}):
+        raise MotionFormatError(f"grip: expected {{type: {{L, R}}, style: {{L, R}}}}, got {g!r}")
+    return {k: dict(v) for k, v in g.items()}
 
 
 def _dumbbell_path(doc: dict, props: dict):

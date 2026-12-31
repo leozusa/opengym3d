@@ -1,0 +1,137 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_pull_up",
+  "rev": 1,
+  "$comment": "Public example: a pull-up from a dead hang to the chin at the bar, at the controlled tempo of every spec (concentric 1.5 s, pause 0.3 s, eccentric 2.2 s). Shows a body carried by the hands on a static bar through a full pull, its centre of mass kept under the bar.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "biceps_brachii",
+      "brachialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.4,
+      "unit": "s"
+    },
+    "posture": "hanging",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.55,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "rig": {
+      "kind": "fixed_bar",
+      "height": {
+        "v": 2.35,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.rig.bar",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "v": 15,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 10,
+          "w": 0.6
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 122,
+          "w": 0.6
+        },
+        "forearm_incl": {
+          "v": 8,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 35,
+          "w": 0.4
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.5
+        },
+        "scap_retract": {
+          "v": 12,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 10,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 15,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.0556
+    },
+    {
+      "to": "top",
+      "dur": 0.3333,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.0667
+    },
+    {
+      "to": "hang",
+      "dur": 0.4889,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.0555
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

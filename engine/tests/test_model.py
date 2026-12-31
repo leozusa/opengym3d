@@ -226,7 +226,7 @@ def test_dumbbell_bench_and_unknown_props():
     top = d.geom_xpos[g][2] + bench.mj.geom_size[g][2]
     assert top == pytest.approx(0.45)
     with pytest.raises(ValueError):
-        prop_geometry("x", {"kind": "kettlebell"})
+        prop_geometry("x", {"kind": "unicycle"})
 
 
 @pytest.mark.parametrize("prof", PROFILES)

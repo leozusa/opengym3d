@@ -1,0 +1,139 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_kettlebell_suitcase_deadlift",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a one-hand hinge with a kettlebell hanging beside the leg, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows a one-hand hold whose load swings free under the hand (lock position): it hangs plumb while the arm and the trunk incline.",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral"
+    },
+    "stance_width": {
+      "v": 1.2,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "kb": {
+      "kind": "kettlebell",
+      "mass": {
+        "v": 16,
+        "unit": "kg",
+        "by_profile": {
+          "male": 16,
+          "female": 10
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.kb.handle",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "elbow_flex.L": {
+          "max": 10
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 50,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 80,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 48,
+          "w": 0.6
+        },
+        "elbow_flex.L": {
+          "max": 10
+        },
+        "shoulder_flex": {
+          "v": 42,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 80,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "max": 8
+        },
+        "thoracic_flex": {
+          "max": 6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017",
+      "McGill 2007"
+    ]
+  }
+}

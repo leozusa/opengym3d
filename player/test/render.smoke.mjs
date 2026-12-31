@@ -138,6 +138,31 @@ try {
   }, scene);
   assert.ok(cleared.before > 0 && cleared.after === 0 && cleared.bounds === null, `clear() removes the meshes ${JSON.stringify(cleared)}`);
 
+  // ---- flexible lines and their anchors ----
+  const lined = structuredClone(scene);
+  const still = (a, b) => Array.from({ length: scene.n_frames }, (_, i) => [[a[0], a[1], a[2] + i * 0.001], b]);
+  lined.lines = [
+    { prop: "cable", name: "line", kind: "cable", radius: 0.003, anchor: "pulley", points: still([0, -0.4, 0.5], [0, -0.4, 2]) },
+    { prop: "band", name: "line", kind: "band", radius: 0.008, anchor: "feet", points: still([0.2, 0, 1], [0.1, 0, 0]) },
+  ];
+  const drawn = await page.evaluate(async (json) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    player.load(parseScene(json));
+    const find = () => { const out = {}; player.three.scene.traverse((o) => { if (o.name.startsWith("line:")) out[o.name] = { y: o.position.y, len: o.scale.y }; }); return out; };
+    const first = find();
+    player.setFrame(100);
+    const later = find();
+    const top = player.bounds().max.y;
+    player.clear();
+    return { first, later, top, left: Object.keys(find()).length };
+  }, lined);
+  assert.deepEqual(Object.keys(drawn.first).sort(), ["line:band.line", "line:cable.line", "line:cable.line:anchor"]);
+  assert.ok(Math.abs(drawn.first["line:cable.line"].len - 1.5) < 1e-6 && Math.abs(drawn.later["line:cable.line"].len - 1.4) < 1e-6, "the cable follows the hands");
+  assert.ok(Math.abs(drawn.later["line:cable.line:anchor"].y - 2) < 1e-6 && drawn.top >= 2, "the pulley is drawn and framed");
+  assert.equal(drawn.left, 0, "clear() removes the lines");
+  console.log("lines smoke OK");
+
   const prev = await page.evaluate(async (json) => {
     const { createPlayer, parseScene } = window.api;
     const player = createPlayer(document.getElementById("c"), { quality: "preview" });
@@ -171,6 +196,138 @@ try {
   assert.deepEqual(prev.back, prev.exact, "setPreview(null) restores the exact frame");
   assert.equal(prev.flagOff, false);
   console.log("preview smoke OK");
+
+  // ---- hands: drawn from the bundle, restyled without another bundle, tinted by role ----
+  const mixed = JSON.parse(readFileSync(path.join(root, "test/fixtures/example_mixed_grip_deadlift.male.scene.json"), "utf8"));
+  const handsSeen = await page.evaluate(async ([json, plain]) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    const bundle = parseScene(json);
+    const hands = () => { const out = []; player.three.scene.traverse((o) => { if (o.isMesh && o.name.startsWith("hand:") && o.parent.visible) out.push(o); }); return out; };
+    const names = () => hands().map((m) => m.name).sort();
+    const capsules = () => { const out = []; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.geom && /^hand\./.test(o.userData.segment)) out.push(o.visible); }); return out; };
+    player.load(parseScene(plain));
+    const old = { hands: hands().length, capsules: capsules(), styles: player.gripStyles(), style: player.gripStyle };
+    player.setGripStyle("hook"); // nothing to restyle, nothing breaks
+    player.load(bundle);
+    player.setFrame(70);
+    const first = { names: names(), capsules: capsules(), style: player.gripStyle, styles: player.gripStyles() };
+    // the palms of a mixed grip face opposite ways
+    const palmZ = ["L", "R"].map((s) => {
+      const m = hands().find((x) => x.name === `hand:${s}:palm`);
+      m.updateWorldMatrix(true, false);
+      const n = bundle.hands.shape[s].palm;
+      return new m.position.constructor(n[0], n[2], -n[1]).transformDirection(m.matrixWorld).z;
+    });
+    const thumb = () => hands().find((m) => m.name === "hand:L:thumb").geometry.uuid;
+    const full = thumb();
+    player.setGripStyle("hook");
+    const hook = { style: player.gripStyle, other: thumb() !== full };
+    player.setGripStyle({ R: "straps" });
+    const one = { style: player.gripStyle, names: names(), back: thumb() === full };
+    let threw = "";
+    try { player.setGripStyle("fingertips"); } catch (e) { threw = String(e.message); }
+    player.setGripStyle(null);
+    const reset = player.gripStyle;
+    // the hands follow an approximate pose
+    const at = () => { const m = hands().find((x) => x.name === "hand:L:palm"); m.updateWorldMatrix(true, false); return m.matrixWorld.elements.slice(12, 15); };
+    const p0 = at();
+    player.setPreview({ "elbow_flex.L": 60 });
+    const moved = at(), outlined = hands().every((m) => m.children.some((c) => c.name === "preview-outline"));
+    player.setPreview(null);
+    const p1 = at(), clean = hands().every((m) => m.children.length === 0);
+    player.highlight({ segments: ["hand.L"], status: "FAIL" });
+    const lit = new Set(hands().filter((m) => m.name.startsWith("hand:L")).map((m) => m.material.uuid)).size;
+    player.highlight(null);
+    player.setMuscles(true);
+    const colour = (seg) => { let c; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.segment === seg && o.userData.geom) c = o.material.color.getHex(); }); return c; };
+    player.setFrame(30);
+    const roles = { L: colour("ulna.L"), R: colour("ulna.R"), humerus: colour("humerus.L") };
+    player.clear();
+    return { old, first, palmZ, hook, one, threw, reset, p0, moved, p1, outlined, clean, lit, roles, left: hands().length };
+  }, [mixed, scene]);
+  assert.deepEqual(handsSeen.old, { hands: 0, capsules: [true, true], styles: [], style: { L: null, R: null } }, "a bundle without hands is drawn as before");
+  assert.deepEqual(handsSeen.first.names, ["L", "R"].flatMap((s) => [`hand:${s}:finger`, `hand:${s}:palm`, `hand:${s}:thumb`]));
+  assert.deepEqual(handsSeen.first.capsules, [false, false], "the drawn hand takes the capsule's place");
+  assert.deepEqual(handsSeen.first.style, { L: "full", R: "full" });
+  assert.deepEqual(handsSeen.first.styles, ["full", "hook", "thumbless", "straps"]);
+  assert.ok(handsSeen.palmZ[0] < -0.7 && handsSeen.palmZ[1] > 0.7, `one palm back, one palm forward ${handsSeen.palmZ}`);
+  assert.deepEqual(handsSeen.hook, { style: { L: "hook", R: "hook" }, other: true });
+  assert.deepEqual(handsSeen.one.style, { L: "full", R: "straps" });
+  assert.ok(handsSeen.one.back && handsSeen.one.names.includes("hand:R:strap") && !handsSeen.one.names.includes("hand:L:strap"), "one hand at a time");
+  assert.match(handsSeen.threw, /fingertips/);
+  assert.deepEqual(handsSeen.reset, { L: "full", R: "full" });
+  assert.notDeepEqual(handsSeen.moved, handsSeen.p0, "the hand follows a preview");
+  assert.deepEqual(handsSeen.p1, handsSeen.p0);
+  assert.ok(handsSeen.outlined && handsSeen.clean, "outlined only in a preview");
+  assert.equal(handsSeen.lit, 1, "a highlighted hand has one colour");
+  assert.ok(handsSeen.roles.L === handsSeen.roles.humerus && handsSeen.roles.R !== handsSeen.roles.L, `the brachioradialis leads on one side and assists on the other ${JSON.stringify(handsSeen.roles)}`);
+  assert.equal(handsSeen.left, 0, "clear() removes the hands");
+  console.log("hands smoke OK");
+
+  // ---- feet: drawn in place of the capsules, on the floor, tinted by body, bent with the toes ----
+  const bent = { ...scene, feet: mixed.feet }; // the same man, so the same feet
+  const feetSeen = await page.evaluate(async ([flat, bent, plain]) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    const all = (test) => { const out = []; player.three.scene.traverse((o) => { if (o.isMesh && test(o)) out.push(o); }); return out; };
+    const feet = () => all((o) => o.name.startsWith("foot:"));
+    const get = (name) => feet().find((m) => m.name === name);
+    const capsules = () => all((o) => o.userData.geom && /^(calcaneus|toes)\./.test(o.userData.segment)).map((o) => o.visible);
+    const lowest = (m) => {
+      m.updateWorldMatrix(true, false);
+      const p = m.geometry.getAttribute("position"), v = new m.position.constructor();
+      let y = Infinity;
+      for (let i = 0; i < p.count; i++) y = Math.min(y, v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y);
+      return y;
+    };
+    /** Lowest and highest, over the motion, of the lowest point of some meshes. */
+    const ground = (names) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < player.bundle.n_frames; i += 10) {
+        player.setFrame(i);
+        for (const s of ["L", "R"]) { const y = Math.min(...names.map((n) => lowest(get(`foot:${s}:${n}`)))); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      }
+      return [lo, hi];
+    };
+    player.load(parseScene(plain));
+    const old = { feet: feet().length, capsules: capsules() };
+    player.load(parseScene(bent));
+    const tips = ground(["hindfoot", "toes"]);
+    player.load(parseScene(flat));
+    const names = feet().map((m) => m.name).sort(), hidden = capsules();
+    const sole = ground(["hindfoot"]);
+    player.setFrame(60);
+    const mat = (n) => get(n).material.uuid;
+    const own = mat("foot:L:hindfoot");
+    player.highlight({ segments: ["calcaneus.L"], status: "FAIL" });
+    const lit = { foot: mat("foot:L:hindfoot") !== own, toes: mat("foot:L:toes") === mat("foot:R:toes"), other: mat("foot:R:hindfoot") === own };
+    player.highlight({ segments: ["tibia.L"], status: "WARN" });
+    const shin = all((o) => o.userData.geom && o.userData.segment === "tibia.L")[0];
+    const leg = mat("foot:L:shank") === shin.material.uuid && mat("foot:L:shank") !== own;
+    player.highlight(null);
+    const at = (n) => { const m = get(n); m.updateWorldMatrix(true, false); return m.matrixWorld.elements.slice(); };
+    const p0 = at("foot:L:toes");
+    player.setPreview({ "ankle_dorsi.L": -20 });
+    const violet = feet().every((m) => m.material.uuid === shin.material.uuid && m.children.some((c) => c.name === "preview-outline"));
+    const moved = at("foot:L:toes");
+    player.setPreview(null);
+    const p1 = at("foot:L:toes"), clean = feet().every((m) => m.children.length === 0);
+    player.clear();
+    return { old, tips, names, hidden, sole, lit, leg, p0, p1, moved, violet, clean, left: feet().length };
+  }, [mixed, bent, scene]);
+  assert.deepEqual(feetSeen.old, { feet: 0, capsules: [true, true, true, true] }, "a bundle without feet is drawn as before");
+  assert.deepEqual(feetSeen.names, ["L", "R"].flatMap((s) => ["hindfoot", "shank", "toes"].map((n) => `foot:${s}:${n}`)));
+  assert.deepEqual(feetSeen.hidden, [false, false, false, false], "the drawn foot takes the capsules' place");
+  assert.ok(feetSeen.sole.every((y) => Math.abs(y) < 0.002), `flat feet stand on the floor on every frame ${feetSeen.sole}`);
+  assert.ok(feetSeen.tips.every((y) => Math.abs(y) < 0.002), `and so do the ends of bent toes ${feetSeen.tips}`);
+  assert.deepEqual(feetSeen.lit, { foot: true, toes: true, other: true }, "a highlight stays on its segment");
+  assert.ok(feetSeen.leg, "the drawn ankle is tinted with its leg");
+  assert.ok(feetSeen.violet && feetSeen.clean, "violet and outlined only in a preview");
+  assert.notDeepEqual(feetSeen.moved, feetSeen.p0, "the foot follows a preview");
+  assert.deepEqual(feetSeen.p1, feetSeen.p0);
+  assert.equal(feetSeen.left, 0, "clear() removes the feet");
+  console.log("feet smoke OK", JSON.stringify({ sole_mm: feetSeen.sole.map((y) => 1000 * y), tips_mm: feetSeen.tips.map((y) => 1000 * y) }));
 
   // ---- joint editor: clicks on nodes, cycling, rings, drag ----
   await page.evaluate((json) => {
@@ -295,6 +452,38 @@ try {
     return { en, n, back: editor.enabled };
   });
   assert.deepEqual(vetoed, { en: false, n: 0, back: true }, "canEdit vetoes edits");
+  // the wrist: the forearm's turn, flexion and deviation, all three at the wrist
+  await page.evaluate((json) => {
+    const { player } = window.ed;
+    player.load(window.api.parseScene(json));
+    player.setFrame(70);
+    player.three.camera.position.set(0.9, 0.6, 1.2);
+    player.three.camera.lookAt(0.3, 0.3, 0.3);
+    player.three.camera.updateMatrixWorld(true);
+  }, mixed);
+  const wrist = [];
+  for (let i = 0; i < 4; i++) {
+    await click("wrist.L");
+    wrist.push(await page.evaluate(() => {
+      const { player, editor } = window.ed;
+      let node, ring; player.three.scene.traverse((o) => { if (o.name === "joint-node:wrist.L") node = o; if (o.name === "joint-ring") ring = o; });
+      editor.nudge(3);
+      return { dof: editor.dof, gap: ring.position.distanceTo(node.position), edits: Object.keys(editor.overrides).length, preview: player.preview };
+    }));
+  }
+  assert.deepEqual(wrist.map((w) => w.dof), ["forearm_pro.L", "wrist_flex.L", "wrist_dev.L", "forearm_pro.L"], "the wrist cycles through its three DOFs");
+  assert.ok(wrist.every((w) => w.gap < 1e-6 && w.preview), `the rings are drawn at the wrist ${JSON.stringify(wrist)}`);
+  assert.equal(wrist[2].edits, 3, "each of the three can be edited");
+  console.log("wrist smoke OK");
+
+  // the ankle's node is still there to click on the drawn foot, and turns it
+  const footAt = () => page.evaluate(() => { let m; window.ed.player.three.scene.traverse((o) => { if (o.name === "foot:L:hindfoot") m = o; }); m.updateWorldMatrix(true, false); return m.matrixWorld.elements.slice(); });
+  const still0 = await footAt();
+  await click("ankle.L");
+  const ankleDof = await page.evaluate(() => { window.ed.editor.nudge(-8); return window.ed.editor.dof; });
+  assert.equal(ankleDof, "ankle_dorsi.L");
+  assert.notDeepEqual(await footAt(), still0, "the ankle's ring turns the drawn foot");
+
   // clearing the scene takes the joint nodes and the ring with it
   const clearedNodes = await page.evaluate(() => {
     const { player } = window.ed;

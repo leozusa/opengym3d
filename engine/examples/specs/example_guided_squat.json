@@ -1,0 +1,149 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_guided_squat",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a squat with a guided bar (Smith machine), the feet a little in front of the rail, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows a bar that only moves along its rail, which holds the lifter fore and aft.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.3,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.8,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_position": "high_bar"
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 50,
+        "unit": "kg",
+        "by_profile": {
+          "male": 50,
+          "female": 28
+        }
+      },
+      "rail": {
+        "forward": {
+          "v": -0.1,
+          "unit": "m"
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "max": 5
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.5
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 100,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.6
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "max": 15
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla 2001",
+      "Neumann 2017"
+    ]
+  }
+}

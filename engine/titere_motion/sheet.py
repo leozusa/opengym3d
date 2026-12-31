@@ -5,7 +5,8 @@ chosen) in two rows: front (camera on -Y looking +Y, the subject's left on the r
 image) and side (camera on -X looking +X, the subject's front on the right). Orthographic, one
 scale for every panel, so distances read the same everywhere. Drawn from the model's own
 collision proxies (capsules, the skull sphere) and props (bar, plates, dumbbells, pad, mat, an adjustable bench's seat and backrest), a
-skeleton line through the joint centres, the active contact sites as green dots, the floor, and
+skeleton line through the joint centres, the active contact sites as green dots, the floor, a
+cable or band as a line to its anchor (a ringed dot), a guided bar's rail, and
 the path of every movable prop's centre over the whole rep.
 
 Pure numpy rasterizer and a built-in 5x7 font, PNG written with zlib: the same motion gives the
@@ -50,6 +51,9 @@ PAD = (150, 110, 70)
 STAND = (185, 160, 130)
 CONTACT = (20, 160, 60)
 TRACE = (235, 140, 20)
+CABLE = (120, 60, 160)
+BAND = (190, 60, 130)
+RAIL = (150, 150, 170)
 
 VIEWS = (
     # name, horizontal axis (world), depth axis toward the camera's far side (world)
@@ -281,6 +285,30 @@ def _shapes(model, d) -> list:
     return out
 
 
+def _line_shapes(ctx: Context, f: int) -> list:
+    """The cables, bands and rope strands of frame f, their anchors, and a guided bar's rail."""
+    out = []
+    for name, p in sorted(ctx.model.props.items()):
+        if "pull" in p.data and p.name in {c.prop for c in ctx.motion.active_contacts(f)}:
+            s = ctx.held_pull(name, f)
+            col = CABLE if p.kind == "cable" else BAND
+            for part, a, b in s["lines"]:
+                out.append((0.5 * (a + b), "line", (a, b), col, f"prop.{name}.{part}"))
+            out += [(q.anchor, "anchor", (q.anchor, q.anchor), col, f"prop.{name}.zanchor") for q in s["pulls"]]
+        if "guide" in p.data:
+            a, b = guide_ends(p.data["guide"], ctx.H)
+            out.append((a + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail"))
+    return out
+
+
+def guide_ends(guide, stature: float) -> tuple:
+    """(foot, top) of the drawn length of a guided bar's rail, on the midline: from the floor to a little
+    above the subject's head."""
+    p, n = guide
+    up = np.array([0.0, -n[2], n[1]])
+    return np.asarray(p, float), np.asarray(p, float) + 1.25 * stature / up[2] * up
+
+
 def _skeleton(model, d) -> list:
     """Joint-centre segments: (parent body origin, body origin) for every body of the subject."""
     mj = model.mj
@@ -335,7 +363,7 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
             sid = model.sites.get(c.site)
             if sid is not None:
                 contacts.append(d.site_xpos[sid].copy())
-        scenes.append((_shapes(model, d), _skeleton(model, d), contacts))
+        scenes.append((_shapes(model, d) + _line_shapes(ctx, f), _skeleton(model, d), contacts))
     traces = {k: np.asarray(p, float) for k, (p, _) in sorted(motion.prop_poses.items())
               if model.props.get(k) is not None and model.props[k].movable}
 
@@ -347,7 +375,7 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
             for _, kind, data, _, _ in shapes:
                 if kind == "capsule":
                     pts, r = np.array([data[0], data[1]]), data[2]
-                elif kind == "stand":
+                elif kind in ("stand", "line", "anchor"):
                     pts, r = np.array(data), 0.0
                 else:
                     pts, r = np.asarray(data), 0.0
@@ -385,6 +413,11 @@ def render(motion: CompiledMotion, frames: list[int] | None = None, ctx: Context
             for _, kind, data, colr, _ in sorted(shapes, key=lambda s: (-float(s[0] @ depth), s[4])):
                 if kind == "capsule":
                     cv.capsule(P(data[0]), P(data[1]), data[2] * scale, colr)
+                elif kind == "line":
+                    cv.line(P(data[0]), P(data[1]), 2.5, colr)
+                elif kind == "anchor":
+                    cv.disc(P(data[0]), 6.0, colr)
+                    cv.disc(P(data[0]), 3.0, WHITE)
                 elif kind == "stand":
                     cv.line(P(data[0]), P(data[1]), max(3.0, 0.04 * scale), colr)
                 else:

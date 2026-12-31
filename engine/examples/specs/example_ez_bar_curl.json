@@ -1,0 +1,139 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ez_bar_curl",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a standing curl with an EZ bar, a light short bar (10 kg, 1.2 m, small plates) whose hand sections turn 25 deg toward a neutral grip, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a barbell whose bar the spec describes (bar_mass, length, plate_radius, grip_angle).",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 1.0,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 12
+        }
+      },
+      "bar_mass": {
+        "v": 8,
+        "unit": "kg"
+      },
+      "length": {
+        "v": 1.2,
+        "unit": "m"
+      },
+      "sleeve_length": {
+        "v": 0.17,
+        "unit": "m"
+      },
+      "plate_radius": {
+        "v": 0.11,
+        "unit": "m"
+      },
+      "grip_angle": {
+        "v": 25,
+        "unit": "deg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "max": 20
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017",
+      "Morrey et al. 1981"
+    ]
+  }
+}

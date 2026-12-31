@@ -1,0 +1,117 @@
+{
+  "table": "equipment",
+  "version": 1,
+  "description": "Equipment beyond the standard barbell, dumbbell and pads of model_geometry: dimensions the generated model gives it, the collision allow-list entries and the thresholds only this equipment needs. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without it is built and judged from the same published tables as before. All dimensions are own estimates of common commercial equipment (basis own); a spec may override the ones listed in its prop fields.",
+  "barbell": {
+    "basis": "own",
+    "note": "defaults of a barbell whose spec changes the bar itself (bar_mass, length, sleeve_length, grip_angle). Without those fields a barbell is model_geometry's. sleeve_fraction: each sleeve's share of the bar's length when sleeve_length is not given (the standard bar's 0.415 m of 2.2 m). An angled grip (EZ bar) is a straight section of angled_grip_half_length_m either side of the palm, turned by grip_angle from the bar's long axis toward a neutral grip, joined by a straight centre and straight outer sections",
+    "sleeve_fraction": 0.18863636363636363,
+    "angled_grip_half_length_m": 0.055,
+    "min_grip_half_length_m": 0.1
+  },
+  "guide": {
+    "basis": "own",
+    "note": "a guided bar (Smith machine): the barbell's centre stays on a straight rail in the sagittal plane, tilt degrees from the vertical (+ the top toward the front, -Y). The rail pushes the bar only across itself"
+  },
+  "kettlebell": {
+    "basis": "own",
+    "note": "a cast-iron kettlebell: a ball whose radius follows from its share of the mass at an effective density (a solid ball with a flat base), a round handle over it and two horns joining them. window_m: the clear height between the handle and the ball. The centre of mass is the ball's and the handle's together, about 0.9 of the way from the handle to the ball's centre. goblet: the hands hold the horns goblet_half_width_m either side of the centre, goblet_below_handle_m below the handle's axis; two hands hanging hold the handle two_hand_half_width_m either side of its centre. rack_clearance_m: how far the palm lies in front of the forearm's axis plus the forearm's own radius, which the ball must clear on the back of the forearm",
+    "effective_density_kg_m3": 5500.0,
+    "ball_mass_fraction": 0.9,
+    "handle_radius_m": 0.0165,
+    "handle_half_length_m": 0.065,
+    "window_m": 0.05,
+    "goblet_half_width_m": 0.07,
+    "goblet_below_handle_m": 0.035,
+    "two_hand_half_width_m": 0.045,
+    "rack_clearance_m": 0.055
+  },
+  "fixed_bar": {
+    "basis": "own",
+    "note": "a static bar the hands grip while it carries the body: one bar across the body (layout single: a pull-up bar) or two bars along it, one per hand, spacing_m between their axes (layout parallel: dip bars, neutral pull-up handles). grip_half_m: half the width of a closed hand along the bar; the bar pushes the hand up through friction points that far either side of the palm centre, so it passes a moment about its own axis only by friction",
+    "height_m": 2.3,
+    "length_m": 1.3,
+    "radius_m": 0.016,
+    "parallel_height_m": 1.3,
+    "parallel_length_m": 0.6,
+    "spacing_m": 0.52,
+    "grip_half_m": 0.04,
+    "forearm_pro_by_grip": {
+      "basis": "own",
+      "note": "forearm rotation (deg, + pronation) of a hand gripping a static bar, by grip type. Wider than couplings pronation_by_grip, which describes a bar held in front of the body: with the arms overhead the shoulders' rotation shares the turn of the palm, and the forearm of an overhand hang is far from full pronation",
+      "pronated": {"min": 15, "max": 80},
+      "supinated": {"min": -80, "max": -25},
+      "neutral": {"min": -25, "max": 25}
+    }
+  },
+  "attachments": {
+    "basis": "own",
+    "note": "what the hands hold at the end of a cable or a band. bar: a short straight bar (with grip_angle, angled or neutral grips) pulled at its centre. handle: a stirrup held in one hand, pulled at its apex. rope: two flexible strands of strand_length_m, one per hand, meeting at the clip the cable pulls; it bends over the hand, so its direction sets no hand orientation. loop: the band itself in the hand, equally flexible. attach_m: the pulled point's distance from the grip toward the anchor",
+    "bar": {
+      "mass_kg": 2.0,
+      "length_m": 0.6,
+      "radius_m": 0.014,
+      "attach_m": 0.04
+    },
+    "handle": {
+      "mass_kg": 0.5,
+      "grip_half_length_m": 0.06,
+      "radius_m": 0.015,
+      "attach_m": 0.12
+    },
+    "rope": {
+      "mass_kg": 0.8,
+      "strand_length_m": 0.3,
+      "radius_m": 0.015
+    },
+    "loop": {
+      "mass_kg": 0.1,
+      "grip_half_length_m": 0.06,
+      "radius_m": 0.012
+    }
+  },
+  "lines": {
+    "basis": "own",
+    "note": "radius of the straight line drawn and checked for collision between the pulled point and the anchor",
+    "cable_radius_m": 0.003,
+    "band_radius_m": 0.008
+  },
+  "allow": [
+    {
+      "prop": "kettlebell",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the handle or a horn sits inside the closed hand, the ball against its heel or its back"
+    },
+    {
+      "prop": "cable",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the attachment sits inside the closed hand"
+    },
+    {
+      "prop": "band",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the attachment or the band sits inside the closed hand"
+    },
+    {
+      "prop": "fixed_bar",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the bar sits inside the closed hand"
+    }
+  ],
+  "thresholds": {
+    "hang_tolerance_H": {
+      "value": 0.03,
+      "basis": "own",
+      "note": "a body hanging from one bar has no support polygon: the horizontal distance of its centre of mass from the bar between the hands stays within this fraction of stature (the bar path's own tolerance). The dynamics gate is stricter: a bar passes little moment about its axis"
+    },
+    "guide_reaction_max_fraction": {
+      "value": 0.2,
+      "basis": "own",
+      "note": "a rail may hold the lifter against tipping fore and aft only by a horizontal force the feet can answer: the static balance of a guided lift counts on at most this fraction of the weight on the feet, a quarter of the friction limit"
+    }
+  }
+}

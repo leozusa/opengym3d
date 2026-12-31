@@ -186,11 +186,42 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
     return out
 
 
-def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
+def guide_column(m, d, normal, holders) -> np.ndarray:
+    """(nv,) generalized force on the body of 1 N of a rail pushing a guided bar along ``normal``
+    (world), passed on through what holds the bar: ``holders`` [(body, world point)], in equal shares."""
+    n = np.asarray(normal, float) / len(holders)
+    return sum(generalized_force(m, d, body, p, n) for body, p in holders)
+
+
+def distribute_rope(grips, knot, pull, own) -> dict:
+    """distribute_prop for a rope's two strands: each pulls its hand along itself toward the clip (``knot``)
+    and can do nothing else, so hands spread apart are also drawn together. ``pull``: the cable's
+    force on the clip; ``own``: the force the rope's own mass needs, half from each hand. The strands'
+    tensions are the non-negative ones that best balance the pull; the rest is the residual."""
+    own = np.asarray(own, float)
+    U = np.array([(np.asarray(knot) - p) / np.linalg.norm(np.asarray(knot) - p) for _, _, p in grips]).T
+    t, _ = nnls(U, np.asarray(pull, float))
+    return {"forces": [(site, body, np.asarray(p, float), own / len(grips) - t[k] * U[:, k])
+                       for k, (site, body, p) in enumerate(grips)], "moments": [],
+            "residual_force": float(np.linalg.norm(pull - U @ t)), "residual_moment": 0.0}
+
+
+def distribute_strands(grips, forces, own) -> dict:
+    """distribute_prop for a band whose two ends the hands hold: each hand opposes its own strand's pull
+    (``forces``, left first) and carries half of what the band's mass needs (``own``)."""
+    own = np.asarray(own, float)
+    pull = {"L": forces[0], "R": forces[1]}
+    return {"forces": [(site, body, np.asarray(p, float), own / len(grips) - pull[site[-1]]) for site, body, p in grips],
+            "moments": [], "residual_force": 0.0, "residual_moment": 0.0}
+
+
+def distribute(m, d, points, mu: float, b: np.ndarray, free: list | None = None) -> dict:
     """Support forces in the friction pyramids that best supply the root rows of ``b``.
 
     ``points``: [(body id, world point, normal[, cost])], the cost 1 unless given (support_cost).
     ``b``: generalized force the supports must supply (inverse dynamics minus known loads).
+    ``free``: generalized forces (nv,) of unit outside forces of either sign that also help (a guided
+    bar's rail): found with the support forces, at the same cost per newton, and returned as ``free`` (N).
     Kinematics in ``d`` match the pose.
     """
     rd = root_dofs(m)
@@ -208,6 +239,9 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
         for e in E:
             cols.append(jac.T @ e)
         edges.append(E)
+    for col in free or ():
+        cols += [col, -col]
+        cost += [1.0, 1.0]
     A = np.array(cols).T
     Ar, br = A[rd], b[rd]
     k = A.shape[1]
@@ -218,7 +252,9 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
     supplied = A @ beta
     r = br - supplied[rd]
     forces = np.array([beta[4 * i:4 * i + 4] @ E for i, E in enumerate(edges)])
+    k0 = 4 * len(edges)
     return {
+        **({"free": [float(beta[k0 + 2 * i] - beta[k0 + 2 * i + 1]) for i in range(len(free))]} if free else {}),
         "forces": forces,
         "generalized": supplied,
         "residual": r,
@@ -226,6 +262,37 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
         "residual_moment": float(np.linalg.norm(r[3:])),
         "required_force": float(np.linalg.norm(br[:3])),
     }
+
+
+def support_level(points, mu: float, com, weight: float, forces: list) -> tuple[float, np.ndarray]:
+    """(height, couple (2,)) of the supports' static reaction, for equipment.balance_point.
+
+    ``points`` as in ``distribute`` [(body, world point, normal[, cost])]; ``com`` (3,) the centre of mass
+    of the body and what it holds, ``weight`` (N) its weight, ``forces`` [(point, force)] the outside
+    forces on it. The support forces inside the friction pyramids that hold it still are found as
+    ``distribute`` finds them (smallest residual, then smallest norm); the height is where they carry the
+    weight, on average, and the couple the moment (N m) of their horizontal parts about that height: a foot on
+    the floor and a seat push at two heights, and a backrest pushes the back forward well above both."""
+    pts = np.array([p[1] for p in points], float)
+    if not len(pts):
+        return 0.0, np.zeros(2)
+    c = np.asarray(com, float)
+    need = np.array([0.0, 0.0, weight, 0.0, 0.0, 0.0])
+    for p, f in forces:
+        need -= np.concatenate([f, cross(np.asarray(p) - c, f)])
+    cols, cost = [], []
+    for (_, _, normal, *w), p in zip(points, pts):
+        cols += [np.concatenate([e, cross(p - c, e)]) for e in pyramid(mu, normal)]
+        cost += [float(w[0]) if w else 1.0] * 4
+    A = np.array(cols).T
+    k = A.shape[1]
+    beta, _ = nnls(A, need, maxiter=50 * k)
+    beta, _ = nnls(np.vstack([TIE_BREAK_WEIGHT * A, np.diag(cost)]),
+                   np.concatenate([TIE_BREAK_WEIGHT * (A @ beta), np.zeros(k)]), maxiter=50 * k)
+    F = (A[:3] * beta).T.reshape(-1, 4, 3).sum(axis=1)
+    up = float(F[:, 2].sum())
+    height = float(F[:, 2] @ pts[:, 2] / up) if up > 1e-6 * weight else float(pts[:, 2].mean())
+    return height, (pts[:, 2] - height) @ F[:, :2]
 
 
 def hicks_limits(peak_external_force: float, com_height: float, force_fraction: float,

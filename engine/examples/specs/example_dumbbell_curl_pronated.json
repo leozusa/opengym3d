@@ -1,0 +1,105 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dumbbell_curl_pronated",
+  "rev": 1,
+  "extends": "curl.standing@1",
+  "$comment": "Public example: example_dumbbell_curl with the palms facing back and down (an overhand grip), with a lighter load. With the other two it shows what turns with the forearm: the hands, and which elbow flexors the position favours.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 6,
+        "unit": "kg",
+        "by_profile": {
+          "male": 6,
+          "female": 4
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 6,
+        "unit": "kg",
+        "by_profile": {
+          "male": 6,
+          "female": 4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "brachialis",
+      "brachioradialis"
+    ],
+    "secondary": [
+      "biceps_brachii"
+    ]
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ]
+}

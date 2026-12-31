@@ -140,6 +140,10 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
   pronation by grip type, neutral wrist under a loaded grip, wrist extension
   for a flat palm bearing weight.
 
+* `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
+  collision allow-list and the thresholds only they need (`hang_tolerance_H`,
+  `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
+
 Template muscle lists name only the prime movers of the archetype's
 concentric joint actions, from functional anatomy; secondary and stabilizer
 roles belong to each spec.
@@ -192,13 +196,22 @@ git submodule update --init --checkout engine/private
   `example_back_squat` (bar resting on the upper back and held in both hands),
   `example_glute_bridge` (supine floor seed, the sacrum on the floor in the bottom keypose only),
   `example_overhead_press` (standing barbell from the front rack),
-  `example_dumbbell_curl` (standing dumbbells, hanging),
+  `example_dumbbell_curl` (standing dumbbells, hanging), `example_dumbbell_curl_neutral` and
+  `example_dumbbell_curl_pronated` (the same curl with the forearm turned),
   `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
   `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
+  `example_mixed_grip_deadlift` (the deadlift with one palm each way, section Grip),
   `example_bent_over_row` (barbell held from straight arms in a hinged posture),
   `example_seated_dumbbell_press` (seated on an adjustable bench with the backrest at 85 deg: sitting
   bones on the seat, upper back on the backrest, feet on the floor; dumbbells from beside the head over
   vertical forearms to over the shoulders, `tests/test_seated.py`), all with per-profile loads.
+* Equipment examples, each compiling qa_green for both profiles (`tests/test_equipment_*.py`, section Equipment):
+  `example_ez_bar_curl`; `example_goblet_squat`, `example_kettlebell_one_arm_press`,
+  `example_kettlebell_suitcase_deadlift`; `example_dead_hang`, `example_pull_up`,
+  `example_hanging_leg_raise`, `example_dip`; `example_cable_pushdown`, `example_cable_one_arm_curl`,
+  `example_cable_row`, `example_rope_pushdown`, `example_seated_cable_row` (a short bench, no backrest),
+  `example_seated_cable_press` (the pull from behind held by a backrest); `example_band_curl`, `example_band_lateral_raise`,
+  `example_band_one_arm_row`, `example_band_chest_press`; `example_guided_squat`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -264,10 +277,117 @@ git submodule update --init --checkout engine/private
   gates, the dynamics and the solver measure heights along that pad's normal and the overhang in its
   plane. A barbell takes `plate_radius` and a dumbbell `head_radius` and `head_width` (each head's width
   along the handle; else from the mass at cast-iron density) from the spec; any other field of a held
-  prop is refused (the model would drop it silently).
+  prop is refused (the model would drop it silently). The rest of the props are in the section Equipment.
 
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
+
+## Equipment
+
+Props of `model/equipment.py` (dimensions and thresholds in the table `equipment`; the spec fields are read
+in `solver/equipment_props.py`). Lengths are in m unless a field also takes `H`. Which hands hold a prop
+follows from the contacts: name one palm for a one-hand hold. A field the attachment or the layout does not use
+(`length` or `grip_angle` on anything but a bar, `spacing` on a single bar, `params.grip.half_width` on parallel
+bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's `rest_length`, `stiffness` and
+`anchor`, a kettlebell's `mass`) are refused, by `validate` too.
+
+| Prop | Fields | Contacts |
+|---|---|---|
+| `barbell`, another bar | `bar_mass` (kg, without plates; `mass` stays the total), `length`, `sleeve_length`; `grip_angle` (deg, 0 to 90: the hands' sections turned toward a neutral grip, an EZ bar; needs `params.grip.half_width` and `grip.type`) | as any barbell |
+| `barbell`, guided (Smith machine) | `rail {forward, tilt}`: where the rail meets the floor, toward the front of the world origin (signed, `H` or m), and its lean from the vertical (deg, + the top forward) | as any barbell; leave out `bar_path` over the midfoot |
+| `kettlebell` | `mass`; `hold`: `hang` (default), `goblet` (by the horns, both hands) or `rack` (one hand, the ball on the back of the forearm); `ball_radius`, `window` | `prop.<name>.handle` or `.horns`; lock `full` turns it with the hand, lock `position` lets it hang plumb |
+| `fixed_bar` | `layout`: `single` (across the body) or `parallel` (one bar per hand, along it); `height`, `length`, `radius`, `spacing` | palms on `prop.<name>.bar`, posture `hanging` or `arm_support`, feet without a contact |
+| `cable` | `load` (kg: the constant tension over g); `anchor {height, forward, left}`: the pulley, from the world origin (`forward` and `left` signed, `H` or m); `attachment`: `bar` (default with both hands), `handle` (one hand) or `rope` (both); `mass`, `length` and `grip_angle` of the attachment | `prop.<name>.shaft`, `.handle` or `.rope` |
+| `band` | `rest_length`, `stiffness` (`N/m`); `anchor`: as a cable's, or `feet`; `attachment`: `loop` (default, the band in the hand), `handle` or `bar` | `prop.<name>.grip`, `.handle` or `.shaft` |
+
+```json
+"props": {"cable": {"kind": "cable", "attachment": "handle", "load": {"v": 9, "unit": "kg"},
+                    "anchor": {"height": {"v": 0.12, "unit": "m"}, "forward": {"v": 0.6, "unit": "m"}}}},
+"contacts": [{"site": "palm_center.L", "on": "prop.cable.handle", "lock": "full", "phase": "all"}]
+```
+
+* **Pull.** A cable pulls its attachment with the same force at any length; a band with
+  `stiffness x (length - rest_length)` and never pushes. The hands supply the rest of what the attachment
+  needs, so the pull reaches every joint torque. A rope's strands pull each hand only along themselves. A
+  loop held in both hands, or any band from both hands to both feet, runs as two strands, one per hand,
+  each of the declared rest length and stiffness. A band pulls only while it is longer than its rest length:
+  `pull.<band>.tension` (dynamics gate) FAILs a line that is slack on every frame and warns on the frames
+  where one is slack.
+* **Balance.** An outside pull shifts the point where the floor must push: with one, `com_support` and
+  `com_midfoot` judge the static centre of pressure (`equipment.balance_point`) instead of the point under
+  the centre of mass; without one they are the same point. Its moments are taken where the supports answer the
+  pull (`physics.contacts.support_level`): at the floor for a standing body, at the seat's or the bench's height
+  for one it carries, with a backrest pushing the back forward; it agrees with the pressure point of the full
+  inverse dynamics. A band under the feet is inside the system and
+  shifts nothing. A guided bar's rail holds the lifter fore and aft, and the balance may count on at most
+  0.2 of the weight on the feet (of the weight on a bench, times the bar's height over it); the dynamics gate holds the actual reaction to the same fraction of the
+  vertical force under them, frame by frame (`guide.<bar>.force`, its value in the report).
+* **Hanging.** A static bar pushes the closed hand out from its own axis (four points per hand, friction
+  included), so it passes a moment about itself only by friction. From one bar there is no support polygon:
+  `com_hang` keeps the centre of mass within 0.03 H of the bar, and the pelvis residuals of the dynamics gate
+  are the strict judge. `hang_clearance` (contact gate) FAILs a body carried by its hands alone that comes within
+  the contact band of the floor (1.5 cm): a bar too low. Transitions on the hands alone follow one fitted path (`equipment_seeds.CarryPath`).
+* **Rail.** The rail pushes the bar only across itself; `guide.<bar>` (contact gate) keeps the bar on it.
+* **Lines.** `line.<prop>` (collision gate) keeps cables, bands and strands off the body, 1 cm at most, the
+  hands that hold them and the feet that stand on a band aside, and out of the groin, where the proxies leave a
+  gap between the thighs (a pulley inside the body cannot pass). They are straight: they do not wrap around it.
+* **Not covered.** A mixed grip on a fixed bar (the path of a body carried by its hands is fitted for two
+  mirrored arms) and a band stretched between the two hands without an anchor
+  are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
+  modelled.
+
+## Grip
+
+`params.grip` says how each hand holds a bar, in two independent parts (`titere_motion/grip.py`):
+
+* `type`, the way the palm faces, is motion: `pronated`, `supinated`, `neutral`, `mixed` (left pronated, right
+  supinated) or one per hand, `{"L": "supinated", "R": "pronated"}`. When the two arms move as mirror images, a
+  different type in each hand is solved only for both hands on one barbell and refused on anything else. On a barbell
+  the lift is solved as with an ordinary grip and then one arm is turned (`solver/mixed_grip.py`): from the shoulder
+  joint to the wrist its joints are fitted so that its palm stays on the bar and faces the other way. The legs, the
+  pelvis, the spine and the shoulder blades stay mirror images, which the symmetry gate keeps checking; it does not
+  compare the arms. `example_mixed_grip_deadlift` shows it.
+* `style`, how the hand closes, is only drawn: `full` (default), `hook`, `thumbless` or `straps`, or `open` or
+  `relaxed` for the whole rep; one for both hands or `{"L": ..., "R": ...}`. It reaches the scene bundle through the
+  compiled motion's optional `grip` and changes no joint, contact, mass or gate. It is part of the spec, so it is
+  part of the motion key.
+
+## Scene bundle
+
+`python -m titere_motion scene <compiled.json> --out <scene.json> [--qa ...]` writes `titere.scene/1`, what the web player
+(`player/`) and an editor need without MuJoCo (`schema/titere.scene-1.schema.json`). Besides the geometry, the
+skeleton, the series and the issues:
+
+* **`skeleton.editable`**: the joints a reviewer may turn, each with its range and its windows. The `wrist.<side>` handle
+  cycles through the forearm's rotation, the wrist's flexion and its deviation (`forearm_pro`, `wrist_flex`,
+  `wrist_dev`); the forearm's ring is drawn at the wrist (`at`). A correction is the measure's target on the keypose
+  (`forearm_pro`, `wrist_flex`, `wrist_ulnar_dev`), checked and solved as any other. With both palms locked on a
+  bar the hands cannot turn on it, so a corrected wrist is reached by the rest of the arm, as a corrected elbow is;
+  a forearm can only turn as far as the shoulder turns back, and a target beyond that is reported unmet.
+* **`hands`**: what each hand does per frame range (`hands.py`), from the contacts and `params.grip.style`: a `fist`
+  round what it holds (its radius and centre line in the hand's frame, its style and the styles that suit it), `open`
+  on a floor, a mat, a bench or a box, else `relaxed`. A viewer draws them; the model keeps one capsule per hand.
+  In the player, `setGripStyle("hook")`, `setGripStyle({R: "straps"})` and `setGripStyle(null)` (back to the bundle's)
+  redraw the closing without another bundle; `gripStyle` says what is drawn and `gripStyles(side?)` what suits the hold.
+
+  ```json
+  "hands": {"shape": {"L": {"body": "hand.L", "geom": 8, "palm": [-1, 0, 0], "thumb": [0, -1, 0], "fingers": [0, 0, -1],
+                            "length": 0.08863, "surface": 0.01329}, "R": {"...": "..."}},
+            "L": [{"frames": [0, 120], "state": "fist", "on": "prop.bar.shaft", "radius": 0.014, "style": "hook",
+                   "styles": ["full", "hook", "thumbless", "straps"], "point": [-0.0133, 0, -0.0487], "axis": [0, -1, 0]}],
+            "R": [{"frames": [0, 120], "state": "relaxed"}]}
+  ```
+* **`feet`** (optional): where each foot is and its size (`feet.py`), read from the model: the hindfoot's body and geom, those
+  of the toes and of the lower leg, the foot's directions, its length and the plantar points that give the sole's plane. A
+  viewer draws a bare foot from it; the model keeps its two capsules per foot. In the player (`feet.ts`) the toes turn about
+  the model's hinge, the sole lies within 2 mm of the plantar points (default tables), and a bundle without `feet` shows the capsules.
+* **`muscles`**: per phase, the groups behind each net joint torque. Where the table (`muscle_groups@2`) has a rule with
+  a source, a group carries its `role`, `main` or `assist`, and the `position` it follows from: elbow flexion names the
+  biceps and the brachialis as leaders with the forearm supinated, and the brachialis alone with it neutral or pronated.
+  The brachioradialis only assists in all three, because the two studies cited disagree on where it works most; the
+  evidence for the biceps is for raising the load, not for lowering it (the table's `note` says which study each rule
+  follows). A role is no percentage of activation. `setMuscles(true)` tints the
+  segments of the leaders in full and those of the groups that only assist lighter.
 
 ## Calibration against MPFB2 (F2, opt-in)
 
@@ -363,7 +483,7 @@ TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_
 * **What the set is for.** Motions are compiled on the default body, so a library does not depend on any
   athlete's build. The set gives a retarget the per-joint rig offsets and, to check the result, capsules that
   contain the athlete's skin. Compiling directly on it is possible but not expected to pass with values chosen for
-  the default body (16 of 22 example compiles are green on engine 0.9.0).
+  the default body (16 of 22 example compiles are green on engine 0.10.0).
 * **`mpfb2@1`** (superseded): its canonical joints copied the rig's bone heads, so its residual
   gate passed by construction and its skeleton failed the plausibility screen on joint
   placement (male hip joints 22.4 cm apart). Kept so that a motion compiled under it can still be
@@ -734,7 +854,8 @@ pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
 Not supported yet (the compile stops with a clear error): two contacts on one site, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
-more than one static support prop, props other than barbell, dumbbell, mat, bench and adjustable bench. A bar path
+more than one static support prop, props other than barbell, dumbbell, mat, bench, adjustable bench and those of
+the section Equipment. A bar path
 other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
 are listed as params the solver does not use.
 

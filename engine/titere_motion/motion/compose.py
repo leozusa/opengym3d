@@ -10,6 +10,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion.model import equipment
 from titere_motion.model.build import Model, hinge_dofs
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 
@@ -35,6 +36,13 @@ def axis_angle_quat(axis, deg) -> np.ndarray:
     a = a / np.linalg.norm(a)
     h = np.radians(deg) / 2.0
     return np.concatenate([[np.cos(h)], np.sin(h) * a])
+
+
+def quat_mul(a, b) -> np.ndarray:
+    """Product of two quaternions (w, x, y, z): the rotation b, then a."""
+    out = np.zeros(4)
+    mujoco.mju_mulQuat(out, np.asarray(a, float), np.asarray(b, float))
+    return out
 
 
 def zero_joints() -> dict:
@@ -102,6 +110,23 @@ def dumbbell_in_palm(model: Model, qpos, side: str, offset=(0.0, 0.0, 0.0)) -> t
     z = _roll_reference(x, _hand_up(model, d, side))
     y = np.cross(z, x)
     return p + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
+
+
+def held_prop(model: Model, qpos, name: str) -> tuple[np.ndarray, np.ndarray]:
+    """Pose of a held prop whose frame model.equipment defines (a kettlebell, an angled bar, a cable's
+    or a band's attachment) in the hand or hands that hold it."""
+    data = model.props[name].data
+    d = model.forward(qpos, d=mujoco.MjData(model.mj))
+
+    def site(n):
+        return d.site_xpos[model.sites[n]].copy()
+
+    sides = data["hands"]
+    anchor = equipment.anchor_point(data, site) if "anchor" in data else None
+    c, R = equipment.held_pose(data, {s: site(f"palm_center.{s}") for s in sides},
+                               {s: model.grip_axis_world(d, s) for s in sides},
+                               {s: _hand_up(model, d, s) for s in sides}, anchor)
+    return c, mat2quat(R)
 
 
 class Builder:

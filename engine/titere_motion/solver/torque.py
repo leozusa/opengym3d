@@ -28,6 +28,7 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
+from titere_motion.model import equipment
 from titere_motion.physics import contacts
 
 SIDES = ("L", "R")
@@ -75,6 +76,7 @@ class QuasiStatic:
         s = self.s
         qfrc = contacts.inverse_dynamics(m, d, q, np.zeros(m.nv), np.zeros(m.nv))     # kinematics in d
         ext = np.zeros(m.nv)
+        rail = []
         grips_all, bearing_all = s.active_grips(), s.active_bearing()
         for pname, cfg in sorted(s.p.props.items()):
             prop = self.model.props[pname]
@@ -85,7 +87,7 @@ class QuasiStatic:
             if not grips and not bearing:
                 continue
             pts = [d.site_xpos[self.model.sites[site]].copy() for site, _ in grips]
-            barbell = cfg["kind"] == "barbell"
+            barbell = cfg["kind"] == "barbell"             # the others' centre: _own_frame
             centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
             bear = []
             if bearing:
@@ -101,12 +103,25 @@ class QuasiStatic:
                         if self.band[0] <= dist <= self.band[1]:
                             bear.append((c.site, body, w, -radial / np.linalg.norm(radial)))
             wrench = np.array([0.0, 0.0, prop.mass_kg * 9.81, 0.0, 0.0, 0.0])
-            sol = contacts.distribute_prop(centre, [(site, body, p) for (site, body), p in zip(grips, pts)], bear,
-                                           self.mu, wrench)
+            if "hands" in prop.data:
+                own = wrench[:3].copy()
+                centre, wrench, held, pulls = self._own_frame(pname, prop.data, wrench)
+                for body, point, f in held:
+                    ext += contacts.generalized_force(m, d, body, point, f)
+            hands = [(site, body, p) for (site, body), p in zip(grips, pts)]
+            if "strand_m" in prop.data:
+                sol = contacts.distribute_rope(hands, pulls[0].attach, pulls[0].force, own)
+            elif equipment.own_strand(prop.data):
+                sol = contacts.distribute_strands(hands, [q.force for q in pulls], own)
+            else:
+                sol = contacts.distribute_prop(centre, hands, bear, self.mu, wrench)
             for _, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)
             for _, body, tau in sol["moments"]:
                 ext += contacts.generalized_moment(m, d, body, -tau)
+            if "guide" in prop.data:
+                rail.append(contacts.guide_column(m, d, prop.data["guide"][1], [(b_, w) for _, b_, w, _ in bear] or
+                                                  [(body, p) for (_, body), p in zip(grips, pts)]))
         points = []
         for c in s.active_supports():
             # the load-bearing patch points: within the contact band of their surface (as the
@@ -116,8 +131,12 @@ class QuasiStatic:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
                     points.append((body, w, normal, contacts.support_cost(c)))
+        for c in s.active_holds():
+            data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
+            points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
+                d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
-        tau = b - contacts.distribute(m, d, points, self.mu, b)["generalized"]
+        tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
         t = tau[self.dofs]
         stop = np.where((ang >= self.hi - self.band_deg) & (t < 0), np.maximum(t, -self.stop_cap),
@@ -126,6 +145,30 @@ class QuasiStatic:
         act[self.dofs] = t - stop
         act[self.root] = 0.0
         return act
+
+    def _own_frame(self, name: str, data: dict, wrench):
+        """(centre of mass, wrench the body must supply, [(body, point, force on the body)], its
+        equipment.pulls) of a held prop with its own frame (model.equipment) at the pose in ``d``: a
+        cable's or a band's pull is taken off what the body supplies, and a band under the feet pulls
+        them the other way."""
+        d, model = self.d, self.model
+
+        def site(n):
+            return d.site_xpos[model.sites[n]].copy()
+
+        palms = {x: site(f"palm_center.{x}") for x in SIDES}
+        anchor = equipment.anchor_point(data, site) if "anchor" in data else None
+        c, R = equipment.held_pose(data, palms, {x: model.grip_axis_world(d, x) for x in SIDES},
+                                   {x: d.xmat[model.segments[f"hand.{x}"]].reshape(3, 3)[:, 2].copy() for x in SIDES},
+                                   anchor)
+        centre = equipment.com(data, c, R)
+        if "pull" not in data:
+            return centre, wrench, [], []
+        pulls = equipment.pulls(data, c, R, palms, site)
+        for q in pulls:
+            wrench = wrench - np.concatenate([q.force, contacts.cross(q.attach - centre, q.force)])
+        held = [(int(self.m.site_bodyid[model.sites[n]]), site(n), -w * q.force) for q in pulls for n, w in q.holds]
+        return centre, wrench, held, pulls
 
     def fail_lines(self, q: np.ndarray) -> np.ndarray:
         """The dynamics gate's FAIL line (mean + 2 SD, N m) of every entry at pose q."""

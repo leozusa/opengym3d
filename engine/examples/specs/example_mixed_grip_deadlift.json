@@ -1,0 +1,76 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_mixed_grip_deadlift",
+  "rev": 1,
+  "extends": "hinge.barbell_floor@1",
+  "$comment": "Public example: the conventional deadlift with a mixed grip, the left palm facing the lifter and the right one facing forward on the same bar. Shows a different grip type per hand: the arms are not mirror images, the legs, the pelvis and the spine are.",
+  "params": {
+    "stance_width": {
+      "v": 1.15,
+      "unit": "hip_width"
+    },
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "mixed"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg",
+        "by_profile": {
+          "male": 60,
+          "female": 35
+        }
+      }
+    }
+  },
+  "keyposes": {
+    "floor": {
+      "targets": {
+        "trunk_incl": {
+          "v": 58,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    },
+    {
+      "to": "floor",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "floor",
+      "dur": 0.075
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Escamilla et al. 2000"
+    ]
+  }
+}

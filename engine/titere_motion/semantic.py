@@ -9,7 +9,8 @@ bounds, unresolved string references, references from a skeleton measure to
 something that is not a quantity in its unit, a missing rep duration, quantities with
 the wrong sign or unit (negative mass, non-positive widths and prop
 dimensions, a width in kg), residuals beyond the bound or not increasing in
-time (whichever layer wrote them), non-draft review recorded for all profiles
+time (whichever layer wrote them), equipment the solver would refuse
+(solver.equipment_props.problems), non-draft review recorded for all profiles
 at once.
 
 Warnings: technique-window breaches and knee valgus over the threshold
@@ -31,6 +32,7 @@ WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
+PLACED_FIELDS = ("anchor", "rail")       # prop fields that hold a place: where a pulley or a rail stands
 
 
 @dataclass
@@ -299,10 +301,38 @@ def _check_params(doc, rep):
                 _check_quantity(p, value, in_props=(where == "props"), rep=rep)
 
 
+def _check_grip(doc, rep):
+    from titere_motion import grip
+    rep.errors += grip.problems(doc.get("params"))
+
+
 def _check_quantity(path, q, in_props, rep):
     """Sign and unit of a quantity: gravity and geometry are only as right as these."""
-    name = path.split(".by_profile.")[0].rsplit(".", 1)[1]
+    parts = path.split(".by_profile.")[0].split(".")
+    name = parts[-1]
     v, unit = q["v"], q["unit"]
+    if in_props and len(parts) == 4 and parts[2] in PLACED_FIELDS:
+        # where a machine stands from the world origin: signed offsets, a height above the floor
+        if name == "tilt":
+            if unit != "deg":
+                rep.errors.append(f"{path}: a tilt is in deg, not {unit}")
+        elif unit not in ("H", "m"):
+            rep.errors.append(f"{path}: a place is in m or H, not {unit}")
+        elif name == "height" and v <= 0:
+            rep.errors.append(f"{path}: {v!r} {unit} must be positive")
+        return
+    if name == "stiffness" or unit == "N/m":
+        if name != "stiffness" or unit != "N/m":
+            rep.errors.append(f"{path}: a stiffness is in N/m, and N/m is only for a stiffness")
+        elif v <= 0:
+            rep.errors.append(f"{path}: {v!r} N/m must be positive")
+        return
+    if in_props and name == "load":
+        if unit != "kg":
+            rep.errors.append(f"{path}: a load is in kg, not {unit}")
+        elif v <= 0:
+            rep.errors.append(f"{path}: {v!r} kg must be positive")
+        return
     if name == "mass" or name.endswith("_mass"):
         if unit != "kg":
             rep.errors.append(f"{path}: a mass is in kg, not {unit}")
@@ -356,6 +386,13 @@ def _check_residuals(doc, rep):
         rep.errors += [f"residuals.{dof}: {m}" for m in residual_problems(track)]
 
 
+def _check_equipment(doc, rep):
+    """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
+    does not use."""
+    from titere_motion.solver import equipment_props
+    rep.errors += equipment_props.problems(doc)
+
+
 def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
@@ -365,6 +402,9 @@ def check(doc: dict, family=None) -> Report:
     _check_phases(doc, rep)
     _check_keyposes(doc, families, rep)
     _check_params(doc, rep)
+    _check_grip(doc, rep)
     _check_review(doc, rep)
     _check_residuals(doc, rep)
+    if not rep.errors:
+        _check_equipment(doc, rep)
     return rep
