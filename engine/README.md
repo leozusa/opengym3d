@@ -360,6 +360,10 @@ TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_
   bodies; blocks the default and F3), `proxy_coverage_gaps` (hands, feet; blocks the default),
   `arm_trunk_overlap_at_rest` (blocks the default), `posed_residual_not_measured` (blocks the F2
   render acceptance), and `examples_not_green_under_set` (blocks the default).
+* **What the set is for.** Motions are compiled on the default body, so a library does not depend on any
+  athlete's build. The set gives a retarget the per-joint rig offsets and, to check the result, capsules that
+  contain the athlete's skin. Compiling directly on it is possible but not expected to pass with values chosen for
+  the default body (16 of 22 example compiles are green on engine 0.9.0).
 * **`mpfb2@1`** (superseded): its canonical joints copied the rig's bone heads, so its residual
   gate passed by construction and its skeleton failed the plausibility screen on joint
   placement (male hip joints 22.4 cm apart). Kept so that a motion compiled under it can still be
