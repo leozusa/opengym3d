@@ -1,0 +1,128 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_kneeling_sit_back",
+  "rev": 1,
+  "$comment": "Public example: from tall kneeling to sitting back toward the heels. Shows both knees on the floor and the toes tucked under.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "stabilizer": [
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "kneeling"
+  },
+  "contacts": [
+    {
+      "site": [
+        "knee.L",
+        "knee.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "tall": {
+      "targets": {
+        "knee_flex": {
+          "v": 104,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 2,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        }
+      }
+    },
+    "back": {
+      "targets": {
+        "knee_flex": {
+          "v": 125,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 25,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "tall",
+      "dur": 0.05
+    },
+    {
+      "to": "back",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "back",
+      "dur": 0.075
+    },
+    {
+      "to": "tall",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "tall",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

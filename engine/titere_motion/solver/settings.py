@@ -70,11 +70,15 @@ SWING_HEIGHT_H = 0.04            # how high a swing arches over the straight lin
 # the seed fit of the postures with a start (poses.fit): iterations, damping, step cap and the weight of
 # each level's rows in one least-squares problem
 FIT_ITERS = 80
+SHIFT_QUIET = 1.0               # weight of a still centre of pressure at the keyposes when the body leans ahead
+FIT_FRAME_ITERS = 20            # iterations of each of their transition frames, from the blend
 FIT_DAMPING = 0.05
 FIT_MAX_STEP = 0.15
 FIT_LEVEL_WEIGHTS = (30.0, 10.0, 10.0, 3.0, 5.0, 3.0, 1.0)
 FIT_PRIOR_WEIGHT = 0.1           # the start pose of the posture, per DOF, and how much stiffer the trunk
 FIT_STIFF = {"lumbar": 3.0, "thoracic": 3.0, "cervical": 3.0, "scap": 3.0, "subtalar_inv": 2.0}   # keeps it
+ARM_DOFS = ("gh_", "elbow_flex", "forearm_pro", "wrist")
+FREE_ARM_STIFF = 4.0             # and an arm that holds and bears nothing
 
 # priority levels, highest first, then the weighted least-squares objective (the weighted
 # keypose targets, which are P3 targets of the spec, and the posture prior), and the fraction of

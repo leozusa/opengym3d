@@ -35,7 +35,7 @@ HINGE_OF = {
     "mtp_ext": ("mtp_ext", 1),
 }
 # the ends of each limb: the segments whose contacts put it down, the sites that follow its swing
-LIMBS = {"foot": (("calcaneus", "toes"), ("heel", "mt1_head", "mt5_head")), "hand": (("hand", "ulna"), ("palm_center",))}
+LIMBS = {"foot": (("calcaneus", "toes"), ("midfoot",)), "hand": (("hand", "ulna"), ("palm_center",))}
 RISE_M = 0.05                   # a swing that climbs or drops more than this goes up and over, not straight
 
 
@@ -129,6 +129,17 @@ def base_pose(solver, targets: dict) -> np.ndarray:
             j.update({f"elbow_flex.{s}": 90.0, f"wrist_flex.{s}": 0.0, f"forearm_pro.{s}": 30.0})
             if p.posture != "side_plank":
                 j[f"gh_axial_rot.{s}"] = -90.0
+    if p.posture == "kneeling":
+        for s in SIDES:
+            if f"sole.{s}" in sites:                # half kneeling: the front leg
+                j.update({f"hip_flex.{s}": 90.0, f"knee_flex.{s}": 90.0, f"ankle_dorsi.{s}": 0.0, f"mtp_ext.{s}": 0.0})
+    pitch = start["pitch"]
+    if p.posture == "prone":
+        # facing a pad: turned to lie along it (a raised backrest)
+        n = [solver.support_frame(c)[2][:, 2] for c in solver.active_supports()
+             if c.on != "floor" and c.site in ("chest", "abdomen", "pelvis_front")]
+        if n:
+            pitch = float(np.degrees(np.arctan2(n[0][2], n[0][1]))) if abs(n[0][1]) > 1e-9 else 90.0
     roll = start["roll"]
     if roll:
         down = lying_side(p)
@@ -148,7 +159,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
             j.update({f"gh_plane_of_elevation.{s}": 90.0, f"gh_axial_rot.{s}": -90.0})
     j = lean(solver, with_targets(model, j, targets), targets)
     quat = compose.axis_angle_quat((0.0, 1.0, 0.0), roll) if roll else \
-        compose.axis_angle_quat((1.0, 0.0, 0.0), start["pitch"])
+        compose.axis_angle_quat((1.0, 0.0, 0.0), pitch)
     return put_down(solver, model.qpos(model.anth.landmarks["midh"], quat, j))
 
 
@@ -361,6 +372,9 @@ def balance_shifts(solver, frames: list, modes: dict, margin: float) -> dict:
         D = np.stack([f.deriv(2)(s) for f in basis], axis=1) * (fps / (sp.end - sp.origin)) ** 2
         D[[0, -1]] *= 0.5
         M = B - np.array([height[i] for i in idx])[:, None] / 9.81 * D
+        # the keyposes stay at rest: what the shift's acceleration does to them is kept small even where
+        # their polygon has room for it, or the whole body starts with a jolt
+        quiet = settings.SHIFT_QUIET * M[[0, -1]]
         z = zmp[idx]
         coef = np.zeros((SHIFT_BASIS, 2))
         if all(np.allclose(inside(z[k], polys[i], margin), z[k]) for k, i in enumerate(idx) if 0 < i < last):
@@ -368,8 +382,8 @@ def balance_shifts(solver, frames: list, modes: dict, margin: float) -> dict:
         for _ in range(SHIFT_ROUNDS):
             now = z + M @ coef
             want = np.array([inside(now[k], polys[i], margin) for k, i in enumerate(idx)]) - z
-            coef = np.linalg.lstsq(np.vstack([M, 1e-3 * np.eye(SHIFT_BASIS)]),
-                                   np.vstack([want, np.zeros((SHIFT_BASIS, 2))]), rcond=None)[0]
+            coef = np.linalg.lstsq(np.vstack([M, quiet, 1e-3 * np.eye(SHIFT_BASIS)]),
+                                   np.vstack([want, np.zeros((SHIFT_BASIS + 2, 2))]), rcond=None)[0]
         for i, v in zip(idx, B @ coef):
             if i in out:
                 out[i] = v

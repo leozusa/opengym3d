@@ -1,0 +1,199 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_bird_dog",
+  "rev": 1,
+  "$comment": "Public example: on hands and knees, one arm and the opposite leg raised to the line of the trunk. Shows the quadruped posture and a hand and a knee that leave the floor and come back.",
+  "muscles": {
+    "primary": [
+      "erector_spinae",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "deltoid_anterior"
+    ],
+    "stabilizer": [
+      "obliques"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "quadruped"
+  },
+  "contacts": [
+    {
+      "site": "palm_center.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "fingers": "forward"
+      },
+      "at": {
+        "lateral": {
+          "v": 1.0,
+          "unit": "shoulder_half"
+        },
+        "forward": {
+          "v": 0.32,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "knee.R",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "palm_center.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "all_fours"
+      ],
+      "orient": {
+        "fingers": "forward"
+      },
+      "at": {
+        "lateral": {
+          "v": 1.0,
+          "unit": "shoulder_half"
+        },
+        "forward": {
+          "v": 0.32,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "knee.L",
+      "on": "floor",
+      "lock": "position",
+      "phase": [
+        "all_fours"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "instep.R",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "instep.L",
+      "on": "floor",
+      "lock": "position",
+      "phase": [
+        "all_fours"
+      ]
+    }
+  ],
+  "keyposes": {
+    "all_fours": {
+      "targets": {
+        "hip_flex": {
+          "v": 85,
+          "w": 0.4
+        },
+        "knee_flex": {
+          "v": 98,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "max": 12
+        }
+      }
+    },
+    "reach": {
+      "targets": {
+        "hip_flex.R": {
+          "v": 85,
+          "w": 0.4
+        },
+        "elbow_flex.L": {
+          "max": 12
+        },
+        "hip_flex.L": {
+          "v": 0,
+          "w": 0.7
+        },
+        "hip_abd.L": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex.L": {
+          "v": 5,
+          "w": 0.7
+        },
+        "shoulder_flex.R": {
+          "v": 165,
+          "w": 0.7
+        },
+        "elbow_flex.R": {
+          "v": 5,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "all_fours",
+      "dur": 0.05
+    },
+    {
+      "to": "reach",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "reach",
+      "dur": 0.075
+    },
+    {
+      "to": "all_fours",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "all_fours",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

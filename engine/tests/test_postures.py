@@ -282,6 +282,89 @@ def test_hands_on_a_bench_across_the_body_in_front_and_behind(profile):
     assert meas(ctx, "elbow_flex.L", i) > 60
 
 
+# ------------------------------------------------------------------ 4. knees, forearms, the front and the side
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_kneeling_bears_on_the_knees_and_the_toes(profile):
+    res = assert_green("example_kneeling_sit_back", profile)
+    ctx, i = at(res, "back")
+    for s in "LR":
+        assert np.abs(ctx.site(f"knee.{s}")[:, 2]).max() < 0.005
+    assert meas(ctx, "knee_flex.L", i) - meas(ctx, "knee_flex.L", 0) > 8
+    pelvis = ctx.body_pos("pelvis")
+    assert pelvis[i, 1] - pelvis[0, 1] > 0.05                       # the hips go back
+    # the whole body weight is on these contacts: a residual within the gate's limits needs no more
+    assert res.qa["gates"]["dynamics"]["checks"]["residual_force"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_half_kneeling_press_holds_a_load_on_one_side_with_the_trunk_upright(profile):
+    res = assert_green("example_half_kneeling_press", profile)
+    ctx, i = at(res, "lockout")
+    m = ctx.measures()
+    assert np.abs(m["trunk_incl"]).max() < 12
+    db = res.motion.prop_poses["db"][0]
+    assert db[i, 2] - ctx.body_pos("head")[i, 2] > 0.25 * ctx.H and meas(ctx, "elbow_flex.R", i) < 14
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_bird_dog_lifts_a_hand_and_the_opposite_knee_and_puts_them_back(profile):
+    res = assert_green("example_bird_dog", profile)
+    ctx, i = at(res, "reach")
+    hand, knee = ctx.site("palm_center.R"), ctx.site("knee.L")
+    assert hand[i, 2] > 0.2 * ctx.H and knee[i, 2] > 0.05 * ctx.H
+    assert np.allclose(hand[0], hand[-1], atol=0.005) and np.allclose(knee[0], knee[-1], atol=0.005)
+    assert meas(ctx, "knee_flex.L", i) < 12
+    for name in ("lumbar_flex", "trunk_incl"):
+        v = ctx.measures()[name]
+        assert np.ptp(v) < 15, name                                 # the trunk stays put
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_side_plank_is_a_straight_body_on_one_forearm_and_the_edge_of_the_foot(profile):
+    res = assert_green("example_side_plank_dip", profile)
+    ctx, up = at(res, "up")
+    down = res.motion.keypose_frames()["down"][0]
+    assert ctx.body_R("thorax", up)[2, 0] < -0.8                    # the left side faces the floor
+    line = ctx.body_pos("head")[up] - ctx.body_pos("pelvis")[up]
+    leg = ctx.body_pos("pelvis")[up] - ctx.body_pos("talus.L")[up]
+    cos = line @ leg / np.linalg.norm(line) / np.linalg.norm(leg)
+    assert np.degrees(np.arccos(cos)) < 15
+    drop = ctx.body_pos("pelvis")[up, 2] - ctx.body_pos("pelvis")[down, 2]
+    assert drop > 0.02 * ctx.H
+    upper = ctx.body_pos("humerus.L")[up] - ctx.body_pos("ulna.L")[up]
+    assert upper[2] / np.linalg.norm(upper) > 0.95                  # the shoulder over the elbow
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_prone_on_the_floor_and_on_a_raised_backrest(profile):
+    res = assert_green("example_prone_back_extension", profile)
+    ctx, i = at(res, "up")
+    head = ctx.body_pos("head")[:, 2]
+    assert head[i] - head[0] > 0.05 * ctx.H
+    assert np.ptp(ctx.body_pos("pelvis")[:, 2]) < 0.01
+    res = assert_green("example_chest_supported_row", profile)
+    ctx, i = at(res, "top")
+    c = res.qa["gates"]["contact"]["checks"]["support.chest@prop.bench.back"]
+    assert c["status"] == "PASS" and c["detail"]["drift_max_m"] <= 0.005
+    db = res.motion.prop_poses["db_l"][0][:, 2]
+    assert db[i] - db[0] > 0.12 * ctx.H and meas(ctx, "elbow_flex.L", i) > 80
+    # hanging arms are vertical
+    arm = ctx.body_pos("humerus.L")[0] - ctx.site("palm_center.L")[0]
+    assert arm[2] / np.linalg.norm(arm) > 0.93
+
+
+def test_a_palm_about_to_lift_keeps_the_wrist_inside_the_limit_of_a_free_hand():
+    from titere_motion.solver.run import keypose_active
+    from titere_motion.solver.solve import Solver
+    p = build("example_bird_dog")
+    s = Solver(p)
+    s.set_active(keypose_active(p, "all_fours"), p.transition_supports("all_fours"))
+    lim = {nm: hi for nm, _, hi in s.limits}
+    assert lim["wrist_ext.R"] == 70 and lim["wrist_ext.L"] > 85
+
+
 # ------------------------------------------------------------------ tables and vocabulary
 
 

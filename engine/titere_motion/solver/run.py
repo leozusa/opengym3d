@@ -1243,7 +1243,12 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep
             solver.set_active(frame_active(problem, i))
             # a frame that retraces another (retrace_priors) starts from it, else from the frame before
             start = modes[i].get("start", prev)
-            q = solver.solve_pose(start.copy(), mode, settings.FRAME_ITERS)
+            iters = settings.FRAME_ITERS
+            if poses.fitted(problem):
+                # from its own place on the (looked-ahead) blend, not from the frame before: a frame a
+                # constraint stopped held every frame after it, until the last one jumped to the keypose
+                start, iters = mode["prior"], settings.FIT_FRAME_ITERS
+            q = solver.solve_pose(start.copy(), mode, iters)
         frames.append(q)
         prev2, prev = prev, q
     return frames

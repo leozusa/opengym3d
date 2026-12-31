@@ -133,9 +133,28 @@ raised backrest the body leans its chest on: 180). A spec may have several, one 
 
 A seat is `ischia` on `prop.box.top`, a back foot raised `instep` or `forefoot` on it, hands `palm_center`.
 
+**Contact sites** besides the palms, soles, sacrum, upper back, occiput and sitting bones
+(`model_geometry@4` `contact_sites`, each with a patch on or just outside its collision proxy):
+
+| Site | Where | For |
+|---|---|---|
+| `knee` | front of the knee (tibial tuberosity) | kneeling, hands and knees |
+| `forearm`, `elbow` | underside of the forearm; point of the elbow | forearm and side planks |
+| `chest`, `abdomen`, `pelvis_front`, `thigh_front`, `forehead` | front of the body | prone, chest on a bench |
+| `hip_side`, `thigh_side`, `knee_side`, `foot_side`, `upper_arm` | outer side | side plank, side lying |
+| `forefoot`, `instep`, `heel_back` | ball and toes; top of the foot; back of the heel | heels raised; feet pointed; lying with straight legs |
+| `lower_back`, `thigh_back`, `calf` | back of the body | crunch, floor sitting, legs on a box |
+
+Lock `full` holds a patch flat and in place (a forearm, a pelvis on the floor), `position` lets it pivot
+on its site (a knee, the edge of a foot), `none` only touches and may slide (thighs and toes of a prone
+body). On knees with the toes tucked under use `forefoot`, with the feet pointed `instep`. A palm that
+leaves the floor in the next phase keeps its wrist within the free hand's 70 deg already.
+
 Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
 `example_calf_raise`, `example_calf_raise_step`, `example_step_up`,
-`example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`.
+`example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`, `example_kneeling_sit_back`,
+`example_half_kneeling_press`, `example_bird_dog`, `example_side_plank_dip`, `example_prone_back_extension`,
+`example_chest_supported_row`.
 
 ## Units
 

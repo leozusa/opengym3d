@@ -155,7 +155,7 @@
           "note": "the knee over the foot, neither in nor out"
         }
       },
-      "knee_over_foot_H": 0.02
+      "knee_over_foot_H": 0.05
     },
     "kneeling": {
       "note": "on both knees or on one knee and the other foot, trunk upright or hinged: the spine near neutral",
@@ -237,7 +237,7 @@
           "note": "the knee over the foot, neither in nor out"
         }
       },
-      "knee_over_foot_H": 0.02
+      "knee_over_foot_H": 0.05
     },
     "quadruped": {
       "note": "on hands (or forearms) and knees: the spine near neutral",

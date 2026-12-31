@@ -233,7 +233,7 @@ class Solver:
         return bool(self.bar) and any(c.prop == self.bar for c in self.active_grips() + self.active_bearing())
 
     def _cached(self, name, compute):
-        key = (name, self.act)
+        key = (name, self.act, tuple(self.next_supports))
         if key not in self._per_act:
             self._per_act[key] = compute()
         return self._per_act[key]
@@ -300,8 +300,12 @@ class Solver:
                 else [f"{base}.{s}" for s in SIDES]
             for nm in names:
                 side = nm.split(".")[1] if "." in nm else None
+                # a palm about to lift, or just down, keeps the wrist inside the limit of a free hand
+                # already: the wider one under body weight ends with the contact
+                stays = all(any(c.site == f"palm_center.{side}" and c.key in act for c in self.supports)
+                            for act in self.next_supports)
                 cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and self.palm_on_support[side] \
-                    else None
+                    and stays else None
                 lim = tables.limit(base, cond)
                 if lim is None:
                     lim = tables.own_range(base)
@@ -898,15 +902,17 @@ class Solver:
             for c in self.supports:
                 if c.key not in act:
                     continue
-                if c.anchor in self.anchors:
-                    a = self.anchors[c.anchor].reshape(-1, 3)
-                    if c.lock == "position":
-                        a = np.stack([p for p in [b.points(bd, lc) for bd, lc in self.model.patch(c.site)]], axis=1)
-                        pts.append(a[..., :2])
-                        continue
-                    pts.append(np.repeat(a[None, :, :2], b.size, axis=0))
-                else:
-                    pts.append(np.stack([b.points(bd, lc) for bd, lc in self.model.patch(c.site)], axis=1)[..., :2])
+                if c.anchor in self.anchors and c.lock == "full":
+                    pts.append(np.repeat(self.anchors[c.anchor][None, :, :2], b.size, axis=0))
+                    continue
+                p = np.stack([b.points(bd, lc) for bd, lc in self.model.patch(c.site)], axis=1)
+                if not self.is_placing(c):
+                    # as the balance gate: a patch point lifted off its surface (a foot rolled on its
+                    # edge, a shoulder peeling off the floor) bears nothing
+                    down = self._pick(f"down:{c.key}", lambda p=p, c=c: np.flatnonzero(
+                        self.support_heights(c, p[0]) <= th("contact", "support_height_max_m")))
+                    p = p[:, down]
+                pts.append(p[..., :2])
             pts = np.concatenate(pts, axis=1) if pts else np.zeros((b.size, 0, 2))
             key = f"hull:{sorted(act)}"
 
@@ -934,6 +940,13 @@ class Solver:
         return out
 
     def support_points(self, b) -> np.ndarray:
+        if self.p.posture_entry().get("start"):
+            # what the balance gate counts: every patch point that touches its surface
+            hi = th("contact", "support_height_max_m")
+            pts = [np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
+                   for c in self.active_supports()]
+            pts = [p[self.support_heights(c, p) <= hi] for c, p in zip(self.active_supports(), pts)]
+            return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []
         for c in self.active_supports():
             if c.anchor in self.anchors:
@@ -1267,6 +1280,13 @@ class Solver:
         if mode.get("fit"):
             stiff = np.array([next((w for k, w in settings.FIT_STIFF.items() if n.startswith(k)), 1.0)
                               for n in self.model.dof_names])
+            # an arm that holds and bears nothing, and that no target names, is no counterweight
+            named = {(skeleton.measure_of(t[0]) or "").split("_")[0] for t in mode["targets"]}
+            busy = {c.site[-1] for c in self.active_supports() + self.active_grips()
+                    if c.site.startswith(("palm_center.", "forearm.", "elbow."))}
+            if not named & {"shoulder", "elbow", "forearm"}:
+                stiff *= np.array([settings.FREE_ARM_STIFF if n.startswith(settings.ARM_DOFS) and n[-1] not in busy
+                                   else 1.0 for n in self.model.dof_names])
             G, r = G * stiff[:, None], r * stiff
         if mode.get("kp") is not None and self.p.posture_entry().get("start"):
             # a body no placement holds in the plane stays where it was put down

@@ -1,0 +1,192 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_chest_supported_row",
+  "rev": 1,
+  "$comment": "Public example: a dumbbell row lying face down on a bench set at 40 deg. Shows the chest supported by a raised backrest turned toward the body.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "rhomboids",
+      "trapezius_middle"
+    ],
+    "secondary": [
+      "biceps_brachii",
+      "deltoid_posterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "prone",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "adjustable_bench",
+      "back_angle": {
+        "v": 40,
+        "unit": "deg"
+      },
+      "seat_length": {
+        "v": 0.2,
+        "unit": "m"
+      },
+      "seat_width": {
+        "v": 0.25,
+        "unit": "m"
+      },
+      "turn": {
+        "v": 180,
+        "unit": "deg"
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg",
+        "by_profile": {
+          "male": 12,
+          "female": 7
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 12,
+        "unit": "kg",
+        "by_profile": {
+          "male": 12,
+          "female": 7
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "chest",
+      "on": "prop.bench.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "abdomen",
+      "on": "prop.bench.back",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 1.9,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "max": 12
+        },
+        "shoulder_flex": {
+          "v": 48,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 65,
+          "w": 0.4
+        },
+        "knee_flex": {
+          "v": 10,
+          "w": 0.3
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.7
+        },
+        "shoulder_abd": {
+          "v": 38,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": -15,
+          "w": 0.5
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 10,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "hang",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
