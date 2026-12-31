@@ -65,9 +65,8 @@
   "keyposes": {
     "bottom": {
       "targets": {
-        "ankle_dorsi": {
-          "v": 14,
-          "w": 0.8
+        "heel_height": {
+          "max": 0.065
         },
         "knee_flex": {
           "min": -3,

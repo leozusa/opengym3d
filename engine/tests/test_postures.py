@@ -210,6 +210,78 @@ def test_a_calf_raise_turns_the_foot_about_its_ball_with_the_knees_and_hips_stra
         assert heel[bottom] == pytest.approx(0.0, abs=0.003)
 
 
+# ------------------------------------------------------------------ 3. a box, and benches placed anywhere
+
+
+def test_a_box_is_a_solid_static_support_that_stands_where_the_spec_says():
+    m = build_model("male", {"b": {"kind": "box", "height_m": 0.3, "width_m": 0.6, "length_m": 0.4}})
+    p = m.props["b"]
+    assert not p.movable and set(p.data["pads"]) == {"top"} and p.data["pads"]["top"]["thickness_m"] == 0.3
+    with pytest.raises(ValueError, match="height must be positive"):
+        build_model("male", {"b": {"kind": "box", "height_m": 0.0}})
+    pos, quat = pm.static_pose("b", {"forward": {"v": 0.4, "unit": "m"}, "lateral": {"v": -0.1, "unit": "m"},
+                                     "turn": {"v": 90, "unit": "deg"}}, 0.3)
+    assert np.allclose(pos, [-0.1, -0.4, 0.3]) and np.allclose(quat, [np.sqrt(0.5), 0, 0, np.sqrt(0.5)])
+
+    def extra(d):
+        d["props"]["box"]["colour"] = "red"
+    with pytest.raises(pm.ProblemError, match="colour"):
+        build("example_step_up", edit=extra)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_step_up_lifts_the_other_foot_over_the_edge_onto_the_box(profile):
+    from titere_motion import scene
+    res = assert_green("example_step_up", profile)
+    ctx, top = at(res, "top")
+    assert ctx.site("sole.R")[top, 2] == pytest.approx(0.3, abs=0.005)
+    assert ctx.site("forefoot.R")[0, 2] == pytest.approx(0.0, abs=0.005)
+    assert meas(ctx, "knee_flex.L", top) < 10
+    # the scene bundle carries the box, where the motion has it, on every frame
+    s = scene.export_scene(res.motion)
+    k = next(i for i, g in enumerate(s["geoms"]) if g["segment"] == "prop.box")
+    assert s["geoms"][k]["kind"] == "box" and s["geoms"][k]["size"] == [0.3, 0.2, 0.15]
+    assert all(np.allclose(f[k], [0.0, -0.4, 0.15]) for f in s["frames"]["pos"])
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_split_squat_with_the_back_foot_on_a_box_carries_its_dumbbells_at_the_sides(profile):
+    res = assert_green("example_rear_foot_elevated_split_squat", profile)
+    ctx, i = at(res, "bottom")
+    assert ctx.site("instep.R")[i, 2] == pytest.approx(0.4, abs=0.01)
+    # deep on the front leg, the back knee well below the front one
+    assert 80 < meas(ctx, "knee_flex.L", i) < 105
+    assert ctx.body_pos("tibia.R")[i, 2] < ctx.body_pos("tibia.L")[i, 2] - 0.05 * ctx.H
+    for s, sg in (("l", 1), ("r", -1)):
+        db = res.motion.prop_poses[f"db_{s}"][0]
+        assert (sg * (db[:, 0] - ctx.body_pos("pelvis")[:, 0])).min() > 0.12
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_box_squat_touches_the_box_at_the_bottom_only(profile):
+    res = assert_green("example_box_squat", profile)
+    seat = next(c for c in res.motion.contacts if c.site == "ischia")
+    ctx, i = at(res, "bottom")
+    assert seat.active(i) and not seat.active(0) and not seat.active(i - 1)
+    h = ctx.site("ischia")[:, 2] - 0.48
+    assert abs(h[i]) < 0.005 and h.min() > -0.01
+    assert 85 < meas(ctx, "knee_flex.L", i) < 115
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_hands_on_a_bench_across_the_body_in_front_and_behind(profile):
+    res = assert_green("example_incline_pushup", profile)
+    ctx, i = at(res, "bottom")
+    top = res.motion.keypose_frames()["top"][0]
+    assert 10 < meas(ctx, "body_incl", top) < 50 and meas(ctx, "elbow_flex.L", i) > 85
+    assert np.abs(ctx.measures()["hip_flex.L"]).max() < 12
+    res = assert_green("example_bench_dip", profile)
+    ctx, i = at(res, "bottom")
+    pelvis = ctx.body_pos("pelvis")
+    assert pelvis[0, 2] - pelvis[i, 2] > 0.05 and np.all(pelvis[:, 1] < ctx.site("palm_center.L")[:, 1])
+    assert meas(ctx, "elbow_flex.L", i) > 60
+
+
 # ------------------------------------------------------------------ tables and vocabulary
 
 

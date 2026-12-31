@@ -1,7 +1,7 @@
 {
   "table": "postures",
   "version": 4,
-  "description": "What a spec's params.posture declares about the body's alignment, beyond its contacts. The solver keeps every listed DOF inside its band as a hard rule of priority P3 (with the hard keypose targets), so a weighted target can never buy its value by bending what the posture keeps straight; a band it cannot keep is reported as INFEASIBLE. DOFs in degrees, both sides for sided DOFs. Version 4: the postures of bodyweight and support work, each with a start (the pose the solver fits its first keypose from: root pitch and roll of the standing body in degrees, joints in degrees) and with targets_win: a keypose that names a DOF as a target decides it, the band holds the DOFs it does not name (a stretch that rounds the back on purpose declares it). com_path false: the body lies or sits on a wide support and does not balance over it. style: P4 ranges of measures a keypose does not name; square: how far (deg) the pelvis may tip or turn from level and facing forward when the spec is not symmetric (P4).",
+  "description": "What a spec's params.posture declares about the body's alignment, beyond its contacts. The solver keeps every listed DOF inside its band as a hard rule of priority P3 (with the hard keypose targets), so a weighted target can never buy its value by bending what the posture keeps straight; a band it cannot keep is reported as INFEASIBLE. DOFs in degrees, both sides for sided DOFs. Version 4: the postures of bodyweight and support work, each with a start (the pose the solver fits its first keypose from: root pitch and roll of the standing body in degrees, joints in degrees) and with targets_win: a keypose that names a DOF as a target decides it, the band holds the DOFs it does not name (a stretch that rounds the back on purpose declares it). com_path false: the body lies or sits on a wide support and does not balance over it. style: P4 ranges of measures a keypose does not name; square: how far (deg) the pelvis may tip or turn from level and facing forward when the spec is not symmetric (P4). knee_over_foot_H: how far (H) sideways a knee may be from the plane of the foot it stands on (P4).",
   "postures": {
     "prone_plank": {
       "note": "a plank on the palms (or forearms) and toes: the body is a straight line from the shoulders to the ankles, with the hips and knees extended and the spine neutral (the push-up of Freeman et al. 2006, the 'rigid trunk' of the pushup.floor template). Lumbar flexion is left to the spec's targets and the technique windows",
@@ -154,7 +154,8 @@
           "basis": "own",
           "note": "the knee over the foot, neither in nor out"
         }
-      }
+      },
+      "knee_over_foot_H": 0.02
     },
     "kneeling": {
       "note": "on both knees or on one knee and the other foot, trunk upright or hinged: the spine near neutral",
@@ -235,7 +236,8 @@
           "basis": "own",
           "note": "the knee over the foot, neither in nor out"
         }
-      }
+      },
+      "knee_over_foot_H": 0.02
     },
     "quadruped": {
       "note": "on hands (or forearms) and knees: the spine near neutral",

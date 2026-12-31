@@ -121,8 +121,21 @@ flat while the rest of the foot turns about the toe joints. A calf raise keeps `
 and lists `sole` only in the keypose with the heels down; on the edge of a step the contact is
 `{"site": ["forefoot.L", "forefoot.R"], "on": "prop.step.top", "lock": "full", "phase": "all"}` alone.
 
+**A box and placed benches.** `box` is a solid support with one pad, `top`: `height`, `width`, `length` in m
+(0.45, 0.60 and 0.50 by default). Any static prop (box, bench, adjustable bench, mat) may stand off the
+origin: `forward` and `lateral` in m, `turn` in deg about the vertical (a bench across the body: 90; a
+raised backrest the body leans its chest on: 180). A spec may have several, one mat at most.
+
+```json
+"props": {"box": {"kind": "box", "height": {"v": 0.3, "unit": "m"}, "length": {"v": 0.4, "unit": "m"}, "forward": {"v": 0.4, "unit": "m"}}},
+"contacts": [{"site": "sole.L", "on": "prop.box.top", "lock": "full", "phase": "all", "at": {"forward": {"v": 0.36, "unit": "m"}}}]
+```
+
+A seat is `ischia` on `prop.box.top`, a back foot raised `instep` or `forefoot` on it, hands `palm_center`.
+
 Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
-`example_calf_raise`, `example_calf_raise_step`.
+`example_calf_raise`, `example_calf_raise_step`, `example_step_up`,
+`example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`.
 
 ## Units
 

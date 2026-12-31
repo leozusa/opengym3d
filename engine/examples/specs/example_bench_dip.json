@@ -1,0 +1,165 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_bench_dip",
+  "rev": 1,
+  "$comment": "Public example: a dip with the hands on a bench behind the body and the heels on the floor.",
+  "muscles": {
+    "primary": [
+      "triceps_brachii"
+    ],
+    "secondary": [
+      "pectoralis_major_sternal",
+      "deltoid_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "rear_support"
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "pad_height": {
+        "v": 0.45,
+        "unit": "m"
+      },
+      "turn": {
+        "v": 90,
+        "unit": "deg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "fingers": "forward"
+      },
+      "at": {
+        "lateral": {
+          "v": 1.35,
+          "unit": "shoulder_half"
+        },
+        "forward": {
+          "v": 0.115,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "heel.L",
+        "heel.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "max": 12
+        },
+        "knee_flex": {
+          "v": 68,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "sacrum_forward": {
+          "min": 0.105
+        },
+        "lumbar_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.6
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 72,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 78,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "sacrum_forward": {
+          "min": 0.105
+        },
+        "lumbar_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

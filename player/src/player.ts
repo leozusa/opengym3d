@@ -221,6 +221,14 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         if (g.kind === "plane") return;
         const [x, y, z] = toThreeAxes(b.frames.pos[i][k]);
         box.expandByPoint(v.set(x, y, z));
+        if (g.kind !== "box") return;
+        // a box or a pad is wide: its corners, not only its centre, belong in the frame
+        const q = new THREE.Quaternion(...quatToThree(b.frames.quat[i][k] as [number, number, number, number]));
+        for (let c = 0; c < 8; c++) {
+          v.set(c & 1 ? g.size[0] : -g.size[0], c & 2 ? g.size[2] : -g.size[2], c & 4 ? g.size[1] : -g.size[1]);
+          v.applyQuaternion(q);
+          box.expandByPoint(v.set(v.x + x, v.y + y, v.z + z));
+        }
       });
     }
     if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, b.stature_m, 0.5));

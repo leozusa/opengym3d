@@ -314,6 +314,11 @@ class Solver:
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row
                     continue
+                if base == "body_incl" and (lim["min"], lim["max"]) == (-90, 90) and self.p.posture_entry().get("start"):
+                    # the same for a line's inclination, within +-90 by definition. The margin inside it
+                    # kept the shoulders from passing over the ankles: a squat stopped there, then jumped.
+                    # (The older postures keep the row: their compiled motions stay as they are)
+                    continue
                 out.append((nm, float(lim["min"]), float(lim["max"])))
         return out
 
@@ -1224,6 +1229,22 @@ class Solver:
                     rows += [meas[nm] - w["max"], w["min"] - meas[nm]]
         if rows:
             out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), "style:posture"))
+        off = []
+        for s in SIDES if e.get("knee_over_foot_H") else ():
+            if any(c.site in (f"sole.{s}", f"forefoot.{s}") for c in self.active_supports()) and "knee_valgus" not in named:
+                # the knee bends over the foot it stands on: its distance sideways from the vertical plane
+                # of the foot's long axis. The frontal-plane angle says nothing of a deep knee (undefined
+                # there), and a transition out of one with the knees apart stopped at that angle's limit
+                foot = b.site_xpos[:, self.model.sites[f"mt1_head.{s}"]] + b.site_xpos[:, self.model.sites[f"mt5_head.{s}"]] \
+                    - 2.0 * b.site_xpos[:, self.model.sites[f"heel.{s}"]]
+                n = np.stack([-foot[:, 1], foot[:, 0]], axis=1)
+                n /= np.linalg.norm(n, axis=1, keepdims=True)
+                knee = b.xpos[:, self.model.segments[f"tibia.{s}"]] - b.xpos[:, self.model.segments[f"talus.{s}"]]
+                off.append(np.sum(knee[:, :2] * n, axis=1))
+        if off:
+            off = np.stack(off, axis=1)
+            band = e["knee_over_foot_H"] * self.H
+            out.append(self._le("P4", b, np.concatenate([off - band, -off - band], axis=1), "style:knee_over_foot"))
         if e.get("square") and not self.p.symmetric:
             ml = b.xmat[:, self.model.segments["pelvis"]][:, [3, 6]]             # its medio-lateral axis
             band = np.sin(np.radians(e["square"]))

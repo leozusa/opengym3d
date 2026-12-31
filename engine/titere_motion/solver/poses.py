@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from titere_motion import skeleton
+from titere_motion import skeleton, tables
 from titere_motion.motion import compose
 from titere_motion.solver import settings
 
@@ -108,8 +108,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     p, model = solver.p, solver.model
     start = p.posture_entry()["start"]
     j = compose.zero_joints()
-    if p.posture == "stance" and (solver.bar or solver.dumbbells):
-        # a held load: the arms (and a bar's place on the back) of the standing seed
+    if p.posture == "stance" and solver.bar:
+        # a barbell: the arms (and a bar's place on the back) of the standing seed
         from titere_motion.solver import run
         q = run._standing_seed(solver, targets)
         j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
@@ -117,6 +117,13 @@ def base_pose(solver, targets: dict) -> np.ndarray:
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
     sites = {c.site for c in solver.active_supports()}
+    if solver.dumbbells:
+        # a dumbbell in the hand: the forearm turned as the grip type says
+        grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
+        kind = (p.params.get("grip") or {}).get("type")
+        for s in SIDES if kind in grips else ():
+            g = grips[kind] if "min" in grips[kind] else grips[grips[kind][s]]
+            j[f"forearm_pro.{s}"] = 0.5 * (g["min"] + g["max"])
     for s in SIDES:
         if f"forearm.{s}" in sites:
             j.update({f"elbow_flex.{s}": 90.0, f"wrist_flex.{s}": 0.0, f"forearm_pro.{s}": 30.0})
