@@ -1,11 +1,12 @@
 """The opt-in calibration switch.
 
-    TITERE_CALIBRATION=mpfb2@1 uv run python -m titere_motion compile ...
+    TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile ...
 
 Unset (or empty, or ``none``): the engine's default tables, byte for byte as without this
 module. Set to a calibration set (``data/calibration/<name>@<N>.json``; ``<name>`` alone
 picks its latest version): every ``tables.load(name)`` of a table the set lists returns the
-set's calibrated table instead (``anthropometry`` -> ``anthropometry_mpfb@1``), so the model,
+set's calibrated table instead (``anthropometry`` -> ``anthropometry_mpfb@2``, ``model_geometry`` ->
+``model_geometry_mpfb@1``, ``collision_allowlist`` -> ``collision_allowlist_mpfb@1``), so the model,
 the solver, the gates and the motion key (through the tables' identity) all see the
 calibrated skeleton. An unknown value is an error, never a silent default.
 

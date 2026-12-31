@@ -1,4 +1,5 @@
-"""What the residual gate of mpfb2@1 does and does not show.
+"""What the residual gate of the superseded mpfb2@1 does and does not show (kept: a motion
+compiled under it can still be checked, and its tables rebuilt).
 
 mpfb2@1 takes the canonical joints from the MPFB2 rig, so its residual gate passes by
 construction (zero at every copied joint). The anatomical plausibility check compares the
@@ -34,7 +35,7 @@ def models(monkeypatch, sex):
 def test_the_set_declares_the_plausibility_band_as_policy():
     p = switch.manifest(SET)["gate"]["anatomical_plausibility"]
     assert p["rel_tol"] == 0.10 and p["basis"] == "policy"
-    assert set(p["quantities"]) == set(residual.PLAUSIBILITY)
+    assert set(p["quantities"]) == set(residual.PLAUSIBILITY) - {"thigh_to_shank"}
 
 
 @pytest.mark.parametrize("prof", PROFILES)
@@ -92,7 +93,7 @@ def test_the_rig_following_female_is_implausible_in_the_hand_and_forearm(monkeyp
 def test_the_gate_command_reports_both_and_exits_5_on_implausible_anatomy(tmp_path, capsys):
     """Residual gate PASS (by construction) and plausibility FAIL: exit 5, not 0."""
     out = tmp_path / "gate.json"
-    code = cli.main(["gate", "--json", str(out)])
+    code = cli.main(["gate", "--set", SET, "--json", str(out)])
     text = capsys.readouterr().out
     assert code == 5
     assert "plausibility after: FAIL" in text

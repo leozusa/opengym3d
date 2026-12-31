@@ -19,11 +19,15 @@ canonical skeleton stands in the MPFB2 rest pose, which is what a rest-aware ret
 make the residual larger. The gate (``joint_residual_max_m``, 1.5 cm, design 5.1) applies to
 the residual; distances are at the profile's stature.
 
-A table that copies the rig's joints passes that gate by construction (residual zero at every
-copied joint), whatever the rig's anatomy. ``plausibility`` is the check that is not
-self-referential: the calibrated skeleton's joint centre separations, segment lengths and two
-length ratios against the engine's anatomical skeleton (the default tables), within a policy
-band (``anatomical_plausibility`` in the set's manifest).
+Design 5.1: the residual per joint is measured and corrected with offsets. For an anatomical set
+the gated residual is the canonical skeleton against the rig corrected by the table's per-joint
+offsets (``offset_subject``: the measured rig's bone heads moved by ``rig_offsets``, the rest
+alignment taken on the corrected rig); against the rig as it is, the residual is the correction
+the offsets make. A table that copied the rig's joints (mpfb2@1) passed the gate by construction,
+whatever the rig's anatomy. ``plausibility`` is the hard check on the canonical side: the
+calibrated skeleton's joint centre separations, segment lengths and length ratios against the
+engine's anatomical skeleton (the default tables), within a policy band, and the thigh-to-shank
+ratio within absolute bounds (``anatomical_plausibility`` in the set's manifest).
 """
 
 from __future__ import annotations
@@ -57,12 +61,31 @@ def canonical_points(model) -> dict:
     return out
 
 
+def offset_subject(doc: dict, offsets: dict | None) -> Subject:
+    """The measured subject with its rig corrected as a retarget corrects it: every joint the
+    offsets name (a calibrated table's ``calibration.rig_offsets`` of the subject's sex) moved
+    from the rig's bone head by its offset (left side; the right side mirrored), the rest
+    alignment taken on the corrected rig. Without offsets: the rig as it is."""
+    if not offsets:
+        return Subject.from_doc(doc)
+    j = doc["measurement"]["joints"]
+    over = {k: np.asarray(j[f"{k}.L"], float) + np.asarray(e["offset_m"], float) for k, e in offsets.items()}
+    return Subject.from_doc(doc, override=over)
+
+
 def mpfb_points(sub: Subject) -> dict:
-    out = {k: sub.joint(k) for k in ("hjc", "kjc", "ajc", "sjc", "ejc", "wjc", "met3", "sc")}
-    out["mtp"] = 0.5 * (sub.joint("mtp1") + sub.joint("mtp5"))
+    """The subject's joints (canonical frame, H): the rig's, or the override's where it has one."""
+    out = {k: sub.joint(k) for k in ("hjc", "kjc", "ajc", "sjc", "ejc", "wjc", "met3", "sc", "mtp1", "mtp5")}
+    out["mtp"] = 0.5 * (out.pop("mtp1") + out.pop("mtp5"))
     out["cerv"] = sub.spine_bone("neck01")
     out["midh"] = np.array([0.0, 0.0, out["hjc"][2]])
     return out
+
+
+def rig_offsets(sex: str) -> dict | None:
+    """The per-joint rig offsets of the anthropometry table in force (None: it has none)."""
+    from titere_motion import tables
+    return tables.load("anthropometry").get("calibration", {}).get("rig_offsets", {}).get(sex)
 
 
 def _unit(v):
@@ -124,7 +147,8 @@ def lengths(model, sub: Subject) -> dict:
 
 
 PLAUSIBILITY = ("hip_joint_separation", "shoulder_joint_separation", "thigh", "shank", "upper_arm", "forearm",
-                "hand", "upper_arm_to_forearm", "hand_to_forearm")
+                "hand", "upper_arm_to_forearm", "hand_to_forearm", "thigh_to_shank")
+RATIOS = ("upper_arm_to_forearm", "hand_to_forearm", "thigh_to_shank")
 
 
 def proportions(model) -> dict:
@@ -138,21 +162,31 @@ def proportions(model) -> dict:
            "forearm": L("ejc", "wjc"), "hand": L("wjc", "met3")}
     out["upper_arm_to_forearm"] = out["upper_arm"] / out["forearm"]
     out["hand_to_forearm"] = out["hand"] / out["forearm"]
+    out["thigh_to_shank"] = out["thigh"] / out["shank"]
     return out
 
 
-def plausibility(model, reference, rel_tol: float) -> dict:
+def plausibility(model, reference, rel_tol: float, absolute: dict | None = None,
+                 quantities=PLAUSIBILITY) -> dict:
     """Anatomical plausibility of a (calibrated) skeleton: each quantity of ``proportions``
     within ``rel_tol`` of the same quantity of the anatomical ``reference`` model (the default
-    tables). Lengths are reported in m at the model's stature as well (``value_m``)."""
+    tables), or, for a quantity ``absolute`` bounds ({name: [lo, hi]}), within those bounds.
+    Lengths are reported in m at the model's stature as well (``value_m``)."""
     H = model.profile.stature_m
     p, r = proportions(model), proportions(reference)
+    absolute = absolute or {}
     q = {}
-    for k in PLAUSIBILITY:
+    for k in quantities:
         dev = p[k] / r[k] - 1.0
-        row = {"value": p[k], "reference": r[k], "rel_dev": dev,
-               "verdict": "PASS" if abs(dev) <= rel_tol else "FAIL"}
-        if not k.endswith("_to_forearm"):
+        if k in absolute:
+            lo, hi = absolute[k]
+            ok = lo <= p[k] <= hi
+            row = {"value": p[k], "reference": r[k], "rel_dev": dev, "bounds": [lo, hi]}
+        else:
+            ok = abs(dev) <= rel_tol
+            row = {"value": p[k], "reference": r[k], "rel_dev": dev}
+        row["verdict"] = "PASS" if ok else "FAIL"
+        if k not in RATIOS:
             row["value_m"], row["reference_m"] = p[k] * H, r[k] * H
         q[k] = row
     worst = max(q, key=lambda k: abs(q[k]["rel_dev"]))

@@ -19,7 +19,7 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.model import equipment
-from titere_motion.model.anthropometry import Anthropometry, mirror
+from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
 
@@ -104,8 +104,10 @@ def body_origin(a: Anthropometry, body: str, side: str | None) -> np.ndarray:
 # ------------------------------------------------------------------ proxies
 
 def proxy_points(a: Anthropometry, segment: str, side: str | None, spec: dict):
-    """World rest-pose end points of a proxy from its landmark-relative definition."""
+    """World rest-pose end points of a proxy from its landmark-relative definition. A calibrated
+    table may give the radius and an end's d per sex ({male, female})."""
     H = a.H
+    sex = a.profile.sex
     sgn = SIDE_SIGN.get(side, 1.0)
 
     def pt(end):
@@ -117,7 +119,7 @@ def proxy_points(a: Anthropometry, segment: str, side: str | None, spec: dict):
             base = frm
         if end.get("medial"):
             base = base * np.array([0.0, 1.0, 1.0])
-        d = np.asarray(end.get("d", [0.0, 0.0, 0.0]), float) * H
+        d = np.asarray(_sx(end.get("d", [0.0, 0.0, 0.0]), sex), float) * H
         # d is [lateral, posterior, up]; lateral is +x on the left, -x on the right; central
         # segments use the sign as written (x).
         dx = d[0] * (sgn if side else 1.0)
@@ -125,7 +127,7 @@ def proxy_points(a: Anthropometry, segment: str, side: str | None, spec: dict):
 
     pa = pt(spec["a"])
     pb = None if spec.get("sphere") else pt(spec["b"])
-    return pa, pb, spec["radius"] * H
+    return pa, pb, _sx(spec["radius"], sex) * H
 
 
 def segments_with_side():

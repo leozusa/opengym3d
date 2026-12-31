@@ -1,0 +1,2058 @@
+{
+  "calibration": {
+    "base_table": "model_geometry@3",
+    "coverage": {
+      "female": {
+        "calcaneus": {
+          "max_H": 0.01646,
+          "outside": 0.68545,
+          "p99_H": 0.01612,
+          "points": 213
+        },
+        "femur": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00011,
+          "points": 571
+        },
+        "hand": {
+          "max_H": 0.00287,
+          "outside": 0.01299,
+          "p99_H": -0.00203,
+          "points": 154
+        },
+        "head": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00012,
+          "points": 402
+        },
+        "humerus": {
+          "max_H": -3e-05,
+          "outside": 0.0,
+          "p99_H": -0.00037,
+          "points": 391
+        },
+        "lumbar": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00076,
+          "points": 279
+        },
+        "pelvis": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 302
+        },
+        "thorax": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 282
+        },
+        "tibia": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00027,
+          "points": 575
+        },
+        "toes": {
+          "max_H": 0.01828,
+          "outside": 0.44,
+          "p99_H": 0.01771,
+          "points": 50
+        },
+        "ulna": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00015,
+          "points": 359
+        }
+      },
+      "male": {
+        "calcaneus": {
+          "max_H": 0.0167,
+          "outside": 0.70968,
+          "p99_H": 0.01633,
+          "points": 248
+        },
+        "femur": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -1e-05,
+          "points": 638
+        },
+        "hand": {
+          "max_H": 0.03121,
+          "outside": 0.47396,
+          "p99_H": 0.02817,
+          "points": 192
+        },
+        "head": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 436
+        },
+        "humerus": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00012,
+          "points": 435
+        },
+        "lumbar": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 320
+        },
+        "pelvis": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 292
+        },
+        "thorax": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": 0.0,
+          "points": 294
+        },
+        "tibia": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -7e-05,
+          "points": 653
+        },
+        "toes": {
+          "max_H": 0.02052,
+          "outside": 0.63768,
+          "p99_H": 0.0202,
+          "points": 69
+        },
+        "ulna": {
+          "max_H": 0.0,
+          "outside": 0.0,
+          "p99_H": -0.00025,
+          "points": 434
+        }
+      }
+    },
+    "fit": {
+      "female": {
+        "calcaneus": [
+          {
+            "base_radius": 0.013,
+            "name": "foot",
+            "radius": 0.013,
+            "refitted": false
+          }
+        ],
+        "femur": [
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox1",
+            "points": 55,
+            "radius": 0.05883,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox2",
+            "points": 89,
+            "radius": 0.05475,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox3",
+            "points": 84,
+            "radius": 0.0531,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist1",
+            "points": 92,
+            "radius": 0.05113,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist2",
+            "points": 84,
+            "radius": 0.04564,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist3",
+            "points": 96,
+            "radius": 0.04027,
+            "refitted": true
+          }
+        ],
+        "hand": [
+          {
+            "base_radius": 0.012,
+            "name": "hand",
+            "radius": 0.012,
+            "refitted": false
+          }
+        ],
+        "head": [
+          {
+            "base_radius": 0.028,
+            "name": "neck",
+            "points": 91,
+            "radius": 0.04144,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "skull",
+            "points": 293,
+            "radius": 0.07201,
+            "refitted": true
+          }
+        ],
+        "humerus": [
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm1",
+            "points": 87,
+            "radius": 0.0419,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm2",
+            "points": 128,
+            "radius": 0.0301,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm3",
+            "points": 144,
+            "radius": 0.02551,
+            "refitted": true
+          }
+        ],
+        "lumbar": [
+          {
+            "base_radius": 0.055,
+            "name": "abdomen1",
+            "points": 96,
+            "radius": 0.05418,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.055,
+            "name": "abdomen2",
+            "points": 91,
+            "radius": 0.05559,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.055,
+            "name": "abdomen3",
+            "points": 92,
+            "radius": 0.07026,
+            "refitted": true
+          }
+        ],
+        "pelvis": [
+          {
+            "base_radius": 0.05,
+            "name": "pelvis1",
+            "points": 64,
+            "radius": 0.06177,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "pelvis2",
+            "points": 110,
+            "radius": 0.07033,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "pelvis3",
+            "points": 128,
+            "radius": 0.06681,
+            "refitted": true
+          }
+        ],
+        "thorax": [
+          {
+            "base_radius": 0.06,
+            "name": "chest1",
+            "points": 103,
+            "radius": 0.07948,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.06,
+            "name": "chest2",
+            "points": 86,
+            "radius": 0.06519,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.06,
+            "name": "chest3",
+            "points": 93,
+            "radius": 0.04626,
+            "refitted": true
+          }
+        ],
+        "tibia": [
+          {
+            "base_radius": 0.029,
+            "name": "calf1",
+            "points": 87,
+            "radius": 0.03471,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.029,
+            "name": "calf2",
+            "points": 96,
+            "radius": 0.03441,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.029,
+            "name": "calf3",
+            "points": 96,
+            "radius": 0.03246,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin1",
+            "points": 96,
+            "radius": 0.02781,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin2",
+            "points": 112,
+            "radius": 0.02372,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin3",
+            "points": 73,
+            "radius": 0.02131,
+            "refitted": true
+          }
+        ],
+        "toes": [
+          {
+            "base_radius": 0.0075,
+            "name": "toes",
+            "radius": 0.0075,
+            "refitted": false
+          }
+        ],
+        "ulna": [
+          {
+            "base_radius": 0.017,
+            "name": "forearm1",
+            "points": 179,
+            "radius": 0.0227,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.017,
+            "name": "forearm2",
+            "points": 161,
+            "radius": 0.01777,
+            "refitted": true
+          }
+        ]
+      },
+      "male": {
+        "calcaneus": [
+          {
+            "base_radius": 0.013,
+            "name": "foot",
+            "radius": 0.013,
+            "refitted": false
+          }
+        ],
+        "femur": [
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox1",
+            "points": 78,
+            "radius": 0.0556,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox2",
+            "points": 96,
+            "radius": 0.05326,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.038,
+            "name": "thigh_prox3",
+            "points": 99,
+            "radius": 0.05317,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist1",
+            "points": 105,
+            "radius": 0.05239,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist2",
+            "points": 106,
+            "radius": 0.04621,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.031,
+            "name": "thigh_dist3",
+            "points": 107,
+            "radius": 0.03793,
+            "refitted": true
+          }
+        ],
+        "hand": [
+          {
+            "base_radius": 0.012,
+            "name": "hand",
+            "radius": 0.012,
+            "refitted": false
+          }
+        ],
+        "head": [
+          {
+            "base_radius": 0.028,
+            "name": "neck",
+            "points": 82,
+            "radius": 0.03798,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "skull",
+            "points": 326,
+            "radius": 0.07434,
+            "refitted": true
+          }
+        ],
+        "humerus": [
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm1",
+            "points": 105,
+            "radius": 0.04712,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm2",
+            "points": 136,
+            "radius": 0.03911,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.022,
+            "name": "upper_arm3",
+            "points": 142,
+            "radius": 0.03123,
+            "refitted": true
+          }
+        ],
+        "lumbar": [
+          {
+            "base_radius": 0.055,
+            "name": "abdomen1",
+            "points": 112,
+            "radius": 0.06132,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.055,
+            "name": "abdomen2",
+            "points": 96,
+            "radius": 0.06327,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.055,
+            "name": "abdomen3",
+            "points": 112,
+            "radius": 0.06895,
+            "refitted": true
+          }
+        ],
+        "pelvis": [
+          {
+            "base_radius": 0.05,
+            "name": "pelvis1",
+            "points": 71,
+            "radius": 0.05756,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "pelvis2",
+            "points": 104,
+            "radius": 0.0647,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.05,
+            "name": "pelvis3",
+            "points": 117,
+            "radius": 0.06304,
+            "refitted": true
+          }
+        ],
+        "thorax": [
+          {
+            "base_radius": 0.06,
+            "name": "chest1",
+            "points": 111,
+            "radius": 0.07463,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.06,
+            "name": "chest2",
+            "points": 90,
+            "radius": 0.06855,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.06,
+            "name": "chest3",
+            "points": 93,
+            "radius": 0.04834,
+            "refitted": true
+          }
+        ],
+        "tibia": [
+          {
+            "base_radius": 0.029,
+            "name": "calf1",
+            "points": 105,
+            "radius": 0.0366,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.029,
+            "name": "calf2",
+            "points": 96,
+            "radius": 0.03602,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.029,
+            "name": "calf3",
+            "points": 112,
+            "radius": 0.03528,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin1",
+            "points": 112,
+            "radius": 0.03054,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin2",
+            "points": 112,
+            "radius": 0.02454,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.02,
+            "name": "shin3",
+            "points": 99,
+            "radius": 0.02517,
+            "refitted": true
+          }
+        ],
+        "toes": [
+          {
+            "base_radius": 0.0075,
+            "name": "toes",
+            "radius": 0.0075,
+            "refitted": false
+          }
+        ],
+        "ulna": [
+          {
+            "base_radius": 0.017,
+            "name": "forearm1",
+            "points": 220,
+            "radius": 0.02566,
+            "refitted": true
+          },
+          {
+            "base_radius": 0.017,
+            "name": "forearm2",
+            "points": 199,
+            "radius": 0.01914,
+            "refitted": true
+          }
+        ]
+      }
+    },
+    "measurements": {
+      "female": {
+        "file": "mpfb2_athlete.female.format2.json",
+        "sha256": "69385359f6b3e38f3cccdccad80d47a6b7bc9a12462f8221cdd46b8d8dc54932"
+      },
+      "male": {
+        "file": "mpfb2_athlete.male.format2.json",
+        "sha256": "c6a33cd8a706f9dd596bf2f56ea119088b9d3aab97916a7a0f6dbc03463a224d"
+      }
+    },
+    "name": "mpfb2@2",
+    "note": "fit: per capsule the base radius, the fitted radius (H) and how many skin points it was fitted to; coverage: per body, of the skin carried into the canonical rest, the fraction of points outside every capsule and the 99th percentile and largest depth outside (H; <= 0: covered)"
+  },
+  "contact_patches": {
+    "basis": "own",
+    "ischia": {
+      "basis": "own",
+      "note": "sitting bones: the left and right ischial tuberosities, 0.033 H either side of the midline (an interischial distance of about 12 cm for the male reference), offsets from the ischia site (0.045 H below and 0.01 H behind the mid-hip at rest: the hip joint centre about 8 cm above a compressed seat, as the thigh proxies' underside, 0.038 H below the hip joint centre, needs). Version 3",
+      "points": [
+        [
+          -0.033,
+          0.0,
+          0.0
+        ],
+        [
+          0.033,
+          0.0,
+          0.0
+        ]
+      ],
+      "segment": "pelvis"
+    },
+    "note": "points that carry a support contact on the floor or a pad, as offsets in H from the named site in the segment's rest frame (x lateral, y posterior, z up). A sole uses the four plantar points of the foot (heel medial and lateral, first and fifth metatarsal heads) and a palm the four corners of its palm patch. A seated body bears on its two ischial tuberosities (ischia), one point each side: the pelvis may rock on them, as it does on a seat.",
+    "occiput": {
+      "points": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "segment": "head"
+    },
+    "sacrum": {
+      "points": [
+        [
+          -0.03,
+          0.0,
+          -0.025
+        ],
+        [
+          0.03,
+          0.0,
+          -0.025
+        ],
+        [
+          -0.03,
+          0.0,
+          0.025
+        ],
+        [
+          0.03,
+          0.0,
+          0.025
+        ]
+      ],
+      "segment": "pelvis"
+    },
+    "toe_tip": {
+      "points": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "segment": "toes"
+    },
+    "upper_back": {
+      "points": [
+        [
+          -0.05,
+          0.0,
+          -0.04
+        ],
+        [
+          0.05,
+          0.0,
+          -0.04
+        ],
+        [
+          -0.05,
+          0.0,
+          0.04
+        ],
+        [
+          0.05,
+          0.0,
+          0.04
+        ]
+      ],
+      "segment": "thorax"
+    },
+    "upper_back_bar": {
+      "basis": "own",
+      "note": "where a barbell rests on the upper back (a load-bearing contact of upper_back on a bar): the shelf of the upper trapezius over the spines of the scapulae, two points either side of the spine, about 0.015 H above the glenohumeral centres and 0.035 H behind them, so the bar clears the neck proxy (offsets from the upper_back site, which is the mid-thoracic surface a body lies on: 0.044 H below the glenohumeral centres and 0.065 H behind them). On the mid-thoracic patch the bar sat 13 cm behind the shoulders, tipped the trunk about 45 deg forward to stay over the midfoot and needed the shoulders at the end of their range to hold it. Version 2",
+      "of_site": "upper_back",
+      "points": [
+        [
+          -0.05,
+          -0.03,
+          0.059
+        ],
+        [
+          0.05,
+          -0.03,
+          0.059
+        ]
+      ],
+      "segment": "thorax"
+    }
+  },
+  "description": "Collision proxies fitted to the MPFB2 athletes' skin (calibration mpfb2@2; owner policy T4), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.proxies from the measurement files in 'calibration' and model_geometry@3, which it copies except the capsules: per sex, each capsule's radius and the offsets of its ends are those of the smallest capsule containing the skin it covers, carried into the canonical rest (limbs: the skin projecting onto the capsule's axis, ends moved together across the limb; skull: the smallest sphere on the midline; trunk: each base capsule replaced by 3 medio-lateral capsules stacked over its body's height). The hand, foot and toe capsules keep the base values (the hand grips props, the foot and toes rest on the sole); their skin coverage is reported. Joint ranges, contact patches and props are the base table's.",
+  "joint_ranges": {
+    "ankle_dorsi": {
+      "from_limit": "ankle_dorsi"
+    },
+    "cervical_axial_rot": {
+      "basis": "own",
+      "max": 80,
+      "min": -80
+    },
+    "cervical_flex": {
+      "from_limit": "cervical_flex"
+    },
+    "cervical_lat_bend": {
+      "basis": "own",
+      "max": 45,
+      "min": -45
+    },
+    "elbow_flex": {
+      "from_limit": "elbow_flex"
+    },
+    "forearm_pro": {
+      "from_limit": "forearm_pro"
+    },
+    "gh_axial_rot": {
+      "basis": "own",
+      "max": 90,
+      "min": -200,
+      "note": "third Y-X-Y Euler angle. The plane-of-elevation rotation turns the arm about the same axis, so the clinical humeral rotation is plane + axial (internal +); arm elevated in plane p without twist is axial = -p. The ROM gate judges the clinical rotation (shoulder_rot); this end stop only bounds the Euler angle"
+    },
+    "gh_elevation": {
+      "basis": "own",
+      "max": 135,
+      "min": -5,
+      "note": "glenohumeral share of elevation; the scapula adds the rest"
+    },
+    "gh_plane_of_elevation": {
+      "basis": "own",
+      "max": 160,
+      "min": -90,
+      "note": "wide: the humerothoracic plane of elevation is judged by the ROM gate on shoulder_plane"
+    },
+    "hip_add": {
+      "from_limit": "hip_abd",
+      "sign": -1
+    },
+    "hip_flex": {
+      "from_limit": "hip_flex"
+    },
+    "hip_rot": {
+      "basis": "own",
+      "max": 45,
+      "min": -45,
+      "note": "internal and external hip rotation, pending physiotherapist review"
+    },
+    "knee_flex": {
+      "from_limit": "knee_flex"
+    },
+    "lumbar_axial_rot": {
+      "basis": "own",
+      "max": 15,
+      "min": -15,
+      "note": "lumbar axial rotation is small"
+    },
+    "lumbar_flex": {
+      "from_limit": "lumbar_flex"
+    },
+    "lumbar_lat_bend": {
+      "basis": "own",
+      "max": 30,
+      "min": -30,
+      "note": "lateral bending of the lumbar segment to either side"
+    },
+    "mtp_ext": {
+      "from_limit": "mtp_ext"
+    },
+    "note": "degrees; DOF names of titere_motion.skeleton (left side; the right side uses the same range). from_limit names the anatomical_limits measure the range is copied from (sign -1 means the DOF is the negation of the measure).",
+    "scap_abduction": {
+      "from_limit": "scap_retract",
+      "sign": -1
+    },
+    "scap_elevation": {
+      "from_limit": "scap_elev"
+    },
+    "scap_upward_rot": {
+      "basis": "own",
+      "max": 60,
+      "min": -10,
+      "note": "about 60 deg of upward rotation at full elevation"
+    },
+    "scap_winging": {
+      "basis": "own",
+      "max": 20,
+      "min": -20
+    },
+    "subtalar_inv": {
+      "basis": "own",
+      "max": 30,
+      "min": -15,
+      "note": "inversion and eversion of the foot about an antero-posterior axis (the oblique subtalar axis is not modelled)"
+    },
+    "thoracic_axial_rot": {
+      "basis": "own",
+      "max": 35,
+      "min": -35
+    },
+    "thoracic_flex": {
+      "basis": "own",
+      "max": 45,
+      "min": -25
+    },
+    "thoracic_lat_bend": {
+      "basis": "own",
+      "max": 30,
+      "min": -30
+    },
+    "wrist_dev": {
+      "from_limit": "wrist_ulnar_dev"
+    },
+    "wrist_flex": {
+      "conditions": [
+        "palm_support"
+      ],
+      "from_limit": "wrist_flex"
+    }
+  },
+  "props": {
+    "adjustable_bench": {
+      "back_angle_deg": 85.0,
+      "back_length_m": 0.8,
+      "back_width_m": 0.26,
+      "basis": "own",
+      "note": "an adjustable gym bench set with its backrest raised: a horizontal seat pad and a backrest pad, each a finite rectangle of the given width and length with the given thickness below its surface. The body origin is the centre of the seat's top surface (local y along the seat, toward the backrest); the backrest's front surface starts at the seat's rear edge, level with the seat top, and rises toward +y at back_angle_deg from the horizontal (90: vertical). Dimensions of common commercial adjustable benches (seat about 45 cm high, 30 cm wide and deep; backrest about 26 cm wide and 80 cm long), own estimates; a spec may override each one",
+      "pad_thickness_m": 0.06,
+      "seat_height_m": 0.45,
+      "seat_length_m": 0.3,
+      "seat_width_m": 0.3
+    },
+    "barbell": {
+      "bar_mass_kg": 20.0,
+      "basis": "own",
+      "collar_m": 0.03,
+      "grip_half_length_m": 0.655,
+      "length_m": 2.2,
+      "note": "a standard men's Olympic barbell, approximate dimensions; plates are one solid cylinder per side with an effective density of a bumper plate",
+      "plate_density_kg_m3": 2000.0,
+      "plate_radius_m": 0.225,
+      "shaft_radius_m": 0.014,
+      "sleeve_radius_m": 0.025
+    },
+    "bench": {
+      "basis": "own",
+      "note": "flat bench pad; the body origin is the centre of the top surface, local y along the pad",
+      "pad_height_m": 0.45,
+      "pad_length_m": 1.22,
+      "pad_thickness_m": 0.06,
+      "pad_width_m": 0.31
+    },
+    "dumbbell": {
+      "basis": "own",
+      "handle_half_length_m": 0.065,
+      "handle_radius_m": 0.016,
+      "head_density_kg_m3": 7200.0,
+      "head_radius_m": 0.06,
+      "min_head_thickness_m": 0.02,
+      "note": "fixed dumbbell; two round heads with the density of cast iron"
+    }
+  },
+  "proxies": {
+    "basis": "own",
+    "capsules": {
+      "calcaneus": [
+        {
+          "a": {
+            "d": [
+              0.0,
+              -0.013,
+              0.013
+            ],
+            "t": 0.0
+          },
+          "b": {
+            "d": [
+              0.0,
+              0.0,
+              0.013
+            ],
+            "t": 1.0
+          },
+          "from": "heel",
+          "name": "foot",
+          "radius": 0.013,
+          "to": "mtp"
+        }
+      ],
+      "femur": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00406,
+                0.00103,
+                0.0
+              ],
+              "male": [
+                0.00291,
+                -0.01128,
+                0.0
+              ]
+            },
+            "t": 0.07
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00406,
+                0.00103,
+                0.0
+              ],
+              "male": [
+                0.00291,
+                -0.01128,
+                0.0
+              ]
+            },
+            "t": 0.213333
+          },
+          "from": "hjc",
+          "name": "thigh_prox1",
+          "radius": {
+            "female": 0.05883,
+            "male": 0.0556
+          },
+          "to": "kjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.0015,
+                -0.00774,
+                0.0
+              ],
+              "male": [
+                -0.00184,
+                -0.01821,
+                0.0
+              ]
+            },
+            "t": 0.213333
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.0015,
+                -0.00774,
+                0.0
+              ],
+              "male": [
+                -0.00184,
+                -0.01821,
+                0.0
+              ]
+            },
+            "t": 0.356667
+          },
+          "from": "hjc",
+          "name": "thigh_prox2",
+          "radius": {
+            "female": 0.05475,
+            "male": 0.05326
+          },
+          "to": "kjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.0026,
+                -0.01203,
+                0.0
+              ],
+              "male": [
+                -0.0014,
+                -0.01703,
+                0.0
+              ]
+            },
+            "t": 0.356667
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.0026,
+                -0.01203,
+                0.0
+              ],
+              "male": [
+                -0.0014,
+                -0.01703,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "from": "hjc",
+          "name": "thigh_prox3",
+          "radius": {
+            "female": 0.0531,
+            "male": 0.05317
+          },
+          "to": "kjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00082,
+                -0.01054,
+                0.0
+              ],
+              "male": [
+                -0.00412,
+                -0.01719,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00082,
+                -0.01054,
+                0.0
+              ],
+              "male": [
+                -0.00412,
+                -0.01719,
+                0.0
+              ]
+            },
+            "t": 0.656667
+          },
+          "from": "hjc",
+          "name": "thigh_dist1",
+          "radius": {
+            "female": 0.05113,
+            "male": 0.05239
+          },
+          "to": "kjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00295,
+                -0.00974,
+                0.0
+              ],
+              "male": [
+                -0.00609,
+                -0.01331,
+                0.0
+              ]
+            },
+            "t": 0.656667
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00295,
+                -0.00974,
+                0.0
+              ],
+              "male": [
+                -0.00609,
+                -0.01331,
+                0.0
+              ]
+            },
+            "t": 0.813333
+          },
+          "from": "hjc",
+          "name": "thigh_dist2",
+          "radius": {
+            "female": 0.04564,
+            "male": 0.04621
+          },
+          "to": "kjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00654,
+                -0.00609,
+                0.0
+              ],
+              "male": [
+                -0.00272,
+                -0.00371,
+                0.0
+              ]
+            },
+            "t": 0.813333
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00654,
+                -0.00609,
+                0.0
+              ],
+              "male": [
+                -0.00272,
+                -0.00371,
+                0.0
+              ]
+            },
+            "t": 0.97
+          },
+          "from": "hjc",
+          "name": "thigh_dist3",
+          "radius": {
+            "female": 0.04027,
+            "male": 0.03793
+          },
+          "to": "kjc"
+        }
+      ],
+      "hand": [
+        {
+          "a": {
+            "d": [
+              -0.004,
+              0.0,
+              0.0
+            ],
+            "t": 0.1
+          },
+          "b": {
+            "d": [
+              -0.004,
+              0.0,
+              0.0
+            ],
+            "t": 1.6
+          },
+          "from": "wjc",
+          "name": "hand",
+          "radius": 0.012,
+          "to": "met3"
+        }
+      ],
+      "head": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.0,
+                0.00867,
+                0.0
+              ],
+              "male": [
+                0.0,
+                -0.00382,
+                0.0
+              ]
+            },
+            "t": 0.0
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.0,
+                0.00367,
+                0.0
+              ],
+              "male": [
+                0.0,
+                -0.00882,
+                0.0
+              ]
+            },
+            "t": 0.3
+          },
+          "from": "cerv",
+          "name": "neck",
+          "radius": {
+            "female": 0.04144,
+            "male": 0.03798
+          },
+          "to": "vert"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.0,
+                -0.02466,
+                -0.00813
+              ],
+              "male": [
+                0.0,
+                -0.02366,
+                -0.01194
+              ]
+            },
+            "t": 0.62
+          },
+          "from": "cerv",
+          "name": "skull",
+          "radius": {
+            "female": 0.07201,
+            "male": 0.07434
+          },
+          "sphere": true,
+          "to": "vert"
+        }
+      ],
+      "humerus": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00684,
+                -0.007,
+                0.0
+              ],
+              "male": [
+                -0.01734,
+                -0.00561,
+                0.0
+              ]
+            },
+            "t": -0.12
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00684,
+                -0.007,
+                0.0
+              ],
+              "male": [
+                -0.01734,
+                -0.00561,
+                0.0
+              ]
+            },
+            "t": 0.226667
+          },
+          "from": "sjc",
+          "name": "upper_arm1",
+          "radius": {
+            "female": 0.0419,
+            "male": 0.04712
+          },
+          "to": "ejc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00267,
+                -0.00049,
+                0.0
+              ],
+              "male": [
+                -0.01256,
+                0.0049,
+                0.0
+              ]
+            },
+            "t": 0.226667
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00267,
+                -0.00049,
+                0.0
+              ],
+              "male": [
+                -0.01256,
+                0.0049,
+                0.0
+              ]
+            },
+            "t": 0.573333
+          },
+          "from": "sjc",
+          "name": "upper_arm2",
+          "radius": {
+            "female": 0.0301,
+            "male": 0.03911
+          },
+          "to": "ejc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00475,
+                -0.00059,
+                0.0
+              ],
+              "male": [
+                -0.00665,
+                -0.00248,
+                0.0
+              ]
+            },
+            "t": 0.573333
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00475,
+                -0.00059,
+                0.0
+              ],
+              "male": [
+                -0.00665,
+                -0.00248,
+                0.0
+              ]
+            },
+            "t": 0.92
+          },
+          "from": "sjc",
+          "name": "upper_arm3",
+          "radius": {
+            "female": 0.02551,
+            "male": 0.03123
+          },
+          "to": "ejc"
+        }
+      ],
+      "lumbar": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.04878,
+                -0.02253,
+                0.01914
+              ],
+              "male": [
+                -0.03834,
+                -0.01827,
+                0.0186
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.04878,
+                -0.02253,
+                0.01914
+              ],
+              "male": [
+                0.03834,
+                -0.01827,
+                0.0186
+              ]
+            }
+          },
+          "from": "omph",
+          "name": "abdomen1",
+          "radius": {
+            "female": 0.05418,
+            "male": 0.06132
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.03505,
+                -0.02142,
+                0.05894
+              ],
+              "male": [
+                -0.03427,
+                -0.01271,
+                0.0598
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.03505,
+                -0.02142,
+                0.05894
+              ],
+              "male": [
+                0.03427,
+                -0.01271,
+                0.0598
+              ]
+            }
+          },
+          "from": "omph",
+          "name": "abdomen2",
+          "radius": {
+            "female": 0.05559,
+            "male": 0.06327
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.04195,
+                -0.02456,
+                0.10722
+              ],
+              "male": [
+                -0.04701,
+                -0.01237,
+                0.10412
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.04195,
+                -0.02456,
+                0.10722
+              ],
+              "male": [
+                0.04701,
+                -0.01237,
+                0.10412
+              ]
+            }
+          },
+          "from": "omph",
+          "name": "abdomen3",
+          "radius": {
+            "female": 0.07026,
+            "male": 0.06895
+          }
+        }
+      ],
+      "pelvis": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.03681,
+                0.00637,
+                -0.00454
+              ],
+              "male": [
+                -0.04972,
+                -0.0087,
+                -0.01102
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.03681,
+                0.00637,
+                -0.00454
+              ],
+              "male": [
+                0.04972,
+                -0.0087,
+                -0.01102
+              ]
+            }
+          },
+          "from": "midh",
+          "name": "pelvis1",
+          "radius": {
+            "female": 0.06177,
+            "male": 0.05756
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.03954,
+                0.00189,
+                0.02365
+              ],
+              "male": [
+                -0.04396,
+                -0.01349,
+                0.01217
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.03954,
+                0.00189,
+                0.02365
+              ],
+              "male": [
+                0.04396,
+                -0.01349,
+                0.01217
+              ]
+            }
+          },
+          "from": "midh",
+          "name": "pelvis2",
+          "radius": {
+            "female": 0.07033,
+            "male": 0.0647
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.04567,
+                -0.00648,
+                0.07099
+              ],
+              "male": [
+                -0.04321,
+                -0.01773,
+                0.05329
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.04567,
+                -0.00648,
+                0.07099
+              ],
+              "male": [
+                0.04321,
+                -0.01773,
+                0.05329
+              ]
+            }
+          },
+          "from": "midh",
+          "name": "pelvis3",
+          "radius": {
+            "female": 0.06681,
+            "male": 0.06304
+          }
+        }
+      ],
+      "thorax": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.05037,
+                -0.0194,
+                0.01988
+              ],
+              "male": [
+                -0.05541,
+                -0.00967,
+                0.02311
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.05037,
+                -0.0194,
+                0.01988
+              ],
+              "male": [
+                0.05541,
+                -0.00967,
+                0.02311
+              ]
+            }
+          },
+          "from": "xyph",
+          "name": "chest1",
+          "radius": {
+            "female": 0.07948,
+            "male": 0.07463
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.0698,
+                -0.00451,
+                0.05392
+              ],
+              "male": [
+                -0.06366,
+                -0.00584,
+                0.05149
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.0698,
+                -0.00451,
+                0.05392
+              ],
+              "male": [
+                0.06366,
+                -0.00584,
+                0.05149
+              ]
+            }
+          },
+          "from": "xyph",
+          "name": "chest2",
+          "radius": {
+            "female": 0.06519,
+            "male": 0.06855
+          }
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.05023,
+                0.00912,
+                0.0961
+              ],
+              "male": [
+                -0.05876,
+                0.00166,
+                0.08563
+              ]
+            }
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.05023,
+                0.00912,
+                0.0961
+              ],
+              "male": [
+                0.05876,
+                0.00166,
+                0.08563
+              ]
+            }
+          },
+          "from": "xyph",
+          "name": "chest3",
+          "radius": {
+            "female": 0.04626,
+            "male": 0.04834
+          }
+        }
+      ],
+      "tibia": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00157,
+                0.00912,
+                0.0
+              ],
+              "male": [
+                0.00264,
+                0.01245,
+                0.0
+              ]
+            },
+            "t": 0.06
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00157,
+                0.00912,
+                0.0
+              ],
+              "male": [
+                0.00264,
+                0.01245,
+                0.0
+              ]
+            },
+            "t": 0.206667
+          },
+          "from": "kjc",
+          "name": "calf1",
+          "radius": {
+            "female": 0.03471,
+            "male": 0.0366
+          },
+          "to": "ajc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00424,
+                0.01336,
+                0.0
+              ],
+              "male": [
+                0.00713,
+                0.01506,
+                0.0
+              ]
+            },
+            "t": 0.206667
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00424,
+                0.01336,
+                0.0
+              ],
+              "male": [
+                0.00713,
+                0.01506,
+                0.0
+              ]
+            },
+            "t": 0.353333
+          },
+          "from": "kjc",
+          "name": "calf2",
+          "radius": {
+            "female": 0.03441,
+            "male": 0.03602
+          },
+          "to": "ajc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00414,
+                0.01336,
+                0.0
+              ],
+              "male": [
+                0.0061,
+                0.01474,
+                0.0
+              ]
+            },
+            "t": 0.353333
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00414,
+                0.01336,
+                0.0
+              ],
+              "male": [
+                0.0061,
+                0.01474,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "from": "kjc",
+          "name": "calf3",
+          "radius": {
+            "female": 0.03246,
+            "male": 0.03528
+          },
+          "to": "ajc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00555,
+                0.01195,
+                0.0
+              ],
+              "male": [
+                0.00622,
+                0.01131,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00555,
+                0.01195,
+                0.0
+              ],
+              "male": [
+                0.00622,
+                0.01131,
+                0.0
+              ]
+            },
+            "t": 0.666667
+          },
+          "from": "kjc",
+          "name": "shin1",
+          "radius": {
+            "female": 0.02781,
+            "male": 0.03054
+          },
+          "to": "ajc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00358,
+                0.00778,
+                0.0
+              ],
+              "male": [
+                0.00579,
+                0.00718,
+                0.0
+              ]
+            },
+            "t": 0.666667
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00358,
+                0.00778,
+                0.0
+              ],
+              "male": [
+                0.00579,
+                0.00718,
+                0.0
+              ]
+            },
+            "t": 0.833333
+          },
+          "from": "kjc",
+          "name": "shin2",
+          "radius": {
+            "female": 0.02372,
+            "male": 0.02454
+          },
+          "to": "ajc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.0026,
+                0.00255,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.00194,
+                0.0
+              ]
+            },
+            "t": 0.833333
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.0026,
+                0.00255,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.00194,
+                0.0
+              ]
+            },
+            "t": 1.0
+          },
+          "from": "kjc",
+          "name": "shin3",
+          "radius": {
+            "female": 0.02131,
+            "male": 0.02517
+          },
+          "to": "ajc"
+        }
+      ],
+      "toes": [
+        {
+          "a": {
+            "d": [
+              0.0,
+              0.0,
+              0.0075
+            ],
+            "t": 0.0
+          },
+          "b": {
+            "d": [
+              0.0,
+              0.0075,
+              0.0075
+            ],
+            "t": 1.0
+          },
+          "from": "mtp",
+          "name": "toes",
+          "radius": 0.0075,
+          "to": "ttip"
+        }
+      ],
+      "ulna": [
+        {
+          "a": {
+            "d": {
+              "female": [
+                -0.00124,
+                -0.00108,
+                0.0
+              ],
+              "male": [
+                -0.00299,
+                -0.00744,
+                0.0
+              ]
+            },
+            "t": 0.0
+          },
+          "b": {
+            "d": {
+              "female": [
+                -0.00124,
+                -0.00108,
+                0.0
+              ],
+              "male": [
+                -0.00299,
+                -0.00744,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "from": "ejc",
+          "name": "forearm1",
+          "radius": {
+            "female": 0.0227,
+            "male": 0.02566
+          },
+          "to": "wjc"
+        },
+        {
+          "a": {
+            "d": {
+              "female": [
+                0.00058,
+                -0.00353,
+                0.0
+              ],
+              "male": [
+                -0.0011,
+                -0.00563,
+                0.0
+              ]
+            },
+            "t": 0.5
+          },
+          "b": {
+            "d": {
+              "female": [
+                0.00058,
+                -0.00353,
+                0.0
+              ],
+              "male": [
+                -0.0011,
+                -0.00563,
+                0.0
+              ]
+            },
+            "t": 1.0
+          },
+          "from": "ejc",
+          "name": "forearm2",
+          "radius": {
+            "female": 0.01777,
+            "male": 0.01914
+          },
+          "to": "wjc"
+        }
+      ]
+    },
+    "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)",
+    "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H. Calibrated: radius and d may be per sex ({male, female}); the values are fitted to the measured MPFB2 skin (calibration block)."
+  },
+  "table": "model_geometry_mpfb",
+  "version": 1
+}
