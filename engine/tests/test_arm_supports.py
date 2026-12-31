@@ -21,7 +21,8 @@ from titere_motion.solver import problem as pm
 
 ROOTS = paths.discover(None, env={})
 PROFILES = ("male", "female")
-EXAMPLES = ("example_preacher_curl", "example_standing_preacher_curl", "example_concentration_curl", "example_wrist_curl", "example_reverse_wrist_curl")
+EXAMPLES = ("example_preacher_curl", "example_standing_preacher_curl", "example_concentration_curl",
+            "example_wrist_curl", "example_reverse_wrist_curl", "example_wrist_curl_on_pad")
 G = 9.81
 
 
@@ -80,7 +81,8 @@ def test_concentration_curl_keeps_the_arm_against_the_inner_thigh(profile):
     assert np.all((m["trunk_incl"] > 35) & (m["trunk_incl"] < 55)) and np.ptp(m["trunk_incl"]) < 3
     assert np.abs(ctx.motion.joints["lumbar_lat_bend"]).max() < 10
     knee, hip, elbow = (ctx.body_pos(b)[0] for b in ("tibia.L", "femur.L", "ulna.L"))
-    assert elbow[0] < 0.5 * (hip + knee)[0] + 0.01              # medial of the thigh, not outside it
+    along = (elbow - hip) @ (knee - hip) / ((knee - hip) @ (knee - hip))
+    assert 0.6 < along <= 1.02 and elbow[0] < (hip + along * (knee - hip))[0] - 0.01    # by the knee, medial of the thigh's axis
     assert np.linalg.norm(np.ptp(ctx.body_pos("ulna.L"), axis=0)) < 0.01
 
 
@@ -102,6 +104,16 @@ def test_only_the_wrist_moves_in_a_wrist_curl(slug, low, high, palm, profile):
         assert palm * (hand[:, 0] * (-1.0 if s == "L" else 1.0))[2] > 0.6
     z = ctx.motion.prop_poses["bar"][0][:, 2]
     assert z[at(ctx, "top")] - z[at(ctx, "bottom")] > 0.03
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_forearms_lie_level_on_a_pad_and_the_dumbbells_clear_it(profile):
+    ctx = context("example_wrist_curl_on_pad", profile)
+    m = ctx.measures()
+    for s in "LR":
+        assert abs(m[f"wrist_flex.{s}"][at(ctx, "bottom")] + 45) < 2.5 and abs(m[f"wrist_flex.{s}"][at(ctx, "top")] - 40) < 2.5
+        assert np.abs(m[f"forearm_incl.{s}"] - 90).max() < 3 and np.ptp(m[f"elbow_flex.{s}"]) < 5
+    assert np.ptp(m["trunk_incl"]) < 3
 
 
 # ------------------------------------------------------------------ what carries the arm

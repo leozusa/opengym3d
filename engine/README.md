@@ -217,7 +217,7 @@ git submodule update --init --checkout engine/private
 * Two hands on one dumbbell (`tests/test_two_hand_dumbbell.py`): `example_dumbbell_goblet_squat`,
   `example_dumbbell_overhead_extension`, `example_dumbbell_pullover_both_hands`. Resting arms
   (`tests/test_arm_supports.py`): `example_preacher_curl`, `example_standing_preacher_curl` (one arm),
-  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`.
+  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`, `example_wrist_curl_on_pad`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -377,8 +377,8 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
 * **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name. Any other joint, a wrist no
   keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.
 * **Not covered.** Bars that roll to the fingertips, an arm blaster, forearms over a bench while kneeling (no kneeling
-  posture here), and the chest braced against the pad: standing, a heavy load in both hands leaves the feet without balance
-  over a steep pad (`arm_angle` under 40 or one arm at a time work).
+  posture here), and the chest braced against the pad: standing, a load in both hands may leave the feet
+  without balance and not compile; one arm at a time does (`example_standing_preacher_curl`).
 
 ## Grip
 

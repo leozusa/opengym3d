@@ -114,6 +114,10 @@
         "wrist_flex": {
           "v": -45
         },
+        "elbow_flex": {
+          "v": 86,
+          "w": 0.5
+        },
         "trunk_incl": {
           "v": 46,
           "w": 0.8
@@ -151,6 +155,10 @@
       "targets": {
         "wrist_flex": {
           "v": 40
+        },
+        "elbow_flex": {
+          "v": 86,
+          "w": 0.5
         },
         "trunk_incl": {
           "v": 46,
