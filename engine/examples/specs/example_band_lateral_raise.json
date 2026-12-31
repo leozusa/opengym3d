@@ -6,8 +6,7 @@
   "$comment": "Public example: a one-arm lateral raise with a band under the foot of the same side, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a band held in one hand and an off-midline pull with no reaction on anything but that foot.",
   "muscles": {
     "primary": [
-      "deltoid_lateral",
-      "supraspinatus"
+      "deltoid_lateral"
     ]
   },
   "params": {

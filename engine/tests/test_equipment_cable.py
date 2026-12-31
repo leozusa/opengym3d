@@ -155,3 +155,11 @@ def test_the_scene_shows_the_cable_and_its_pulley(slug, names):
 
 def test_a_motion_without_lines_exports_the_bundle_it_always_did():
     assert "lines" not in scene.export_scene(compiled("example_ez_bar_curl", "male").motion)
+
+
+def test_neutral_handles_end_a_cable_bar():
+    """An attachment with its hand sections across it has nothing beyond them; an EZ one goes on."""
+    ends = {a: [g[0] for g in prop_geometry("cable", {**CABLE, "grip_angle_deg": a, "grip_half_width_m": 0.15})["geoms"]]
+            for a in (90.0, 25.0)}
+    assert ends[90.0] == ["shaft", "grip.L", "grip.R"]
+    assert ends[25.0] == ["shaft", "grip.L", "outer.L", "grip.R", "outer.R"]

@@ -99,9 +99,10 @@ def angled_grips(name: str, cfg: dict, half_length: float) -> dict:
             for s, sg in (("L", 1.0), ("R", -1.0))}
 
 
-def angled_shaft(grips: dict, half_length: float, radius: float, first: str) -> list:
+def angled_shaft(grips: dict, half_length: float, radius: float, first: str, ends: bool = True) -> list:
     """The shaft of a bar with angled grips: a straight centre (named ``first``), the two grips and the
-    straight outer sections back on the bar's axis."""
+    straight outer sections back on the bar's axis, which carry a barbell's sleeves. ``ends`` False: an
+    attachment that ends at its grips."""
     g = table()["barbell"]["angled_grip_half_length_m"]
     (pl, al), (pr, ar) = grips["L"], grips["R"]
     inner = {"L": pl - g * al, "R": pr + g * ar}
@@ -112,9 +113,7 @@ def angled_shaft(grips: dict, half_length: float, radius: float, first: str) -> 
     for s, sg in (("L", 1.0), ("R", -1.0)):
         out.append((f"grip.{s}", "capsule", (tuple(inner[s]), tuple(outer[s])), radius))
         x1 = half_length
-        if abs(ar[0]) < 0.5:
-            continue                                     # handles across the bar (60 deg or more) end it
-        if x1 > abs(outer[s][0]) + 1e-6:
+        if ends and x1 > abs(outer[s][0]) + 1e-6:
             out.append((f"outer.{s}", "capsule", (tuple(outer[s]), (sg * x1, 0.0, 0.0)), radius))
     if out[0][0] != first:
         out[0] = (first,) + out[0][1:]
@@ -220,7 +219,8 @@ def _pulled(name: str, cfg: dict) -> dict:
         if cfg.get("grip_angle_deg"):
             # angled grips lie across the hands, so the bar turns with them and not to the cable
             out["grips"] = angled_grips(name, cfg, h)
-            out["geoms"] = angled_shaft(out["grips"], h, r, "shaft")
+            # handles across the bar (over 60 deg) end the attachment
+            out["geoms"] = angled_shaft(out["grips"], h, r, "shaft", ends=abs(cfg["grip_angle_deg"]) <= 60.0)
             out.update(roll="hand", attach_m=0.0)
     elif att == "handle":
         h, d = p["grip_half_length_m"], p["attach_m"]
