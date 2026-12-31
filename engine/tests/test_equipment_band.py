@@ -21,6 +21,7 @@ ROOTS = paths.discover(None, env={})
 PROFILES = ("male", "female")
 EXAMPLES = ("example_band_curl", "example_band_lateral_raise", "example_band_one_arm_row", "example_band_chest_press")
 G = 9.81
+LOOK_AHEAD_ERROR_M = 0.01
 BAND = {"kind": "band", "rest_length_m": 0.5, "stiffness_N_m": 100.0}
 POINT = {"anchor_x_m": 0.0, "anchor_y_m": -1.0, "anchor_z_m": 1.0}
 
@@ -128,6 +129,21 @@ def test_one_slack_strand_of_two_is_not_hidden_by_the_other():
     held = ctx.held_pull
     ctx.held_pull = lambda name, i: {**held(name, i), "tension": [80.0, 0.0]}
     assert dynamics_gate.pull_check(ctx, "band")["status"] == "FAIL"
+
+
+def test_the_look_ahead_takes_the_inertia_of_the_centre_of_mass_not_of_the_pull():
+    """The dynamic centre of pressure the solver looks ahead with is the one of the full inverse dynamics,
+    though the band's pull changes over the rep."""
+    from titere_motion.solver.run import zmp_points
+    from titere_motion.solver.solve import Solver
+
+    mo = compiled("example_band_one_arm_row", "male").motion
+    ctx = Context(mo)
+    sv = Solver(pm.build(resolve.resolve_slug("example_band_one_arm_row", ROOTS), "male"))
+    zmp, _ = zmp_points(sv, list(ctx.qpos), mo.fps)
+    off = np.abs(zmp - dynamics_gate.inverse(ctx)["pressure"])[1:-1]
+    # what is left is the angular momentum of the moving arm, which a point mass does not have
+    assert np.median(off) < 0.003 and off.max() < LOOK_AHEAD_ERROR_M
 
 
 def test_the_scene_shows_both_strands_and_what_holds_them():

@@ -1349,21 +1349,15 @@ def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
     solver.set_active(frame_active(p, 0))
     if solver.active_holds() and not solver.active_supports():
         return equipment_seeds.hang_shifts(solver, frames, modes, lambda i: frame_active(p, i))
-    com = []
-    for i, q in enumerate(frames):
-        solver.set_active(frame_active(p, i))
-        com.append(solver.balance_com(solver.kin.batch(q, perturb=False))[0])
-    com = np.array(com)
+    zmp_of, height = zmp_points(solver, frames, fps)
     margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
     out = {}
     for i in modes:
         if not 0 < i < len(frames) - 1:
             out[i] = np.zeros(2)
             continue
-        a = (com[i + 1] - 2.0 * com[i] + com[i - 1]) * fps ** 2
+        zmp = zmp_of[i]
         solver.set_active(frame_active(p, i))
-        share = 1.0 if not solver.pulled else solver.floor_share(solver.kin.batch(frames[i], perturb=False))
-        zmp = com[i, :2] - com[i, 2] * a[:2] / (9.81 * share + a[2])
         pts = solver.support_points(solver.kin.batch(frames[i], perturb=False))
         if len(pts) < 3:
             out[i] = np.zeros(2)
@@ -1377,7 +1371,30 @@ def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
         n = np.array([signed_distance(zmp + [e, 0.0], poly) - signed_distance(zmp - [e, 0.0], poly),
                       signed_distance(zmp + [0.0, e], poly) - signed_distance(zmp - [0.0, e], poly)])
         out[i] = (margin - d) * n / max(float(np.linalg.norm(n)), 1e-12)
-    return out, {i: float(com[i, 2]) for i in modes}
+    return out, {i: float(height[i]) for i in modes}
+
+
+def zmp_points(solver: Solver, frames: list, fps: float) -> tuple[np.ndarray, np.ndarray]:
+    """(dynamic centre of pressure (n, 2), height (n,) of the centre of mass over the supports) of the
+    frames of a pass: the static centre of pressure (balance_com, which a cable or a band moves) less what
+    the acceleration of the CENTRE OF MASS takes. The static point moves with the pull too, and
+    differentiating it counted a changing pull as an inertia the body does not have."""
+    com, point, share, level = [], [], [], []
+    for i, q in enumerate(frames):
+        solver.set_active(frame_active(solver.p, i))
+        b = solver.kin.batch(q, perturb=False)
+        com.append(solver.system_com(b)[0])
+        point.append(solver.balance_com(b)[0] if solver.pulled else com[-1])
+        share.append(solver.floor_share(b) if solver.pulled else 1.0)
+        level.append(solver.support_level(b, com[-1][None], solver.held_mass(), solver.outside_forces(b))[0]
+                     if solver.pulled else 0.0)
+    com, point = np.array(com), np.array(point)
+    zmp = point[:, :2].copy()
+    height = com[:, 2] - np.array(level)
+    for i in range(1, len(frames) - 1):
+        a = (com[i + 1] - 2.0 * com[i] + com[i - 1]) * fps ** 2
+        zmp[i] = point[i, :2] - height[i] * a[:2] / (9.81 * share[i] + a[2])
+    return zmp, height
 
 
 def com_shift(solver: Solver, modes: dict, need: dict, height: dict) -> dict:
