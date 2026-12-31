@@ -29,8 +29,8 @@ marks it purely descriptive (``descriptive: true`` on the quantity, or on an obj
 one of its fields): then it is listed in ``descriptive_params`` (the QA report shows it) and does
 not block; a param marked descriptive that the solver does apply is refused. Used: the
 placement params above, ``rep_duration``, ``posture``, ``grip.half_width`` and ``grip.type``
-(with a palm on a held prop: the pronation-by-grip coupling), ``bar_position: high_bar`` (with a
-bar on the upper back: its bearing patch), ``bar_path`` of a kind the solver keeps (its other
+(with a palm on a held prop: the pronation-by-grip coupling), ``bar_position``, ``elbows`` and
+``arm_start`` (where the bar rests and how the arms meet it: solver.bar_props), ``bar_path`` of a kind the solver keeps (its other
 fields are listed one by one, ``bar_path.<field>``): vertical over the midfoot (a P3 row on
 every frame), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
 (keypose 'bottom'), P3 rows on those keyposes, with its optional fields
@@ -62,10 +62,10 @@ from titere_motion import grip as grip_mod
 from titere_motion import skeleton
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import build_model, equipment
+from titere_motion.model import bar_places, build_model, equipment
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.quantities import for_profile
-from titere_motion.solver import equipment_props
+from titere_motion.solver import bar_props, equipment_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -86,7 +86,8 @@ class ProblemError(MotionError, ValueError):
 # Anything else would be dropped silently, so the spec is refused.
 # Body sites that may bear a barbell without a grip (bar on the upper back): a full lock on the
 # bar, which the palms also hold (the solver places the bar between the palms).
-BEARING_SITES = ("upper_back",)
+# Which places there are, and which need the palms: solver.bar_props, model.bar_places.
+BEARING_SITES = bar_places.names()
 
 ORIENT_SUPPORTED = {
     "support_palm": {"fingers": {"forward"}},
@@ -273,6 +274,10 @@ ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_len
 STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench")
 
 
+def _prop(on: str) -> str | None:
+    return on.split(".")[1] if on.startswith("prop.") else None
+
+
 def _sites(c) -> list:
     return list(c["site"]) if isinstance(c["site"], list) else [c["site"]]
 
@@ -309,11 +314,15 @@ def build(resolved, profile: str) -> Problem:
         raise ProblemError("props: one static support prop (mat, bench or adjustable bench) per spec is supported "
                            "by the solver yet")
 
+    wrong = bar_props.problems(doc)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
     contacts = []
     for c in doc.get("contacts", []):
         phase = c.get("phase", "all")
         kps = None if phase == "all" else frozenset([phase] if isinstance(phase, str) else phase)
         for s in _sites(c):
+            s = bar_props.low_bar(params, s, props.get(_prop(c["on"]), {}).get("kind") == "barbell")
             contacts.append(ContactSpec(s, c["on"], c.get("lock", "full"), dict(c.get("orient", {})), kps))
     seen = {}
     for c in contacts:
@@ -333,9 +342,6 @@ def build(resolved, profile: str) -> Problem:
             if bearing and c.lock != "full":
                 raise ProblemError(f"contact {c.site} on {c.on}: a load-bearing contact on a barbell must be "
                                    "locked 'full' (the bar may not roll or slide on the body)")
-            if bearing and not any(o.prop == prop and o.site.startswith("palm_center.") for o in contacts):
-                raise ProblemError(f"contact {c.site} on {c.on}: the solver places a barbell between the palms; "
-                                   "a bar borne without a grip is not supported yet")
             if kind in equipment.PULLED_KINDS and c.keyposes is not None:
                 raise ProblemError(f"contact {c.site} on {c.on}: a {kind} is held through the whole rep (phase all): "
                                    "released, its pull would carry it away")
@@ -423,10 +429,7 @@ def build(resolved, profile: str) -> Problem:
         if fields:
             used.add("grip")
             extra += [f"grip.{k}" for k in sorted(grip) if k not in fields]
-    if params.get("bar_position") == "high_bar" and any(c.site in BEARING_SITES for c in contacts):
-        # the bearing patch of a bar on the upper back (model_geometry upper_back_bar) is the high-bar
-        # place on the upper trapezius; a low bar has no patch yet
-        used.add("bar_position")
+    used |= bar_props.used(params, contacts, props)          # bar_position, elbows, arm_start
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
         own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] == "kettlebell" else None

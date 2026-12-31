@@ -18,7 +18,8 @@ One rep of one exercise for one profile, sampled at a fixed rate:
       "phases": [{"name": "hold", "keypose": "lockout", "frames": [0, 6]},
                  {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
       "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}},  # optional
-      "calibration": "mpfb2@1"                                   # optional, see below
+      "calibration": "mpfb2@1",                                  # optional, see below
+      "arms_behind": true                                        # optional, see below
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
@@ -32,6 +33,8 @@ skeleton measure, m or deg for a prop), judged from the frames by the targets ga
 ``calibration`` (written only when the calibration switch was on at the compile) names the
 calibration set whose skeleton the motion was solved on; absent means the default tables. The
 gates refuse to judge a motion on a model built under another set (``CalibrationMismatch``).
+``arms_behind`` (written only when true): the spec takes the arms behind the trunk (params.elbows,
+params.bar_position; solver.bar_props), so the ROM gate lets a low arm extend straight back.
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -103,6 +106,7 @@ class CompiledMotion:
     dumbbell_path: dict | None = None     # optional: a dumbbell press path, metres (solver.problem)
     calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
     grip: dict | None = None        # optional: {type: {L, R}} when the hands differ, {style: {L?, R?}} as drawn
+    arms_behind: bool = False       # optional: the spec takes the arms behind the trunk
 
     @property
     def arms_differ(self) -> bool:
@@ -158,6 +162,7 @@ class CompiledMotion:
             **({"dumbbell_path": self.dumbbell_path} if self.dumbbell_path else {}),
             **({"calibration": self.calibration} if self.calibration is not None else {}),
             **({"grip": self.grip} if self.grip else {}),
+            **({"arms_behind": True} if self.arms_behind else {}),
         }
 
     @classmethod
@@ -208,7 +213,15 @@ class CompiledMotion:
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
                    targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
-                   calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")))
+                   calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")),
+                   arms_behind=_flag(doc, "arms_behind"))
+
+
+def _flag(doc: dict, name: str) -> bool:
+    v = doc.get(name, False)
+    if not isinstance(v, bool):
+        raise MotionFormatError(f"{name}: expected true or false, got {v!r}")
+    return v
 
 
 def _grip(g):

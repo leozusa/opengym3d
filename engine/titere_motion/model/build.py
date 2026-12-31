@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import equipment, mjcf
+from titere_motion.model import bar_places, equipment, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
@@ -178,7 +178,17 @@ class Model:
                               sjc[2] + bar["above_shoulder_H"] * H])
                 pts.append((int(m.site_bodyid[sid]), m.site_pos[sid] + (w - site_world)))
             out["upper_back:bearing"] = pts
+        self._bar_normals = {}
+        for site, (seg, pts, normal) in bar_places.rest_points(self.anth).items():
+            origin = mjcf.body_origin(self.anth, *(seg.split(".") + [None])[:2])
+            out[f"{site}:bearing"] = [(self.segments[seg], p - origin) for p in pts]
+            self._bar_normals[site] = normal
         return out
+
+    def bar_normal(self, site: str) -> np.ndarray:
+        """Unit direction, in the segment's frame, from the skin of a bar place to the axis of the bar resting on
+        it; the segment's long axis on the upper back."""
+        return self._bar_normals.get(site, np.array([0.0, 0.0, 1.0])).copy()
 
     def patch(self, site: str, bearing: bool = False) -> list:
         """[(body id, local point)] of a site's contact patch. ``bearing``: the patch on which a

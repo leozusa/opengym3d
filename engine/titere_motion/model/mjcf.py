@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.model import equipment
+from titere_motion.model import bar_places, equipment
 from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -426,4 +426,6 @@ def site_table(a: Anthropometry) -> dict:
         for k in ("sole", "heel", "mt1_head", "mt5_head", "heel_med", "heel_lat", "midfoot"):
             out[f"{k}.{side}"] = (f"calcaneus.{side}", m(f[k]), None)
         out[f"toe_tip.{side}"] = (f"toes.{side}", m(f["toe_tip"]), None)
+    for site, (seg, pts, _) in bar_places.rest_points(a).items():
+        out[site] = (seg, np.mean(pts, axis=0), None)
     return out
