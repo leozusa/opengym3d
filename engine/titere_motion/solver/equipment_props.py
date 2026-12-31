@@ -15,7 +15,8 @@
                 attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
     band        rest_length (m), stiffness (N/m), anchor as a cable's or "feet", attachment: loop
                 (default, the band in the hand) | handle | bar. Under the feet it runs from the hand to the
-                foot of its side. A loop in both hands, or any band from both hands to both feet, runs
+                foot of its side, which stands on it (a sole or a forefoot contact) from start to end of the
+                rep. A loop in both hands, or any band from both hands to both feet, runs
                 as two strands, one per hand, each of that rest length and stiffness
 
 Whether one hand or both hold a prop follows from the spec's contacts. Every other field is refused:
@@ -52,6 +53,29 @@ def hands_on(doc: dict, name: str) -> str:
         if c["on"].startswith("prop.") and c["on"].split(".")[1] == name:
             sites |= set(c["site"] if isinstance(c["site"], list) else [c["site"]])
     return "".join(s for s in ("L", "R") if f"palm_center.{s}" in sites)
+
+
+FOOT_SITES = ("sole", "forefoot")
+
+
+def loose_foot(doc: dict, side: str) -> str | None:
+    """Where in the rep no contact keeps this foot down: a keypose, or a movement between two that no one
+    contact spans (the foot steps). None when it stands all the way."""
+    feet = [c for c in doc.get("contacts", []) if {f"{b}.{side}" for b in FOOT_SITES} &
+            set(c["site"] if isinstance(c["site"], list) else [c["site"]])]
+
+    def down(*kps) -> bool:
+        return any(c.get("phase", "all") == "all" or
+                   set(kps) <= set([c["phase"]] if isinstance(c["phase"], str) else c["phase"]) for c in feet)
+
+    phases = doc.get("phases", [])
+    before = [ph.get("hold", ph.get("to")) for ph in phases]
+    for i, ph in enumerate(phases):
+        if not down(before[i]):
+            return f"in keypose {before[i]}"
+        if "to" in ph and not down(before[i - 1], before[i]):
+            return f"from {before[i - 1]} to {before[i]}"
+    return None if feet else "at any time"
 
 
 def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
@@ -97,6 +121,11 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
         cfg.setdefault("attachment", equipment.ATTACHMENTS[kind][0] if hands == "LR" or kind == "band" else "handle")
         _refuse_unused(kind, "attachment", cfg["attachment"], p, where, error)
         cfg.update(_anchor(p.get("anchor"), f"{where}.anchor", kind, q, scale, error))
+        for s in hands if cfg.get("anchor_at") == "feet" else ():
+            when = loose_foot(doc, s)
+            if when:
+                raise error(f"{where}.anchor: feet: the foot of hand {s} holds the band down, and needs a contact of sole.{s} "
+                            f"or forefoot.{s} through the whole rep; it has none {when}")
         if "grip_angle" in p:
             cfg.update(grip_angle(doc, p, where, q, scale, error))
     return cfg

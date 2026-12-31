@@ -35,6 +35,9 @@ prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the u
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
+band_foot.<prop>.<side>  a band held down by the feet: the foot of its hand stands (its sole or its
+                        forefoot has an active contact) on every frame; whether it touches is the
+                        contact's own check
 never_active.<site>@<surf>  a contact with no active frame fails: it holds nothing
 free.<limb>.<side>     a foot, hand or knee without an active contact (free_limbs): never under
                         the floor or a pad, and not within 1 cm of it while it moves along it,
@@ -333,6 +336,18 @@ def _guide(ctx, name: str) -> dict:
                  residual=off[k] - slip)
 
 
+def _band_foot(ctx, name: str, side: str) -> dict:
+    """A band under a foot pulls from it while it stands on it, and only then."""
+    n = ctx.motion.n
+    feet = [c for c in ctx.motion.contacts if c.site in (f"sole.{side}", f"forefoot.{side}") and ctx.is_support(c)]
+    loose = np.array([not any(c.active(i) for c in feet) for i in range(n)])
+    pull = np.array([sum(ctx.held_pull(name, i)["tension"]) if loose[i] else 0.0 for i in range(n)])
+    k = int(np.argmax(pull)) if loose.any() else None
+    return check(FAIL if loose.any() else PASS, threshold={"foot_contacts_min": 1}, values=pull, worst_value=pull[k or 0],
+                 worst_frame=k, fail_mask=loose, unit="N", target=f"contact:foot.{side}@prop.{name}", priority="P0",
+                 residual=float(pull.max()), detail={"per_frame_is": "the band's pull on the frames without the foot"})
+
+
 def _hang_clearance(ctx):
     """Height (m) of the lowest body proxy over the floor on the frames whose only support is a static bar:
     within the contact band the body touches the floor, which carries it in part though no contact says so
@@ -364,6 +379,8 @@ def _hang_clearance(ctx):
 
 def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
+    checks.update({f"band_foot.{n}.{s}": _band_foot(ctx, n, s) for n, p in sorted(ctx.model.props.items())
+                   if "anchor" in p.data and equipment.on_feet(p.data) for s in p.data["hands"]})
     clear = _hang_clearance(ctx)
     if clear is not None:
         checks["hang_clearance"] = clear
