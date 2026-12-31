@@ -133,7 +133,11 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                     grips.append((c.site, int(m.site_bodyid[sid]), d.site_xpos[sid].copy()))
                 else:
                     bearing += [(c.site, body, w, push) for body, _, w, _, push in ctx.prop_bearing_points(c, i)]
-            sol = contacts.distribute_prop(centre, grips, bearing, mu, wrench)
+            if "strand_m" in prop.data:
+                sol = contacts.distribute_rope(grips, pull["attach"], pull["force"],
+                                               prop.mass_kg * (prop_acc[pname][i] - GRAVITY))
+            else:
+                sol = contacts.distribute_prop(centre, grips, bearing, mu, wrench)
             on_body = {}
             for site, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)

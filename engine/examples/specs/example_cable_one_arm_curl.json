@@ -1,0 +1,127 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_cable_one_arm_curl",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a one-arm curl with a handle on a low pulley in front of the body, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a single handle that turns on its swivel toward the pulley, and a pull off the midline.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "cable": {
+      "kind": "cable",
+      "load": {
+        "v": 9,
+        "unit": "kg",
+        "by_profile": {
+          "male": 9,
+          "female": 5
+        }
+      },
+      "anchor": {
+        "height": {
+          "v": 0.12,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 0.6,
+          "unit": "m"
+        },
+        "left": {
+          "v": 0.2,
+          "unit": "m"
+        }
+      },
+      "attachment": "handle"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.cable.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 3,
+          "w": 0.6
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 125,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 8,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -108,6 +108,8 @@ def angled_shaft(grips: dict, half_length: float, radius: float, first: str) -> 
     for s, sg in (("L", 1.0), ("R", -1.0)):
         out.append((f"grip.{s}", "capsule", (tuple(inner[s]), tuple(outer[s])), radius))
         x1 = half_length
+        if abs(ar[0]) < 0.5:
+            continue                                     # handles across the bar (60 deg or more) end it
         if x1 > abs(outer[s][0]) + 1e-6:
             out.append((f"outer.{s}", "capsule", (tuple(outer[s]), (sg * x1, 0.0, 0.0)), radius))
     if out[0][0] != first:

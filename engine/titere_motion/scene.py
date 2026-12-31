@@ -6,6 +6,10 @@ position (m) and quaternion (w, x, y, z). World axes are the engine's (Z up). Th
 canonical: sorted keys, compact separators, positions rounded to 5 decimals, quaternions to 6,
 so the same motion gives the same bytes in any process.
 
+A held cable or band, a rope's strands and a guided bar's rail are not solids of the model: the bundle
+lists them as ``lines`` (only when the motion has any), each with its end points per frame, and for a
+cable or a band what it is anchored to and its tension.
+
 Besides the geometry the bundle carries what the Estudio shows next to it: the measured series of
 every skeleton measure and hinge DOF, the technique corridors of the ROM gate, the issues of a QA
 report (every non-PASS check and INFEASIBLE item, with frame ranges and segments) and, per phase,
@@ -208,6 +212,32 @@ def _skeleton(ctx: Context) -> dict:
             "windows": _windows(ctx.motion), "patches": dict(sorted(patches.items()))}
 
 
+def _lines(ctx: Context) -> list:
+    """The flexible lines of the props and the rails, as segments: [{prop, name, kind, radius, points
+    (frames x 2 x 3), anchor?, tension_N?}]. The second point of a cable's or a band's own line is its
+    anchor: a pulley, a fixed point for a band, or the feet that stand on it."""
+    from titere_motion.sheet import guide_ends
+
+    out = []
+    n = ctx.motion.n
+    for name, p in sorted(ctx.model.props.items()):
+        if "pull" in p.data:
+            states = [ctx.held_pull(name, i) for i in range(n)]
+            for k, (part, _, _) in enumerate(states[0]["lines"]):
+                e = {"prop": name, "name": part, "kind": p.kind if part == "line" else "rope",
+                     "radius": float(_clean(p.data["line_radius_m"] if part == "line" else p.data["grip_radius_m"], SIZE_DECIMALS)),
+                     "points": [[_round(s["lines"][k][1], POS_DECIMALS), _round(s["lines"][k][2], POS_DECIMALS)] for s in states]}
+                if part == "line":
+                    feet = p.data["anchor"][0] == "sites"
+                    e["anchor"] = "feet" if feet else ("pulley" if p.kind == "cable" else "point")
+                    e["tension_N"] = [_val(s["tension"], 2) for s in states]
+                out.append(e)
+        if "guide" in p.data:
+            ends = [_round(v, POS_DECIMALS) for v in guide_ends(p.data["guide"], ctx.H)]
+            out.append({"prop": name, "name": "rail", "kind": "rail", "radius": 0.015, "points": [ends] * n})
+    return out
+
+
 def _quat(xmat) -> np.ndarray:
     q = np.zeros(4)
     mujoco.mju_mat2Quat(q, np.asarray(xmat, float))
@@ -397,7 +427,9 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
     doc = motion.to_dict()
     hinges = ctx.model.dof_names
     root_q = [_quat_of(q) for q in motion.root_quat]
+    lines = _lines(ctx)
     return {
+        **({"lines": lines} if lines else {}),
         "format": FORMAT,
         "slug": motion.slug,
         "profile": motion.profile,

@@ -83,8 +83,10 @@ def seed(solver, targets: dict) -> np.ndarray | None:
         pos, quat = compose.feet_anchor(model, jj)
         return model.qpos(pos, quat, jj)
 
+    from titere_motion.solver.run import _lean_over_midfoot
+
     best = _fit(solver, targets, j, place)
-    return place({**j, **best[0]}, None)
+    return _lean_over_midfoot(solver, {**j, **best[0]})
 
 
 def _on_bars(solver, targets: dict) -> np.ndarray:

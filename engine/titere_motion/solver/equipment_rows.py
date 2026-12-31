@@ -46,7 +46,7 @@ HANDS_BUFFER_M = 0.002
 # fraction of the contact gate's slip the hand's roll about a static bar may use
 ROLL_SHARE = 0.8
 # how much of a rope's strand length the hands may be apart, each side of its clip
-ROPE_SPREAD = 0.9
+ROPE_SPREAD = 0.7
 
 
 def two_handed(data: dict) -> bool:
@@ -118,6 +118,18 @@ class EquipmentRows:
                 at = equipment.attach_point(data, c, R, self._palms(b))
                 out.append((at, equipment.pull_force(data, at, self.pull_anchor(b, n))))
         return out
+
+    @property
+    def pulled(self) -> bool:
+        """Some cable or band anchored off the body pulls it."""
+        return any("pull" in p.data and not equipment.reactions(p.data) for p in self.model.props.values())
+
+    def floor_share(self, b) -> float:
+        """Share of the weight of the body and what it holds that the floor carries at the pose (a cable from
+        above carries the rest; one from below adds to it)."""
+        held = {c.prop for c in self.active_grips()}
+        weight = equipment.G * (self.kin.total_mass + sum(self.model.props[n].mass_kg for n in held))
+        return 1.0 - sum(float(f[0, 2]) for _, f in self.outside_forces(b)) / weight
 
     def balance_com(self, b) -> np.ndarray:
         """system_com with its x, y moved to the static centre of pressure where outside forces pull."""

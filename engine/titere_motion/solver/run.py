@@ -1357,8 +1357,9 @@ def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
             out[i] = np.zeros(2)
             continue
         a = (com[i + 1] - 2.0 * com[i] + com[i - 1]) * fps ** 2
-        zmp = com[i, :2] - com[i, 2] * a[:2] / (9.81 + a[2])
         solver.set_active(frame_active(p, i))
+        share = 1.0 if not solver.pulled else solver.floor_share(solver.kin.batch(frames[i], perturb=False))
+        zmp = com[i, :2] - com[i, 2] * a[:2] / (9.81 * share + a[2])
         pts = solver.support_points(solver.kin.batch(frames[i], perturb=False))
         if len(pts) < 3:
             out[i] = np.zeros(2)

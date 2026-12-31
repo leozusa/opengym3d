@@ -181,6 +181,33 @@
         }
       }
     },
+    "lines": {
+      "type": "array",
+      "description": "optional, only for a motion that has any: the flexible lines of its props and the rail of a guided bar, straight segments by their two world end points on every frame. A cable's or a band's own line ends at its anchor (second point).",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["prop", "name", "kind", "radius", "points"],
+        "properties": {
+          "prop": {"type": "string"},
+          "name": {"type": "string"},
+          "kind": {"enum": ["cable", "band", "rope", "rail"]},
+          "radius": {"type": "number", "exclusiveMinimum": 0},
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+            }
+          },
+          "anchor": {"enum": ["pulley", "point", "feet"]},
+          "tension_N": {"type": "array", "items": {"type": ["number", "null"]}}
+        }
+      }
+    },
     "keyposes": {
       "type": "array",
       "items": {

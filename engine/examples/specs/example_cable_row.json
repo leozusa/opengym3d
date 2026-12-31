@@ -1,0 +1,192 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_cable_row",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a standing row with a neutral-grip bar on a pulley at waist height, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a horizontal pull the body balances by leaning back, and a bar with hand sections at 90 deg.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "rhomboids",
+      "trapezius_middle"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral",
+      "half_width": {
+        "v": 0.7,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 1.5,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "cable": {
+      "kind": "cable",
+      "load": {
+        "v": 12,
+        "unit": "kg",
+        "by_profile": {
+          "male": 12,
+          "female": 7
+        }
+      },
+      "anchor": {
+        "height": {
+          "v": 1.0,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 1.5,
+          "unit": "m"
+        }
+      },
+      "attachment": "bar",
+      "grip_angle": {
+        "v": 90,
+        "unit": "deg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.cable.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "out": {
+      "targets": {
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 50,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": -10,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 22,
+          "w": 0.5
+        }
+      }
+    },
+    "in": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": -15,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 22,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "out",
+      "dur": 0.05
+    },
+    {
+      "to": "in",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "in",
+      "dur": 0.075
+    },
+    {
+      "to": "out",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "out",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

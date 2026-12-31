@@ -193,6 +193,19 @@ def guide_column(m, d, normal, holders) -> np.ndarray:
     return sum(generalized_force(m, d, body, p, n) for body, p in holders)
 
 
+def distribute_rope(grips, knot, pull, own) -> dict:
+    """distribute_prop for a rope's two strands: each pulls its hand along itself toward the clip (``knot``)
+    and can do nothing else, so hands spread apart are also drawn together. ``pull``: the cable's
+    force on the clip; ``own``: the force the rope's own mass needs, half from each hand. The strands'
+    tensions are the non-negative ones that best balance the pull; the rest is the residual."""
+    own = np.asarray(own, float)
+    U = np.array([(np.asarray(knot) - p) / np.linalg.norm(np.asarray(knot) - p) for _, _, p in grips]).T
+    t, _ = nnls(U, np.asarray(pull, float))
+    return {"forces": [(site, body, np.asarray(p, float), own / len(grips) - t[k] * U[:, k])
+                       for k, (site, body, p) in enumerate(grips)], "moments": [],
+            "residual_force": float(np.linalg.norm(pull - U @ t)), "residual_moment": 0.0}
+
+
 def distribute(m, d, points, mu: float, b: np.ndarray, free: list | None = None) -> dict:
     """Support forces in the friction pyramids that best supply the root rows of ``b``.
 
