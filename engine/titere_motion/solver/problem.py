@@ -334,6 +334,8 @@ def build(resolved, profile: str) -> Problem:
             if not c.site.startswith("palm_center.") or c.lock == "none":
                 raise ProblemError(f"contact {c.site} on {c.on}: a fixed bar is gripped by the palms, locked 'full' or "
                                    "'position' (free to roll in the hand)")
+            if (params.get("grip") or {}).get("type") == "mixed":
+                raise ProblemError("params.grip.type: a mixed grip on a fixed bar is not supported by the solver yet")
         elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
             pads = model.props[prop].data.get("pads") or {}

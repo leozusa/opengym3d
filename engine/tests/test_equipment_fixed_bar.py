@@ -1,0 +1,136 @@
+"""A body carried by its hands on a static bar: hanging, pulling up, raising the legs, dips."""
+
+import copy
+import dataclasses
+from functools import lru_cache
+
+import numpy as np
+import pytest
+
+from titere_motion import compile as compile_mod
+from titere_motion import paths, resolve
+from titere_motion.gates import Context, balance, contact
+from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.model import equipment
+from titere_motion.model.mjcf import prop_geometry
+from titere_motion.solver import problem as pm
+
+ROOTS = paths.discover(None, env={})
+PROFILES = ("male", "female")
+EXAMPLES = ("example_dead_hang", "example_pull_up", "example_hanging_leg_raise", "example_dip")
+G = 9.81
+
+
+@lru_cache(maxsize=None)
+def compiled(slug, profile):
+    return compile_mod.compile_target(slug, profile)
+
+
+def test_one_bar_across_the_body_or_two_along_it():
+    one = prop_geometry("rig", {"kind": "fixed_bar"})
+    assert not one["movable"] and [g[0] for g in one["geoms"]] == ["bar"]
+    assert all(np.allclose(one["holds"][s][1], [1, 0, 0]) for s in "LR")
+    two = prop_geometry("rig", {"kind": "fixed_bar", "layout": "parallel", "spacing_m": 0.6})
+    assert [g[0] for g in two["geoms"]] == ["bar.L", "bar.R"]
+    assert np.allclose(two["holds"]["L"][0], [0.3, 0, 0]) and np.allclose(two["holds"]["L"][1], [0, 1, 0])
+    for bad in ({"layout": "ring"}, {"height_m": 0.0}):
+        with pytest.raises(ValueError):
+            prop_geometry("rig", {"kind": "fixed_bar", **bad})
+
+
+def test_a_wrapped_hand_passes_a_moment_about_the_bar_only_by_friction():
+    """The bar pushes the hand out from its own axis: without friction its forces have no moment about it."""
+    pts = equipment.grip_contacts(np.zeros(3), np.array([1.0, 0, 0]), 0.016, 0.04)
+    for p, n in pts:
+        assert n[2] > 0 and np.linalg.norm(n) == pytest.approx(1.0)       # it carries the hand from below
+        assert np.cross(p, n)[0] == pytest.approx(0.0, abs=1e-12)
+        assert np.hypot(p[1], p[2]) == pytest.approx(0.016)
+    assert {round(p[0], 3) for p, _ in pts} == {-0.04, 0.04}
+
+
+@pytest.mark.parametrize("change, match", [
+    ({"site": "sole.L", "on": "prop.rig.bar", "lock": "full", "phase": "all"}, "gripped by the palms"),
+])
+def test_only_the_palms_grip_a_fixed_bar(change, match):
+    res = copy.deepcopy(resolve.resolve_slug("example_dead_hang", ROOTS))
+    res.doc["contacts"].append(change)
+    with pytest.raises(pm.ProblemError, match=match):
+        pm.build(res, "male")
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", EXAMPLES)
+def test_fixed_bar_example_compiles_qa_green_with_the_feet_free(slug, profile):
+    res = compiled(slug, profile)
+    assert res.exit_code == 0 and res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
+    assert not [c for c in res.motion.contacts if c.on == "floor"]
+    checks = res.qa["gates"]["contact"]["checks"]
+    assert set(k.split(".")[0] for k in checks) == {"static_grip"}
+    ctx = Context(res.motion)
+    r = dynamics_gate.inverse(ctx)
+    # the hands carry the whole weight, and the held frames need no residual
+    assert r["support_force"][0] == pytest.approx(ctx.model.body_mass * G, rel=1e-3)
+    assert r["residual_moment"][0] < 0.5
+    toes = min(ctx.site(f"toe_tip.{s}")[:, 2].min() for s in "LR")
+    assert toes > 0.05
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_pull_up_brings_the_chin_to_the_bar_under_which_the_body_stays(profile):
+    mo = compiled("example_pull_up", profile).motion
+    ctx = Context(mo)
+    bar = mo.prop_poses["rig"][0][0, 2]
+    top = mo.keypose_frames()["top"][0]
+    chin = ctx.body_pos("head")[:, 2]                         # the head's origin is the base of the neck
+    assert ctx.site("palm_center.L")[top, 2] == pytest.approx(bar, abs=0.01)
+    assert chin[top] - chin[0] > 0.25 * ctx.H
+    skull = ctx.model.mj.geom("head:skull").id
+    d = ctx.data(top)
+    assert d.geom_xpos[skull][2] > bar - 0.02
+    c = compiled("example_pull_up", profile).qa["gates"]["balance"]["checks"]["com_hang"]
+    assert c["status"] == "PASS" and "com_support" not in compiled("example_pull_up", profile).qa["gates"]["balance"]["checks"]
+    assert ctx.measures()["elbow_flex.L"][top] > 115.0
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_raising_the_legs_draws_the_hips_back(profile):
+    mo = compiled("example_hanging_leg_raise", profile).motion
+    ctx = Context(mo)
+    up = mo.keypose_frames()["raised"][0]
+    assert ctx.measures()["hip_flex.L"][up] > 75.0 and np.nanmax(ctx.measures()["knee_flex.L"]) < 10.0
+    assert mo.root_pos[up, 1] - mo.root_pos[0, 1] > 0.1
+
+
+def moved(mo, dy):
+    return dataclasses.replace(mo, root_pos=mo.root_pos + np.array([0.0, dy, 0.0]))
+
+
+def test_the_gates_reject_a_hang_that_is_not_under_its_bar_or_not_on_it():
+    """The same dead hang with the whole body tipped about the bar, or shifted off it."""
+    mo = compiled("example_dead_hang", "male").motion
+    assert contact.run(Context(mo))["status"] == "PASS" and balance.run(Context(mo))["status"] == "PASS"
+    off = Context(moved(mo, 0.03))
+    checks = contact.run(off)["checks"]
+    assert all(c["status"] == "FAIL" for k, c in checks.items() if k.startswith("static_grip"))
+    assert dynamics_gate.inverse(off)["residual_force"].max() > 500.0           # nothing holds the body
+    # tipped 6 deg about the bar: the hands still hold it, the bar cannot pass the moment
+    from titere_motion.motion import compose
+    a = np.radians(6.0)
+    R = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    hands = mo.prop_poses["rig"][0][0]
+    q = compose.axis_angle_quat((1.0, 0.0, 0.0), 6.0)
+    tipped = dataclasses.replace(mo, root_pos=(mo.root_pos - hands) @ R.T + hands,
+                                 root_quat=np.array([compose.quat_mul(q, r) for r in mo.root_quat]))
+    ctx = Context(tipped)
+    assert balance.run(ctx)["checks"]["com_hang"]["status"] == "FAIL"
+    assert dynamics_gate.run(ctx)["checks"]["residual_moment"]["status"] == "FAIL"
+
+
+def test_the_grip_type_says_where_the_palms_face():
+    ctx = Context(compiled("example_dead_hang", "male").motion)
+    normal = -ctx.body_R("hand.L", 0)[:, 0]                                      # out of the left palm
+    assert normal[1] < -0.5                                                       # pronated: forward, -Y
+    res = copy.deepcopy(resolve.resolve_slug("example_dead_hang", ROOTS))
+    res.doc["params"]["grip"]["type"] = "mixed"
+    with pytest.raises(pm.ProblemError, match="mixed"):
+        pm.build(res, "male")

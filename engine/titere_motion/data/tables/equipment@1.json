@@ -35,7 +35,14 @@
     "parallel_height_m": 1.3,
     "parallel_length_m": 0.6,
     "spacing_m": 0.52,
-    "grip_half_m": 0.04
+    "grip_half_m": 0.04,
+    "forearm_pro_by_grip": {
+      "basis": "own",
+      "note": "forearm rotation (deg, + pronation) of a hand gripping a static bar, by grip type. Wider than couplings pronation_by_grip, which describes a bar held in front of the body: with the arms overhead the shoulders' rotation shares the turn of the palm, and the forearm of an overhand hang is far from full pronation",
+      "pronated": {"min": 15, "max": 80},
+      "supinated": {"min": -80, "max": -25},
+      "neutral": {"min": -25, "max": 25}
+    }
   },
   "attachments": {
     "basis": "own",

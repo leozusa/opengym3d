@@ -159,6 +159,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                                                           [(b_, w) for _, b_, w in grips])))
         points = []
         for c in active:
+            if ctx.is_static_grip(c):
+                points += ctx.hold_contacts(c, i)
+                continue
             normal = ctx.support_normal(c, i)
             if normal is None:
                 continue

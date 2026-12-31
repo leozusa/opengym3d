@@ -131,7 +131,7 @@ def _lines(ctx, name: str) -> tuple:
         d = ctx.data(i)
         P1, P2 = geometry.capsule_ends(d.geom_xpos[ids][None], d.geom_xmat[ids][None], half)
         for part, a, b in ctx.held_pull(name, i)["lines"]:
-            depth = r + rad - geometry.seg_dist(a[None, None], b[None, None], P1, P2)[0]
+            depth = r + rad - geometry.seg_dist_any(a[None, None], b[None, None], P1, P2)[0]
             k = int(np.argmax(depth))
             if depth[k] - lim > excess[i]:
                 excess[i] = depth[k] - lim

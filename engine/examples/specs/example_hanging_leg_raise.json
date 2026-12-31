@@ -1,0 +1,128 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_hanging_leg_raise",
+  "rev": 1,
+  "$comment": "Public example: straight legs raised to the horizontal from a hang on a fixed bar, at the controlled tempo of every spec (concentric 1.5 s, pause 0.3 s, eccentric 2.2 s). Shows the hips drawn back so that the centre of mass stays under the bar while the legs swing up.",
+  "muscles": {
+    "primary": [
+      "iliopsoas",
+      "rectus_abdominis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.4,
+      "unit": "s"
+    },
+    "posture": "hanging",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.3,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "rig": {
+      "kind": "fixed_bar",
+      "height": {
+        "v": 2.35,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.rig.bar",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "v": 3,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "v": 10,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 3,
+          "w": 0.6
+        }
+      }
+    },
+    "raised": {
+      "targets": {
+        "elbow_flex": {
+          "v": 3,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "v": 10,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 80,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 5,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 12,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.0455
+    },
+    {
+      "to": "raised",
+      "dur": 0.3409,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "raised",
+      "dur": 0.0682
+    },
+    {
+      "to": "hang",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.0454
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

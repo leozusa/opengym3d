@@ -143,6 +143,17 @@ class Context:
         R = self.xmat[i, p.body].reshape(3, 3)
         return self.xpos[i, p.body] + R @ o, R @ ax, half
 
+    def hold_contacts(self, contact, i: int) -> list:
+        """[(body, point, normal)] where a static bar bears on a palm that grips it on frame i; empty
+        when the bar does not lie in the hand."""
+        if not self.support_points(contact, i):
+            return []
+        _, ax, _ = self.hold_line(contact, i)
+        p = self.model.props[contact.prop].data
+        sid = self.model.sites[contact.site]
+        body = int(self.model.mj.site_bodyid[sid])
+        return [(body, w, n) for w, n in equipment.grip_contacts(self.site_xpos[i, sid], ax, p["radius_m"], p["grip_half_m"])]
+
     def held_pull(self, name: str, i: int) -> dict:
         """What pulls a cable or band prop on frame i: ``attach`` and ``anchor`` (world), the ``force`` (N)
         on the prop there, ``tension`` (N), ``length`` (m), ``lines`` [(name, end, end)] and

@@ -30,6 +30,13 @@ def seg_dist(p1, q1, p2, q2) -> np.ndarray:
     return np.linalg.norm(c1 - c2, axis=-1)
 
 
+def seg_dist_any(p1, q1, p2, q2) -> np.ndarray:
+    """seg_dist, exact also when only the second segment is a point (a bar against the skull's sphere):
+    seg_dist then measures from the first segment's start. Each order gives the distance between two
+    points of the segments, so the smaller is the true one."""
+    return np.minimum(seg_dist(p1, q1, p2, q2), seg_dist(p2, q2, p1, q1))
+
+
 def cylinder_sdf(S, a, b, r) -> np.ndarray:
     """Signed distance (m, negative inside) of points S (B, ..., 3) to solid cylinders with axis
     from a to b (B, 3) and radius r (scalar)."""

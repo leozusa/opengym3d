@@ -976,6 +976,7 @@ def solve(problem: Problem) -> Solution:
             names |= set(problem.keyposes.get(other, {}))
         measured[kp] = _measured(solver, Q[kp], sorted(names))
     solver.vias = floor_pull_vias(solver, Q, measured)
+    solver.carried = equipment_seeds.carry_paths(solver, Q, lambda kp: keypose_active(problem, kp))
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
     sol = Solution(frames=frames, keyposes=Q, anchors=dict(solver.anchors), measured=measured, items=[],
@@ -1194,7 +1195,16 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             # forward loop of the dumbbells)
             h = (1.0 - alpha) * press[a] + alpha * press[bkp]
             rows += _press_rows(dp, db_at, h, {r[0] for r in rows})
-        if via is None:
+        carried = getattr(solver, "carried", {}).get((a, bkp))
+        if carried is not None:
+            # a body raised or lowered on its hands: its own path and the weighted targets' values on it
+            prior = carried(alpha)
+            solver.set_active(frame_active(problem, i))
+            path = solver.balance_com(solver.kin.batch(prior, perturb=False))[0]
+            on_path = _measured_rows(solver, prior, [r[0] for r in rows])
+            rows = [(r, Target(r, tt.unit, v=on_path[r], w=tt.w), on_path[r], False) if v is not None and not hard
+                    and not np.isnan(on_path[r]) else (r, tt, v, hard) for r, tt, v, hard in rows]
+        elif via is None:
             prior = (1.0 - alpha) * Q[a] + alpha * Q[bkp]
             path = (1.0 - alpha) * com[a] + alpha * com[bkp]
         else:
@@ -1333,7 +1343,7 @@ def zmp_shifts(solver: Solver, frames: list, modes: dict) -> dict:
     p = solver.p
     fps = p.timing.fps
     solver.set_active(frame_active(p, 0))
-    if solver.hangs():
+    if solver.active_holds() and not solver.active_supports():
         return equipment_seeds.hang_shifts(solver, frames, modes, lambda i: frame_active(p, i))
     com = []
     for i, q in enumerate(frames):
@@ -1427,8 +1437,8 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     # against the dynamic centre of pressure the first pass would have put outside the feet
     shift = com_shift(solver, modes, *zmp_shifts(solver, first, modes))
     for i, md in modes.items():
-        if md["com"] is None:
-            continue
+        if md["com"] is None or (md["span"].source, md["span"].keypose) in getattr(solver, "carried", {}):
+            continue                    # a body on its hands: its path already leans as its motion needs
         md["com"] = md["com"].copy()
         md["com"][:2] += shift[i]
     frames = _pass(solver, Q, modes, priors)

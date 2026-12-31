@@ -1,0 +1,154 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dip",
+  "rev": 1,
+  "$comment": "Public example: a dip on parallel bars, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows two static bars, one per hand, under a body with its feet free.",
+  "muscles": {
+    "primary": [
+      "triceps_brachii",
+      "pectoralis_major_sternal",
+      "deltoid_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "arm_support",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "bars": {
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 1.35,
+        "unit": "m"
+      },
+      "spacing": {
+        "v": 0.56,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.56,
+          "female": 0.48
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bars.bar",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 15,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": 10,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 70,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 82,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 26,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 70,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

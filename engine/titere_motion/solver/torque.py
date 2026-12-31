@@ -126,8 +126,9 @@ class QuasiStatic:
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
                     points.append((body, w, normal, contacts.support_cost(c)))
         for c in s.active_holds():
-            for body, local in self.model.grip_patch(c.site):
-                points.append((body, d.xpos[body] + d.xmat[body].reshape(3, 3) @ local, np.array([0.0, 0.0, 1.0])))
+            data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
+            points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
+                d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
         tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])

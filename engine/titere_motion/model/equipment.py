@@ -40,6 +40,7 @@ KINDS = ("kettlebell", "fixed_bar", "cable", "band")
 HELD_KINDS = ("kettlebell", "cable", "band")            # movable, held in the hands
 PULLED_KINDS = ("cable", "band")
 ATTACHMENTS = {"cable": ("bar", "handle", "rope"), "band": ("loop", "handle", "bar")}
+WRAP_DEG = 45.0                    # where a static bar bears on the closed hand, from its top (deg)
 KETTLEBELL_HOLDS = ("hang", "goblet", "rack")
 X, Y, Z = np.eye(3)
 
@@ -326,6 +327,24 @@ def pull_force(data: dict, attach, anchor):
     v = np.asarray(anchor, float) - attach
     n = np.linalg.norm(v, axis=-1, keepdims=True)
     return tension(data, n) * v / np.maximum(n, 1e-9)
+
+
+def grip_contacts(centre, axis, radius: float, half: float) -> list:
+    """[(point, normal)] where a static bar bears on the hand closed round it: at the hand's two edges
+    along the bar, WRAP_DEG either side of the top of the bar, each pushing out from the bar's axis.
+    The bar carries the hand from below, and with friction it passes at most the moment about its own
+    axis its load can hold by friction on a surface of that radius."""
+    ax = np.asarray(axis, float)
+    up = Z - (Z @ ax) * ax
+    up /= np.linalg.norm(up)
+    side = np.cross(ax, up)
+    a = math.radians(WRAP_DEG)
+    out = []
+    for t in (-half, half):
+        for sg in (-1.0, 1.0):
+            n = math.cos(a) * up + sg * math.sin(a) * side
+            out.append((np.asarray(centre, float) + t * ax + radius * n, n))
+    return out
 
 
 def reactions(data: dict) -> tuple:

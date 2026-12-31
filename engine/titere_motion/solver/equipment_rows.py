@@ -38,7 +38,11 @@ from titere_motion.solver import geometry, settings
 SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
 # a body hanging still from one bar: its centre of mass this near the vertical plane of the bar (m)
-HANG_KEYPOSE_M = 0.004
+HANG_KEYPOSE_M = 0.001
+# on a transition frame, the centre of mass of a body on dip bars inside its hands' support by the balance gate's margin plus this:
+# that support is only the width of a hand deep, and the feet's buffer (settings.BALANCE_BUFFER_M) left 5 mm for
+# the lean the motion needs
+HANDS_BUFFER_M = 0.002
 # fraction of the contact gate's slip the hand's roll about a static bar may use
 ROLL_SHARE = 0.8
 # how much of a rope's strand length the hands may be apart, each side of its clip
@@ -199,6 +203,10 @@ class EquipmentRows:
             return np.zeros(b.size)
         return np.arctan2(np.cross(np.broadcast_to(d0, d.shape), d) @ ax, d @ d0)
 
+    def hold_roll_max(self, c) -> float:
+        """How far (rad) a hand locked on a static bar may roll about it."""
+        return ROLL_SHARE * th("contact", "slip_max_m") / self.model.props[c.prop].data["radius_m"]
+
     def _hold_rows(self, b) -> list:
         out = []
         hw = self.p.grip_half_width_m
@@ -222,10 +230,20 @@ class EquipmentRows:
             g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
             out.append(self._eq("P0", b, ANG * np.cross(g, ax), key + ":axis"))
             if c.lock == "full" and not self.is_placing(c):
-                most = ROLL_SHARE * th("contact", "slip_max_m") / self.model.props[c.prop].data["radius_m"]
+                most = self.hold_roll_max(c)
                 r = self.hold_roll(b, c)
                 out.append(self._le("P0", b, ANG * np.stack([r - most, -r - most], axis=1), key + ":roll"))
         return out
+
+    def palm_facing(self, b, c):
+        """(B,) how far the palm of a body hanging from one bar faces the way its grip type says: forward for
+        a pronated grip, back for a supinated one (the cosine; None when the grip type does not say)."""
+        way = {"pronated": -1.0, "supinated": 1.0}.get((self.p.params.get("grip") or {}).get("type"))
+        if way is None or self.p.posture != "hanging" or self.model.props[c.prop].data["layout"] != "single":
+            return None
+        s = c.site.split(".")[1]
+        n = b.xmat[:, self.model.segments[f"hand.{s}"]].reshape(-1, 3, 3)[:, :, 0] * (-1.0 if s == "L" else 1.0)
+        return way * n[:, 1]
 
     def static_bars(self) -> list:
         """[(prop, end a, end b, radius)] in the world of every static bar."""
@@ -241,7 +259,7 @@ class EquipmentRows:
         hands = np.array([seg.startswith("hand.") for _, seg in self.geoms])
         out = []
         for n, u, v, r in self.static_bars():
-            d = r + self.geom_r[None] - geometry.seg_dist(u[None, None], v[None, None], P1, P2)
+            d = r + self.geom_r[None] - geometry.seg_dist_any(u[None, None], v[None, None], P1, P2)
             out.append((n, np.where(hands[None], -1.0, d)))
         return out
 
@@ -265,9 +283,12 @@ class EquipmentRows:
         across = (com - o[:2]) @ np.array([-ax[1], ax[0]])
         return np.stack([across, np.maximum(np.maximum(t - ts.max(), ts.min() - t), 0.0)], axis=1)
 
+    def hang_tolerance(self) -> float:
+        """How far (m) a hanging body's centre of mass may lean from under its bar on a transition frame."""
+        return equipment.threshold("hang_tolerance_H") * self.H - settings.BALANCE_BUFFER_M
+
     def _hang_rows(self, b, com, keypose: bool) -> list:
-        tol = HANG_KEYPOSE_M if keypose else \
-            equipment.threshold("hang_tolerance_H") * self.H - settings.BALANCE_BUFFER_M
+        tol = HANG_KEYPOSE_M if keypose else self.hang_tolerance()
         off = self.bar_offset(b, com)
         return [self._le("P2", b, np.stack([off[:, 0] - tol, -off[:, 0] - tol, off[:, 1] - tol], axis=1),
                          "balance:com_under_bar")]
@@ -329,6 +350,9 @@ class EquipmentRows:
             ang = float(np.degrees(np.arccos(min(1.0, abs(float(b.site_xmat[0, self.model.sites[f"grip_axis.{s}"]][[2, 5, 8]] @ ax))))))
             if ang > amax:
                 add(key + ":axis", "P0", "deg", i, ang - amax)
+            facing = self.palm_facing(b, c)
+            if facing is not None and facing[0] < 0.0:
+                add(key + ":facing", "P0", "deg", i, float(np.degrees(np.arccos(max(-1.0, facing[0])))) - 90.0)
             hw = self.p.grip_half_width_m
             if placing(c.site, i) and hw is not None and self.model.props[c.prop].data["layout"] == "single" and \
                     abs(abs(t) - hw) > slip:

@@ -86,11 +86,12 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
+from titere_motion.model import equipment
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
 from titere_motion.solver import geometry, hqp, settings
-from titere_motion.solver.equipment_rows import EquipmentRows, two_handed
+from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.problem import Problem
 from titere_motion.solver.torque import QuasiStatic
@@ -471,6 +472,10 @@ class Solver(EquipmentRows):
         pr = np.array([p[3] for p in parts])
         d = geometry.seg_dist(pa[:, :, None], pb[:, :, None], P1[:, None], P2[:, None]) \
             - pr[None, :, None] - self.geom_r[None, None]           # (B, k, g)
+        own = [k for k, p in enumerate(parts) if "hands" in self.model.props[p[0].split(".")[1]].data]
+        if own:
+            d[:, own] = geometry.seg_dist_any(pa[:, own, None], pb[:, own, None], P1[:, None], P2[:, None]) \
+                - pr[None, own, None] - self.geom_r[None, None]
         t = np.linspace(0.0, 1.0, 33)
         for k, p in enumerate(parts):
             if p[6] != "cylinder" or p[5] is None:
@@ -912,7 +917,8 @@ class Solver(EquipmentRows):
                 out.append(self._eq("objective", b, com - self._mode_com[None, :2], "balance:com_path",
                                     settings.COM_PATH_WEIGHT))
             return out
-        margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
+        margin = th("balance", "com_margin_m") + (HANDS_BUFFER_M if self._mode_kp is None and self.active_holds()
+                                                  and not self.active_supports() else settings.BALANCE_BUFFER_M)
         held = self.guided(b, com, self.support_points(b)[:, :2].mean(axis=0))
         rows = []
         k = len(poly)
@@ -1140,6 +1146,10 @@ class Solver(EquipmentRows):
                 # the grip type's pronation window describes a bar held in front of the body; a
                 # bar resting on the upper back puts the shoulders in external rotation, where the
                 # same overhand grip is a near-neutral forearm: the bar's place shapes it instead
+                # a static bar has windows of its own (equipment fixed_bar)
+                hold = any(c.site == f"palm_center.{s}" for c in self.active_holds())
+                if hold:
+                    grips = equipment.table()["fixed_bar"]["forearm_pro_by_grip"]
                 if gt in grips and not self.active_bearing():
                     g = grips[gt]
                     if "min" not in g:

@@ -38,6 +38,13 @@ def axis_angle_quat(axis, deg) -> np.ndarray:
     return np.concatenate([[np.cos(h)], np.sin(h) * a])
 
 
+def quat_mul(a, b) -> np.ndarray:
+    """Product of two quaternions (w, x, y, z): the rotation b, then a."""
+    out = np.zeros(4)
+    mujoco.mju_mulQuat(out, np.asarray(a, float), np.asarray(b, float))
+    return out
+
+
 def zero_joints() -> dict:
     return {n: 0.0 for n in hinge_dofs()}
 
