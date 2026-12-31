@@ -1,0 +1,232 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_barbell_hip_thrust",
+  "rev": 1,
+  "$comment": "Public example: a hip thrust, the back across the edge of a bench below the shoulder blades (a contact of mid_back on the pad, lock position: the trunk pivots on it), the feet on the floor, the bar in the crease of the hips. The bench lies across the body, so its pad is short and wide. The rep starts at the top.",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_bench",
+    "stance_width": {
+      "v": 1.4,
+      "unit": "hip_width"
+    },
+    "bar_position": "hip_crease",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.9,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "pad_height": {
+        "v": 0.4,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.4,
+          "female": 0.38
+        }
+      },
+      "pad_length": {
+        "v": 0.32,
+        "unit": "m"
+      },
+      "pad_width": {
+        "v": 1.2,
+        "unit": "m"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg",
+        "by_profile": {
+          "male": 60,
+          "female": 40
+        }
+      },
+      "plate_radius": {
+        "v": 0.19,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "mid_back",
+      "on": "prop.bench.pad",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "hip_crease",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -8,
+          "max": 8
+        },
+        "knee_flex": {
+          "v": 88,
+          "w": 0.5,
+          "min": 75,
+          "max": 100
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -8,
+          "max": 8
+        },
+        "thoracic_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -6,
+          "max": 12
+        },
+        "cervical_flex": {
+          "v": 12,
+          "w": 0.3,
+          "min": -5,
+          "max": 30
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3,
+          "min": 5,
+          "max": 110
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -20,
+          "max": 20
+        },
+        "shoulder_abd": {
+          "max": 70
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "hip_flex": {
+          "v": 70,
+          "w": 0.5,
+          "min": 50,
+          "max": 90
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -6,
+          "max": 14
+        },
+        "cervical_flex": {
+          "v": 12,
+          "w": 0.3,
+          "min": -5,
+          "max": 30
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3,
+          "min": 5,
+          "max": 110
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -20,
+          "max": 20
+        },
+        "shoulder_abd": {
+          "max": 70
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

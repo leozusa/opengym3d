@@ -28,7 +28,7 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
-from titere_motion.model import equipment
+from titere_motion.model import bar_places, equipment
 from titere_motion.physics import contacts
 
 SIDES = ("L", "R")
@@ -88,10 +88,13 @@ class QuasiStatic:
                 continue
             pts = [d.site_xpos[self.model.sites[site]].copy() for site, _ in grips]
             barbell = cfg["kind"] == "barbell"             # the others' centre: _own_frame
-            centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
+            if pts:
+                centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
+            else:                                          # a bar the body bears without the hands
+                centre, R = bar_places.pose(self.model, d, s.bar_holder)
             bear = []
             if bearing:
-                axis = pts[0] - pts[1]
+                axis = pts[0] - pts[1] if pts else R[:, 0]
                 axis /= np.linalg.norm(axis)
                 r = prop.data["geoms"][0][3]
                 for c in bearing:

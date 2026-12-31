@@ -2,7 +2,9 @@
 
 anatomical.<measure>   every frame, every degree measure (both sides), against
                        anatomical_limits: a joint limit (with the palm_support condition on
-                       frames where that palm bears weight on the floor or a pad), else the
+                       frames where that palm bears weight on the floor or a pad; with the
+                       arms taken behind the trunk, the plane of a low arm as far as table
+                       bar_places arm_behind allows), else the
                        sanity range of the motion's posture; > tolerance outside is FAIL
 technique.<kp>.<m>     technique_windows of the motion's template families (nearest first) as
                        corridors over every frame of the phases that hold or reach keypose
@@ -23,6 +25,7 @@ import numpy as np
 from titere_motion import skeleton, tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 from titere_motion.gates.context import measure_base
+from titere_motion.model import bar_places
 
 
 
@@ -32,6 +35,10 @@ def _bounds(ctx, name: str, i: int):
     cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and ctx.palm_support(side, i) else None
     lim = tables.limit(base, cond)
     if lim is not None:
+        if base == "shoulder_plane" and ctx.motion.arms_behind:       # a low arm may extend straight back
+            return float(bar_places.plane_min(ctx.measures()[f"shoulder_abd.{side}"][i], lim["min"])), lim["max"]
+        if base == "knee_valgus" and ctx.motion.sumo:                  # the knees out over turned-out toes
+            return bar_places.valgus_min(lim["min"]), lim["max"]
         return lim["min"], lim["max"]
     own = tables.own_range(base)
     if own is not None:

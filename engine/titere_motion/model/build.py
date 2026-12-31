@@ -10,11 +10,11 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import equipment, mjcf
+from titere_motion.model import bar_places, equipment, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
-SUPPORT_SITES = ("sole", "heel", "mt1_head", "mt5_head", "palm_center", "toe_tip", "sacrum", "upper_back",
+SUPPORT_SITES = ("sole", "heel", "mt1_head", "mt5_head", "palm_center", "toe_tip", "sacrum", "upper_back", "mid_back",
                  "occiput", "ischia")
 
 
@@ -169,6 +169,9 @@ class Model:
                 origin = mjcf.body_origin(self.anth, e["segment"], side)
                 out[name + (f".{side}" if side else "")] = [
                     (self.segments[body], mjcf.contact_site_point(self.anth, p, side) - origin) for p in e["points"]]
+        # below the shoulder blades the back bears on a pad's edge along one line: the trunk pivots on it both ways
+        sid, half = self.sites["mid_back"], max(abs(float(o[0])) for o in cp["upper_back"]["points"]) * H
+        out["mid_back"] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.array([x, 0.0, 0.0])) for x in (-half, half)]
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:
@@ -187,6 +190,11 @@ class Model:
                               sjc[2] + bar["above_shoulder_H"] * H])
                 pts.append((int(m.site_bodyid[sid]), m.site_pos[sid] + (w - site_world)))
             out["upper_back:bearing"] = pts
+        self._bar_normals = {}
+        for site, (seg, pts, normal) in bar_places.rest_points(self.anth).items():
+            origin = mjcf.body_origin(self.anth, *(seg.split(".") + [None])[:2])
+            out[f"{site}:bearing"] = [(self.segments[seg], p - origin) for p in pts]
+            self._bar_normals[site] = normal
         return out
 
     def low_stop(self, name: str, deg, plane_deg):
@@ -228,6 +236,11 @@ class Model:
     def outward(self, site: str):
         """(body id, unit direction in the body's frame) out of the body at a contact site."""
         return self._outward[site]
+
+    def bar_normal(self, site: str) -> np.ndarray:
+        """Unit direction, in the segment's frame, from the skin of a bar place to the axis of the bar resting on
+        it; the segment's long axis on the upper back."""
+        return self._bar_normals.get(site, np.array([0.0, 0.0, 1.0])).copy()
 
     def patch(self, site: str, bearing: bool = False) -> list:
         """[(body id, local point)] of a site's contact patch. ``bearing``: the patch on which a

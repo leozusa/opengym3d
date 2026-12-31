@@ -13,6 +13,7 @@ metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params
     foot_half_width         H           foot (whatever part of it is the contact) to the midline
     grip.half_width         shoulder_half  palm centre to the bar centre along the bar
     sacrum_from_pad_end     H or m      on a bench: the sacrum this far from the pad's foot end
+    mid_back_from_pad_end   H or m      the back across a bench's edge (a hip thrust): its place, the same way
                                         (default settings.BENCH_SACRUM_FROM_END_M)
 
 A param that places no contact, because each of them says its own place or the limb has none, is not
@@ -46,10 +47,11 @@ marks it purely descriptive (``descriptive: true`` on the quantity, or on an obj
 one of its fields): then it is listed in ``descriptive_params`` (the QA report shows it) and does
 not block; a param marked descriptive that the solver does apply is refused. Used: the
 placement params above, ``rep_duration``, ``posture``, ``grip.half_width`` and ``grip.type``
-(with a palm on a held prop: the pronation-by-grip coupling), ``bar_position: high_bar`` (with a
-bar on the upper back: its bearing patch), ``bar_path`` of a kind the solver keeps (its other
+(with a palm on a held prop: the pronation-by-grip coupling), ``bar_position``, ``elbows`` and
+``arm_start`` (where the bar rests and how the arms meet it: solver.bar_props), ``bar_path`` of a kind the solver keeps (its other
 fields are listed one by one, ``bar_path.<field>``): vertical over the midfoot (a P3 row on
-every frame), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
+every frame; ``forward_of_midfoot``, H or m, moves that line ahead of it: a load in front of the body
+balances with the bar a few centimetres ahead), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
 (keypose 'bottom'), P3 rows on those keyposes, with its optional fields
 ``top_toward_feet_of_shoulder`` and ``bottom_toward_feet_of_shoulder`` (H or m: the bar's
 centre that far toward the feet of the midpoint of the shoulder joints, along the body) and
@@ -79,10 +81,10 @@ from titere_motion import grip as grip_mod
 from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import build_model, equipment
+from titere_motion.model import bar_places, build_model, equipment
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.quantities import for_profile
-from titere_motion.solver import equipment_props
+from titere_motion.solver import bar_props, equipment_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -103,7 +105,8 @@ class ProblemError(MotionError, ValueError):
 # Anything else would be dropped silently, so the spec is refused.
 # Body sites that may bear a barbell without a grip (bar on the upper back): a full lock on the
 # bar, which the palms also hold (the solver places the bar between the palms).
-BEARING_SITES = ("upper_back",)
+# Which places there are, and which need the palms: solver.bar_props, model.bar_places.
+BEARING_SITES = bar_places.names()
 
 # measures that are the negation of the DOF a posture band holds
 BAND_OF_MEASURE = {"hip_ext": "hip_flex", "hip_abd": "hip_add"}
@@ -213,6 +216,8 @@ class Problem:
                     if o is None or (o.v, o.lo, o.hi) != (t.v, t.lo, t.hi):
                         return False
         return True
+    # how far (deg) from square across the palms the bar may lie (params.grip.oblique); 0: exactly square
+    grip_oblique_deg: float = 0.0
 
     @property
     def arms_differ(self) -> bool:
@@ -368,6 +373,8 @@ MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius",
 # an adjustable bench's dimensions (m) a spec may set (model_geometry props.adjustable_bench), with
 # back_angle (deg from the horizontal)
 ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
+# how far ahead of the midfoot (or behind it) a vertical bar path may run: past it the bar is over the toes
+BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
@@ -398,6 +405,10 @@ def check_posture(doc: dict) -> None:
     and one without the contacts that define it (postures table, ``defining_contacts``)."""
     for msg in semantic.posture_problems(doc):
         raise ProblemError(msg)
+
+
+def _prop(on: str) -> str | None:
+    return on.split(".")[1] if on.startswith("prop.") else None
 
 
 def _sites(c) -> list:
@@ -436,6 +447,9 @@ def build(resolved, profile: str) -> Problem:
         raise ProblemError("props: one mat per spec is supported by the solver yet")
 
     check_posture(doc)
+    wrong = bar_props.problems(doc)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
     held = {sp.keypose for sp in tm.spans}
     contacts, own_at = [], []
     for c in doc.get("contacts", []):
@@ -448,6 +462,7 @@ def build(resolved, profile: str) -> Problem:
                                "holds or reaches: it would never touch")
         kps = None if phase == "all" else frozenset([phase] if isinstance(phase, str) else phase)
         for s in _sites(c):
+            s = bar_props.low_bar(params, s, props.get(_prop(c["on"]), {}).get("kind") == "barbell")
             contacts.append(ContactSpec(s, c["on"], c.get("lock", "full"), dict(c.get("orient", {})), kps))
             if "at" in c:
                 own_at.append((contacts[-1], c["at"]))
@@ -471,9 +486,6 @@ def build(resolved, profile: str) -> Problem:
             if bearing and c.lock != "full":
                 raise ProblemError(f"contact {c.site} on {c.on}: a load-bearing contact on a barbell must be "
                                    "locked 'full' (the bar may not roll or slide on the body)")
-            if bearing and not any(o.prop == prop and o.site.startswith("palm_center.") for o in contacts):
-                raise ProblemError(f"contact {c.site} on {c.on}: the solver places a barbell between the palms; "
-                                   "a bar borne without a grip is not supported yet")
             if kind in equipment.PULLED_KINDS and c.keyposes is not None:
                 raise ProblemError(f"contact {c.site} on {c.on}: a {kind} is held through the whole rep (phase all): "
                                    "released, its pull would carry it away")
@@ -578,15 +590,14 @@ def build(resolved, profile: str) -> Problem:
                 fields.add("half_width")                 # one prop in both hands: it says how far apart they are
         if "type" in grip and held:
             fields.add("type")
+        if "oblique" in grip and held:
+            fields.add("oblique")                    # bar_props.problems refuses it on anything but a straight bar
         if "style" in grip and any(c.site.startswith("palm_center.") for c in contacts):
             fields.add("style")                      # drawn, not solved (titere_motion.grip)
         if fields:
             used.add("grip")
             extra += [f"grip.{k}" for k in sorted(grip) if k not in fields]
-    if params.get("bar_position") == "high_bar" and any(c.site in BEARING_SITES for c in contacts):
-        # the bearing patch of a bar on the upper back (model_geometry upper_back_bar) is the high-bar
-        # place on the upper trapezius; a low bar has no patch yet
-        used.add("bar_position")
+    used |= bar_props.used(params, contacts, props)          # bar_position, elbows, arm_start
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
         own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] == "kettlebell" else None
@@ -606,8 +617,8 @@ def build(resolved, profile: str) -> Problem:
                 if k in spec and spec[k]["v"]:
                     raise ProblemError(f"props.{c.prop}.{k}: a body in posture {params.get('posture') or 'supine_bench'} "
                                        "lies along the midline; its bench moves only forward")
+    from titere_motion.solver import settings
     if bench is not None and "sacrum" in sites:
-        from titere_motion.solver import settings
         d = settings.BENCH_SACRUM_FROM_END_M
         if "sacrum_from_pad_end" in params:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
@@ -618,6 +629,14 @@ def build(resolved, profile: str) -> Problem:
         turn = 2.0 * np.arctan2(quat[3], quat[0])
         place("sacrum", x=float(pos[0]) - np.sin(turn) * along if turn or pos[0] else 0.0,
               y=float(pos[1]) + np.cos(turn) * along if turn else float(pos[1]) + along)
+    if bench is not None and "mid_back" in sites:
+        # the back across the pad's edge (a hip thrust): how far in from the edge the hips hang off
+        d = settings.BENCH_BACK_FROM_END_M
+        if "mid_back_from_pad_end" in params:
+            d = _q(params["mid_back_from_pad_end"], scale, "params.mid_back_from_pad_end")
+            used.add("mid_back_from_pad_end")
+        pos, _ = static[bench]
+        place("mid_back", x=float(pos[0]), y=float(pos[1]) - 0.5 * model.props[bench].data["pad_length_m"] + d)
     seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
@@ -628,8 +647,12 @@ def build(resolved, profile: str) -> Problem:
     if isinstance(bp, dict) and bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
         # only a vertical path over the midfoot is a solver row (P3) and a gate; extra fields of
         # it are reported as not used
-        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over")]
-        bp = {"kind": "vertical", "over": "midfoot"}
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over", "forward_of_midfoot")]
+        ahead = _q(bp["forward_of_midfoot"], {"H": H, "m": 1.0}, "params.bar_path.forward_of_midfoot") \
+            if "forward_of_midfoot" in bp else 0.0
+        if abs(ahead) > BAR_AHEAD_MAX_H * H:
+            raise ProblemError(f"params.bar_path.forward_of_midfoot: at most {BAR_AHEAD_MAX_H} H either way, got {ahead:g} m")
+        bp = {"kind": "vertical", "over": "midfoot", **({"forward_of_midfoot_m": ahead} if ahead else {})}
     elif isinstance(bp, dict) and bp.get("kind") == "j_curve" and bp.get("bottom") == "lower_sternum" and \
             bp.get("top") == "over_shoulder" and bench is not None and \
             any(cfg["kind"] == "barbell" for cfg in props.values()) and {"top", "bottom"} <= set(doc.get("keyposes", {})):
@@ -653,6 +676,10 @@ def build(resolved, profile: str) -> Problem:
             "kind", "bottom", "top", "top_toward_feet_of_shoulder", "bottom_toward_feet_of_shoulder",
             "horizontal_exponent")]
         bp = j
+    elif isinstance(bp, dict) and bp.get("kind") == "around_head" and bar_props.held_free(contacts, props):
+        # pressed around the head: between keyposes the bar goes round it (solver.bar_head_path)
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k != "kind"]
+        bp = {"kind": "around_head"}
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None
@@ -703,6 +730,8 @@ def build(resolved, profile: str) -> Problem:
             raise ProblemError("balance: com_over 'midfoot' needs both soles on the floor (sole.L, sole.R)")
     families = list(resolved.families)
     sym = _symmetric(contacts, keyposes, placement)
+    oblique = _q(grip["oblique"], {"deg": 1.0}, "params.grip.oblique") if isinstance(grip, dict) and \
+        "oblique" in grip and "grip.oblique" not in descriptive else 0.0
     out = Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
                   posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
                   contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
@@ -710,7 +739,7 @@ def build(resolved, profile: str) -> Problem:
                   residuals=dict(doc.get("residuals", {})), unused_params=unused,
                   descriptive_params=sorted(descriptive), params=dict(params),
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
-                  interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
+                  grip_oblique_deg=oblique, interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
                                         if pose.get("interpolate")))
     palms = [c.prop for c in contacts if c.site.startswith("palm_center.") and c.prop and model.props[c.prop].movable]
     if out.arms_differ and (sym or len(palms) != len(set(palms))):

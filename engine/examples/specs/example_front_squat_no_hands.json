@@ -1,0 +1,212 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_front_squat_no_hands",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: the front squat with the arms straight out in front and no hand on the bar, which rests on the front of the shoulders alone. A drill with a light bar: nothing but the shelf of the shoulders keeps it there.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.6,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "bar_position": "front_rack"
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 24
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "front_shoulders",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.8,
+          "min": -4,
+          "max": 4
+        },
+        "knee_flex": {
+          "min": 2,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "shoulder_flex": {
+          "v": 88,
+          "w": 0.6,
+          "min": 80,
+          "max": 96
+        },
+        "shoulder_plane": {
+          "v": 85,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.5,
+          "max": 12
+        },
+        "forearm_pro": {
+          "v": 60,
+          "w": 0.4
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.4
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.3,
+          "min": -5,
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 108,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 22,
+          "w": 0.8,
+          "min": 14,
+          "max": 30
+        },
+        "ankle_dorsi": {
+          "v": 33,
+          "w": 0.4
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "shoulder_flex": {
+          "v": 106,
+          "w": 0.6,
+          "min": 98,
+          "max": 114
+        },
+        "shoulder_plane": {
+          "v": 85,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.5,
+          "max": 12
+        },
+        "forearm_pro": {
+          "v": 60,
+          "w": 0.4
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.4
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.3,
+          "min": -5,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

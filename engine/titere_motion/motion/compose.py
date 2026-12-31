@@ -10,7 +10,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from titere_motion.model import equipment
+from titere_motion.model import bar_places, equipment
 from titere_motion.model.build import Model, hinge_dofs
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 
@@ -99,6 +99,16 @@ def bar_between_palms(model: Model, qpos, offset=(0.0, 0.0, 0.0)) -> tuple[np.nd
     z = _roll_reference(x, _hand_up(model, d, "L") + _hand_up(model, d, "R"))
     y = np.cross(z, x)
     return 0.5 * (pl + pr) + np.asarray(offset, float), mat2quat(np.column_stack([x, y, z]))
+
+
+def bar_on_body(model: Model, qpos, name: str, contacts) -> tuple[np.ndarray, np.ndarray]:
+    """Pose of a barbell where its contacts put it: between the palms that hold it, else in the crooks of the
+    elbows or on the place that bears it (model.bar_places)."""
+    h = bar_places.holder(model, bar_places.bar_sites(contacts, name), name)
+    if h.palms:
+        return bar_between_palms(model, qpos)
+    c, R = bar_places.pose(model, model.forward(qpos, d=mujoco.MjData(model.mj)), h)
+    return c, mat2quat(R)
 
 
 def dumbbell_in_palm(model: Model, qpos, side: str, offset=(0.0, 0.0, 0.0)) -> tuple[np.ndarray, np.ndarray]:

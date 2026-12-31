@@ -125,8 +125,13 @@ def _sites():
     out = [
         Site("sacrum", "pelvis", "posterior sacrum; contact on a bench or the floor"),
         Site("upper_back", "thorax", "posterior thorax at the scapular spines; bench / floor contact"),
+        Site("mid_back", "thorax", "posterior thorax below the shoulder blades, one line across; the edge of a bench it pivots on"),
         Site("occiput", "head", "back of the head; floor contact when supine"),
         Site("ischia", "pelvis", "sitting bones (both ischial tuberosities); contact on a seat"),
+        # where a barbell rests (table bar_places); on the upper back it is the high bar
+        Site("front_shoulders", "thorax", "front of both shoulders, by the throat; a bar in a front rack"),
+        Site("rear_shoulders", "thorax", "back of both shoulders, under the scapular spines; a low bar"),
+        Site("hip_crease", "pelvis", "front of the pelvis, in the crease of the hips; a bar in a bridge or hip thrust"),
     ]
     for side in SIDES:
         out += [
@@ -137,6 +142,7 @@ def _sites():
             Site(f"mt1_head.{side}", f"calcaneus.{side}", "plantar point under the 1st metatarsal head"),
             Site(f"mt5_head.{side}", f"calcaneus.{side}", "plantar point under the 5th metatarsal head"),
             Site(f"toe_tip.{side}", f"toes.{side}", "tip of the toes; pivot in a plank"),
+            Site(f"elbow_crook.{side}", f"ulna.{side}", "crook of the elbow; a bar in a Zercher hold"),
         ]
     # sites defined by data (model_geometry contact_sites: knees, forearms, front, sides and back of the
     # body, the forefoot)

@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.model import equipment
+from titere_motion.model import bar_places, equipment
 from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -423,6 +423,7 @@ def site_table(a: Anthropometry) -> dict:
         "sacrum": ("pelvis", lm["midh"] + np.array([0.0, sa["posterior_H"] * H, sa["above_midh_H"] * H]), None),
         "upper_back": ("thorax", 0.5 * (lm["xyph"] + lm["sjc"] * np.array([0.0, 1, 1])) + np.array([0.0, ub["posterior_H"] * H, 0.0]),
                        None),
+        "mid_back": ("thorax", np.array([0.0, 0.5 * (lm["xyph"][1] + lm["sjc"][1]) + ub["posterior_H"] * H, lm["xyph"][2]]), None),
         "occiput": ("head", lm["cerv"] + oc["from_cervicale"] * (lm["vert"] - lm["cerv"]) + np.array([0.0, oc["posterior_H"] * H, 0.0]),
                     None),
         # sitting bones: between the ischial tuberosities, below and a little behind the mid-hip
@@ -441,6 +442,8 @@ def site_table(a: Anthropometry) -> dict:
         for side in ("L", "R") if e["sided"] else (None,):
             sfx = f".{side}" if side else ""
             out[name + sfx] = (e["segment"] + sfx, contact_site_point(a, e["site"], side), None)
+    for site, (seg, pts, _) in bar_places.rest_points(a).items():
+        out[site] = (seg, np.mean(pts, axis=0), None)
     return out
 
 

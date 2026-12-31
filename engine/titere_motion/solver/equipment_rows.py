@@ -164,7 +164,8 @@ class EquipmentRows:
 
     def held_mass(self) -> float:
         """Mass (kg) of the body and the props its hands hold on this pose."""
-        return self.kin.total_mass + sum(self.model.props[n].mass_kg for n in {c.prop for c in self.active_grips()})
+        return self.kin.total_mass + sum(self.model.props[n].mass_kg
+                                           for n in {c.prop for c in self.active_grips() + self.active_bearing()})
 
     def support_level(self, b, com, mass: float, forces: list):
         """contacts.support_level of the first pose of the batch, as the balance gate's: (0, 0) on the floor alone.

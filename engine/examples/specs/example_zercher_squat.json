@@ -1,0 +1,239 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_zercher_squat",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a squat with the bar in the crooks of both elbows (contacts of elbow_crook.L and elbow_crook.R on the shaft, no palm on it).",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.6,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "bar_position": "zercher"
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 24
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "elbow_crook.L",
+        "elbow_crook.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5,
+          "min": -4,
+          "max": 6
+        },
+        "knee_flex": {
+          "min": 2,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "elbow_flex": {
+          "min": 95,
+          "max": 112
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.4,
+          "min": 0,
+          "max": 35
+        },
+        "shoulder_abd": {
+          "max": 35
+        },
+        "forearm_pro": {
+          "v": 0,
+          "w": 0.4,
+          "min": -30,
+          "max": 30
+        },
+        "shoulder_rot": {
+          "v": 0,
+          "w": 0.3,
+          "min": -30,
+          "max": 30
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -10,
+          "max": 10
+        },
+        "wrist_ulnar_dev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -10,
+          "max": 10
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 108,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 24,
+          "w": 0.5,
+          "min": 8,
+          "max": 34
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "elbow_flex": {
+          "min": 95,
+          "max": 112
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.4,
+          "min": 0,
+          "max": 35
+        },
+        "shoulder_abd": {
+          "max": 35
+        },
+        "forearm_pro": {
+          "v": 0,
+          "w": 0.4,
+          "min": -30,
+          "max": 30
+        },
+        "shoulder_rot": {
+          "v": 0,
+          "w": 0.3,
+          "min": -30,
+          "max": 30
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -10,
+          "max": 10
+        },
+        "wrist_ulnar_dev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -10,
+          "max": 10
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

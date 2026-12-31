@@ -253,11 +253,14 @@ def test_a_grip_type_is_used_by_any_grip_on_a_held_prop():
     assert p.unused_params == ["grip"]                     # palms flat on the floor: no grip to shape
 
 
-def test_a_high_bar_position_is_the_bearing_patch_and_any_other_is_not_used():
+def test_a_bar_position_is_the_place_that_bears_the_bar_and_any_other_is_not_used():
     """bar_position high_bar is where the solver rests the bar (the upper trapezius patch of a bar
-    on the upper back); a low bar has no patch yet and is reported, never silently replaced."""
+    on the upper back), low_bar moves it to the back of the shoulders; a front rack without the contact
+    that bears it is reported, never silently replaced."""
     assert "bar_position" not in build("example_back_squat").unused_params
     p = build("example_back_squat", edit=lambda d: d["params"].update({"bar_position": "low_bar"}))
+    assert "bar_position" not in p.unused_params and "rear_shoulders" in {c.site for c in p.contacts}
+    p = build("example_back_squat", edit=lambda d: d["params"].update({"bar_position": "front_rack"}))
     assert "bar_position" in p.unused_params
 
 

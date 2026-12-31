@@ -88,12 +88,12 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
-from titere_motion.model import equipment
+from titere_motion.model import bar_places, equipment
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
 from titere_motion.gates.common import th
-from titere_motion.solver import geometry, hqp, settings
+from titere_motion.solver import bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.problem import ARM_MEASURES, Problem
@@ -168,6 +168,9 @@ class Solver(EquipmentRows):
         # the prop held between both palms, and those held in one palm
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
+        # what the bar is placed by: the palms, the crooks of the elbows or the place that bears it
+        self.bar_holder = bar_places.holder(self.model, bar_places.bar_sites(problem.contacts, self.bar), self.bar) \
+            if self.bar else None
         self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell"
                                 or self.model.props[pn].data.get("hands") in SIDES)
         # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
@@ -211,7 +214,7 @@ class Solver(EquipmentRows):
                                              "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
         loop = set()
-        if self.bearing:
+        if self.bearing and (self.bar_holder.palms or self.bearing[0].site.startswith("elbow_crook.")):
             # a bar resting on the body and held in both hands closes a loop through the arms:
             # the bar's place on the back shapes the shoulders, elbows and wrists, not the comfort band
             loop = {f"{d}.{s}" for s in SIDES for d in (
@@ -345,6 +348,16 @@ class Solver(EquipmentRows):
                     if hit is None:
                         continue
                     lim = hit[1]
+                if base == "shoulder_plane" and bar_places.arms_behind(self.p.params):
+                    # the arms go behind the trunk: a low arm may extend straight back (bar_places arm_behind)
+                    lim = {"min": float(bar_places.plane_min(0.0, lim["min"])), "max": lim["max"]}
+                if base == "body_incl" and bar_seeds.own_start(self):
+                    # a line's angle to the horizontal cannot pass 90 deg, but the solver's margin inside that
+                    # bound can bind: it kept an upright body 0.25 deg off the vertical, and with it the balance.
+                    # Only for the specs that start from bar_seeds: the others keep the curves they have
+                    continue
+                if base == "knee_valgus" and bar_places.sumo(self.p.params):
+                    lim = {"min": bar_places.valgus_min(lim["min"]), "max": lim["max"]}
                 rng = spec.get("range")
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row
@@ -405,9 +418,13 @@ class Solver(EquipmentRows):
     # ------------------------------------------------------------ batch quantities
 
     def grip_frame(self, b):
-        """Bar centre (B, 3) and axis (B, 3) through both palm centres (left minus right)."""
-        pl = b.site_xpos[:, self.model.sites["palm_center.L"]]
-        pr = b.site_xpos[:, self.model.sites["palm_center.R"]]
+        """Bar centre (B, 3), axis (B, 3) through both palm centres (left minus right) and their distance (B,);
+        through what holds the bar when the palms do not (model.bar_places.Holder)."""
+        if self.bar_holder is None or self.bar_holder.palms:
+            pl = b.site_xpos[:, self.model.sites["palm_center.L"]]
+            pr = b.site_xpos[:, self.model.sites["palm_center.R"]]
+        else:
+            pl, pr = (b.points(body, local) for body, local in self.bar_holder.points)
         ax = pl - pr
         n = np.linalg.norm(ax, axis=1, keepdims=True)
         return 0.5 * (pl + pr), ax / n, n[:, 0]
@@ -668,7 +685,13 @@ class Solver(EquipmentRows):
                 out.append(self._eq("P0", b, (n - 2.0 * self.p.grip_half_width_m)[:, None], key + ":width"))
             for s in SIDES if "hands" not in self.model.props[self.bar].data else ():
                 g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
-                out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"))
+                name = f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"
+                if self.p.grip_oblique_deg:
+                    # the bar may lie obliquely across the palm, up to the declared angle
+                    most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
+                    out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
+                    continue
+                out.append(self._eq("P0", b, ANG * np.cross(g, a), name))
             if self.centred_bar and f"grip@prop.{self.bar}" not in self.anchors:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
         out += self._bearing_rows(b)
@@ -690,7 +713,8 @@ class Solver(EquipmentRows):
         right palm), y, z (its roll, from the hands' mean long axis): the frame
         compose.bar_between_palms gives the bar, in which the gates judge slip on the bar."""
         c, x, _ = self.grip_frame(b)
-        ref = sum(b.xmat[:, self.model.segments[f"hand.{s}"]].reshape(-1, 3, 3)[:, :, 2] for s in SIDES)
+        bodies = [self.model.segments[f"hand.{s}"] for s in SIDES] if self.bar_holder is None else self.bar_holder.roll
+        ref = sum(b.xmat[:, body].reshape(-1, 3, 3)[:, :, 2] for body in bodies)
         z = ref - np.sum(ref * x, axis=1, keepdims=True) * x
         z /= np.linalg.norm(z, axis=1, keepdims=True)
         y = np.cross(z, x)
@@ -727,10 +751,9 @@ class Solver(EquipmentRows):
                     # the middle of the bar on the middle of the back
                     out.append(self._eq("P0", b, loc[:, :, 0].mean(axis=1)[:, None], key + ":centred"))
                 # the bar rests on top of the shelf: the line from the patch's upper edge to the
-                # bar's axis within BEARING_TILT_DEG of the segment's long axis (a bar placed
-                # behind the shoulders would hang from the hands by friction instead)
-                seg = self.model.patch(c.site, bearing=True)[0][0]
-                up = b.xmat[:, seg].reshape(-1, 3, 3)[:, :, 2]
+                # bar's axis within BEARING_TILT_DEG of the place's normal, the segment's long axis on the
+                # upper back (a bar placed behind the shoulders would hang from the hands by friction instead)
+                up = self.bearing_up(b, c)
                 cen = self.grip_frame(b)[0]
                 lift = np.sum((cen - pts[:, top].mean(axis=1)) * up, axis=1)
                 r = self.model.props[self.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
@@ -739,6 +762,12 @@ class Solver(EquipmentRows):
             else:
                 out.append(self._eq("P0", b, (loc - self.anchors[c.site][None]).reshape(b.size, -1), key))
         return out
+
+    def bearing_up(self, b, c) -> np.ndarray:
+        """(B, 3) world direction from the skin of a bar place to the axis of a bar resting on it."""
+        seg = self.model.patch(c.site, bearing=True)[0][0]
+        R = b.xmat[:, seg].reshape(-1, 3, 3)
+        return R[:, :, 2] if c.site == bar_places.UPPER_BACK else R @ self.model.bar_normal(c.site)
 
     def _upper_edge(self, c) -> np.ndarray:
         """Indices of the patch points on the patch's upper edge (highest in the segment frame)."""
@@ -1260,7 +1289,7 @@ class Solver(EquipmentRows):
                 {"sole.L", "sole.R"} <= {c.site for c in self.active_supports()}:
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
-            out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1])[:, None], f"prop.{self.bar}.path"))
+            out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1] + self.bar_ahead())[:, None], f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         dp = self.p.dumbbell_path or {}
@@ -1274,6 +1303,10 @@ class Solver(EquipmentRows):
     def _swing_points(self, b, mode) -> list:
         return [(site, b.site_xpos[:, self.model.sites[site]], np.asarray(want))
                 for site, want in sorted((mode.get("swing") or {}).items())]
+
+    def bar_ahead(self) -> float:
+        """How far (m) ahead of the midfoot the spec's vertical bar path runs."""
+        return (self.p.bar_path or {}).get("forward_of_midfoot_m", 0.0)
 
     def dumbbell_path_offsets(self, b, kp: str, prop: str):
         """(B, k) how far a dumbbell is from the end of its press path on keypose kp (m), one column

@@ -23,11 +23,12 @@ from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
 from titere_motion.gates import free_limbs
 from titere_motion.gates.common import runs, th
+from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import equipment_seeds, geometry, mixed_grip, poses, settings
+from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings
 from titere_motion.solver.equipment_rows import turned_on_purpose
-from titere_motion.solver.problem import ARM_MEASURES, Problem, Target
+from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
 
@@ -104,6 +105,19 @@ def _plank_seed(solver: Solver, beta: float) -> np.ndarray:
 
 
 def seed(solver: Solver) -> np.ndarray:
+    """The posture's seed, its arms on the bar where the posture has none that reach it (bar_seeds)."""
+    targets = solver.p.keyposes.get(solver.p.timing.keypose_order()[0], {})
+    q = _posture_seed(solver)
+    if solver.p.posture in (None, "standing") and bar_seeds.place(solver) is not None:
+        return q                         # _standing_seed fitted them before it leaned the body over its feet
+    fitted = bar_seeds.with_arms(solver, targets, q)
+    if fitted is not q and solver.p.posture in (None, "standing"):
+        # the arms moved the bar: the body leaned over its feet again
+        return _lean_over_midfoot(solver, {n: float(np.degrees(fitted[solver.model.qadr[n]])) for n in solver.model.dof_names})
+    return fitted
+
+
+def _posture_seed(solver: Solver) -> np.ndarray:
     p, model = solver.p, solver.model
     j = compose.zero_joints()
     first = p.timing.keypose_order()[0]
@@ -171,6 +185,9 @@ def _standing_seed(solver: Solver, targets: dict) -> np.ndarray:
     H = solver.H
     hw = solver.p.grip_half_width_m
     up = np.array([0.0, 0.0, 1.0])
+    if bar_seeds.place(solver) is not None:
+        j.update(bar_seeds.arms_of(solver, bar_seeds.with_arms(solver, targets, q)))
+        return _lean_over_midfoot(solver, j)
     if solver.bearing:
         c = solver.bearing[0]
         b = solver.kin.batch(q, perturb=False)
@@ -237,7 +254,7 @@ def _lean_over_midfoot(solver: Solver, j: dict) -> np.ndarray:
         b = solver.kin.batch(pose(lean), perturb=False)
         mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
         y = solver.grip_frame(b)[0][0, 1] if over_bar else solver.balance_com(b)[0, 1]
-        return abs(float(y - mid[1]))
+        return abs(float(y - mid[1] + (solver.bar_ahead() if over_bar else 0.0)))
 
     return pose(float(min(range(-10, 21), key=off)))
 
@@ -376,12 +393,14 @@ def _supine_seed(solver: Solver, targets: dict) -> np.ndarray:
         j.update(_fit_arms(solver, j, np.zeros(3), quat, palm))
     q = model.qpos(np.zeros(3), quat, j)
     d = model.forward(q)
-    lying = [c for c in solver.supports if c.site.split(".")[0] in ("upper_back", "sacrum")]
+    lying = [c for c in solver.supports if c.site.split(".")[0] in ("upper_back", "mid_back", "sacrum")]
     pts = np.array([model.world(d, bd, x) for c in lying for bd, x in model.patch(c.site)])
     surf = max([solver.surface_z(c) for c in lying] + [0.0])
     shift = np.array([0.0, 0.0, surf - (pts[:, 2].min() if len(pts) else 0.0)])
     if "sacrum" in p.placement and "y" in p.placement["sacrum"]:
         shift[1] = p.placement["sacrum"]["y"] - d.site_xpos[model.sites["sacrum"]][1]
+    elif "mid_back" in p.placement and "y" in p.placement["mid_back"]:
+        shift[1] = p.placement["mid_back"]["y"] - d.site_xpos[model.sites["mid_back"]][1]
     else:
         head = d.xpos[model.segments["head"]][1] + 0.12 * solver.H
         heel = min(d.site_xpos[model.sites[f"heel_med.{s}"]][1] for s in SIDES)
@@ -524,6 +543,9 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
     Deterministic: fixed starts, the best fit wins, ties to the earliest."""
     from scipy.optimize import least_squares
 
+    own = bar_body_seeds.pull(solver, targets, z_bar, clearance)
+    if own is not None:                                 # a wide stance, or the bar behind the legs
+        return own
     p, model = solver.p, solver.model
     hw = p.grip_half_width_m or 1.35 * abs(float(model.anth.landmarks["sjc"][0]))
     base = {**compose.zero_joints(), **SEED_JOINTS["grip_barbell"]}
@@ -568,7 +590,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
         meas = solver.measures(b)
         mid = midfoot(b)
         pc = b.site_xpos[0, model.sites["palm_center.L"]]
-        out = [10.0 * (pc - np.array([hw, mid[1], z_bar]))]
+        out = [10.0 * (pc - np.array([hw, mid[1] - solver.bar_ahead(), z_bar]))]
         pen = []
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
@@ -622,7 +644,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
     j = joints(np.round(best.x, 6))
     q = pose(j)
     mid = midfoot(solver.kin.batch(q, perturb=False))
-    j.update(_fit_arms(solver, j, q[0:3].copy(), q[3:7].copy(), np.array([hw, mid[1], z_bar])))
+    j.update(_fit_arms(solver, j, q[0:3].copy(), q[3:7].copy(), np.array([hw, mid[1] - solver.bar_ahead(), z_bar])))
     return pose(j)
 
 
@@ -680,7 +702,8 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
         meas = solver.measures(b)
         mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
         now, want = sole_points(b)
-        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1]) if solver.bearing else 0.0]]
+        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1] + solver.bar_ahead())
+                                      if solver.bearing else 0.0]]
         pen = []
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
@@ -721,13 +744,13 @@ def _deep_squat(solver: Solver, targets: dict, q: np.ndarray) -> bool:
     own in the hands, both feet planted), reached from pose ``q``."""
     t = targets.get("knee_flex")
     held = equipment_seeds.applies(solver) and {"sole.L", "sole.R"} <= set(solver.anchors)
-    if not (solver.bearing or held) or t is None or not solver.anchors:
+    if not (solver.bearing or held or bar_body_seeds.overhead(solver, q)) or t is None or not solver.anchors:
         return False
     now = float(np.degrees(q[solver.model.qadr["knee_flex.L"]]))
     return _value(targets, "knee_flex", 0.0) - now >= SQUAT_KNEE_STEP_DEG
 
 
-def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
+def _bench_bottom_seed(solver: Solver, q: np.ndarray, targets: dict | None = None) -> np.ndarray:
     """Seed of the bottom of a bench J: the pose before it with both arms refitted (_fit_arms: every
     anatomical limit kept, the grip's pronation window and a near-neutral wrist) so that the bar
     rests on the chest proxy level with the xiphoid, at the grip width. Solved from the top keypose
@@ -753,6 +776,8 @@ def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
           for _, a, _, r in caps if (r + rb) ** 2 >= (float(a[2]) - z) ** 2]
     y = min(ys) if ys else float(caps[0][1][1])
     centre = d.xpos[body] + R @ np.array([0.0, y, z])
+    if bar_seeds.reseeds(solver):
+        return bar_seeds.with_arms(solver, targets or {}, q, near=True, centre=centre)
     hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
     joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     joints.update(_fit_arms(solver, joints, q[0:3].copy(), q[3:7].copy(), centre + hw * R[:, 0]))
@@ -858,10 +883,14 @@ def solve_keyposes(solver: Solver) -> dict:
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and not fitted and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
-            q, prior_weight = _squat_seed(solver, targets, q), settings.SEED_PRIOR_WEIGHT
+            under = not solver.bearing and bar_body_seeds.overhead(solver, q)
+            q = bar_body_seeds.squat_under(solver, targets, q) if under else _squat_seed(solver, targets, q)
+            prior_weight = settings.SEED_PRIOR_WEIGHT
         elif k > 0 and kp == "bottom" and (problem.bar_path or {}).get("kind") == "j_curve":
             # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
-            q, prior_weight = _bench_bottom_seed(solver, q), settings.SEED_PRIOR_WEIGHT
+            q, prior_weight = _bench_bottom_seed(solver, q, targets), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and not fitted and bar_seeds.reseeds(solver) and bar_seeds.sets_arms(targets):
+            q, prior_weight = bar_seeds.with_arms(solver, targets, q, near=True), settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
                 "prior_weight": prior_weight}
         q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
@@ -1011,7 +1040,9 @@ def solve(problem: Problem) -> Solution:
         for other in order:
             names |= set(problem.keyposes.get(other, {}))
         measured[kp] = _measured(solver, Q[kp], sorted(names))
-    solver.vias = floor_pull_vias(solver, Q, measured)
+    solver.vias = {**floor_pull_vias(solver, Q, measured),
+                   **bar_head_path.vias(solver, Q, lambda q: _measured_rows(solver, q, sorted(set().union(*measured.values()))),
+                                        lambda kp: solver.set_active(keypose_active(problem, kp)))}
     solver.carried = equipment_seeds.carry_paths(solver, Q, lambda kp: keypose_active(problem, kp))
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
@@ -1201,6 +1232,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 his = [t.hi for t in base if t.hi is not None]
                 lo = min(los) if len(los) == 2 else None
                 hi = max(his) if len(his) == 2 else None
+                if via is not None and bar_head_path.applies(solver):
+                    lo, hi = bar_head_path.widened(lo, hi, [mv.get(row) for mv in via[2]])
                 if lo is not None or hi is not None:
                     rows.append((row, Target(row, base[0].unit, lo=lo, hi=hi), None, True))
         if j_curve and a != bkp and a in depth and bkp in depth:
@@ -1329,7 +1362,12 @@ def retrace_priors(solver: Solver, frames: list, modes: dict) -> dict:
     out = {}
     for span, idx in by_span.values():
         a, b = span.source, span.keypose
-        if (a, b) not in vias or _bar_height_target(solver, p.keyposes.get(b, {})) is None or (b, a) not in rises:
+        if (b, a) not in rises:
+            continue
+        lowers = (a, b) in vias and _bar_height_target(solver, p.keyposes.get(b, {})) is not None
+        # arms started from their own targets go back the way they came (bar_seeds): solved again from the other
+        # end, they reached the keypose with the elbows on the other side of it
+        if not lowers and not (bar_seeds.reseeds(solver) and idx[0] > rises[(b, a)][0]):
             continue
         r = rises[(b, a)]
         # the rise from b (progress 0) to a (progress 1), its frames in between
@@ -1799,8 +1837,7 @@ def audit(solver: Solver, sol: Solution) -> list:
             pts_b, dist, loc = solver._bearing_points(b, c)
             if placing(c.site, i):
                 top = solver._upper_edge(c)
-                seg = model.patch(c.site, bearing=True)[0][0]
-                up = b.xmat[0, seg].reshape(3, 3)[:, 2]
+                up = solver.bearing_up(b, c)[0]
                 lift = float((solver.grip_frame(b)[0][0] - pts_b[0, top].mean(axis=0)) @ up)
                 r = model.props[solver.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
                 need = np.cos(np.radians(settings.BEARING_TILT_DEG + ORIENT_AUDIT_TOLERANCE_DEG)) * r
@@ -1814,13 +1851,14 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(key, "P0", "m", i, dev - slip)
             if placing(c.site, i) and abs(float(loc[0, :, 0].mean())) > slip:
                 add(key + ":centred", "P0", "m", i, abs(float(loc[0, :, 0].mean())) - slip)
-        if solver.bar and any(c.prop == solver.bar for c in solver.active_grips()):
+        if solver.bar_held():
             c, ax, wdt = solver.grip_frame(b)
-            if p.grip_half_width_m is not None and abs(wdt[0] - 2 * p.grip_half_width_m) > 2 * slip:
+            palms = any(c_.prop == solver.bar for c_ in solver.active_grips())
+            if palms and p.grip_half_width_m is not None and abs(wdt[0] - 2 * p.grip_half_width_m) > 2 * slip:
                 add(f"contact:grip@prop.{solver.bar}", "P0", "m", i, abs(wdt[0] - 2 * p.grip_half_width_m) - 2 * slip)
             if solver.centred_bar and placing(f"grip@prop.{solver.bar}", i) and abs(float(c[0, 0])) > slip:
                 add(f"contact:grip@prop.{solver.bar}:centre", "P0", "m", i, abs(float(c[0, 0])) - slip)
-            for s in SIDES if "hands" not in model.props[solver.bar].data else ():
+            for s in SIDES if palms and "hands" not in model.props[solver.bar].data else ():
                 g = b.site_xmat[0, model.sites[f"grip_axis.{s}"]][[2, 5, 8]]
                 ang = np.degrees(np.arccos(min(1.0, abs(float(g @ ax[0])))))
                 if ang > th("contact", "grip_axis_angle_max_deg"):
@@ -1849,7 +1887,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev)
             if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
                 mid = 0.5 * (b.site_xpos[0, model.sites["midfoot.L"]] + b.site_xpos[0, model.sites["midfoot.R"]])
-                dev = float(np.linalg.norm((c[0] - mid)[:2]))
+                dev = float(np.linalg.norm((c[0] - mid)[:2] + np.array([0.0, solver.bar_ahead()])))
                 tol = th("balance", "bar_path_tolerance_H") * solver.H
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)
@@ -1992,7 +2030,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                     add(f"grip:type.{c.site[-1]}", "P3", "deg", i, over - ang_tol)
         if p.mirrored_arms:
             for k, nm in enumerate(names):
-                if nm.endswith(".L") and nm.startswith(ARM_MEASURES) and not (
+                if nm.endswith(".L") and nm.startswith(ARM_PREFIXES) and not (
                         p.arms_differ and nm[:-2] in grip_mod.ARM_DOFS):
                     dv = abs(joints[i, k] - float(np.degrees(q[model.qadr[nm[:-2] + ".R"]])))
                     if dv > sym_max:
@@ -2087,7 +2125,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
             poses = [compose.held_prop(model, q, name) for q in sol.frames]
             prop_poses[name] = (np.array([p for p, _ in poses]), np.array([r for _, r in poses]))
         elif cfg["kind"] == "barbell":
-            poses = [compose.bar_between_palms(model, q) for q in sol.frames]
+            poses = [compose.bar_on_body(model, q, name, problem.contacts) for q in sol.frames]
             prop_poses[name] = (np.array([p for p, _ in poses]), np.array([r for _, r in poses]))
         elif cfg["kind"] == "dumbbell":
             side = next(c.site.split(".")[1] for c in problem.contacts if c.prop == name)
@@ -2114,7 +2152,8 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
-                          grip=grip_mod.carried(problem.params))
+                          grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
+                          sumo=bar_places.sumo(problem.params))
 
 
 def _balance_of(problem: Problem):
