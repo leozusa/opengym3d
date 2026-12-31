@@ -17,23 +17,23 @@ def seg_dist(p1, q1, p2, q2) -> np.ndarray:
     tiny = 1e-12
     denom = a * e - b * b
     s = np.where(denom > tiny, np.clip((b * f - c * e) / np.where(denom > tiny, denom, 1.0), 0.0, 1.0), 0.0)
-    s = np.where(a <= tiny, 0.0, s)
+    # a point against a segment: its projection on it (the second segment a point has no slope to set s by)
+    to_p2 = np.where(a > tiny, np.clip(-c / np.where(a > tiny, a, 1.0), 0.0, 1.0), 0.0)
+    s = np.where(a <= tiny, 0.0, np.where(e <= tiny, to_p2, s))
     t = np.where(e > tiny, (b * s + f) / np.where(e > tiny, e, 1.0), 0.0)
     # clamp t and recompute s
     t_lo, t_hi = t < 0.0, t > 1.0
     t = np.clip(t, 0.0, 1.0)
-    s_lo = np.where(a > tiny, np.clip(-c / np.where(a > tiny, a, 1.0), 0.0, 1.0), 0.0)
     s_hi = np.where(a > tiny, np.clip((b - c) / np.where(a > tiny, a, 1.0), 0.0, 1.0), 0.0)
-    s = np.where(t_lo, s_lo, np.where(t_hi, s_hi, s))
+    s = np.where(t_lo, to_p2, np.where(t_hi, s_hi, s))
     c1 = p1 + d1 * s[..., None]
     c2 = p2 + d2 * t[..., None]
     return np.linalg.norm(c1 - c2, axis=-1)
 
 
 def seg_dist_any(p1, q1, p2, q2) -> np.ndarray:
-    """seg_dist, exact also when only the second segment is a point (a bar against the skull's sphere):
-    seg_dist then measures from the first segment's start. Each order gives the distance between two
-    points of the segments, so the smaller is the true one."""
+    """The smaller of seg_dist in both orders: each gives the distance between two points of the segments, so
+    the smaller is the true one also where rounding leaves them apart (nearly parallel segments)."""
     return np.minimum(seg_dist(p1, q1, p2, q2), seg_dist(p2, q2, p1, q1))
 
 
