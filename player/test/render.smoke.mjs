@@ -243,6 +243,10 @@ try {
     const colour = (seg) => { let c; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.segment === seg && o.userData.geom) c = o.material.color.getHex(); }); return c; };
     player.setFrame(30);
     const roles = { L: colour("ulna.L"), R: colour("ulna.R"), humerus: colour("humerus.L") };
+    player.setPreview({ "knee_flex.L": 80 });
+    roles.preview = colour("humerus.L") === colour("tibia.L") && colour("humerus.L") !== roles.humerus;
+    player.setPreview(null);
+    roles.back = colour("humerus.L") === roles.humerus;
     player.clear();
     return { old, first, palmZ, hook, one, threw, reset, p0, moved, p1, outlined, clean, lit, roles, left: hands().length };
   }, [mixed, scene]);
@@ -259,6 +263,7 @@ try {
   assert.deepEqual(handsSeen.reset, { L: "full", R: "full" });
   assert.notDeepEqual(handsSeen.moved, handsSeen.p0, "the hand follows a preview");
   assert.deepEqual(handsSeen.p1, handsSeen.p0);
+  assert.ok(handsSeen.roles.preview && handsSeen.roles.back, "a preview keeps its own colour over the muscles");
   assert.ok(handsSeen.outlined && handsSeen.clean, "outlined only in a preview");
   assert.equal(handsSeen.lit, 1, "a highlighted hand has one colour");
   assert.ok(handsSeen.roles.L === handsSeen.roles.humerus && handsSeen.roles.R !== handsSeen.roles.L, `the brachioradialis leads on one side and assists on the other ${JSON.stringify(handsSeen.roles)}`);
