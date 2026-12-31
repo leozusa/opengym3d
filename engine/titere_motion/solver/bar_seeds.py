@@ -1,7 +1,7 @@
 """Starting arms for a barbell the posture's own seed does not reach (run.seed, run.solve_keyposes).
 
     where the bar is             a bar borne on the front or the back of the shoulders, on the hips or in the crooks
-                                 of the elbows (model.bar_places): the arms that hold it there, or, without a
+                                 of the elbows (model.bar_places), or on the upper back sitting down: the arms that hold it there, or, without a
                                  hand on it, the arms the keypose asks for
     arms from their targets      sitting up with a bar, lying or reclined with an underhand one, with
                                  the arms behind the trunk, or with params.arm_start "targets": the arms by a
@@ -43,7 +43,7 @@ UNDER = ((0.0, 0.0, 85.0, 8.0, -110.0, 8.0, -70.0, 0.0, 0.0), (0.0, 0.0, 85.0, 6
          (0.0, 0.0, -20.0, 30.0, -20.0, 100.0, -74.0, 0.0, 0.0))
 BEHIND = ((-5.0, 0.0, -82.0, 12.0, 80.0, 6.0, 60.0, 0.0, 0.0), (-10.0, 0.0, -60.0, 22.0, 60.0, 8.0, 60.0, 0.0, 0.0))
 DRAWN_BACK = ((-15.0, 0.0, -80.0, 30.0, 60.0, 110.0, -70.0, 0.0, 0.0), (-15.0, 0.0, -65.0, 35.0, 40.0, 90.0, -70.0, 0.0, 0.0))
-PLACE_STARTS = {"front_shoulders": FRONT_RACK, "rear_shoulders": BEHIND_NECK, "hip_crease": BESIDE_HIPS}
+PLACE_STARTS = {"upper_back": BEHIND_NECK, "front_shoulders": FRONT_RACK, "rear_shoulders": BEHIND_NECK, "hip_crease": BESIDE_HIPS}
 # a backrest at least this steep (deg from the horizontal) is a seat to sit up in, not an incline to lie back on
 UPRIGHT_BACK_DEG = 60.0
 SCREEN_NFEV, FINAL_NFEV, KEPT = 14, 120, 3
@@ -54,8 +54,9 @@ def both(**dofs) -> dict:
 
 
 def place(solver):
-    """The contact that bears the bar somewhere else than on the upper back, or None."""
-    return next((c for c in solver.bearing if c.site != bar_places.UPPER_BACK), None)
+    """The contact that bears a bar whose arms are fitted here, or None: every place but the upper back of a
+    standing body, whose arms run._standing_seed fits."""
+    return next((c for c in solver.bearing if c.site != bar_places.UPPER_BACK or solver.p.posture == "seated"), None)
 
 
 def _straight(solver) -> bool:
@@ -72,7 +73,8 @@ def reseeds(solver) -> bool:
     if not in_both_hands(solver) or solver.bearing or grip.differ(solver.p.params):
         return False
     params = solver.p.params
-    if params.get("arm_start") == "targets" or bar_places.arms_behind(params):
+    if params.get("arm_start") == "targets" or bar_places.arms_behind(params) or \
+            (solver.p.bar_path or {}).get("kind") == "around_head":
         return True
     if solver.p.posture == "seated":
         back = next((c for c in solver.supports if c.site == "upper_back" and c.on != "floor"), None)
@@ -83,8 +85,8 @@ def reseeds(solver) -> bool:
 
 
 def own_start(solver) -> bool:
-    """The spec uses something of this module or of bar_body_seeds: a bar place other than the upper back, or
-    a start of its own."""
+    """The spec uses something of this module or of bar_body_seeds: a bar place its arms are fitted to, or a
+    start of its own."""
     return bool(solver.bar) and (place(solver) is not None or reseeds(solver) or bar_places.sumo(solver.p.params))
 
 

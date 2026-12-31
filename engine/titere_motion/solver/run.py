@@ -25,7 +25,7 @@ from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import bar_body_seeds, bar_seeds, equipment_seeds, geometry, mixed_grip, settings
+from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, settings
 from titere_motion.solver.problem import Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
@@ -1031,7 +1031,9 @@ def solve(problem: Problem) -> Solution:
         for other in order:
             names |= set(problem.keyposes.get(other, {}))
         measured[kp] = _measured(solver, Q[kp], sorted(names))
-    solver.vias = floor_pull_vias(solver, Q, measured)
+    solver.vias = {**floor_pull_vias(solver, Q, measured),
+                   **bar_head_path.vias(solver, Q, lambda q: _measured_rows(solver, q, sorted(set().union(*measured.values()))),
+                                        lambda kp: solver.set_active(keypose_active(problem, kp)))}
     solver.carried = equipment_seeds.carry_paths(solver, Q, lambda kp: keypose_active(problem, kp))
 
     frames, frame_targets, frame_priors = solve_frames(solver, Q, measured)
@@ -1219,6 +1221,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                 his = [t.hi for t in base if t.hi is not None]
                 lo = min(los) if len(los) == 2 else None
                 hi = max(his) if len(his) == 2 else None
+                if via is not None and bar_head_path.applies(solver):
+                    lo, hi = bar_head_path.widened(lo, hi, [mv.get(row) for mv in via[2]])
                 if lo is not None or hi is not None:
                     rows.append((row, Target(row, base[0].unit, lo=lo, hi=hi), None, True))
         if j_curve and a != bkp and a in depth and bkp in depth:

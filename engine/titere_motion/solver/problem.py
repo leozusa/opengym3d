@@ -492,6 +492,10 @@ def build(resolved, profile: str) -> Problem:
             "kind", "bottom", "top", "top_toward_feet_of_shoulder", "bottom_toward_feet_of_shoulder",
             "horizontal_exponent")]
         bp = j
+    elif isinstance(bp, dict) and bp.get("kind") == "around_head" and bar_props.held_free(contacts, props):
+        # pressed around the head: between keyposes the bar goes round it (solver.bar_head_path)
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k != "kind"]
+        bp = {"kind": "around_head"}
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None

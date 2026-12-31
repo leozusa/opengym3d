@@ -108,6 +108,13 @@ def _descriptive(v) -> bool:
     return isinstance(v, dict) and v.get("descriptive") is True
 
 
+def held_free(contacts, props: dict) -> bool:
+    """Both palms hold a straight barbell that rests on no part of the body."""
+    bar = next((n for n, cfg in props.items() if cfg["kind"] == "barbell"), None)
+    sites = [] if bar is None else bar_places.bar_sites(contacts, bar)
+    return set(PALMS) <= set(sites) and place_of(sites) is None
+
+
 def used(params: dict, contacts, props: dict) -> set:
     """Which of bar_position, elbows, stance and arm_start the solver applies (the rest are reported as not used)."""
     bar = next((n for n, cfg in props.items() if cfg["kind"] == "barbell"), None)
