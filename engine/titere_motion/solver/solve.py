@@ -276,7 +276,10 @@ class Solver:
               if ("floor" if c.on == "floor" else self.model.props[c.prop].kind) == kind]
         deep = {seg: collision_gate.contact_allowance(self.model, kind, on, seg) for seg in self.model.segments}
         if depth:
-            return {seg: d for seg, d in deep.items() if d is not None and np.isfinite(d)}
+            # a full lock places its own segment, and with it how deep it lies: a row for that depth can
+            # only steer the way there (the collision gate judges it)
+            placed = {self.model.site_segment(c.site) for c in on if c.lock == "full"}
+            return {seg: d for seg, d in deep.items() if d is not None and np.isfinite(d) and seg not in placed}
         return {seg for seg, d in deep.items() if d is not None}
 
     @property

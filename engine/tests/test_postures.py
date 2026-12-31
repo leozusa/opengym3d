@@ -639,3 +639,21 @@ def test_the_pressure_point_counts_an_outside_pull():
     up = 200.0
     expected = (weight * alone - up * at_[:2]) / (weight - up) - alone
     assert np.allclose(pulled([0.0, 0.0, up]), expected, atol=1e-6)
+
+
+def test_a_segment_its_own_flat_contact_places_has_no_depth_row_of_its_own():
+    """A full lock fixes how deep a palm's proxy sits in the pad: a row for the same depth only steered
+    the way to the pose (an incline push-up left the solution its frames could follow). The gate judges it."""
+    from titere_motion.gates.collision import contact_allowance
+    from titere_motion.solver.solve import Solver
+    p = build("example_incline_pushup")
+    s = Solver(p)
+    s.set_active([c.key for c in p.contacts])
+    allow = dict(zip([seg for _, seg in s.geoms], s.pad_allowance("bench")))
+    assert np.isinf(allow["hand.L"]) and np.isfinite(allow["ulna.L"])
+    assert contact_allowance(s.model, "bench", [_On("palm_center.L", "prop.bench.pad")], "hand.L") == 0.02
+    # a contact that pivots leaves the depth of its segment open: the row stays
+    p = build("example_rear_foot_elevated_split_squat")
+    s = Solver(p)
+    s.set_active([c.key for c in p.contacts])
+    assert np.isfinite(dict(zip([seg for _, seg in s.geoms], s.pad_allowance("box")))["toes.R"])
