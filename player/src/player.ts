@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
+import { anchorPoint, MIN_LINE_RADIUS, segmentPose } from "./lines.ts";
 import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
 import { poseFrame } from "./kinematics.ts";
-import type { Geom, SceneBundle } from "./scene.ts";
+import type { Geom, Line, SceneBundle } from "./scene.ts";
 
 export class PlayerUnavailableError extends Error {
   constructor(message: string) {
@@ -59,7 +60,7 @@ export type Player = {
   onLoad(cb: () => void): () => void;
   /** Replace the active camera (projection switch); its aspect/frustum are fitted to the canvas. */
   setCamera(c: THREE.PerspectiveCamera | THREE.OrthographicCamera): void;
-  /** Bounding box of the bundle's bodies over the whole motion, or null before load. */
+  /** Bounding box of the bundle's bodies and lines over the whole motion, or null before load. */
   bounds(): THREE.Box3 | null;
   readonly canvas: HTMLCanvasElement;
   dispose(): void;
@@ -137,6 +138,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   let bundle: SceneBundle | null = null;
   let meshes: THREE.Mesh[] = [];
   let geometries: THREE.BufferGeometry[] = [];
+  let lines: { line: Line; tube: THREE.Mesh; anchor: THREE.Mesh | null }[] = [];
   let frame = 0;
   let playing = false;
   let raf = 0;
@@ -222,6 +224,12 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         const [x, y, z] = toThreeAxes(b.frames.pos[i][k]);
         box.expandByPoint(v.set(x, y, z));
       });
+      for (const l of b.lines ?? []) {
+        for (const p of l.points[i]) {
+          const [x, y, z] = toThreeAxes(p);
+          box.expandByPoint(v.set(x, y, z));
+        }
+      }
     }
     if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, b.stature_m, 0.5));
     box.min.y = Math.min(box.min.y, 0);
@@ -233,7 +241,8 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     const box = computeBounds(b);
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(box.getSize(new THREE.Vector3()).length() * 0.5, 0.6);
-    const dist = (r / Math.sin((camera.fov * Math.PI) / 360)) * 0.9;
+    // a line may end at the very top of the box (a high pulley): leave it room
+    const dist = (r / Math.sin((camera.fov * Math.PI) / 360)) * (b.lines ? 1.15 : 0.9);
     camera.position.set(c.x + dist * 0.62, c.y + dist * 0.38, c.z + dist * 0.68);
     camera.lookAt(c);
     camera.far = dist * 6;
@@ -243,9 +252,46 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   function clearMeshes(): void {
     clearOutlines();
     for (const m of meshes) scene.remove(m);
+    for (const l of lines) {
+      scene.remove(l.tube);
+      if (l.anchor) scene.remove(l.anchor);
+    }
     for (const g of geometries) g.dispose();
     meshes = [];
     geometries = [];
+    lines = [];
+  }
+
+  function addLines(b: SceneBundle): void {
+    const add = (geo: THREE.BufferGeometry, name: string): THREE.Mesh => {
+      geometries.push(geo);
+      const mesh = new THREE.Mesh(geo, mats.line);
+      mesh.name = name;
+      mesh.castShadow = true;
+      scene.add(mesh);
+      return mesh;
+    };
+    for (const line of b.lines ?? []) {
+      const r = Math.max(line.radius, MIN_LINE_RADIUS);
+      const id = `line:${line.prop}.${line.name}`;
+      const tube = add(new THREE.CylinderGeometry(r, r, 1, 12), id);
+      // a pulley is a wheel in the sagittal plane, a fixed point a small ball; feet need no mark
+      const anchor = !anchorPoint(line, 0) ? null :
+        add(line.anchor === "pulley" ? new THREE.TorusGeometry(0.045, 0.012, 10, 32).rotateY(Math.PI / 2) :
+          new THREE.SphereGeometry(0.03, 20, 14), `${id}:anchor`);
+      lines.push({ line, tube, anchor });
+    }
+  }
+
+  function poseLines(i: number): void {
+    for (const { line, tube, anchor } of lines) {
+      const s = segmentPose(line.points[i][0], line.points[i][1]);
+      tube.position.set(...s.pos);
+      tube.quaternion.set(...s.quat);
+      tube.scale.set(1, Math.max(s.length, 1e-6), 1);
+      const at = anchor && anchorPoint(line, i);
+      if (anchor && at) anchor.position.set(...at);
+    }
   }
 
   function clearOutlines(): void {
@@ -287,6 +333,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       meshes[k].position.set(x, y, z);
       meshes[k].quaternion.set(qx, qy, qz, qw);
     }
+    poseLines(i);
   }
 
   function setFrame(i: number): void {
@@ -326,6 +373,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         scene.add(mesh);
         meshes.push(mesh);
       });
+      addLines(s);
       frame = 0;
       applyMaterials();
       resize();

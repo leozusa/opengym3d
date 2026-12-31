@@ -30,6 +30,20 @@ export type Issue = {
   segments?: string[];
   [key: string]: unknown;
 };
+/**
+ * A flexible line of a held prop (a cable, a band, a rope's strand) or the rail of a guided bar: a
+ * straight segment between two world points per frame. The second point of a line with an ``anchor``
+ * is what it is anchored to.
+ */
+export type Line = {
+  prop: string;
+  name: string;
+  kind: "cable" | "band" | "rope" | "rail";
+  radius: number;
+  points: [number[], number[]][];
+  anchor?: "pulley" | "point" | "feet";
+  tension_N?: (number | null)[];
+};
 export type MuscleGroup = { group: string; direction: string; segments: string[] };
 export type PhaseMuscles = { phase: number; groups: MuscleGroup[] };
 
@@ -67,6 +81,8 @@ export type SceneBundle = {
   n_frames: number;
   stature_m: number;
   geoms: Geom[];
+  /** Cables, bands, ropes and rails (absent when the motion has none). */
+  lines?: Line[];
   frames: {
     pos: number[][][];
     quat: number[][][];
@@ -106,12 +122,12 @@ const obj = (v: unknown, path: string): Record<string, unknown> => {
   return v as Record<string, unknown>;
 };
 
-function checkTable(table: unknown, path: string, nFrames: number, nGeoms: number, width: number): void {
+function checkTable(table: unknown, path: string, nFrames: number, nGeoms: number, width: number, what = "geom"): void {
   const rows = arr(table, path);
   if (rows.length !== nFrames) fail("n_frames", `is ${nFrames} but ${path} has ${rows.length} frames`);
   for (let i = 0; i < rows.length; i++) {
     const row = arr(rows[i], `${path}[${i}]`);
-    if (row.length !== nGeoms) fail(`${path}[${i}]`, `expected ${nGeoms} entries (one per geom), got ${row.length}`);
+    if (row.length !== nGeoms) fail(`${path}[${i}]`, `expected ${nGeoms} entries (one per ${what}), got ${row.length}`);
     for (let g = 0; g < row.length; g++) {
       const e = arr(row[g], `${path}[${i}][${g}]`);
       if (e.length !== width) fail(`${path}[${i}][${g}]`, `expected ${width} numbers, got ${e.length}`);
@@ -138,6 +154,16 @@ export function parseScene(json: unknown): SceneBundle {
     for (const k of ["kind", "role", "segment"]) str(o[k], `geoms[${i}].${k}`);
     arr(o.size, `geoms[${i}].size`).forEach((v, j) => num(v, `geoms[${i}].size[${j}]`));
   });
+
+  if (s.lines !== undefined) {
+    arr(s.lines, "lines").forEach((l, i) => {
+      const o = obj(l, `lines[${i}]`);
+      for (const k of ["prop", "name", "kind"]) str(o[k], `lines[${i}].${k}`);
+      if (num(o.radius, `lines[${i}].radius`) <= 0) fail(`lines[${i}].radius`, "must be positive");
+      if (o.anchor !== undefined) str(o.anchor, `lines[${i}].anchor`);
+      checkTable(o.points, `lines[${i}].points`, n, 2, 3, "end");
+    });
+  }
 
   const frames = obj(s.frames, "frames");
   checkTable(frames.pos, "frames.pos", n, geoms.length, 3);

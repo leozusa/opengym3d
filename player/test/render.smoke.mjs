@@ -138,6 +138,31 @@ try {
   }, scene);
   assert.ok(cleared.before > 0 && cleared.after === 0 && cleared.bounds === null, `clear() removes the meshes ${JSON.stringify(cleared)}`);
 
+  // ---- flexible lines and their anchors ----
+  const lined = structuredClone(scene);
+  const still = (a, b) => Array.from({ length: scene.n_frames }, (_, i) => [[a[0], a[1], a[2] + i * 0.001], b]);
+  lined.lines = [
+    { prop: "cable", name: "line", kind: "cable", radius: 0.003, anchor: "pulley", points: still([0, -0.4, 0.5], [0, -0.4, 2]) },
+    { prop: "band", name: "line", kind: "band", radius: 0.008, anchor: "feet", points: still([0.2, 0, 1], [0.1, 0, 0]) },
+  ];
+  const drawn = await page.evaluate(async (json) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    player.load(parseScene(json));
+    const find = () => { const out = {}; player.three.scene.traverse((o) => { if (o.name.startsWith("line:")) out[o.name] = { y: o.position.y, len: o.scale.y }; }); return out; };
+    const first = find();
+    player.setFrame(100);
+    const later = find();
+    const top = player.bounds().max.y;
+    player.clear();
+    return { first, later, top, left: Object.keys(find()).length };
+  }, lined);
+  assert.deepEqual(Object.keys(drawn.first).sort(), ["line:band.line", "line:cable.line", "line:cable.line:anchor"]);
+  assert.ok(Math.abs(drawn.first["line:cable.line"].len - 1.5) < 1e-6 && Math.abs(drawn.later["line:cable.line"].len - 1.4) < 1e-6, "the cable follows the hands");
+  assert.ok(Math.abs(drawn.later["line:cable.line:anchor"].y - 2) < 1e-6 && drawn.top >= 2, "the pulley is drawn and framed");
+  assert.equal(drawn.left, 0, "clear() removes the lines");
+  console.log("lines smoke OK");
+
   const prev = await page.evaluate(async (json) => {
     const { createPlayer, parseScene } = window.api;
     const player = createPlayer(document.getElementById("c"), { quality: "preview" });

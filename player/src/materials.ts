@@ -67,6 +67,8 @@ export function readTokens(canvas: HTMLCanvasElement, theme: "light" | "dark" = 
 export type Materials = {
   clay: THREE.MeshStandardMaterial;
   prop: THREE.MeshStandardMaterial;
+  /** Cables, bands, ropes, rails and what they are anchored to. */
+  line: THREE.MeshStandardMaterial;
   muscle: THREE.MeshStandardMaterial;
   fail: THREE.MeshStandardMaterial;
   warn: THREE.MeshStandardMaterial;
@@ -84,6 +86,7 @@ export function makeMaterials(t: Tokens): Materials {
   return {
     clay: std(t.clay),
     prop: std(t.clayDark, 0.7),
+    line: std(t.clayDark, 0.5),
     muscle: std(t.muscle, 0.6),
     fail: std(t.fail, 0.6),
     warn: std(t.warn, 0.6),
@@ -96,6 +99,7 @@ export function makeMaterials(t: Tokens): Materials {
 export function updateMaterials(m: Materials, t: Tokens): void {
   m.clay.color.set(t.clay);
   m.prop.color.set(t.clayDark);
+  m.line.color.set(t.clayDark);
   m.muscle.color.set(t.muscle);
   m.fail.color.set(t.fail);
   m.warn.color.set(t.warn);
