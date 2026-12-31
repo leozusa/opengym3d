@@ -1249,6 +1249,39 @@
         "basis": "own",
         "note": "on the pelvis proxy's anterior surface"
       },
+      "tailbone": {
+        "segment": "pelvis",
+        "sided": false,
+        "site": {
+          "from": "midh",
+          "d": [
+            0.0,
+            0.06,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "midh",
+            "d": [
+              -0.03,
+              0.06,
+              0.0
+            ]
+          },
+          {
+            "from": "midh",
+            "d": [
+              0.03,
+              0.06,
+              0.0
+            ]
+          }
+        ],
+        "description": "lower edge of the sacrum; the pelvis rolls over it between lying and sitting",
+        "basis": "own",
+        "note": "the caudal edge of the sacrum patch, alone"
+      },
       "lower_back": {
         "segment": "lumbar",
         "sided": false,
@@ -1258,7 +1291,7 @@
           "t": 0.5,
           "d": [
             0.0,
-            0.06,
+            0.061,
             0.0
           ]
         },
@@ -1269,7 +1302,7 @@
             "t": 0.5,
             "d": [
               -0.04,
-              0.06,
+              0.061,
               -0.045
             ]
           },
@@ -1279,7 +1312,7 @@
             "t": 0.5,
             "d": [
               -0.04,
-              0.06,
+              0.061,
               0.045
             ]
           },
@@ -1289,7 +1322,7 @@
             "t": 0.5,
             "d": [
               0.04,
-              0.06,
+              0.061,
               -0.045
             ]
           },
@@ -1299,7 +1332,7 @@
             "t": 0.5,
             "d": [
               0.04,
-              0.06,
+              0.061,
               0.045
             ]
           }
@@ -1307,6 +1340,35 @@
         "description": "lumbar region and lower ribs; what stays on the floor in a crunch",
         "basis": "own",
         "note": "level with the sacrum's patch, from just above the navel to the xiphoid"
+      },
+      "head_back": {
+        "segment": "head",
+        "sided": false,
+        "site": {
+          "from": "cerv",
+          "to": "vert",
+          "t": 0.62,
+          "d": [
+            0.0,
+            0.042,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "cerv",
+            "to": "vert",
+            "t": 0.62,
+            "d": [
+              0.0,
+              0.042,
+              0.0
+            ]
+          }
+        ],
+        "description": "back of the head; contact when lying on the back with the neck free to move",
+        "basis": "own",
+        "note": "one point 2 mm outside the skull proxy at the height of its centre, so the head neither sinks in while it rests nor jumps when it lifts (occiput lies lower, near the neck)"
       },
       "forehead": {
         "segment": "head",

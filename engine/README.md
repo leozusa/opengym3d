@@ -144,17 +144,38 @@ A seat is `ischia` on `prop.box.top`, a back foot raised `instep` or `forefoot` 
 | `hip_side`, `thigh_side`, `knee_side`, `foot_side`, `upper_arm` | outer side | side plank, side lying |
 | `forefoot`, `instep`, `heel_back` | ball and toes; top of the foot; back of the heel | heels raised; feet pointed; lying with straight legs |
 | `lower_back`, `thigh_back`, `calf` | back of the body | crunch, floor sitting, legs on a box |
+| `head_back` | back of the head, on the skull | lying with a neck that lifts (`occiput` lies lower and lets the skull sink in) |
+| `tailbone` | lower edge of the sacrum | the edge the pelvis rolls over between lying and sitting |
 
 Lock `full` holds a patch flat and in place (a forearm, a pelvis on the floor), `position` lets it pivot
 on its site (a knee, the edge of a foot), `none` only touches and may slide (thighs and toes of a prone
 body). On knees with the toes tucked under use `forefoot`, with the feet pointed `instep`. A palm that
 leaves the floor in the next phase keeps its wrist within the free hand's 70 deg already.
 
+**The trunk on the floor.** Under a trunk that curls, list the patches with lock `none`, each in the
+keyposes where it still lies on the floor; the pelvis carries the lock:
+
+```json
+"contacts": [
+  {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+  {"site": "sacrum", "on": "floor", "lock": "full", "phase": "all"},
+  {"site": "lower_back", "on": "floor", "lock": "none", "phase": "all"},
+  {"site": "upper_back", "on": "floor", "lock": "none", "phase": ["down"]},
+  {"site": "head_back", "on": "floor", "lock": "none", "phase": ["down"]}]
+```
+
+A sit-up peels off in steps (`example_sit_up`): shoulders, lower back, then the pelvis over `tailbone` onto
+`ischia`, with a keypose where both touch. Every step is balanced over the contacts that stay, so with free
+feet the legs (long, or a light load held in front) have to outweigh the trunk; a contact cannot pull, so
+feet held down by a strap or a partner are not modelled. Turn the trunk with `lumbar_axial_rot` and
+`thoracic_axial_rot` (positive to the left), bend it to a side with `lumbar_lat_bend`.
+
 Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
 `example_calf_raise`, `example_calf_raise_step`, `example_step_up`,
 `example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`, `example_kneeling_sit_back`,
 `example_half_kneeling_press`, `example_bird_dog`, `example_side_plank_dip`, `example_prone_back_extension`,
-`example_chest_supported_row`.
+`example_chest_supported_row`, `example_crunch`, `example_sit_up`, `example_leg_raise`, `example_dead_bug`,
+`example_seated_trunk_rotation`.
 
 ## Units
 

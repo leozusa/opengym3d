@@ -1,0 +1,321 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_sit_up",
+  "rev": 1,
+  "$comment": "Public example: a sit-up with long legs and the feet free, a light dumbbell in each hand held out in front as a counterweight. The trunk peels off the floor from the shoulders down, then the pelvis rolls over the lower edge of the sacrum onto the sitting bones.",
+  "muscles": {
+    "primary": [
+      "rectus_abdominis",
+      "iliopsoas"
+    ],
+    "secondary": [
+      "obliques"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 9.6,
+      "unit": "s"
+    },
+    "posture": "supine_free",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 2,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 2,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "heel_back.L",
+        "heel_back.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "sacrum",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down",
+        "crunch",
+        "curl"
+      ]
+    },
+    {
+      "site": "tailbone",
+      "on": "floor",
+      "lock": "position",
+      "phase": [
+        "down",
+        "crunch",
+        "curl",
+        "roll"
+      ]
+    },
+    {
+      "site": "ischia",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "roll",
+        "up"
+      ]
+    },
+    {
+      "site": "lower_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down",
+        "crunch"
+      ]
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    },
+    {
+      "site": "head_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 70,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "crunch": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "thoracic_flex": {
+          "v": 43.5,
+          "w": 0.6
+        },
+        "cervical_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 55,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "curl": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 44,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": 38,
+          "w": 0.5
+        },
+        "cervical_flex": {
+          "v": 20,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 60,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "roll": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 30,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 35,
+          "w": 0.4
+        },
+        "cervical_flex": {
+          "v": 15,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 65,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 15,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "v": 30,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": 28,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 70,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.03125
+    },
+    {
+      "to": "crunch",
+      "dur": 0.13542,
+      "ease": "smooth"
+    },
+    {
+      "to": "curl",
+      "dur": 0.13542,
+      "ease": "smooth"
+    },
+    {
+      "to": "roll",
+      "dur": 0.09896,
+      "ease": "concentric_drive"
+    },
+    {
+      "to": "up",
+      "dur": 0.05208,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.04167
+    },
+    {
+      "to": "roll",
+      "dur": 0.07292,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "to": "curl",
+      "dur": 0.14583,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "to": "crunch",
+      "dur": 0.125,
+      "ease": "smooth"
+    },
+    {
+      "to": "down",
+      "dur": 0.13021,
+      "ease": "smooth"
+    },
+    {
+      "hold": "down",
+      "dur": 0.03124
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

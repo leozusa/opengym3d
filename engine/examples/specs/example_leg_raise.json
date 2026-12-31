@@ -1,0 +1,120 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_leg_raise",
+  "rev": 1,
+  "$comment": "Public example: both straight legs raised lying on the back, hands by the hips.",
+  "muscles": {
+    "primary": [
+      "iliopsoas",
+      "rectus_abdominis"
+    ],
+    "stabilizer": [
+      "obliques",
+      "quadriceps"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_free"
+  },
+  "contacts": [
+    {
+      "site": "sacrum",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "lower_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "head_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "hip_flex": {
+          "v": 12,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "v": 5,
+          "w": 0.7
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "hip_flex": {
+          "v": 80,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "v": 5,
+          "w": 0.7
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.05
+    },
+    {
+      "to": "up",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.075
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

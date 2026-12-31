@@ -53,6 +53,11 @@ def assert_green(slug, profile):
     return res
 
 
+def turned(ctx, body):
+    """(n, 3, 3) rotation of a body on every frame."""
+    return np.stack([ctx.body_R(body, i) for i in range(ctx.motion.n)])
+
+
 def meas(ctx, name, i):
     return float(ctx.measures()[name][i])
 
@@ -363,6 +368,67 @@ def test_a_palm_about_to_lift_keeps_the_wrist_inside_the_limit_of_a_free_hand():
     s.set_active(keypose_active(p, "all_fours"), p.transition_supports("all_fours"))
     lim = {nm: hi for nm, _, hi in s.limits}
     assert lim["wrist_ext.R"] == 70 and lim["wrist_ext.L"] > 85
+
+
+# ------------------------------------------------------------------ 5. the trunk on the floor
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_crunch_lifts_the_shoulder_blades_and_leaves_the_lower_back_down(profile):
+    res = assert_green("example_crunch", profile)
+    ctx, i = at(res, "up")
+    assert ctx.site("upper_back")[i, 2] - ctx.site("upper_back")[0, 2] > 0.05
+    assert np.ptp(ctx.site("lower_back")[:, 2]) < 0.012 and np.ptp(ctx.body_pos("pelvis")[:, 2]) < 0.003
+    # nothing jumps when the head and the shoulders leave the floor
+    for name in ("lumbar_flex", "thoracic_flex", "cervical_flex"):
+        assert np.abs(np.diff(ctx.measures()[name], 2)).max() < 0.8, name
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_sit_up_rolls_from_the_back_onto_the_sitting_bones(profile):
+    res = assert_green("example_sit_up", profile)
+    ctx, up = at(res, "up")
+    pelvis, thorax = turned(ctx, "pelvis"), turned(ctx, "thorax")
+    assert abs(pelvis[0, 2, 2]) < 0.1 and thorax[0, 2, 2] < 0.15       # lying
+    assert pelvis[up, 2, 2] > 0.6 and thorax[up, 2, 2] > 0.9           # sitting up
+    heel = ctx.site("heel_back.L")
+    assert np.ptp(heel, axis=0).max() < 0.01
+    # the thorax is well off the floor before the pelvis turns
+    k = res.motion.keypose_frames()["crunch"][0]
+    assert thorax[k, 2, 2] > 0.4 and abs(pelvis[k, 2, 2]) < 0.1
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_leg_raise_moves_the_legs_alone(profile):
+    res = assert_green("example_leg_raise", profile)
+    ctx, i = at(res, "up")
+    assert meas(ctx, "hip_flex.L", i) > 75 and meas(ctx, "hip_flex.L", 0) < 15
+    assert ctx.measures()["knee_flex.L"].max() < 12
+    assert np.ptp(ctx.measures()["lumbar_flex"]) < 2
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_dead_bug_alternates_opposite_limbs_in_one_rep(profile):
+    res = assert_green("example_dead_bug", profile)
+    ctx, i = at(res, "left_leg")
+    j = res.motion.keypose_frames()["right_leg"][0]
+    for a, k in (("L", i), ("R", j)):
+        b = "R" if a == "L" else "L"
+        assert meas(ctx, f"hip_flex.{a}", k) < 20 and meas(ctx, f"hip_flex.{b}", k) > 85
+        assert meas(ctx, f"shoulder_flex.{b}", k) > 150 and meas(ctx, f"shoulder_flex.{a}", k) < 95
+        # the lowered limbs stay off the floor
+        assert ctx.site(f"heel_back.{a}")[k, 2] > 0.02 and ctx.site(f"palm_center.{b}")[k, 2] > 0.02
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_seated_rotation_turns_the_trunk_over_a_still_pelvis(profile):
+    res = assert_green("example_seated_trunk_rotation", profile)
+    ctx, left = at(res, "left")
+    right = res.motion.keypose_frames()["right"][0]
+    turn, pelvis = (np.degrees(np.arctan2(R[:, 1, 0], R[:, 0, 0]))
+                    for R in (turned(ctx, "thorax"), turned(ctx, "pelvis")))
+    assert turn[left] > 25 and turn[right] < -25
+    assert np.abs(pelvis).max() < 6
 
 
 # ------------------------------------------------------------------ tables and vocabulary

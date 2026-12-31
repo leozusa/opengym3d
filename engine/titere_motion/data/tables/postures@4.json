@@ -530,7 +530,7 @@
       },
       "bands": {
         "cervical_flex": {
-          "min": -15.0,
+          "min": -20.0,
           "max": 40.0,
           "basis": "own",
           "note": "the head follows the trunk; the chin is not pulled to the chest"
