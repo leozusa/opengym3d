@@ -51,7 +51,7 @@ def surface_under(static_pads, point) -> tuple:
 
 def _pads(ctx, i: int) -> list:
     return [(pad, *pads.frame(pad, ctx.xpos[i, p.body], ctx.xmat[i, p.body]))
-            for p in ctx.model.props.values() if not p.movable for pad in p.data["pads"].values()]
+            for p in ctx.model.props.values() if not p.movable for pad in p.data.get("pads", {}).values()]
 
 
 def checks(ctx) -> dict:
