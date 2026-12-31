@@ -65,7 +65,8 @@ def test_fixed_bar_example_compiles_qa_green_with_the_feet_free(slug, profile):
     assert res.exit_code == 0 and res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
     assert not [c for c in res.motion.contacts if c.on == "floor"]
     checks = res.qa["gates"]["contact"]["checks"]
-    assert set(k.split(".")[0] for k in checks) == {"static_grip"}
+    assert set(k.split(".")[0] for k in checks) == {"static_grip", "hang_clearance"}
+    assert checks["hang_clearance"]["status"] == "PASS"
     ctx = Context(res.motion)
     r = dynamics_gate.inverse(ctx)
     # the hands carry the whole weight, and the held frames need no residual
