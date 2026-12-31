@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from titere_motion import skeleton, tables
+from titere_motion import grip, skeleton, tables
 from titere_motion.model import equipment
 from titere_motion.motion import compose
 from titere_motion.solver import geometry, settings
@@ -184,9 +184,7 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
     windows = [(k, w["min"], w["max"]) for k, w in ((m, cpl["neutral_wrist_under_load"][m])
                                                      for m in ("wrist_flex", "wrist_ulnar_dev"))]
     by_grip = equipment.table()["fixed_bar"]["forearm_pro_by_grip"] if solver.holds else cpl["pronation_by_grip"]["grips"]
-    g_win = by_grip.get((solver.p.params.get("grip") or {}).get("type"))
-    if g_win is not None and "min" not in g_win:
-        g_win = by_grip[g_win[side]]
+    g_win = by_grip.get(grip.types(solver.p.params)[side])
     facing = solver.holds and solver.palm_facing(solver.kin.batch(solver.model.rest_qpos(), perturb=False),
                                                  solver.holds[0]) is not None
     if g_win is not None:

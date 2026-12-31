@@ -301,6 +301,11 @@ def _check_params(doc, rep):
                 _check_quantity(p, value, in_props=(where == "props"), rep=rep)
 
 
+def _check_grip(doc, rep):
+    from titere_motion import grip
+    rep.errors += grip.problems(doc.get("params"))
+
+
 def _check_quantity(path, q, in_props, rep):
     """Sign and unit of a quantity: gravity and geometry are only as right as these."""
     parts = path.split(".by_profile.")[0].split(".")
@@ -397,6 +402,7 @@ def check(doc: dict, family=None) -> Report:
     _check_phases(doc, rep)
     _check_keyposes(doc, families, rep)
     _check_params(doc, rep)
+    _check_grip(doc, rep)
     _check_review(doc, rep)
     _check_residuals(doc, rep)
     if not rep.errors:

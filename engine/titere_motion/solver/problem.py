@@ -58,6 +58,7 @@ import dataclasses
 
 import numpy as np
 
+from titere_motion import grip as grip_mod
 from titere_motion import skeleton
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
@@ -167,6 +168,11 @@ class Problem:
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
+
+    @property
+    def arms_differ(self) -> bool:
+        """The hands hold with a different grip type each (a mixed grip): the arms are not mirror images."""
+        return grip_mod.differ(self.params)
 
     def contact_active(self, c: ContactSpec, i: int) -> bool:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
@@ -337,8 +343,9 @@ def build(resolved, profile: str) -> Problem:
             if not c.site.startswith("palm_center.") or c.lock == "none":
                 raise ProblemError(f"contact {c.site} on {c.on}: a fixed bar is gripped by the palms, locked 'full' or "
                                    "'position' (free to roll in the hand)")
-            if (params.get("grip") or {}).get("type") == "mixed":
-                raise ProblemError("params.grip.type: a mixed grip on a fixed bar is not supported by the solver yet")
+            if grip_mod.differ(params):
+                raise ProblemError("params.grip.type: a mixed grip on a fixed bar is not supported by the solver yet: the path "
+                                   "of a body carried by its hands (equipment_seeds.CarryPath) is fitted for two mirrored arms")
         elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
             pads = model.props[prop].data.get("pads") or {}
@@ -394,6 +401,9 @@ def build(resolved, profile: str) -> Problem:
     grip_hw = None
     extra = []
     grip = params.get("grip")
+    wrong = grip_mod.problems(params)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
     if isinstance(grip, dict):
         # half_width places the hands on a bar; type shapes the forearm of every palm on a held prop
         # (the pronation-by-grip coupling, P4); any other field is reported on its own
@@ -406,6 +416,8 @@ def build(resolved, profile: str) -> Problem:
             fields.add("half_width")
         if "type" in grip and held:
             fields.add("type")
+        if "style" in grip and any(c.site.startswith("palm_center.") for c in contacts):
+            fields.add("style")                      # drawn, not solved (titere_motion.grip)
         if fields:
             used.add("grip")
             extra += [f"grip.{k}" for k in sorted(grip) if k not in fields]

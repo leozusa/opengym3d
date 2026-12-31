@@ -199,6 +199,7 @@ git submodule update --init --checkout engine/private
   `example_dumbbell_curl` (standing dumbbells, hanging),
   `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
   `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
+  `example_mixed_grip_deadlift` (the deadlift with one palm each way, section Grip),
   `example_bent_over_row` (barbell held from straight arms in a hinged posture),
   `example_seated_dumbbell_press` (seated on an adjustable bench with the backrest at 85 deg: sitting
   bones on the seat, upper back on the backrest, feet on the floor; dumbbells from beside the head over
@@ -329,9 +330,25 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 * **Lines.** `line.<prop>` (collision gate) keeps cables, bands and strands off the body, 1 cm at most, the
   hands that hold them and the feet that stand on a band aside, and out of the groin, where the proxies leave a
   gap between the thighs (a pulley inside the body cannot pass). They are straight: they do not wrap around it.
-* **Not covered.** A mixed grip on a fixed bar and a band stretched between the two hands without an anchor
+* **Not covered.** A mixed grip on a fixed bar (the path of a body carried by its hands is fitted for two
+  mirrored arms) and a band stretched between the two hands without an anchor
   are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
   modelled.
+
+## Grip
+
+`params.grip` says how each hand holds a bar, in two independent parts (`titere_motion/grip.py`):
+
+* `type`, the way the palm faces, is motion: `pronated`, `supinated`, `neutral`, `mixed` (left pronated, right
+  supinated) or one per hand, `{"L": "supinated", "R": "pronated"}`. With a different type in each hand of a barbell
+  the lift is solved as with an ordinary grip and then one arm is turned (`solver/mixed_grip.py`): from the shoulder
+  joint to the wrist its joints are fitted so that its palm stays on the bar and faces the other way. The legs, the
+  pelvis, the spine and the shoulder blades stay mirror images, which the symmetry gate keeps checking; it does not
+  compare the arms. `example_mixed_grip_deadlift` shows it.
+* `style`, how the hand closes, is only drawn: `full` (default), `hook`, `thumbless` or `straps`, or `open` or
+  `relaxed` for the whole rep; one for both hands or `{"L": ..., "R": ...}`. It reaches the scene bundle through the
+  compiled motion's optional `grip` and changes no joint, contact, mass or gate. It is part of the spec, so it is
+  part of the motion key.
 
 ## Calibration against MPFB2 (F2, opt-in)
 

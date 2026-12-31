@@ -84,6 +84,7 @@ import numpy as np
 
 from mujoco import mju_quat2Mat as mujoco_quat2mat
 
+from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.model import equipment
@@ -209,7 +210,8 @@ class Solver(EquipmentRows):
         self.loop_q = np.array([self.model.qadr[n] for n in sorted(loop, key=lambda n: self.model.dadr[n])], int)
         self.contact_shaped = {k for k, n in enumerate(self.model.dof_names) if n in shaped}
         self.pairs_lr = [(self.model.dadr[n], self.model.dadr[n[:-2] + ".R"], self.model.qadr[n],
-                          self.model.qadr[n[:-2] + ".R"]) for n in self.model.dof_names if n.endswith(".L")]
+                          self.model.qadr[n[:-2] + ".R"]) for n in self.model.dof_names if n.endswith(".L")
+                         and not (problem.arms_differ and n[:-2] in grip.ARM_DOFS)]
         self.torque = QuasiStatic(self)
         self.damping_weights = np.ones(self.nv)
         for n in self.model.dof_names:
@@ -1141,7 +1143,7 @@ class Solver(EquipmentRows):
                 for m in ("wrist_flex", "wrist_ulnar_dev"):
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]
-                gt = ((self.p.params.get("grip") or {}).get("type"))
+                gt = grip.types(self.p.params)[s]
                 grips = cpl["pronation_by_grip"]["grips"]
                 # the grip type's pronation window describes a bar held in front of the body; a
                 # bar resting on the upper back puts the shoulders in external rotation, where the
@@ -1152,8 +1154,6 @@ class Solver(EquipmentRows):
                     grips = equipment.table()["fixed_bar"]["forearm_pro_by_grip"]
                 if gt in grips and not self.active_bearing():
                     g = grips[gt]
-                    if "min" not in g:
-                        g = grips[g[s]]
                     v = meas[f"forearm_pro.{s}"]
                     rows += [v - g["max"], g["min"] - v]
             sh = cpl["scapulohumeral_rhythm"]

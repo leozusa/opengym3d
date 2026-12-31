@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion import grip
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
 from titere_motion.model import equipment
@@ -277,7 +278,7 @@ class EquipmentRows:
     def palm_facing(self, b, c):
         """(B,) how far the palm of a body hanging from one bar faces the way its grip type says: forward for
         a pronated grip, back for a supinated one (the cosine; None when the grip type does not say)."""
-        way = {"pronated": -1.0, "supinated": 1.0}.get((self.p.params.get("grip") or {}).get("type"))
+        way = {"pronated": -1.0, "supinated": 1.0}.get(grip.types(self.p.params)[c.site.split(".")[1]])
         if way is None or self.p.posture != "hanging" or self.model.props[c.prop].data["layout"] != "single":
             return None
         s = c.site.split(".")[1]

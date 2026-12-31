@@ -63,6 +63,13 @@
         {"type": "boolean"},
         {"$ref": "#/$defs/param_quantity"},
         {
+          "description": "one name per hand (params.grip.type and params.grip.style, titere_motion.grip)",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {"L": {"type": "string"}, "R": {"type": "string"}}
+        },
+        {
           "type": "object",
           "minProperties": 1,
           "not": {"anyOf": [{"required": ["v"]}, {"required": ["unit"]}]},
