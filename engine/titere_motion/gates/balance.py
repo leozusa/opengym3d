@@ -6,6 +6,14 @@ com_support    the centre of mass of the body and the props it holds, projected 
                the contact height band of their surface and over the pad) by at least the
                margin (2 cm). Design section 7 lists the margin among the hard gates: inside
                by less, or outside, is FAIL
+               A cable, a band anchored to the ground or a machine, or a guided bar's rail also
+               pushes the body: then the point judged is the static centre of pressure, where the
+               floor's resultant acts with nothing moving (balance_point: the centre of mass
+               shifted by the moment of those forces; exactly the centre of mass without them). A
+               rail counts for at most guide_reaction_max_fraction of the weight on the feet
+com_hang       a body hanging from one static bar, its hands the only support, has no polygon:
+               that point stays within hang_tolerance_H x stature of the bar between the hands,
+               horizontally (P2); com_support does not judge those frames
 com_midfoot    when the motion carries the spec's balance {com_over: midfoot, tol_H} and both
                soles are on the floor: the horizontal distance of that centre of mass from
                the midpoint of the two midfoot sites stays within tol_H x stature on every
@@ -27,6 +35,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
+from titere_motion.model import equipment
 
 
 def hull(points: np.ndarray) -> np.ndarray:
@@ -83,8 +92,35 @@ def system_com(ctx, i: int) -> np.ndarray:
     for name in held_props(ctx, i):
         p = ctx.model.props[name]
         tot += p.mass_kg
-        c = c + p.mass_kg * ctx.xpos[i, p.body]
+        c = c + p.mass_kg * (ctx.xpos[i, p.body] if "com" not in p.data else ctx.prop_com(name)[i])
     return c / tot
+
+
+def balance_point(ctx, i: int, reach=None) -> np.ndarray:
+    """(x, y) of the static centre of pressure: the centre of mass of the body and its held props,
+    moved by the pull of every cable or band anchored off the body. With a guided bar the rail holds
+    the body fore and aft with whatever horizontal force it needs, up to guide_reaction_max_fraction
+    of the weight on the feet: the point nearest to ``reach`` (x, y) such a force allows."""
+    com = system_com(ctx, i)
+    held = [ctx.model.props[name] for name in held_props(ctx, i)]
+    mass = ctx.model.body_mass + sum(p.mass_kg for p in held)
+    forces = []
+    for p in held:
+        if "pull" in p.data and not equipment.reactions(p.data):
+            s = ctx.held_pull(p.name, i)
+            forces.append((s["attach"], s["force"]))
+    point = equipment.balance_point(com, mass, forces) if forces else com[:2].copy()
+    guided = next((p for p in held if "guide" in p.data), None)
+    if guided is not None and reach is not None:
+        most = equipment.threshold("guide_reaction_max_fraction") * float(ctx.xpos[i, guided.body][2])
+        point[1] += float(np.clip(reach[1] - point[1], -most, most))
+    return point
+
+
+def hangs(ctx, i: int) -> bool:
+    """The hands on one static bar are the only support: the support points lie on a line."""
+    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    return bool(act) and all(ctx.is_static_grip(c) and ctx.model.props[c.prop].data["layout"] == "single" for c in act)
 
 
 def support_points(ctx, i: int) -> np.ndarray:
@@ -102,18 +138,35 @@ def run(ctx) -> dict:
     margin = th("balance", "com_margin_m")
     dist = np.zeros(n)
     n_pts = []
+    hang = np.full(n, np.nan)
     for i in range(n):
         sp = support_points(ctx, i)
         n_pts.append(len(sp))
-        dist[i] = signed_distance(system_com(ctx, i)[:2], hull(sp[:, :2]) if len(sp) else np.zeros((0, 2)))
+        if hangs(ctx, i):
+            dist[i] = np.nan
+            hang[i] = -signed_distance(balance_point(ctx, i), hull(sp[:, :2])) if len(sp) else np.inf
+            continue
+        mid = sp[:, :2].mean(axis=0) if len(sp) else None
+        dist[i] = signed_distance(balance_point(ctx, i, mid), hull(sp[:, :2]) if len(sp) else np.zeros((0, 2)))
+    if (~np.isnan(hang)).any():
+        lim = equipment.threshold("hang_tolerance_H") * ctx.H
+        bad = ~np.isnan(hang) & (hang > lim)
+        w, wi = argworst(np.where(np.isnan(hang), -np.inf, hang))
+        checks["com_hang"] = check(FAIL if bad.any() else PASS, threshold={"tolerance_m": lim},
+                                   values=np.where(np.isfinite(hang), hang, np.nan), worst_value=w if np.isfinite(w) else None,
+                                   worst_frame=wi, fail_mask=bad, unit="m", target="balance:com_under_bar", priority="P2",
+                                   residual=w - lim if np.isfinite(w) else None)
     fail = dist < margin
-    w, wi = argworst(dist, larger_is_worse=False)
-    checks["com_support"] = check(FAIL if fail.any() else PASS,
-                                  threshold={"margin_m": margin}, values=np.where(np.isfinite(dist), dist, np.nan),
-                                  worst_value=w if w is None or np.isfinite(w) else None, worst_frame=wi,
-                                  fail_mask=fail, unit="m", target="balance:com_over_support",
-                                  priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
-                                  detail={"support_points_min": int(min(n_pts)) if n else 0})
+    w, wi = argworst(np.where(np.isnan(dist), np.inf, dist), larger_is_worse=False)
+    if np.isnan(dist).all():
+        na.append("com_support: the body hangs from one bar on every frame (com_hang)")
+    else:
+        checks["com_support"] = check(FAIL if fail.any() else PASS,
+                                      threshold={"margin_m": margin}, values=np.where(np.isfinite(dist), dist, np.nan),
+                                      worst_value=w if w is None or np.isfinite(w) else None, worst_frame=wi,
+                                      fail_mask=fail, unit="m", target="balance:com_over_support",
+                                      priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
+                                      detail={"support_points_min": int(min(n_pts)) if n else 0})
 
     bal = mo.balance or {}
     if bal.get("com_over") == "midfoot":
@@ -124,7 +177,7 @@ def run(ctx) -> dict:
             if not {"sole.L", "sole.R"} <= soles:
                 continue
             mid = 0.5 * (ctx.site_xpos[i, ctx.model.sites["midfoot.L"]] + ctx.site_xpos[i, ctx.model.sites["midfoot.R"]])
-            dev[i] = float(np.linalg.norm((system_com(ctx, i) - mid)[:2]))
+            dev[i] = float(np.linalg.norm(balance_point(ctx, i, mid[:2]) - mid[:2]))
         bad = ~np.isnan(dev) & (dev > tol)
         w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
         checks["com_midfoot"] = check(FAIL if bad.any() else PASS, threshold={"tolerance_m": tol, "tol_H": bal["tol_H"]},

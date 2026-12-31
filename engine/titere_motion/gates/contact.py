@@ -7,7 +7,14 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
                         'full', the grip slips <= 5 mm from where the contact started: the
                         palm centre's coordinate along the prop axis, and the hand's roll
                         about it as an arc on the grip part's surface (radius x angle; the
-                        palm centre sits on the axis, so its own roll would not show it)
+                        palm centre sits on the axis, so its own roll would not show it).
+                        On an angled bar, a goblet hold or two hands on one handle each hand has
+                        its own grip line. A rope or a band held in the hand bends over it: only
+                        its distance and place are judged. An attachment on its swivel, or a load
+                        swinging free under the hand, turns about its grip: only its slip along it
+static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
+                        place on the bar, angle and slip (along the bar, and the hand's roll about it as
+                        an arc on the bar's surface)
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
@@ -31,6 +38,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
+from titere_motion.model import equipment
 
 
 def _grip(ctx, c) -> dict:
@@ -46,7 +54,12 @@ def _grip(ctx, c) -> dict:
     angle = np.full(n, np.nan)
     slip = np.full(n, np.nan)
     slip_max = th("contact", "slip_max_m")
-    radius = next(size for part, _, _, size in prop.data["geoms"] if part == prop.data["grip_part"])
+    radius = prop.data.get("grip_radius_m") or \
+        next(size for part, _, _, size in prop.data["geoms"] if part == prop.data["grip_part"])
+    flexible = bool(prop.data.get("flexible"))
+    turns = prop.data.get("roll") in ("pull", "plumb")        # free to turn about its grip
+    own_line = "hands" in prop.data
+    p_loc, a_loc = equipment.grip_line(prop.data, side)
     anchor = None
     for i in range(n):
         if not c.active(i):
@@ -55,14 +68,28 @@ def _grip(ctx, c) -> dict:
         pc = ctx.site_xpos[i, model.sites[c.site]]
         o = ctx.xpos[i, prop.body]
         ax = ctx.xmat[i, prop.body].reshape(3, 3)[:, 0]
+        if own_line:
+            Rp = ctx.xmat[i, prop.body].reshape(3, 3)
+            ax = Rp @ a_loc
+            o = o if flexible else o + Rp @ p_loc
         rel = pc - o
         t = rel @ ax
         dist[i] = np.linalg.norm(rel - t * ax)
         along[i] = abs(t)
         G = ctx.site_xmat[i, model.sites[f"grip_axis.{side}"]].reshape(3, 3)
         g = G[:, 2]
-        angle[i] = np.degrees(np.arccos(min(1.0, abs(float(g @ ax)))))
-        if c.lock == "full":
+        if not flexible:
+            angle[i] = np.degrees(np.arccos(min(1.0, abs(float(g @ ax)))))
+        if c.lock == "full" and own_line:
+            loc = ctx.xmat[i, prop.body].reshape(3, 3).T @ G[:, 0]
+            e1 = np.cross(a_loc, [0.0, 0.0, 1.0]) if abs(a_loc[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+            e2 = np.cross(a_loc, e1)
+            roll = 0.0 if flexible or turns else float(np.arctan2(loc @ e2, loc @ e1))
+            if anchor is None:
+                anchor = (0.0 if flexible else t, roll)
+            droll = (roll - anchor[1] + np.pi) % (2 * np.pi) - np.pi
+            slip[i] = 0.0 if flexible else float(np.hypot(t - anchor[0], radius * droll))
+        elif c.lock == "full":
             # the hand's direction normal to its grip axis, in the prop frame about the prop axis
             loc = ctx.xmat[i, prop.body].reshape(3, 3).T @ G[:, 0]
             roll = float(np.arctan2(loc[2], loc[1]))
@@ -95,6 +122,49 @@ def _grip(ctx, c) -> dict:
                          "axis_distance_frames": int(bad_d.sum()), "axis_angle_frames": int(bad_a.sum()),
                          "grip_radius_m": radius, "slip_max_m": _nmax(slip), "slip_frames": int(bad_s.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
+
+
+def _static_grip(ctx, c) -> dict:
+    """A palm gripping a static bar: on its axis, on the bar, the bar across the palm, without slip."""
+    model, mo = ctx.model, ctx.motion
+    side = c.site.split(".")[1]
+    dmax, amax = th("contact", "grip_axis_distance_max_m"), th("contact", "grip_axis_angle_max_deg")
+    slip_max, radius = th("contact", "slip_max_m"), model.props[c.prop].data["radius_m"]
+    n = mo.n
+    dist, along, angle, slip = (np.full(n, np.nan) for _ in range(4))
+    anchor = None
+    half = 0.0
+    for i in range(n):
+        if not c.active(i):
+            anchor = None
+            continue
+        pc = ctx.site_xpos[i, model.sites[c.site]]
+        o, ax, half = ctx.hold_line(c, i)
+        t = float((pc - o) @ ax)
+        dist[i], along[i] = float(np.linalg.norm(pc - o - t * ax)), abs(t)
+        G = ctx.site_xmat[i, model.sites[f"grip_axis.{side}"]].reshape(3, 3)
+        angle[i] = float(np.degrees(np.arccos(min(1.0, abs(float(G[:, 2] @ ax))))))
+        e1 = np.cross(ax, [0.0, 0.0, 1.0])
+        roll = float(np.arctan2(G[:, 0] @ np.cross(ax, e1), G[:, 0] @ e1)) if c.lock == "full" else 0.0
+        if c.lock != "none":
+            if anchor is None:
+                anchor = (t, roll)
+            droll = (roll - anchor[1] + np.pi) % (2 * np.pi) - np.pi
+            slip[i] = float(np.hypot(t - anchor[0], radius * droll))
+    act = ~np.isnan(dist)
+    bad = {"axis_distance": act & (dist > dmax), "off_bar": act & (along > half), "axis_angle": act & (angle > amax),
+           "slip": ~np.isnan(slip) & (slip > slip_max)}
+    fail = np.any(list(bad.values()), axis=0)
+    over = {"axis_distance": dist - dmax, "off_bar": along - half, "axis_angle": angle - amax, "slip": slip - slip_max}
+    resid = next((float(np.nanmax(over[k][m])) for k, m in bad.items() if m.any()), None)
+    w, wi = argworst(np.where(act, dist, -np.inf))
+    return check(FAIL if fail.any() else PASS,
+                 threshold={"axis_distance_max_m": dmax, "bar_half_length_m": half, "axis_angle_max_deg": amax,
+                            "slip_max_m": slip_max, "lock": c.lock},
+                 values=dist, worst_value=w, worst_frame=wi, fail_mask=fail, unit="m",
+                 target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
+                 detail={"axis_angle_max_deg": _nmax(angle), "slip_max_m": _nmax(slip), "grip_radius_m": radius,
+                         **{f"{k}_frames": int(m.sum()) for k, m in bad.items()}})
 
 
 def _support(ctx, c) -> dict:
@@ -226,7 +296,9 @@ def run(ctx) -> dict:
     checks = {}
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
-        if ctx.is_support(c):
+        if ctx.is_static_grip(c):
+            checks[f"static_grip.{key}"] = _static_grip(ctx, c)
+        elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
         elif ctx.is_grip(c):
             checks[f"grip.{key}"] = _grip(ctx, c)

@@ -19,7 +19,7 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[1-9][0-9]*$"
     },
-    "unit": {"enum": ["deg", "H", "hip_width", "shoulder_half", "s", "m", "kg", "ratio"]},
+    "unit": {"enum": ["deg", "H", "hip_width", "shoulder_half", "s", "m", "kg", "ratio", "N/m"]},
     "quantity": {
       "type": "object",
       "required": ["v", "unit"],

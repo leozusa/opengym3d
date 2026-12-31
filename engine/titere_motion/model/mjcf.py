@@ -18,6 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.model import equipment
 from titere_motion.model.anthropometry import Anthropometry, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -144,8 +145,10 @@ def prop_geometry(name: str, cfg: dict) -> dict:
     """Geoms (local frame) and physical data of a prop from its config."""
     kind = cfg["kind"]
     g = tables.load("model_geometry")["props"]
+    if kind in equipment.KINDS:
+        return equipment.geometry(name, cfg)
     if kind == "barbell":
-        p = g["barbell"]
+        p = equipment.barbell_params(name, cfg, g["barbell"])
         total = float(cfg.get("mass_kg", p["bar_mass_kg"]))
         if total < p["bar_mass_kg"]:
             raise ValueError(f"prop {name}: a barbell weighs at least {p['bar_mass_kg']} kg, got {total}")
@@ -166,9 +169,17 @@ def prop_geometry(name: str, cfg: dict) -> dict:
             for sgn, tag in ((1, "L"), (-1, "R")):
                 geoms.append((f"plate.{tag}", "cylinder", ((sgn * x0, 0, 0), (sgn * (x0 + t), 0, 0)),
                               p["plate_radius_m"]))
-        return {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
-                "grip_half_length_m": inner, "movable": True, "grip_part": "shaft",
-                "plate_radius_m": p["plate_radius_m"] if side_plates > 0 else None}
+        out = {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
+               "grip_half_length_m": inner, "movable": True, "grip_part": "shaft",
+               "plate_radius_m": p["plate_radius_m"] if side_plates > 0 else None}
+        if cfg.get("grip_angle_deg"):
+            # an EZ bar: the hands' sections of the shaft turned toward a neutral grip
+            out.update(hands="LR", roll="hand", grips=equipment.angled_grips(name, cfg, inner))
+            out["geoms"] = equipment.angled_shaft(out["grips"], half, p["shaft_radius_m"], "shaft") + geoms[1:]
+        if "guide_y_m" in cfg:
+            t = math.radians(float(cfg.get("guide_tilt_deg", 0.0)))
+            out["guide"] = (np.array([0.0, float(cfg["guide_y_m"]), 0.0]), np.array([0.0, math.cos(t), math.sin(t)]))
+        return out
     if kind == "dumbbell":
         p = g["dumbbell"]
         total = float(cfg["mass_kg"])
@@ -340,6 +351,9 @@ def build_xml(a: Anthropometry, props: dict) -> str:
             if gtype in ("capsule", "cylinder"):
                 lines.append(f'      <geom name="{gname}" type="{gtype}" fromto="{vec(where[0])} {vec(where[1])}" '
                              f'size="{fmt(size)}" contype="0" conaffinity="0" group="2"/>')
+            elif gtype == "sphere":
+                lines.append(f'      <geom name="{gname}" type="sphere" pos="{vec(where)}" size="{fmt(size)}" '
+                             f'contype="0" conaffinity="0" group="2"/>')
             else:
                 quat = pg.get("geom_quat", {}).get(part)
                 rot = f' quat="{vec(quat)}"' if quat is not None and tuple(quat) != (1.0, 0.0, 0.0, 0.0) else ""

@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import mjcf
+from titere_motion.model import equipment, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
@@ -190,6 +190,15 @@ class Model:
             sid = self.sites[site]
             return [(int(self.mj.site_bodyid[sid]), self.mj.site_pos[sid].copy())]
         return self._patches[site]
+
+    def grip_patch(self, site: str) -> list:
+        """[(body id, local point)] where a palm closed on a static bar bears on it: the palm centre a
+        hand's half width either side along the hand's grip axis (equipment.fixed_bar.grip_half_m)."""
+        sid, gid = self.sites[site], self.sites[site.replace("palm_center", "grip_axis")]
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, self.mj.site_quat[gid])
+        ax, h = R.reshape(3, 3)[:, 2], equipment.table()["fixed_bar"]["grip_half_m"]
+        return [(int(self.mj.site_bodyid[sid]), self.mj.site_pos[sid] + sg * h * ax) for sg in (-1.0, 1.0)]
 
     @staticmethod
     def world(d: mujoco.MjData, body: int, local) -> np.ndarray:

@@ -61,8 +61,10 @@ import numpy as np
 from titere_motion import skeleton
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import build_model
+from titere_motion.model import build_model, equipment
+from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.quantities import for_profile
+from titere_motion.solver import equipment_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -90,6 +92,10 @@ ORIENT_SUPPORTED = {
     "support_sole": {"toes": {"forward"}},
     "barbell_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
     "dumbbell_grip": {"palm": {"forward", "down"}},
+    "kettlebell_grip": {"palm": {"forward", "down"}},
+    "cable_grip": {"palm": {"forward", "down"}},
+    "band_grip": {"palm": {"forward", "down"}},
+    "fixed_bar_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
 }
 
 
@@ -200,9 +206,11 @@ def _q(x, unit_scale: dict, what: str) -> float:
     return float(x["v"]) * unit_scale[x["unit"]]
 
 
-def model_props(doc: dict) -> dict:
-    """Model prop configs from the spec's props."""
+def model_props(doc: dict, scale: dict | None = None) -> dict:
+    """Model prop configs from the spec's props. ``scale``: metres per unit of the profile (H,
+    shoulder_half, ...), for the equipment placed by the body's size (equipment_props)."""
     out = {}
+    scale = scale or {"m": 1.0}
     for name, p in sorted((doc.get("props") or {}).items()):
         kind = p["kind"]
         if kind in ("barbell", "dumbbell"):
@@ -212,11 +220,14 @@ def model_props(doc: dict) -> dict:
             for k in MOVABLE_PROP_FIELDS[kind]:
                 if k in p:
                     cfg[f"{k}_m"] = _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
-            extra = sorted(k for k in p if k not in ("kind", "mass") + MOVABLE_PROP_FIELDS[kind])
+            own = equipment_props.BAR_FIELDS if kind == "barbell" else ()
+            if own:
+                cfg.update(equipment_props.bar_config(doc, name, p, _q, scale, ProblemError))
+            extra = sorted(k for k in p if k not in ("kind", "mass") + MOVABLE_PROP_FIELDS[kind] + own)
             if extra:
                 # a prop field the model does not build would be dropped silently: refused
                 raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of a {kind} are not applied by the "
-                                   f"model (it takes mass{''.join(', ' + k for k in MOVABLE_PROP_FIELDS[kind])})")
+                                   f"model (it takes mass{''.join(', ' + k for k in MOVABLE_PROP_FIELDS[kind] + own)})")
             out[name] = cfg
         elif kind == "mat":
             out[name] = {"kind": "mat", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
@@ -234,6 +245,8 @@ def model_props(doc: dict) -> dict:
                 raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of an adjustable bench are not "
                                    f"applied by the solver (it takes {', '.join(ADJUSTABLE_BENCH_FIELDS)}, back_angle)")
             out[name] = cfg
+        elif kind in equipment_props.FIELDS:
+            out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
         else:
             raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
     return out
@@ -256,13 +269,17 @@ def build(resolved, profile: str) -> Problem:
     """Problem of a resolve.Resolved for a profile."""
     doc = for_profile(resolved.doc, profile)        # per-profile quantities (loads) for this profile
     params = doc.get("params", {})
-    props = model_props(doc)
-    model = build_model(profile, props)
-    H = model.profile.stature_m
-    lm = model.anth.landmarks
+    anth = anthropometry(make_profile(profile))
+    H = anth.H
+    lm = anth.landmarks
     hip_width = 2.0 * abs(float(lm["hjc"][0]))
     shoulder_half = abs(float(lm["sjc"][0]))
     scale = {"H": H, "m": 1.0, "hip_width": hip_width, "shoulder_half": shoulder_half}
+    props = model_props(doc, scale)
+    try:
+        model = build_model(profile, props)
+    except ValueError as err:
+        raise ProblemError(str(err)) from err
 
     rep_s = _q(params["rep_duration"], {"s": 1.0}, "params.rep_duration")
     if not rep_s > 0:
@@ -276,6 +293,9 @@ def build(resolved, profile: str) -> Problem:
             # a static pad centred on the world origin, long axis along Y, top at its height (an
             # adjustable bench: its seat's top, the backrest rising behind it toward +Y)
             static[name] = (np.array([0.0, 0.0, p.data["pad_height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+        elif cfg["kind"] == "fixed_bar":
+            # its bars centred on the world origin, at its height
+            static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
     if sum(1 for cfg in props.values() if cfg["kind"] in STATIC_PAD_KINDS) > 1:
         raise ProblemError("props: one static support prop (mat, bench or adjustable bench) per spec is supported "
                            "by the solver yet")
@@ -295,10 +315,11 @@ def build(resolved, profile: str) -> Problem:
         prop = c.prop
         if prop is not None and model.props[prop].movable:
             kind = model.props[prop].kind
-            grip = c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell")
+            grip = c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell") + equipment.HELD_KINDS
             bearing = (not c.site.startswith("palm_center.")) and kind == "barbell" and c.site in BEARING_SITES
             if not (grip or bearing):
-                raise ProblemError(f"contact {c.site} on {c.on}: a movable prop is held by palms (barbell, dumbbell) "
+                raise ProblemError(f"contact {c.site} on {c.on}: a movable prop is held by palms (barbell, dumbbell, "
+                                   "kettlebell, cable, band) "
                                    f"or borne by {', '.join(BEARING_SITES)} (barbell); not by this site")
             if bearing and c.lock != "full":
                 raise ProblemError(f"contact {c.site} on {c.on}: a load-bearing contact on a barbell must be "
@@ -306,7 +327,14 @@ def build(resolved, profile: str) -> Problem:
             if bearing and not any(o.prop == prop and o.site.startswith("palm_center.") for o in contacts):
                 raise ProblemError(f"contact {c.site} on {c.on}: the solver places a barbell between the palms; "
                                    "a bar borne without a grip is not supported yet")
-        if prop is not None and not model.props[prop].movable:
+            if kind in equipment.PULLED_KINDS and c.keyposes is not None:
+                raise ProblemError(f"contact {c.site} on {c.on}: a {kind} is held through the whole rep (phase all): "
+                                   "released, its pull would carry it away")
+        if prop is not None and model.props[prop].kind == "fixed_bar":
+            if not c.site.startswith("palm_center.") or c.lock == "none":
+                raise ProblemError(f"contact {c.site} on {c.on}: a fixed bar is gripped by the palms, locked 'full' or "
+                                   "'position' (free to roll in the hand)")
+        elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
             pads = model.props[prop].data.get("pads") or {}
             if part is not None and part not in pads:
@@ -364,7 +392,8 @@ def build(resolved, profile: str) -> Problem:
     if isinstance(grip, dict):
         # half_width places the hands on a bar; type shapes the forearm of every palm on a held prop
         # (the pronation-by-grip coupling, P4); any other field is reported on its own
-        held = any(c.site.startswith("palm_center.") and c.prop is not None and model.props[c.prop].movable
+        held = any(c.site.startswith("palm_center.") and c.prop is not None
+                   and (model.props[c.prop].movable or model.props[c.prop].kind == "fixed_bar")
                    for c in contacts)
         fields = set()
         if "half_width" in grip:
@@ -379,6 +408,14 @@ def build(resolved, profile: str) -> Problem:
         # the bearing patch of a bar on the upper back (model_geometry upper_back_bar) is the high-bar
         # place on the upper trapezius; a low bar has no patch yet
         used.add("bar_position")
+    for n, cfg in props.items():
+        # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
+        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] == "kettlebell" else None
+        if own is not None:
+            if grip_hw is not None:
+                raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "
+                                   "hands are; drop it")
+            grip_hw = own
     bench = next((n for n, cfg in props.items() if cfg["kind"] == "bench"), None)
     if bench is not None and "sacrum" in sites:
         from titere_motion.solver import settings
@@ -529,6 +566,8 @@ def _check_orient(c, model, params) -> None:
     movable = prop is not None and model.props[prop].movable
     if movable:
         kind = f"{model.props[prop].kind}_grip"
+    elif prop is not None and model.props[prop].kind == "fixed_bar":
+        kind = "fixed_bar_grip"
     elif c.site.startswith("palm_center."):
         kind = "support_palm"
     elif c.site.startswith("sole."):

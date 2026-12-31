@@ -186,11 +186,20 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
     return out
 
 
-def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
+def guide_column(m, d, normal, holders) -> np.ndarray:
+    """(nv,) generalized force on the body of 1 N of a rail pushing a guided bar along ``normal``
+    (world), passed on through what holds the bar: ``holders`` [(body, world point)], in equal shares."""
+    n = np.asarray(normal, float) / len(holders)
+    return sum(generalized_force(m, d, body, p, n) for body, p in holders)
+
+
+def distribute(m, d, points, mu: float, b: np.ndarray, free: list | None = None) -> dict:
     """Support forces in the friction pyramids that best supply the root rows of ``b``.
 
     ``points``: [(body id, world point, normal[, cost])], the cost 1 unless given (support_cost).
     ``b``: generalized force the supports must supply (inverse dynamics minus known loads).
+    ``free``: generalized forces (nv,) of unit outside forces of either sign that also help (a guided
+    bar's rail): found with the support forces, at the same cost per newton, and returned as ``free`` (N).
     Kinematics in ``d`` match the pose.
     """
     rd = root_dofs(m)
@@ -208,6 +217,9 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
         for e in E:
             cols.append(jac.T @ e)
         edges.append(E)
+    for col in free or ():
+        cols += [col, -col]
+        cost += [1.0, 1.0]
     A = np.array(cols).T
     Ar, br = A[rd], b[rd]
     k = A.shape[1]
@@ -218,7 +230,9 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
     supplied = A @ beta
     r = br - supplied[rd]
     forces = np.array([beta[4 * i:4 * i + 4] @ E for i, E in enumerate(edges)])
+    k0 = 4 * len(edges)
     return {
+        **({"free": [float(beta[k0 + 2 * i] - beta[k0 + 2 * i + 1]) for i in range(len(free))]} if free else {}),
         "forces": forces,
         "generalized": supplied,
         "residual": r,

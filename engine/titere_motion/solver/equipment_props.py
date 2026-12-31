@@ -1,0 +1,136 @@
+"""Spec props of the equipment in titere_motion.model.equipment -> model configs (problem.model_props).
+
+    barbell     mass, plate_radius as before, plus the bar itself: bar_mass (kg, the bar without plates),
+                length, sleeve_length (m); grip_angle (deg, 0-90: an EZ bar's or a neutral-grip bar's
+                hand sections turned this far from the bar's axis toward a neutral grip; needs
+                params.grip.half_width and grip.type); rail {forward, tilt}: a guided bar (Smith machine),
+                its rail crossing the floor ``forward`` of the world origin (toward -Y, signed, H or m)
+                and leaning ``tilt`` deg from the vertical (+ the top forward)
+    kettlebell  mass; hold: hang (default) | goblet | rack; ball_radius, window (m). A contact with lock
+                'position' lets a hanging one swing free: it hangs plumb instead of turning with the hand
+    fixed_bar   layout: single (default, one bar across the body) | parallel (one per hand, along the
+                body); height, length, radius, spacing (m)
+    cable       load (kg on the hand: the constant tension over g), anchor {height, forward, left} (H or
+                m; forward and left signed, from the world origin; left 0 by default),
+                attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
+    band        rest_length (m), stiffness (N/m), anchor as a cable's or "feet" (under the foot of the
+                hand's side, or both), attachment: loop (default, the band in the hand) | handle | bar
+
+Whether one hand or both hold a prop follows from the spec's contacts. Every other field is refused:
+the model would drop it silently.
+"""
+
+from __future__ import annotations
+
+from titere_motion.model import equipment
+
+LENGTH = {"m": 1.0}
+BAR_FIELDS = ("bar_mass", "length", "sleeve_length", "grip_angle", "rail")
+FIELDS = {
+    "kettlebell": ("mass", "hold", "ball_radius", "window"),
+    "fixed_bar": ("layout", "height", "length", "radius", "spacing"),
+    "cable": ("load", "anchor", "attachment", "mass", "length", "grip_angle"),
+    "band": ("rest_length", "stiffness", "anchor", "attachment", "mass", "length", "grip_angle"),
+}
+
+
+def hands_on(doc: dict, name: str) -> str:
+    """'LR', 'L', 'R' or '': the palms the spec's contacts put on a prop."""
+    sites = set()
+    for c in doc.get("contacts", []):
+        if c["on"].startswith("prop.") and c["on"].split(".")[1] == name:
+            sites |= set(c["site"] if isinstance(c["site"], list) else [c["site"]])
+    return "".join(s for s in ("L", "R") if f"palm_center.{s}" in sites)
+
+
+def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
+    """Model config of a prop of one of FIELDS' kinds. ``q(quantity, units, where)`` reads a quantity;
+    ``error`` is the exception class to raise."""
+    kind = p["kind"]
+    where = f"props.{name}"
+    extra = sorted(set(p) - {"kind"} - set(FIELDS[kind]))
+    if extra:
+        raise error(f"{where}: field(s) {', '.join(extra)} of a {kind} are not applied by the model "
+                    f"(it takes {', '.join(FIELDS[kind])})")
+    cfg = {"kind": kind}
+    for k in ("ball_radius", "window", "height", "length", "radius", "spacing", "rest_length"):
+        if k in p:
+            cfg[f"{k}_m"] = q(p[k], LENGTH, f"{where}.{k}")
+    for k, unit, key in (("mass", "kg", "mass_kg"), ("load", "kg", "load_kg"), ("stiffness", "N/m", "stiffness_N_m")):
+        if k in p:
+            cfg[key] = q(p[k], {unit: 1.0}, f"{where}.{k}")
+    for k in ("hold", "layout", "attachment"):
+        if k in p:
+            if not isinstance(p[k], str):
+                raise error(f"{where}.{k}: expected a name, got {p[k]!r}")
+            cfg[k] = p[k]
+    if kind == "fixed_bar":
+        return cfg
+    hands = hands_on(doc, name)
+    if not hands:
+        raise error(f"{where}: no palm holds this {kind}; the solver places it in the hands")
+    cfg["hands"] = hands
+    if kind == "kettlebell" and any(c.get("lock") == "position" for c in doc["contacts"]
+                                    if c["on"].startswith(f"prop.{name}.")):
+        cfg["swings"] = True
+    if kind in equipment.PULLED_KINDS:
+        cfg.setdefault("attachment", equipment.ATTACHMENTS[kind][0] if hands == "LR" or kind == "band" else "handle")
+        cfg.update(_anchor(p.get("anchor"), f"{where}.anchor", kind, q, scale, error))
+        if "grip_angle" in p:
+            cfg.update(grip_angle(doc, p, where, q, scale, error))
+    return cfg
+
+
+def bar_config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
+    """The fields of a barbell that change the bar itself or guide it (BAR_FIELDS)."""
+    where = f"props.{name}"
+    cfg = {}
+    if "bar_mass" in p:
+        cfg["bar_mass_kg"] = q(p["bar_mass"], {"kg": 1.0}, f"{where}.bar_mass")
+    for k in ("length", "sleeve_length"):
+        if k in p:
+            cfg[f"{k}_m"] = q(p[k], LENGTH, f"{where}.{k}")
+    if "grip_angle" in p:
+        cfg.update(grip_angle(doc, p, where, q, scale, error))
+    if "rail" in p:
+        r = p["rail"]
+        if not isinstance(r, dict) or "forward" not in r or set(r) - {"forward", "tilt"}:
+            raise error(f"{where}.rail: expected {{forward, tilt}} (tilt optional), got {r!r}")
+        cfg["guide_y_m"] = -_length(r["forward"], f"{where}.rail.forward", q, scale)
+        cfg["guide_tilt_deg"] = q(r["tilt"], {"deg": 1.0}, f"{where}.rail.tilt") if "tilt" in r else 0.0
+        if not abs(cfg["guide_tilt_deg"]) <= 45.0:
+            raise error(f"{where}.rail.tilt: at most 45 deg from the vertical, got {cfg['guide_tilt_deg']}")
+    return cfg
+
+
+def grip_angle(doc: dict, p: dict, where: str, q, scale: dict, error) -> dict:
+    """Angled hand sections: the angle signed by the way the palms face (equipment.angled_grips) and the
+    place of the hands, which the bar's bends must match."""
+    a = q(p["grip_angle"], {"deg": 1.0}, f"{where}.grip_angle")
+    if not 0.0 <= a <= 90.0:
+        raise error(f"{where}.grip_angle: 0 (a straight bar) to 90 deg (neutral grips), got {a}")
+    if a == 0.0:
+        return {}
+    grip = doc.get("params", {}).get("grip")
+    grip = grip if isinstance(grip, dict) else {}
+    kind = grip.get("type")
+    if "half_width" not in grip or not (kind in ("pronated", "supinated") or (kind == "neutral" and a == 90.0)):
+        raise error(f"{where}.grip_angle: declare params.grip.half_width (where the angled sections are) and grip.type, "
+                    "pronated or supinated (which way they turn the hands; neutral only at 90 deg)")
+    return {"grip_angle_deg": -a if kind == "supinated" else a,
+            "grip_half_width_m": q(grip["half_width"], scale, "params.grip.half_width")}
+
+
+def _length(x, where: str, q, scale: dict) -> float:
+    return q(x, {"H": scale["H"], "m": 1.0}, where)
+
+
+def _anchor(a, where: str, kind: str, q, scale: dict, error) -> dict:
+    if a == "feet" and kind == "band":
+        return {"anchor_at": "feet"}
+    if not isinstance(a, dict) or not {"height", "forward"} <= set(a) or set(a) - {"height", "forward", "left"}:
+        raise error(f"{where}: expected {{height, forward, left}} (left optional)"
+                    f"{' or feet' if kind == 'band' else ''}, got {a!r}")
+    return {"anchor_x_m": _length(a["left"], f"{where}.left", q, scale) if "left" in a else 0.0,
+            "anchor_y_m": -_length(a["forward"], f"{where}.forward", q, scale),
+            "anchor_z_m": _length(a["height"], f"{where}.height", q, scale)}
