@@ -115,7 +115,7 @@ class QuasiStatic:
             for body, local in patch:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
-                    points.append((body, w, normal))
+                    points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
         tau = b - contacts.distribute(m, d, points, self.mu, b)["generalized"]
         ang = np.degrees(q[self.qadr])

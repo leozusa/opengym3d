@@ -173,6 +173,19 @@ def test_new_measures_are_declared_in_degrees():
     assert skeleton.measure_of("hip_rot.L") == "hip_rot" and skeleton.measure_of("lumbar_lat_bend") == "lumbar_lat_bend"
 
 
+def test_thoracic_flexion_can_be_bounded_and_stays_out_of_motions_that_do_not_ask(hang):
+    # a spec can bound the upper back (F1c: the overhead press rounded it to 20 deg, the bridge 24)
+    doc = full()
+    doc["keyposes"]["bottom"]["targets"]["thoracic_flex"] = {"min": -5, "max": 5}
+    assert errs(doc) == []
+    doc["keyposes"]["bottom"]["targets"]["thoracic_flex"] = {"v": 60}
+    assert "keypose 'bottom': thoracic_flex v 60 is outside the anatomical limit [-25, 45] deg" in errs(doc)
+    assert "thoracic_flex" in skeleton.OPT_IN_MEASURES and "thoracic_flex" in skeleton.UNSIDED_MEASURES
+    # not an Estudio handle, and the exported scene does not change
+    joints = {j["dof"]: j for j in export_scene(hang)["skeleton"]["joints"]}
+    assert joints["thoracic_flex"]["measure"] is None
+
+
 def test_new_measures_accept_targets_and_gate():
     doc = full()
     doc["keyposes"]["bottom"]["targets"].update(

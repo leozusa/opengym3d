@@ -158,6 +158,7 @@ MEASURES = {
                      "range": [0, 180]},
     "pelvis_tilt": {"unit": "deg", "description": "pelvis anterior(+) tilt vs standing neutral"},
     "lumbar_flex": {"unit": "deg", "description": "lumbar flexion(+)/extension vs standing neutral"},
+    "thoracic_flex": {"unit": "deg", "description": "thoracic flexion(+)/extension vs standing neutral"},
     "cervical_flex": {"unit": "deg", "description": "cervical flexion(+)/extension vs neutral"},
     "hip_flex": {"unit": "deg", "description": "hip flexion(+)/extension"},
     "hip_ext": {"unit": "deg", "description": "hip extension(+)/flexion; the negation of hip_flex"},
@@ -187,12 +188,13 @@ MEASURES = {
 }
 
 # Measures judged only when a spec's targets name them (the Estudio's editable joints that no
-# older target used). They equal the model's own DOFs, so the gates' range for them is the model's
+# older target used, and the upper back). They equal the model's own DOFs, so the gates' range for them is the model's
 # end stop (model_geometry joint_ranges); the tables, and with them every motion_key, stay as they
 # were, and a motion that never targets them is measured, judged and exported exactly as before.
-OPT_IN_MEASURES = frozenset({"hip_rot", "lumbar_lat_bend", "lumbar_axial_rot", "subtalar_inv"})
+OPT_IN_MEASURES = frozenset({"hip_rot", "lumbar_lat_bend", "lumbar_axial_rot", "subtalar_inv",
+                              "thoracic_flex"})
 UNSIDED_MEASURES = frozenset({"trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl",
-                              "lumbar_lat_bend", "lumbar_axial_rot"})
+                              "lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex"})
 
 PROP_TARGET = re.compile(r"^prop\.([a-z][a-z0-9_]*)\.(x|y|z|tilt)$")
 _SIDED_MEASURE = re.compile(r"^([a-z][a-z0-9_]*)\.(L|R)$")

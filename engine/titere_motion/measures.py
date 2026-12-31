@@ -136,7 +136,7 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
         out["lumbar_flex"] = J("lumbar_flex")
     if want("cervical_flex"):
         out["cervical_flex"] = J("cervical_flex")
-    for m in ("lumbar_lat_bend", "lumbar_axial_rot"):
+    for m in ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex"):
         if m in extra and want(m):
             out[m] = J(m)
     if want("body_incl"):
