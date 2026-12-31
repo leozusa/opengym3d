@@ -747,7 +747,7 @@ class Solver(EquipmentRows):
                 top = self._pick(f"bearing:{c.site}", lambda: self._upper_edge(c))
                 out.append(self._eq("P0", b, dist[:, top] - settings.BEARING_CLEARANCE_M, key))
                 out.append(self._le("P0", b, -dist, key + ":above"))
-                if not self.p.symmetric:
+                if not self.p.symmetric and c.site[-2:] not in (".L", ".R"):
                     # the middle of the bar on the middle of the back
                     out.append(self._eq("P0", b, loc[:, :, 0].mean(axis=1)[:, None], key + ":centred"))
                 # the bar rests on top of the shelf: the line from the patch's upper edge to the
