@@ -135,6 +135,17 @@
           "propertyNames": {"$ref": "#/$defs/ident"},
           "additionalProperties": {"$ref": "#/$defs/ident"}
         },
+        "at": {
+          "description": "Where the contact goes, over the params' placement: forward (ahead) of the world origin, lateral from the midline toward the site's own side, turn_out (deg) from forward toward its own side.",
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "forward": {"$ref": "#/$defs/quantity"},
+            "lateral": {"$ref": "#/$defs/quantity"},
+            "turn_out": {"$ref": "#/$defs/quantity"}
+          },
+          "additionalProperties": false
+        },
         "phase": {"$ref": "#/$defs/phase_ref"},
         "note": {"type": "string"}
       },

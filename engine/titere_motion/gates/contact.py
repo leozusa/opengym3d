@@ -224,8 +224,12 @@ def _nmax(a):
 
 def run(ctx) -> dict:
     checks = {}
+    seen: dict = {}
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > 1:
+            key += f"#{seen[key]}"           # the same site on the same surface again, somewhere else
         if ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
         elif ctx.is_grip(c):

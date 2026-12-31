@@ -59,6 +59,23 @@ PRIOR_WEIGHT = 0.005             # posture prior (the objective), per DOF: the p
 SEED_PRIOR_WEIGHT = 0.2         # the first keypose stays nearer its posture seed
 FRAME_PRIOR_WEIGHT = 0.5        # a transition frame stays near the eased blend of its keyposes
 
+STEP_ACTIVATION_M = 0.03         # next to a step: the balance over the feet that stay gets rows from this close
+SWING_LOOSE = 0.2                # and how stiffly (of a hinge's prior) that limb's own joints keep their blend
+MIDDLE_WEIGHT = 5.0              # objective on a keypose with a narrow support: the centre of mass over its middle
+FRAME_TURN_WEIGHT = 3.0          # on a transition frame the pelvis's turn weighs this much of a hinge's prior
+NARROW_ROOM_M = 0.012            # on a narrow support the centre of mass keeps this much room about its middle
+STEP_ROOM_M = 0.004              # and this much on the keyposes either side of a step
+SWING_WEIGHT = 50.0              # objective on a transition frame: a foot or hand in the air on its swing
+SWING_HEIGHT_H = 0.04            # how high a swing arches over the straight line (params.step_height)
+# the seed fit of the postures with a start (poses.fit): iterations, damping, step cap and the weight of
+# each level's rows in one least-squares problem
+FIT_ITERS = 80
+FIT_DAMPING = 0.05
+FIT_MAX_STEP = 0.15
+FIT_LEVEL_WEIGHTS = (30.0, 10.0, 10.0, 3.0, 5.0, 3.0, 1.0)
+FIT_PRIOR_WEIGHT = 0.1           # the start pose of the posture, per DOF, and how much stiffer the trunk
+FIT_STIFF = {"lumbar": 3.0, "thoracic": 3.0, "cervical": 3.0, "scap": 3.0, "subtalar_inv": 2.0}   # keeps it
+
 # priority levels, highest first, then the weighted least-squares objective (the weighted
 # keypose targets, which are P3 targets of the spec, and the posture prior), and the fraction of
 # an equality's error each level corrects per iteration (contacts in full, style gently so it

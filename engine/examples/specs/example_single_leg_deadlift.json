@@ -1,0 +1,125 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_single_leg_deadlift",
+  "rev": 1,
+  "$comment": "Public example: a bodyweight single-leg deadlift. Shows a stance on one foot, the other leg in line with the trunk.",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings"
+    ],
+    "secondary": [
+      "erector_spinae",
+      "adductors"
+    ],
+    "stabilizer": [
+      "gluteus_medius"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.6,
+      "unit": "s"
+    },
+    "posture": "stance"
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.1,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 10,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.5
+        },
+        "hip_flex.R": {
+          "v": 5,
+          "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 25,
+          "w": 0.5
+        },
+        "sole_height.R": {
+          "min": 0.02
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 22,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 65,
+          "w": 0.8
+        },
+        "hip_flex.R": {
+          "v": -5,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 12,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 65,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.066304
+    },
+    {
+      "to": "bottom",
+      "dur": 0.467391,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.076087
+    },
+    {
+      "to": "top",
+      "dur": 0.323913,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.066305
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

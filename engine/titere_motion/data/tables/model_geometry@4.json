@@ -1,0 +1,1342 @@
+{
+  "table": "model_geometry",
+  "version": 4,
+  "description": "Collision proxies, joint ranges and prop geometry of the generated MuJoCo model. Proxies are capsules (and one sphere) per segment, in fractions of stature H, placed in the standing anatomical pose; they are own estimates of the body's outline (basis 'own'), checked only to be free of unexpected overlaps at rest, and will be calibrated against the MPFB2 meshes in F2. Joint ranges are the model's end stops: where a degree DOF equals an anatomical_limits measure the table limit is used (widest condition), the rest are own or cited ranges, pending physiotherapist review. Version 2 (F1c): contact_patches.upper_back_bar, where a barbell rests on the upper back. Version 3: props.adjustable_bench (a seat and a backrest as two finite pads) and contact_patches.ischia (sitting on the ischial tuberosities); everything else as version 2. Version 4: contact_sites (the knees, forearms, front, sides and back of the body, the forefoot), each site and its patch defined by landmarks, and props.box; everything else as version 3.",
+  "proxies": {
+    "basis": "own",
+    "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H.",
+    "capsules": {
+      "pelvis": [
+        {
+          "name": "pelvis",
+          "from": "midh",
+          "a": {
+            "d": [
+              -0.03,
+              0.008,
+              0.03
+            ]
+          },
+          "b": {
+            "d": [
+              0.03,
+              0.008,
+              0.03
+            ]
+          },
+          "radius": 0.05
+        }
+      ],
+      "lumbar": [
+        {
+          "name": "abdomen",
+          "from": "omph",
+          "to": "xyph",
+          "a": {
+            "t": 0.5,
+            "d": [
+              -0.02,
+              0.0,
+              0.0
+            ]
+          },
+          "b": {
+            "t": 0.5,
+            "d": [
+              0.02,
+              0.0,
+              0.0
+            ]
+          },
+          "radius": 0.055
+        }
+      ],
+      "thorax": [
+        {
+          "name": "chest",
+          "from": "xyph",
+          "to": "sjc",
+          "a": {
+            "t": 0.5,
+            "d": [
+              -0.025,
+              -0.01,
+              0.0
+            ],
+            "medial": true
+          },
+          "b": {
+            "t": 0.5,
+            "d": [
+              0.025,
+              -0.01,
+              0.0
+            ],
+            "medial": true
+          },
+          "radius": 0.06
+        }
+      ],
+      "head": [
+        {
+          "name": "neck",
+          "from": "cerv",
+          "to": "vert",
+          "a": {
+            "t": 0.0,
+            "d": [
+              0.0,
+              -0.005,
+              0.0
+            ]
+          },
+          "b": {
+            "t": 0.3,
+            "d": [
+              0.0,
+              -0.01,
+              0.0
+            ]
+          },
+          "radius": 0.028
+        },
+        {
+          "name": "skull",
+          "from": "cerv",
+          "to": "vert",
+          "sphere": true,
+          "a": {
+            "t": 0.62,
+            "d": [
+              0.0,
+              -0.01,
+              0.0
+            ]
+          },
+          "radius": 0.05
+        }
+      ],
+      "humerus": [
+        {
+          "name": "upper_arm",
+          "from": "sjc",
+          "to": "ejc",
+          "a": {
+            "t": 0.08
+          },
+          "b": {
+            "t": 0.92
+          },
+          "radius": 0.022
+        }
+      ],
+      "ulna": [
+        {
+          "name": "forearm",
+          "from": "ejc",
+          "to": "wjc",
+          "a": {
+            "t": 0.06
+          },
+          "b": {
+            "t": 0.96
+          },
+          "radius": 0.017
+        }
+      ],
+      "hand": [
+        {
+          "name": "hand",
+          "from": "wjc",
+          "to": "met3",
+          "a": {
+            "t": 0.1,
+            "d": [
+              -0.004,
+              0.0,
+              0.0
+            ]
+          },
+          "b": {
+            "t": 1.6,
+            "d": [
+              -0.004,
+              0.0,
+              0.0
+            ]
+          },
+          "radius": 0.012
+        }
+      ],
+      "femur": [
+        {
+          "name": "thigh_prox",
+          "from": "hjc",
+          "to": "kjc",
+          "a": {
+            "t": 0.07
+          },
+          "b": {
+            "t": 0.5
+          },
+          "radius": 0.038
+        },
+        {
+          "name": "thigh_dist",
+          "from": "hjc",
+          "to": "kjc",
+          "a": {
+            "t": 0.5
+          },
+          "b": {
+            "t": 0.97
+          },
+          "radius": 0.031
+        }
+      ],
+      "tibia": [
+        {
+          "name": "calf",
+          "from": "kjc",
+          "to": "ajc",
+          "a": {
+            "t": 0.06,
+            "d": [
+              0.0,
+              0.008,
+              0.0
+            ]
+          },
+          "b": {
+            "t": 0.5,
+            "d": [
+              0.0,
+              0.008,
+              0.0
+            ]
+          },
+          "radius": 0.029
+        },
+        {
+          "name": "shin",
+          "from": "kjc",
+          "to": "ajc",
+          "a": {
+            "t": 0.5,
+            "d": [
+              0.0,
+              0.003,
+              0.0
+            ]
+          },
+          "b": {
+            "t": 0.88,
+            "d": [
+              0.0,
+              0.003,
+              0.0
+            ]
+          },
+          "radius": 0.02
+        }
+      ],
+      "calcaneus": [
+        {
+          "name": "foot",
+          "from": "heel",
+          "to": "mtp",
+          "a": {
+            "t": 0.0,
+            "d": [
+              0.0,
+              -0.013,
+              0.013
+            ]
+          },
+          "b": {
+            "t": 1.0,
+            "d": [
+              0.0,
+              0.0,
+              0.013
+            ]
+          },
+          "radius": 0.013
+        }
+      ],
+      "toes": [
+        {
+          "name": "toes",
+          "from": "mtp",
+          "to": "ttip",
+          "a": {
+            "t": 0.0,
+            "d": [
+              0.0,
+              0.0,
+              0.0075
+            ]
+          },
+          "b": {
+            "t": 1.0,
+            "d": [
+              0.0,
+              0.0075,
+              0.0075
+            ]
+          },
+          "radius": 0.0075
+        }
+      ]
+    },
+    "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)"
+  },
+  "joint_ranges": {
+    "note": "degrees; DOF names of titere_motion.skeleton (left side; the right side uses the same range). from_limit names the anatomical_limits measure the range is copied from (sign -1 means the DOF is the negation of the measure).",
+    "lumbar_flex": {
+      "from_limit": "lumbar_flex"
+    },
+    "lumbar_lat_bend": {
+      "min": -30,
+      "max": 30,
+      "basis": "own",
+      "note": "lateral bending of the lumbar segment to either side"
+    },
+    "lumbar_axial_rot": {
+      "min": -15,
+      "max": 15,
+      "basis": "own",
+      "note": "lumbar axial rotation is small"
+    },
+    "thoracic_flex": {
+      "min": -25,
+      "max": 45,
+      "basis": "own"
+    },
+    "thoracic_lat_bend": {
+      "min": -30,
+      "max": 30,
+      "basis": "own"
+    },
+    "thoracic_axial_rot": {
+      "min": -35,
+      "max": 35,
+      "basis": "own"
+    },
+    "cervical_flex": {
+      "from_limit": "cervical_flex"
+    },
+    "cervical_lat_bend": {
+      "min": -45,
+      "max": 45,
+      "basis": "own"
+    },
+    "cervical_axial_rot": {
+      "min": -80,
+      "max": 80,
+      "basis": "own"
+    },
+    "scap_abduction": {
+      "from_limit": "scap_retract",
+      "sign": -1
+    },
+    "scap_elevation": {
+      "from_limit": "scap_elev"
+    },
+    "scap_upward_rot": {
+      "min": -10,
+      "max": 60,
+      "basis": "own",
+      "note": "about 60 deg of upward rotation at full elevation"
+    },
+    "scap_winging": {
+      "min": -20,
+      "max": 20,
+      "basis": "own"
+    },
+    "gh_plane_of_elevation": {
+      "min": -90,
+      "max": 160,
+      "basis": "own",
+      "note": "wide: the humerothoracic plane of elevation is judged by the ROM gate on shoulder_plane"
+    },
+    "gh_elevation": {
+      "min": -5,
+      "max": 135,
+      "basis": "own",
+      "note": "glenohumeral share of elevation; the scapula adds the rest"
+    },
+    "gh_axial_rot": {
+      "min": -200,
+      "max": 90,
+      "basis": "own",
+      "note": "third Y-X-Y Euler angle. The plane-of-elevation rotation turns the arm about the same axis, so the clinical humeral rotation is plane + axial (internal +); arm elevated in plane p without twist is axial = -p. The ROM gate judges the clinical rotation (shoulder_rot); this end stop only bounds the Euler angle"
+    },
+    "elbow_flex": {
+      "from_limit": "elbow_flex"
+    },
+    "forearm_pro": {
+      "from_limit": "forearm_pro"
+    },
+    "wrist_flex": {
+      "from_limit": "wrist_flex",
+      "conditions": [
+        "palm_support"
+      ]
+    },
+    "wrist_dev": {
+      "from_limit": "wrist_ulnar_dev"
+    },
+    "hip_flex": {
+      "from_limit": "hip_flex"
+    },
+    "hip_add": {
+      "from_limit": "hip_abd",
+      "sign": -1
+    },
+    "hip_rot": {
+      "min": -45,
+      "max": 45,
+      "basis": "own",
+      "note": "internal and external hip rotation, pending physiotherapist review"
+    },
+    "knee_flex": {
+      "from_limit": "knee_flex"
+    },
+    "ankle_dorsi": {
+      "from_limit": "ankle_dorsi"
+    },
+    "subtalar_inv": {
+      "min": -15,
+      "max": 30,
+      "basis": "own",
+      "note": "inversion and eversion of the foot about an antero-posterior axis (the oblique subtalar axis is not modelled)"
+    },
+    "mtp_ext": {
+      "from_limit": "mtp_ext"
+    }
+  },
+  "props": {
+    "barbell": {
+      "basis": "own",
+      "note": "a standard men's Olympic barbell, approximate dimensions; plates are one solid cylinder per side with an effective density of a bumper plate",
+      "bar_mass_kg": 20.0,
+      "length_m": 2.2,
+      "shaft_radius_m": 0.014,
+      "grip_half_length_m": 0.655,
+      "sleeve_radius_m": 0.025,
+      "collar_m": 0.03,
+      "plate_radius_m": 0.225,
+      "plate_density_kg_m3": 2000.0
+    },
+    "dumbbell": {
+      "basis": "own",
+      "note": "fixed dumbbell; two round heads with the density of cast iron",
+      "handle_half_length_m": 0.065,
+      "handle_radius_m": 0.016,
+      "head_radius_m": 0.06,
+      "head_density_kg_m3": 7200.0,
+      "min_head_thickness_m": 0.02
+    },
+    "bench": {
+      "basis": "own",
+      "note": "flat bench pad; the body origin is the centre of the top surface, local y along the pad",
+      "pad_height_m": 0.45,
+      "pad_length_m": 1.22,
+      "pad_width_m": 0.31,
+      "pad_thickness_m": 0.06
+    },
+    "adjustable_bench": {
+      "basis": "own",
+      "note": "an adjustable gym bench set with its backrest raised: a horizontal seat pad and a backrest pad, each a finite rectangle of the given width and length with the given thickness below its surface. The body origin is the centre of the seat's top surface (local y along the seat, toward the backrest); the backrest's front surface starts at the seat's rear edge, level with the seat top, and rises toward +y at back_angle_deg from the horizontal (90: vertical). Dimensions of common commercial adjustable benches (seat about 45 cm high, 30 cm wide and deep; backrest about 26 cm wide and 80 cm long), own estimates; a spec may override each one",
+      "seat_height_m": 0.45,
+      "seat_length_m": 0.3,
+      "seat_width_m": 0.3,
+      "back_length_m": 0.8,
+      "back_width_m": 0.26,
+      "back_angle_deg": 85.0,
+      "pad_thickness_m": 0.06
+    },
+    "box": {
+      "basis": "own",
+      "note": "a solid box or step standing on the floor (a plyometric box, an aerobic step, a bench used crosswise): the body origin is the centre of its top surface, local y along its length; the whole solid down to the floor is modelled. A spec may override each dimension",
+      "height_m": 0.45,
+      "width_m": 0.6,
+      "length_m": 0.5
+    }
+  },
+  "contact_patches": {
+    "basis": "own",
+    "note": "points that carry a support contact on the floor or a pad, as offsets in H from the named site in the segment's rest frame (x lateral, y posterior, z up). A sole uses the four plantar points of the foot (heel medial and lateral, first and fifth metatarsal heads) and a palm the four corners of its palm patch. A seated body bears on its two ischial tuberosities (ischia), one point each side: the pelvis may rock on them, as it does on a seat.",
+    "upper_back_bar": {
+      "segment": "thorax",
+      "of_site": "upper_back",
+      "basis": "own",
+      "note": "where a barbell rests on the upper back (a load-bearing contact of upper_back on a bar): the shelf of the upper trapezius over the spines of the scapulae, two points either side of the spine, about 0.015 H above the glenohumeral centres and 0.035 H behind them, so the bar clears the neck proxy (offsets from the upper_back site, which is the mid-thoracic surface a body lies on: 0.044 H below the glenohumeral centres and 0.065 H behind them). On the mid-thoracic patch the bar sat 13 cm behind the shoulders, tipped the trunk about 45 deg forward to stay over the midfoot and needed the shoulders at the end of their range to hold it. Version 2",
+      "points": [
+        [
+          -0.05,
+          -0.03,
+          0.059
+        ],
+        [
+          0.05,
+          -0.03,
+          0.059
+        ]
+      ]
+    },
+    "sacrum": {
+      "segment": "pelvis",
+      "points": [
+        [
+          -0.03,
+          0.0,
+          -0.025
+        ],
+        [
+          0.03,
+          0.0,
+          -0.025
+        ],
+        [
+          -0.03,
+          0.0,
+          0.025
+        ],
+        [
+          0.03,
+          0.0,
+          0.025
+        ]
+      ]
+    },
+    "upper_back": {
+      "segment": "thorax",
+      "points": [
+        [
+          -0.05,
+          0.0,
+          -0.04
+        ],
+        [
+          0.05,
+          0.0,
+          -0.04
+        ],
+        [
+          -0.05,
+          0.0,
+          0.04
+        ],
+        [
+          0.05,
+          0.0,
+          0.04
+        ]
+      ]
+    },
+    "occiput": {
+      "segment": "head",
+      "points": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "toe_tip": {
+      "segment": "toes",
+      "points": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "ischia": {
+      "segment": "pelvis",
+      "basis": "own",
+      "note": "sitting bones: the left and right ischial tuberosities, 0.033 H either side of the midline (an interischial distance of about 12 cm for the male reference), offsets from the ischia site (0.045 H below and 0.01 H behind the mid-hip at rest: the hip joint centre about 8 cm above a compressed seat, as the thigh proxies' underside, 0.038 H below the hip joint centre, needs). Version 3",
+      "points": [
+        [
+          -0.033,
+          0.0,
+          0.0
+        ],
+        [
+          0.033,
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  },
+  "contact_sites": {
+    "basis": "own",
+    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4",
+    "sites": {
+      "forefoot": {
+        "segment": "toes",
+        "sided": true,
+        "site": {
+          "from": "mtp",
+          "to": "ttip",
+          "t": 0.5,
+          "d": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "mtp",
+            "d": [
+              -0.022,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "from": "mtp",
+            "d": [
+              0.024,
+              0.004,
+              0.0
+            ]
+          },
+          {
+            "from": "ttip",
+            "d": [
+              -0.016,
+              0.004,
+              0.0
+            ]
+          },
+          {
+            "from": "ttip",
+            "d": [
+              0.018,
+              0.01,
+              0.0
+            ]
+          }
+        ],
+        "description": "ball of the foot and toes flat; what stays on the ground when the heel rises",
+        "basis": "own",
+        "note": "from the line of the metatarsal heads to the toe tips, on the toes segment: it stays flat while the rest of the foot turns about the metatarsophalangeal joints"
+      },
+      "instep": {
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "from": "mtp",
+          "d": [
+            0.0,
+            0.0,
+            0.027
+          ]
+        },
+        "points": [
+          {
+            "from": "mtp",
+            "d": [
+              0.0,
+              0.0,
+              0.027
+            ]
+          }
+        ],
+        "description": "top of the foot near the toes; floor contact when kneeling or prone with the foot pointed",
+        "basis": "own",
+        "note": "one point on top of the metatarsal heads (a foot 0.026 H thick there, the foot proxy)"
+      },
+      "heel_back": {
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "from": "heel",
+          "d": [
+            0.0,
+            0.0,
+            0.013
+          ]
+        },
+        "points": [
+          {
+            "from": "heel",
+            "d": [
+              0.0,
+              0.0,
+              0.013
+            ]
+          }
+        ],
+        "description": "back of the heel; contact when lying on the back with the leg straight",
+        "basis": "own",
+        "note": "one point at the back of the foot proxy"
+      },
+      "knee": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "from": "kjc",
+          "d": [
+            0.0,
+            -0.027,
+            -0.012
+          ]
+        },
+        "points": [
+          {
+            "from": "kjc",
+            "d": [
+              -0.014,
+              -0.027,
+              -0.012
+            ]
+          },
+          {
+            "from": "kjc",
+            "d": [
+              0.014,
+              -0.027,
+              -0.012
+            ]
+          }
+        ],
+        "description": "front of the knee at the tibial tuberosity; what bears weight when kneeling",
+        "basis": "own",
+        "note": "two points side by side about 2 cm below the knee joint centre and 4.8 cm in front of it (male reference): the shank may pivot on them"
+      },
+      "calf": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "from": "kjc",
+          "to": "ajc",
+          "t": 0.3,
+          "d": [
+            0.0,
+            0.037,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "kjc",
+            "to": "ajc",
+            "t": 0.15,
+            "d": [
+              0.0,
+              0.037,
+              0.0
+            ]
+          },
+          {
+            "from": "kjc",
+            "to": "ajc",
+            "t": 0.45,
+            "d": [
+              0.0,
+              0.037,
+              0.0
+            ]
+          }
+        ],
+        "description": "back of the lower leg; contact when lying on the back with the leg straight or up on a box",
+        "basis": "own",
+        "note": "on the calf proxy's posterior surface"
+      },
+      "thigh_front": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "to": "kjc",
+          "t": 0.7,
+          "d": [
+            0.0,
+            -0.032,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.6,
+            "d": [
+              0.0,
+              -0.032,
+              0.0
+            ]
+          },
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.8,
+            "d": [
+              0.0,
+              -0.032,
+              0.0
+            ]
+          }
+        ],
+        "description": "front of the lower thigh; contact when prone",
+        "basis": "own",
+        "note": "on the distal thigh proxy's anterior surface"
+      },
+      "thigh_back": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "to": "kjc",
+          "t": 0.6,
+          "d": [
+            0.0,
+            0.034,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.5,
+            "d": [
+              0.0,
+              0.034,
+              0.0
+            ]
+          },
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.7,
+            "d": [
+              0.0,
+              0.034,
+              0.0
+            ]
+          }
+        ],
+        "description": "back of the thigh; contact when sitting on the floor with the legs straight",
+        "basis": "own",
+        "note": "on the thigh proxies' posterior surface"
+      },
+      "hip_side": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "d": [
+            0.045,
+            0.0,
+            -0.01
+          ]
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "d": [
+              0.045,
+              -0.015,
+              -0.01
+            ]
+          },
+          {
+            "from": "hjc",
+            "d": [
+              0.045,
+              0.015,
+              -0.01
+            ]
+          }
+        ],
+        "description": "side of the hip at the greater trochanter; contact when lying on the side",
+        "basis": "own",
+        "note": "lateral of the hip joint centre by 0.045 H, outside the pelvis and thigh proxies: the body may roll on it"
+      },
+      "thigh_side": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "to": "kjc",
+          "t": 0.55,
+          "d": [
+            0.036,
+            0.0,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.4,
+            "d": [
+              0.038,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "from": "hjc",
+            "to": "kjc",
+            "t": 0.7,
+            "d": [
+              0.033,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "description": "outer side of the thigh; contact when lying on the side",
+        "basis": "own",
+        "note": "on the thigh proxies' lateral surface"
+      },
+      "knee_side": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "kjc",
+          "d": [
+            0.033,
+            0.0,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "kjc",
+            "d": [
+              0.033,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "description": "outer side of the knee; contact in a side plank on the knees",
+        "basis": "own",
+        "note": "one point lateral of the knee joint centre"
+      },
+      "foot_side": {
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "from": "mtp",
+          "d": [
+            0.025,
+            0.0118,
+            0.008
+          ]
+        },
+        "points": [
+          {
+            "from": "mtp",
+            "d": [
+              0.025,
+              0.0118,
+              0.008
+            ]
+          },
+          {
+            "from": "heel",
+            "d": [
+              0.015,
+              -0.012,
+              0.008
+            ]
+          }
+        ],
+        "description": "outer edge of the foot; contact in a side plank",
+        "basis": "own",
+        "note": "the fifth metatarsal head and the outer heel, the site at the former: the foot may roll on its edge"
+      },
+      "forearm": {
+        "segment": "ulna",
+        "sided": true,
+        "site": {
+          "from": "ejc",
+          "to": "wjc",
+          "t": 0.45,
+          "d": [
+            0.0,
+            0.018,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "ejc",
+            "to": "wjc",
+            "t": 0.02,
+            "d": [
+              -0.012,
+              0.018,
+              0.0
+            ]
+          },
+          {
+            "from": "ejc",
+            "to": "wjc",
+            "t": 0.02,
+            "d": [
+              0.012,
+              0.018,
+              0.0
+            ]
+          },
+          {
+            "from": "ejc",
+            "to": "wjc",
+            "t": 0.92,
+            "d": [
+              -0.012,
+              0.018,
+              0.0
+            ]
+          },
+          {
+            "from": "ejc",
+            "to": "wjc",
+            "t": 0.92,
+            "d": [
+              0.012,
+              0.018,
+              0.0
+            ]
+          }
+        ],
+        "description": "underside of the forearm from the elbow to the wrist; what bears weight in a forearm plank",
+        "basis": "own",
+        "note": "on the ulna's posterior side, which faces the floor with the elbow bent and the upper arm over it, whatever the pronation; just outside the forearm proxy"
+      },
+      "elbow": {
+        "segment": "ulna",
+        "sided": true,
+        "site": {
+          "from": "ejc",
+          "d": [
+            0.0,
+            0.018,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "ejc",
+            "d": [
+              0.0,
+              0.018,
+              0.0
+            ]
+          }
+        ],
+        "description": "point of the elbow (olecranon); contact of a bent elbow on the floor or a pad",
+        "basis": "own",
+        "note": "one point: the forearm may turn on it"
+      },
+      "upper_arm": {
+        "segment": "humerus",
+        "sided": true,
+        "site": {
+          "from": "sjc",
+          "to": "ejc",
+          "t": 0.3,
+          "d": [
+            0.023,
+            0.0,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "sjc",
+            "to": "ejc",
+            "t": 0.2,
+            "d": [
+              0.023,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "from": "sjc",
+            "to": "ejc",
+            "t": 0.4,
+            "d": [
+              0.023,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "description": "outer side of the upper arm near the shoulder; contact when lying on the side",
+        "basis": "own",
+        "note": "on the upper arm proxy's lateral surface"
+      },
+      "chest": {
+        "segment": "thorax",
+        "sided": false,
+        "site": {
+          "from": "xyph",
+          "to": "cerv",
+          "t": 0.33,
+          "d": [
+            0.0,
+            -0.07,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "xyph",
+            "to": "cerv",
+            "t": 0.33,
+            "d": [
+              -0.04,
+              -0.07,
+              -0.03
+            ]
+          },
+          {
+            "from": "xyph",
+            "to": "cerv",
+            "t": 0.33,
+            "d": [
+              -0.04,
+              -0.07,
+              0.03
+            ]
+          },
+          {
+            "from": "xyph",
+            "to": "cerv",
+            "t": 0.33,
+            "d": [
+              0.04,
+              -0.07,
+              -0.03
+            ]
+          },
+          {
+            "from": "xyph",
+            "to": "cerv",
+            "t": 0.33,
+            "d": [
+              0.04,
+              -0.07,
+              0.03
+            ]
+          }
+        ],
+        "description": "front of the rib cage; contact when prone on the floor or a bench",
+        "basis": "own",
+        "note": "on the chest proxy's anterior surface"
+      },
+      "abdomen": {
+        "segment": "lumbar",
+        "sided": false,
+        "site": {
+          "from": "omph",
+          "to": "xyph",
+          "t": 0.5,
+          "d": [
+            0.0,
+            -0.055,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              -0.035,
+              -0.055,
+              -0.03
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              -0.035,
+              -0.055,
+              0.03
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              0.035,
+              -0.055,
+              -0.03
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              0.035,
+              -0.055,
+              0.03
+            ]
+          }
+        ],
+        "description": "front of the abdomen; contact when prone",
+        "basis": "own",
+        "note": "on the abdomen proxy's anterior surface"
+      },
+      "pelvis_front": {
+        "segment": "pelvis",
+        "sided": false,
+        "site": {
+          "from": "midh",
+          "d": [
+            0.0,
+            -0.042,
+            0.03
+          ]
+        },
+        "points": [
+          {
+            "from": "midh",
+            "d": [
+              -0.03,
+              -0.042,
+              0.02
+            ]
+          },
+          {
+            "from": "midh",
+            "d": [
+              -0.03,
+              -0.042,
+              0.04
+            ]
+          },
+          {
+            "from": "midh",
+            "d": [
+              0.03,
+              -0.042,
+              0.02
+            ]
+          },
+          {
+            "from": "midh",
+            "d": [
+              0.03,
+              -0.042,
+              0.04
+            ]
+          }
+        ],
+        "description": "front of the pelvis; contact when prone",
+        "basis": "own",
+        "note": "on the pelvis proxy's anterior surface"
+      },
+      "lower_back": {
+        "segment": "lumbar",
+        "sided": false,
+        "site": {
+          "from": "omph",
+          "to": "xyph",
+          "t": 0.5,
+          "d": [
+            0.0,
+            0.06,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              -0.04,
+              0.06,
+              -0.045
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              -0.04,
+              0.06,
+              0.045
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              0.04,
+              0.06,
+              -0.045
+            ]
+          },
+          {
+            "from": "omph",
+            "to": "xyph",
+            "t": 0.5,
+            "d": [
+              0.04,
+              0.06,
+              0.045
+            ]
+          }
+        ],
+        "description": "lumbar region and lower ribs; what stays on the floor in a crunch",
+        "basis": "own",
+        "note": "level with the sacrum's patch, from just above the navel to the xiphoid"
+      },
+      "forehead": {
+        "segment": "head",
+        "sided": false,
+        "site": {
+          "from": "cerv",
+          "to": "vert",
+          "t": 0.62,
+          "d": [
+            0.0,
+            -0.06,
+            0.0
+          ]
+        },
+        "points": [
+          {
+            "from": "cerv",
+            "to": "vert",
+            "t": 0.62,
+            "d": [
+              0.0,
+              -0.06,
+              0.0
+            ]
+          }
+        ],
+        "description": "forehead; contact when prone",
+        "basis": "own",
+        "note": "one point on the skull proxy's anterior surface"
+      }
+    }
+  }
+}

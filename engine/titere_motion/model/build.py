@@ -160,6 +160,13 @@ class Model:
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]
+        # the sites model_geometry defines by landmarks (contact_sites), with their own patches
+        for name, e in tables.load("model_geometry")["contact_sites"]["sites"].items():
+            for side in ("L", "R") if e["sided"] else (None,):
+                body = e["segment"] + (f".{side}" if side else "")
+                origin = mjcf.body_origin(self.anth, e["segment"], side)
+                out[name + (f".{side}" if side else "")] = [
+                    (self.segments[body], mjcf.contact_site_point(self.anth, p, side) - origin) for p in e["points"]]
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:

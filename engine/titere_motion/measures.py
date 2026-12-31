@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion import skeleton
+
 SIDES = ("L", "R")
 # The frontal-plane projection angle is judged only while the thigh (and the shank) project onto the
 # frontal plane at least this fraction of their length: thigh within about 53 deg of the vertical.
@@ -136,9 +138,19 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
         out["lumbar_flex"] = J("lumbar_flex")
     if want("cervical_flex"):
         out["cervical_flex"] = J("cervical_flex")
-    for m in ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex"):
-        if m in extra and want(m):
+    for m in ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex", *skeleton.SPINE_TURNS):
+        if m in extra and m not in out and want(m):
             out[m] = J(m)
+    for m in sorted(set(extra) & set(skeleton.SITE_MEASURES)):
+        site, axis = skeleton.SITE_MEASURES[m]
+        for s in (None,) if site in model.sites else SIDES:
+            name = m if s is None else f"{m}.{s}"
+            if not want(name):
+                continue
+            sid = model.sites[site if s is None else f"{site}.{s}"]
+            b = int(model.mj.site_bodyid[sid])
+            p = xpos[:, b] + xmat[:, b].reshape(B, 3, 3) @ model.mj.site_pos[sid]
+            out[name] = {"height": p[:, 2], "forward": -p[:, 1], "lateral": p[:, 0] * (-1.0 if s == "R" else 1.0)}[axis] / H
     if want("body_incl"):
         ankle_mid = 0.5 * (pos("talus.L") + pos("talus.R"))
         sh_mid = 0.5 * (pos("humerus.L") + pos("humerus.R"))

@@ -69,6 +69,8 @@ def prop_allowance(ctx, kind: str, prop_name: str | None, seg: str, i: int):
                 continue
             if kind != "floor" and c.prop != prop_name:
                 continue
+            if e.get("contact_site") and _base(c.site)[0] not in e["contact_site"]:
+                continue
             cseg = ctx.model.site_segment(c.site)
             cb, cside = _base(cseg)
             mx = e.get("max_overlap_m")

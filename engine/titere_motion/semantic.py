@@ -31,6 +31,7 @@ WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
+PLACE_NAMES = ("forward", "lateral")
 
 
 @dataclass
@@ -84,6 +85,10 @@ def _check_contacts(doc, rep):
             for k in phase if isinstance(phase, list) else [phase]:
                 if k not in keyposes:
                     rep.errors.append(f"contact {i}: phase refers to unknown keypose {k!r}")
+        for k, q in sorted(c.get("at", {}).items()):
+            if (q["unit"] == "deg") != (k == "turn_out") or q["unit"] not in LENGTH_UNITS + ("deg",):
+                rep.errors.append(f"contact {i}: at.{k} is in {'deg' if k == 'turn_out' else ', '.join(LENGTH_UNITS)}, "
+                                  f"not {q['unit']}")
 
 
 def _check_phases(doc, rep):
@@ -319,6 +324,8 @@ def _check_quantity(path, q, in_props, rep):
     if in_props and unit not in PROP_UNITS:
         rep.errors.append(f"{path}: prop dimensions are in m, not {unit}")
         return
+    if in_props and name in PLACE_NAMES:
+        return                       # where a static prop stands: either side of the origin
     if (is_length or unit in ("hip_width", "shoulder_half") or (in_props and unit == "m")) and v <= 0:
         rep.errors.append(f"{path}: {v!r} {unit} must be positive")
 

@@ -1,0 +1,737 @@
+{
+  "table": "postures",
+  "version": 4,
+  "description": "What a spec's params.posture declares about the body's alignment, beyond its contacts. The solver keeps every listed DOF inside its band as a hard rule of priority P3 (with the hard keypose targets), so a weighted target can never buy its value by bending what the posture keeps straight; a band it cannot keep is reported as INFEASIBLE. DOFs in degrees, both sides for sided DOFs. Version 4: the postures of bodyweight and support work, each with a start (the pose the solver fits its first keypose from: root pitch and roll of the standing body in degrees, joints in degrees) and with targets_win: a keypose that names a DOF as a target decides it, the band holds the DOFs it does not name (a stretch that rounds the back on purpose declares it). com_path false: the body lies or sits on a wide support and does not balance over it. style: P4 ranges of measures a keypose does not name; square: how far (deg) the pelvis may tip or turn from level and facing forward when the spec is not symmetric (P4).",
+  "postures": {
+    "prone_plank": {
+      "note": "a plank on the palms (or forearms) and toes: the body is a straight line from the shoulders to the ankles, with the hips and knees extended and the spine neutral (the push-up of Freeman et al. 2006, the 'rigid trunk' of the pushup.floor template). Lumbar flexion is left to the spec's targets and the technique windows",
+      "bands": {
+        "hip_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "hips neither piked nor sagging beyond the lumbar technique window's 10 deg"
+        },
+        "knee_flex": {
+          "min": -5.0,
+          "max": 5.0,
+          "basis": "own",
+          "note": "knees straight; -5 is the anatomical hyperextension limit"
+        },
+        "thoracic_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "upper back neither rounded nor arched beyond the lumbar technique window's 10 deg"
+        }
+      },
+      "source": [
+        "Freeman et al. 2006"
+      ]
+    },
+    "standing": {
+      "note": "standing on both feet with or without a load (version 2, F1c): the spine stays near neutral, whatever the hips, knees and ankles do. Without it a held load could be balanced over the feet by rounding the back (a squat's bar brought over the midfoot by 50 deg of lumbar flexion at the top) instead of by the hips and ankles. The lumbar band is the lumbar technique window of the loaded hinges and squats (McGill 2007); the thoracic band is own",
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "source": [
+            "McGill 2007"
+          ],
+          "note": "the lumbar technique window of the loaded hinges and squats, as a hard band in every standing exercise"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "upper back neither rounded nor arched beyond about 20 deg from its standing curve"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral: the neck neither thrown back nor dropped forward"
+        }
+      }
+    },
+    "seated": {
+      "note": "sitting on a seat with the feet on the floor (version 3): the spine stays near neutral, as standing; with the back on a backrest the contacts already hold the trunk, and the bands keep the lower back from arching off the pad or rounding and the head near neutral. Bands as the standing posture's",
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "source": [
+            "McGill 2007"
+          ],
+          "note": "the lumbar technique window of the loaded hinges and squats, as in standing"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "as in standing"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral, as in standing"
+        }
+      }
+    },
+    "stance": {
+      "note": "on one foot or two, wherever they are (split stance, lunge, single leg, step-up, heels raised, squat to a box), with or without a load: the spine near neutral, as standing; the shins and the trunk are free of the bilateral stance's sanity ranges",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": 0.0,
+        "roll": 0.0,
+        "joints": {}
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "source": [
+            "McGill 2007"
+          ],
+          "note": "as in standing"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "as in standing"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral, as in standing"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0,
+      "style": {
+        "knee_valgus": {
+          "min": -6.0,
+          "max": 4.0,
+          "basis": "own",
+          "note": "the knee over the foot, neither in nor out"
+        }
+      }
+    },
+    "kneeling": {
+      "note": "on both knees or on one knee and the other foot, trunk upright or hinged: the spine near neutral",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": 0.0,
+        "roll": 0.0,
+        "joints": {
+          "knee_flex": 85.0,
+          "ankle_dorsi": -20.0,
+          "mtp_ext": 20.0
+        }
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "source": [
+            "McGill 2007"
+          ],
+          "note": "as in standing"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "as in standing"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral, as in standing"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0,
+      "style": {
+        "knee_valgus": {
+          "min": -6.0,
+          "max": 4.0,
+          "basis": "own",
+          "note": "the knee over the foot, neither in nor out"
+        }
+      }
+    },
+    "quadruped": {
+      "note": "on hands (or forearms) and knees: the spine near neutral",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": 85.0,
+        "roll": 0.0,
+        "joints": {
+          "gh_plane_of_elevation": 90.0,
+          "gh_elevation": 60.0,
+          "scap_upward_rot": 30.0,
+          "gh_axial_rot": -75.0,
+          "forearm_pro": 75.0,
+          "hip_flex": 85.0,
+          "knee_flex": 85.0,
+          "wrist_flex": -80.0,
+          "ankle_dorsi": -30.0,
+          "mtp_ext": 10.0
+        }
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "the back flat"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "the upper back flat"
+        },
+        "cervical_flex": {
+          "min": -30.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head in line with the trunk"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "plank": {
+      "note": "a straight body on the palms or the forearms and the feet or the knees, at any height of either end (floor, bench, box). With the knees on the floor the spec targets the knee flexion",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": 72.0,
+        "roll": 0.0,
+        "joints": {
+          "gh_plane_of_elevation": 90.0,
+          "gh_elevation": 60.0,
+          "scap_upward_rot": 30.0,
+          "gh_axial_rot": -75.0,
+          "forearm_pro": 75.0,
+          "wrist_flex": -75.0,
+          "ankle_dorsi": -10.0,
+          "mtp_ext": 45.0
+        }
+      },
+      "bands": {
+        "hip_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "hips neither piked nor sagging, as in the prone plank"
+        },
+        "knee_flex": {
+          "min": -5.0,
+          "max": 5.0,
+          "basis": "own",
+          "note": "knees straight, as in the prone plank"
+        },
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "lower back neither sagging nor rounded"
+        },
+        "thoracic_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "as in the prone plank"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head in line with the trunk"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "side_plank": {
+      "note": "a straight body on one forearm or palm and the side of the foot or the knee; the side is the one whose arm bears weight",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": 0.0,
+        "roll": 70.0,
+        "joints": {}
+      },
+      "bands": {
+        "hip_flex": {
+          "min": -10.0,
+          "max": 15.0,
+          "basis": "own",
+          "note": "hips neither piked nor sagging"
+        },
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "lower back neutral"
+        },
+        "lumbar_lat_bend": {
+          "min": -8.0,
+          "max": 8.0,
+          "basis": "own",
+          "note": "the trunk straight seen from the front"
+        },
+        "thoracic_flex": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "upper back neutral"
+        },
+        "thoracic_lat_bend": {
+          "min": -8.0,
+          "max": 8.0,
+          "basis": "own",
+          "note": "the trunk straight seen from the front"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "head in line with the trunk"
+        },
+        "cervical_lat_bend": {
+          "min": -15.0,
+          "max": 15.0,
+          "basis": "own",
+          "note": "head in line with the trunk"
+        }
+      }
+    },
+    "prone": {
+      "note": "lying face down on the floor, a bench or a raised backrest",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": 90.0,
+        "roll": 0.0,
+        "joints": {
+          "ankle_dorsi": -40.0,
+          "forearm_pro": 70.0
+        }
+      },
+      "bands": {
+        "cervical_flex": {
+          "min": -35.0,
+          "max": 30.0,
+          "basis": "own",
+          "note": "head in line with the trunk or slightly raised"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "supine_free": {
+      "note": "lying on the back with the legs and the trunk free to move (crunch, sit-up, leg raise, alternating limbs, stretches): no alignment beyond the head's",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": -90.0,
+        "roll": 0.0,
+        "joints": {
+          "forearm_pro": 75.0
+        }
+      },
+      "bands": {
+        "cervical_flex": {
+          "min": -15.0,
+          "max": 40.0,
+          "basis": "own",
+          "note": "the head follows the trunk; the chin is not pulled to the chest"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "side_lying": {
+      "note": "lying on one side; the side is the one whose hip bears weight",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": 0.0,
+        "roll": 90.0,
+        "joints": {}
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "spine near neutral"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "spine near neutral"
+        }
+      }
+    },
+    "floor_seated": {
+      "note": "sitting on the floor, legs bent or straight, trunk upright or leaning back",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": -10.0,
+        "roll": 0.0,
+        "joints": {
+          "hip_flex": 80.0,
+          "knee_flex": 60.0,
+          "ankle_dorsi": 0.0
+        }
+      },
+      "bands": {
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 30.0,
+          "basis": "own",
+          "note": "head near neutral"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "rear_support": {
+      "note": "facing up on the hands behind the body and the feet (bench dip, reverse plank, table)",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": -5.0,
+        "roll": 0.0,
+        "joints": {
+          "hip_flex": 80.0,
+          "knee_flex": 20.0,
+          "gh_plane_of_elevation": 90.0,
+          "gh_elevation": 0.0,
+          "wrist_flex": -60.0,
+          "forearm_pro": 75.0
+        }
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -15.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "spine near neutral"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "spine near neutral"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 30.0,
+          "basis": "own",
+          "note": "head near neutral"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    }
+  },
+  "references": {
+    "McGill 2007": "McGill S. Low Back Disorders: Evidence-Based Prevention and Rehabilitation, 2nd ed. Human Kinetics, 2007",
+    "Freeman et al. 2006": "Freeman S, Karpowicz A, Gray J, McGill S. Quantifying muscle patterns and spine load during various forms of the push-up. Med Sci Sports Exerc 38(3):570-577, 2006. doi:10.1249/01.mss.0000189317.08635.1b"
+  }
+}

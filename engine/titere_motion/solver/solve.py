@@ -98,6 +98,7 @@ LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
 DEG = np.pi / 180.0
 SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
+SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box")
 
 
 @dataclasses.dataclass
@@ -156,14 +157,12 @@ class Solver:
         self.bearing = [c for c in problem.contacts if not self._is_support(c) and not c.site.startswith("palm_center.")]
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"), None)
         self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell")
-        self.pad = next((pn for pn in problem.static_poses
-                         if self.model.props[pn].kind in ("mat", "bench", "adjustable_bench")), None)
         # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
-        # backrest): (prop, part, pad, world origin, world axes); a mat is a floor for the proxies
+        # backrest, a box, solid down to the floor): (prop, part, pad, world origin, world axes); a mat is a floor for the proxies
         self.pad_boxes = []
         for pn in sorted(problem.static_poses):
             pi = self.model.props[pn]
-            if pi.kind not in ("bench", "adjustable_bench"):
+            if pi.kind not in ("bench", "adjustable_bench", "box"):
                 continue
             pos, quat = problem.static_poses[pn]
             R = np.zeros(9)
@@ -174,6 +173,7 @@ class Solver:
         self.surface_kinds = {c.on if c.on == "floor" else self.model.props[c.prop].kind for c in self.supports}
         self.anchored_at: dict = {}            # contact site -> keypose whose solve fixed its anchor
         self.act = frozenset(c.key for c in problem.contacts)     # contacts active on the pose being solved
+        self.next_supports: list = []
         self._per_act: dict = {}
         self.hinge_dof = np.array([self.model.dadr[n] for n in self.model.dof_names], int)
         self.hinge_q = np.array([self.model.qadr[n] for n in self.model.dof_names], int)
@@ -187,7 +187,8 @@ class Solver:
             side = c.site.split(".")[-1]
             if c.site.startswith("palm_center."):
                 shaped |= {f"wrist_flex.{side}", f"forearm_pro.{side}"}
-            elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip"):
+            elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip",
+                                             "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
         loop = set()
         if self.bearing:
@@ -212,9 +213,11 @@ class Solver:
 
     # ------------------------------------------------------------ active contacts
 
-    def set_active(self, act) -> None:
-        """The contacts active on the pose about to be solved (keys site@on)."""
+    def set_active(self, act, next_supports=()) -> None:
+        """The contacts active on the pose about to be solved (keys site@on), and the sets that carry
+        the body on the transitions next to it (Problem.transition_supports)."""
         self.act = frozenset(act)
+        self.next_supports = list(next_supports)
 
     def active_supports(self) -> list:
         return [c for c in self.supports if c.key in self.act]
@@ -243,14 +246,14 @@ class Solver:
     @property
     def allowed(self) -> dict:
         return self._cached("allowed", lambda: {k: self._allowed_segments(k)
-                                                for k in ("floor", "mat", "bench", "adjustable_bench")})
+                                                for k in SURFACE_KINDS})
 
     @property
     def allowed_depth(self) -> dict:
         """kind -> {segment: how deep it may enter (m)} for allowed segments whose allow-list entry
         has a max_overlap_m (the others enter freely while their contact is scheduled)."""
         return self._cached("allowed_depth", lambda: {k: self._allowed_segments(k, depth=True)
-                                                      for k in ("floor", "mat", "bench", "adjustable_bench")})
+                                                      for k in SURFACE_KINDS})
 
     @property
     def limits(self) -> list:
@@ -270,6 +273,8 @@ class Solver:
             for c in self.active_supports():
                 ck = "floor" if c.on == "floor" else self.model.props[c.prop].kind
                 if ck != kind:
+                    continue
+                if e.get("contact_site") and c.site.split(".")[0] not in e["contact_site"]:
                     continue
                 cseg = self.model.site_segment(c.site)
                 cb, cside = (cseg.split(".") + [None])[:2]
@@ -539,7 +544,7 @@ class Solver:
         out += self._penetration_rows(b)
         out += self._limit_rows(q, b, meas, mode)
         out += self._balance_rows(b)
-        if mode.get("kp") is not None:
+        if mode.get("kp") is not None and not mode.get("fit"):
             out += self._torque_rows(b)          # keypose rows only (module docstring)
         out += self._target_rows(b, meas, mode)
         out += self._style_rows(q, b, meas, mode)
@@ -555,7 +560,7 @@ class Solver:
 
     def is_placing(self, c) -> bool:
         """A contact is placed (params' offsets, flat, direction) until its anchor is fixed."""
-        return c.site not in self.anchors
+        return c.anchor not in self.anchors
 
     def _contact_rows(self, b) -> list:
         out = []
@@ -580,7 +585,7 @@ class Solver:
                                             key + ":orient"))
                 else:
                     out.append(self._eq("P0", b, self.support_heights(c, site[:, None])[:, 0:1], key))
-                pl = self.p.placement.get(c.site, {})
+                pl = self.p.placement.get(c.anchor, {})
                 for k, ax in (("x", 0), ("y", 1)):
                     if k in pl:
                         out.append(self._eq("P0", b, site[:, ax:ax + 1] - pl[k], key + f":{k}"))
@@ -589,7 +594,7 @@ class Solver:
                     d = self._direction(c.site, pts)
                     out.append(self._eq("P0", b, ANG * (d[:, 0:1] - np.sin(np.radians(pl["yaw"]))), key + ":yaw"))
             else:
-                a = self.anchors[c.site]
+                a = self.anchors[c.anchor]
                 if c.lock == "full":
                     out.append(self._eq("P0", b, (pts - a[None]).reshape(b.size, -1), key))
                 else:
@@ -673,6 +678,10 @@ class Solver:
         """Unit long direction of a patch (toward the fingers or the toes), (B, 3)."""
         if site.startswith("palm_center."):
             d = 0.5 * (pts[:, 0] + pts[:, 2]) - 0.5 * (pts[:, 1] + pts[:, 3])
+        elif site.startswith("forefoot."):
+            d = 0.5 * (pts[:, 2] + pts[:, 3]) - 0.5 * (pts[:, 0] + pts[:, 1])
+        elif site.startswith("forearm."):
+            d = 0.5 * (pts[:, 2] + pts[:, 3]) - 0.5 * (pts[:, 0] + pts[:, 1])
         elif site.startswith("sole."):
             d = 0.5 * (pts[:, 2] + pts[:, 3]) - 0.5 * (pts[:, 0] + pts[:, 1])
         else:
@@ -871,11 +880,59 @@ class Solver:
                                 "trajectory:root_angular_acceleration"))
         return out
 
+    def _support_rows(self, b, com, margin) -> list:
+        """P2 of a posture with a start: the centre of mass inside the support polygon of the pose's
+        contacts and, on a keypose next to a step, of the contacts that stay (next_supports). The
+        polygon of a contact not anchored yet moves with it: taken as fixed, the feet of a body leaning
+        past them followed it across the floor. On a transition frame the centre of mass also follows
+        its path (as in _balance_rows)."""
+        from titere_motion.solver import poses
+        out = []
+        for act in [self.act, *self.next_supports]:
+            pts = []
+            for c in self.supports:
+                if c.key not in act:
+                    continue
+                if c.anchor in self.anchors:
+                    a = self.anchors[c.anchor].reshape(-1, 3)
+                    if c.lock == "position":
+                        a = np.stack([p for p in [b.points(bd, lc) for bd, lc in self.model.patch(c.site)]], axis=1)
+                        pts.append(a[..., :2])
+                        continue
+                    pts.append(np.repeat(a[None, :, :2], b.size, axis=0))
+                else:
+                    pts.append(np.stack([b.points(bd, lc) for bd, lc in self.model.patch(c.site)], axis=1)[..., :2])
+            pts = np.concatenate(pts, axis=1) if pts else np.zeros((b.size, 0, 2))
+            key = f"hull:{sorted(act)}"
+
+            def corners(p=pts[0]):
+                h = geometry.hull(p) if len(p) >= 3 else np.zeros((0, 2))
+                return [int(np.argmin(np.linalg.norm(p - v, axis=1))) for v in h] if len(h) >= 3 else []
+
+            idx = self._pick(key, corners)
+            if not idx:
+                continue
+            v = pts[:, idx]                                                        # (B, k, 2)
+            e = np.roll(v, -1, axis=1) - v
+            n = np.stack([-e[..., 1], e[..., 0]], axis=2) / np.linalg.norm(e, axis=2, keepdims=True)
+            need = poses.support_margin(v[0], margin, act != self.act) - np.sum((com[:, None] - v) * n, axis=2)
+            if act == self.act or self._pick(f"step:{sorted(act)}",
+                                             lambda need=need: bool(need[0].max() > -settings.STEP_ACTIVATION_M)):
+                out.append(self._le("P2", b, need, "balance:com_over_support"))
+            if self._mode_com is None and act == self.act and poses.narrow(v[0], margin):
+                # a keypose on one foot (or on the balls of the feet): over its middle if nothing else
+                # decides, so the transitions out of it have room to lean either way
+                out.append(self._eq("objective", b, com - v.mean(axis=1), "balance:middle", settings.MIDDLE_WEIGHT))
+        if self._mode_com is not None:
+            out.append(self._eq("objective", b, com - self._mode_com[None, :2], "balance:com_path",
+                                settings.COM_PATH_WEIGHT))
+        return out
+
     def support_points(self, b) -> np.ndarray:
         pts = []
         for c in self.active_supports():
-            if c.site in self.anchors:
-                a = self.anchors[c.site]
+            if c.anchor in self.anchors:
+                a = self.anchors[c.anchor]
                 pts.append(a.reshape(-1, 3))
             else:
                 pts.append(np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)]))
@@ -889,6 +946,8 @@ class Solver:
             return out
         com = self.system_com(b)[:, :2]
         margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
+        if self.p.posture_entry().get("start"):
+            return out + self._support_rows(b, com, margin)
         rows = []
         k = len(poly)
         for i in range(k):
@@ -1017,7 +1076,7 @@ class Solver:
                 G += [row, -row]
                 r += [q[qa] - hi[qa] - band, lo[qa] - band - q[qa]]
             out.append(Rows("P3", "le", np.array(G) * ANG, np.array(r) * ANG, "scapula:set"))
-        bands = (tables.load("postures")["postures"].get(self.p.posture) or {}).get("bands", {})
+        bands = self.p.posture_bands(mode.get("named", mode["targets"]))
         if bands:
             q = b.qpos[0]
             G, r = [], []
@@ -1029,6 +1088,10 @@ class Solver:
                     G += [row, -row]
                     r += [(v - bd["max"]) * DEG, (bd["min"] - v) * DEG]
             out.append(Rows("P3a", "le", np.array(G) * ANG, np.array(r) * ANG, f"posture:{self.p.posture}"))
+        for name, pts, want in self._swing_points(b, mode):
+            # a limb in the air between two places: its end follows the swing (run.swing_paths)
+            out.append(self._eq("objective", b, (pts - want).reshape(b.size, -1), f"swing:{name}",
+                                settings.SWING_WEIGHT))
         bp = self.p.bar_path or {}
         if self.bar_held() and bp.get("kind") == "vertical" and bp.get("over") == "midfoot" and \
                 {"sole.L", "sole.R"} <= {c.site for c in self.active_supports()}:
@@ -1044,6 +1107,10 @@ class Solver:
                 if off is not None and off.shape[1]:
                     out.append(self._eq("P3", b, off, f"prop.{dn}.path"))
         return out
+
+    def _swing_points(self, b, mode) -> list:
+        return [(site, b.site_xpos[:, self.model.sites[site]], np.asarray(want))
+                for site, want in sorted((mode.get("swing") or {}).items())]
 
     def dumbbell_path_offsets(self, b, kp: str, prop: str):
         """(B, k) how far a dumbbell is from the end of its press path on keypose kp (m), one column
@@ -1098,6 +1165,7 @@ class Solver:
                 rows += [v - w["max"], w["min"] - v]
             if rows:
                 out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), f"technique:{kp}"))
+        out += self._posture_style(b, meas, mode)
         rows = []
         cpl = tables.load("couplings")["couplings"]
         for s in SIDES:
@@ -1142,6 +1210,26 @@ class Solver:
         out.append(self._prior_row(q, mode))
         return out
 
+    def _posture_style(self, b, meas, mode) -> list:
+        """P4: what the posture looks like when the spec does not say otherwise (postures ``style``:
+        a range per measure, dropped for a measure the keypose names) and, for a posture that faces
+        one way (``square``), the pelvis level and facing forward in a spec that is not symmetric."""
+        e = self.p.posture_entry()
+        out = []
+        named = {skeleton.measure_of(t[0]) for t in mode["targets"]}
+        rows = []
+        for m, w in sorted(e.get("style", {}).items()):
+            for nm in [f"{m}.{s}" for s in SIDES] if f"{m}.L" in meas else [m]:
+                if m not in named and not np.isnan(meas[nm]).any():
+                    rows += [meas[nm] - w["max"], w["min"] - meas[nm]]
+        if rows:
+            out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), "style:posture"))
+        if e.get("square") and not self.p.symmetric:
+            ml = b.xmat[:, self.model.segments["pelvis"]][:, [3, 6]]             # its medio-lateral axis
+            band = np.sin(np.radians(e["square"]))
+            out.append(self._le("P4", b, ANG * np.concatenate([ml - band, -ml - band], axis=1), "style:square"))
+        return out
+
     def _prior_row(self, q, mode) -> Rows:
         prior = mode["prior"]
         w = np.sqrt(mode.get("prior_weight", settings.PRIOR_WEIGHT))
@@ -1150,7 +1238,36 @@ class Solver:
         for k, dof in enumerate(self.hinge_dof):
             G[k, dof] = 1.0
             r[k] = q[self.hinge_q[k]] - prior[self.hinge_q[k]]
+        if mode.get("swing_dofs"):
+            # the limb in the air bends as its swing needs; the body it hangs from keeps the blend. As
+            # stiff as the rest, a leg swung nearly straight and the pelvis hiked to clear the floor
+            loose = np.array([settings.SWING_LOOSE if n in mode["swing_dofs"] else 1.0 for n in self.model.dof_names])
+            G, r = G * loose[:, None], r * loose
+        if mode.get("fit"):
+            stiff = np.array([next((w for k, w in settings.FIT_STIFF.items() if n.startswith(k)), 1.0)
+                              for n in self.model.dof_names])
+            G, r = G * stiff[:, None], r * stiff
+        if mode.get("kp") is not None and self.p.posture_entry().get("start"):
+            # a body no placement holds in the plane stays where it was put down
+            G = np.vstack([G, np.eye(2, self.nv) / ANG])
+            r = np.concatenate([r, (q[0:2] - prior[0:2]) / ANG])
+        elif self.p.posture_entry().get("start"):
+            # a transition frame: the pelvis turns as the blend of its keyposes does. Left to the hinges
+            # alone, a body on one foot tipped its trunk 25 deg sideways to lift the other foot
+            k = settings.FRAME_TURN_WEIGHT
+            a, T = self.root_turn(q, prior)
+            G = np.vstack([G, k * T])
+            r = np.concatenate([r, k * a])
         return Rows("objective", "eq", G * ANG * w, r * ANG * w, "prior")
+
+    def root_turn(self, q, prior):
+        """(rotation vector (3,) from the prior's root orientation to the pose's, world axes, and its
+        Jacobian (3, nv)): the free joint's turning velocities are in the body's own axes."""
+        R = np.zeros(9)
+        mujoco_quat2mat(R, q[3:7])
+        T = np.zeros((3, self.nv))
+        T[:, 3:6] = R.reshape(3, 3)
+        return geometry.turns(prior[None, 3:7], q[None, 3:7])[0], T
 
     def _windows(self, kp) -> dict:
         out = {}
@@ -1211,13 +1328,13 @@ class Solver:
         b = self.kin.batch(q, perturb=False)
         new = False
         for c in self.active_supports():
-            if c.site in self.anchors or c.lock == "none":
+            if c.anchor in self.anchors or c.lock == "none":
                 continue
             if c.lock == "full":
-                self.anchors[c.site] = np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
+                self.anchors[c.anchor] = np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
             else:
-                self.anchors[c.site] = b.site_xpos[0, self.model.sites[c.site]].copy()
-            self.anchored_at[c.site] = kp
+                self.anchors[c.anchor] = b.site_xpos[0, self.model.sites[c.site]].copy()
+            self.anchored_at[c.anchor] = kp
             new = True
         for c in self.active_bearing():
             if c.site not in self.anchors:

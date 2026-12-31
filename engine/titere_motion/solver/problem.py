@@ -15,8 +15,22 @@ metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params
     sacrum_from_pad_end     H or m      on a bench: the sacrum this far from the pad's foot end
                                         (default settings.BENCH_SACRUM_FROM_END_M)
 
-Props the solver places: an exercise mat and a flat bench are static pads centred on the world
-origin, their long axis along Y (a bench's pad top at its declared pad_height); a body lying on a
+A contact may place itself with ``at`` (world axes; it wins over the params above for that contact):
+
+    at.forward    H, m, hip_width, shoulder_half   ahead (-Y) of the world origin
+    at.lateral    same units   from the midline toward the site's own side (a central site: left)
+    at.turn_out   deg          a sole, palm or forearm turned out from forward, toward its own side
+
+One site may have several contacts as long as no keypose activates two of them: a foot that leaves the
+floor and lands somewhere else, or on a box, is two contacts of its sole, each with its keyposes and its
+own ``at``. On a transition between them the limb is in the air and swings from one place to the other
+(run.swing_paths); ``params.step_height`` (H or m) is how high the swing arches over the straight line.
+
+Props the solver places: static props (an exercise mat, a flat or an adjustable bench, a box) stand
+centred on the world origin, their long axis along Y (a bench's pad top at its declared pad_height, a
+box's top at its height), unless they say where: ``forward`` and ``lateral`` (m, of their centre: ahead
+of the origin, toward the subject's left) and ``turn`` (deg about the vertical, counter-clockwise from
+above); a body lying on a
 bench has its head toward +Y and its feet toward -Y, the sacrum near the foot end of the pad.
 A barbell sits between the palms; a dumbbell in its palm.
 
@@ -58,7 +72,7 @@ import dataclasses
 
 import numpy as np
 
-from titere_motion import skeleton
+from titere_motion import skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
 from titere_motion.model import build_model
@@ -85,9 +99,13 @@ class ProblemError(MotionError, ValueError):
 # bar, which the palms also hold (the solver places the bar between the palms).
 BEARING_SITES = ("upper_back",)
 
+# measures that are the negation of the DOF a posture band holds
+BAND_OF_MEASURE = {"hip_ext": "hip_flex", "hip_abd": "hip_add"}
+
 ORIENT_SUPPORTED = {
     "support_palm": {"fingers": {"forward"}},
     "support_sole": {"toes": {"forward"}},
+    "support_forearm": {"hand": {"forward"}},
     "barbell_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
     "dumbbell_grip": {"palm": {"forward", "down"}},
 }
@@ -122,6 +140,12 @@ class ContactSpec:
     lock: str
     orient: dict
     keyposes: frozenset | None = None     # None: every phase; else the keyposes it is active in
+    index: int = 1                        # 1 for the site's first contact, 2 for its second...
+
+    @property
+    def anchor(self) -> str:
+        """The name its anchor and placement are kept under: the site, or site#k for its k-th contact."""
+        return self.site if self.index == 1 else f"{self.site}#{self.index}"
 
     @property
     def prop(self) -> str | None:
@@ -129,7 +153,7 @@ class ContactSpec:
 
     @property
     def key(self) -> str:
-        return f"{self.site}@{self.on}"
+        return f"{self.site}@{self.on}" + ("" if self.index == 1 else f"#{self.index}")
 
     def active_in(self, kp: str) -> bool:
         return self.keyposes is None or kp in self.keyposes
@@ -161,6 +185,7 @@ class Problem:
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
+    step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
 
     def contact_active(self, c: ContactSpec, i: int) -> bool:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
@@ -175,6 +200,33 @@ class Problem:
                     return sp.keypose in c.keyposes
                 return sp.keypose in c.keyposes and sp.source in c.keyposes
         raise IndexError(i)
+
+    def posture_entry(self) -> dict:
+        """What the postures table says about params.posture ({} for one it does not list)."""
+        return tables.load("postures")["postures"].get(self.posture) or {}
+
+    def posture_bands(self, targets) -> dict:
+        """The posture's bands a pose keeps: all of them, or, in a posture whose targets win, those of
+        the DOFs its targets do not name. ``targets``: the names, or the solver's rows (name, ...)."""
+        e = self.posture_entry()
+        bands = e.get("bands", {})
+        if not e.get("targets_win"):
+            return bands
+        named = {(t if isinstance(t, str) else t[0]) for t in targets}
+        named = {BAND_OF_MEASURE.get(m, m) for m in map(skeleton.measure_of, named) if m is not None}
+        return {dof: bd for dof, bd in bands.items() if dof not in named}
+
+    def transition_supports(self, kp: str) -> list:
+        """The sets of contacts (keys) that carry the body on the transitions into and out of a
+        keypose, where they are fewer than the keypose's own: the feet that stay when one steps."""
+        own = frozenset(c.key for c in self.contacts if c.active_in(kp))
+        out = []
+        for sp in self.timing.spans:
+            if sp.name == "to" and kp in (sp.source, sp.keypose):
+                act = frozenset(c.key for c in self.contacts if c.active_in(sp.source) and c.active_in(sp.keypose))
+                if act < own and act not in out:
+                    out.append(act)
+        return out
 
     def active_frames(self, c: ContactSpec) -> list:
         """Inclusive frame ranges [(start, end), ...] on which the contact is active."""
@@ -224,12 +276,20 @@ def model_props(doc: dict) -> dict:
         elif kind == "bench":
             out[name] = {"kind": "bench", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
                                             for k in ("pad_height", "pad_length", "pad_width") if k in p}}
+        elif kind == "box":
+            extra = sorted(k for k in p if k not in BOX_FIELDS + STATIC_PLACE_FIELDS + ("kind",))
+            if extra:
+                raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of a box are not applied by the solver "
+                                   f"(it takes {', '.join(BOX_FIELDS + STATIC_PLACE_FIELDS)})")
+            out[name] = {"kind": kind, **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
+                                          for k in BOX_FIELDS if k in p}}
         elif kind == "adjustable_bench":
             cfg = {"kind": kind, **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
                                     for k in ADJUSTABLE_BENCH_FIELDS if k in p}}
             if "back_angle" in p:
                 cfg["back_angle_deg"] = _q(p["back_angle"], {"deg": 1.0}, f"props.{name}.back_angle")
-            extra = sorted(k for k in p if k not in ADJUSTABLE_BENCH_FIELDS + ("kind", "back_angle"))
+            extra = sorted(k for k in p if k not in ADJUSTABLE_BENCH_FIELDS + STATIC_PLACE_FIELDS
+                           + ("kind", "back_angle"))
             if extra:
                 raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of an adjustable bench are not "
                                    f"applied by the solver (it takes {', '.join(ADJUSTABLE_BENCH_FIELDS)}, back_angle)")
@@ -245,7 +305,19 @@ MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius",
 # an adjustable bench's dimensions (m) a spec may set (model_geometry props.adjustable_bench), with
 # back_angle (deg from the horizontal)
 ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench")
+BOX_FIELDS = ("height", "width", "length")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box")
+# where a static prop stands (module docstring)
+STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
+
+
+def static_pose(name: str, spec: dict, height_m: float):
+    """World pose (pos, quat) of a static prop: its centre and its turn about the vertical, the
+    origin and no turn unless the spec's prop says otherwise; its top at ``height_m``."""
+    at = {k: _q(spec[k], {"m": 1.0}, f"props.{name}.{k}") for k in ("forward", "lateral") if k in spec}
+    half = 0.5 * np.radians(_q(spec["turn"], {"deg": 1.0}, f"props.{name}.turn")) if "turn" in spec else 0.0
+    return (np.array([at.get("lateral", 0.0), -at["forward"] if "forward" in at else 0.0, height_m]),
+            np.array([np.cos(half), 0.0, 0.0, np.sin(half)]))
 
 
 def _sites(c) -> list:
@@ -275,23 +347,26 @@ def build(resolved, profile: str) -> Problem:
         if cfg["kind"] in STATIC_PAD_KINDS:
             # a static pad centred on the world origin, long axis along Y, top at its height (an
             # adjustable bench: its seat's top, the backrest rising behind it toward +Y)
-            static[name] = (np.array([0.0, 0.0, p.data["pad_height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
-    if sum(1 for cfg in props.values() if cfg["kind"] in STATIC_PAD_KINDS) > 1:
-        raise ProblemError("props: one static support prop (mat, bench or adjustable bench) per spec is supported "
-                           "by the solver yet")
+            static[name] = static_pose(name, doc["props"][name], p.data["pad_height_m"])
+    if sum(1 for cfg in props.values() if cfg["kind"] == "mat") > 1:
+        raise ProblemError("props: one mat per spec is supported by the solver yet")
 
-    contacts = []
+    contacts, own_at = [], []
     for c in doc.get("contacts", []):
         phase = c.get("phase", "all")
         kps = None if phase == "all" else frozenset([phase] if isinstance(phase, str) else phase)
         for s in _sites(c):
             contacts.append(ContactSpec(s, c["on"], c.get("lock", "full"), dict(c.get("orient", {})), kps))
+            if "at" in c:
+                own_at.append((contacts[-1], c["at"]))
     seen = {}
     for c in contacts:
-        if c.site in seen:
-            raise ProblemError(f"contact {c.site}: two contacts on one site ({seen[c.site]}, {c.on}) are not "
-                               "supported by the solver yet")
-        seen[c.site] = c.on
+        for o in seen.get(c.site, []):
+            if c.keyposes is None or o.keyposes is None or c.keyposes & o.keyposes:
+                raise ProblemError(f"contact {c.site}: two contacts on one site ({o.on}, {c.on}) active in the same "
+                                   "keypose; a site touches one place at a time")
+        seen.setdefault(c.site, []).append(c)
+        c.index = len(seen[c.site])
         prop = c.prop
         if prop is not None and model.props[prop].movable:
             kind = model.props[prop].kind
@@ -324,7 +399,8 @@ def build(resolved, profile: str) -> Problem:
 
     sites = {c.site for c in contacts}
     # lying or sitting, the feet's fore-aft place comes from the body's length (the seed), not the origin
-    lying = params.get("posture") in ("supine", "supine_bench", "seated")
+    lying = params.get("posture") in ("supine", "supine_bench", "seated", "supine_free", "floor_seated",
+                                      "side_lying", "prone", "rear_support")
     if "stance_width" in params and {"sole.L", "sole.R"} & sites:
         half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):
@@ -425,12 +501,26 @@ def build(resolved, profile: str) -> Problem:
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None
+    if params.get("posture") == "stance":
+        # standing, a foot no param or ``at`` places fore and aft is at the world origin (its sole; the
+        # ball of a foot that also stands on its sole is where the sole puts it)
+        on_floor = {c.site for c in contacts if c.on == "floor"}
+        for c in contacts:
+            base, _, side = c.site.partition(".")
+            if c.on == "floor" and (base == "sole" or base == "forefoot" and f"sole.{side}" not in on_floor):
+                place(c.site, y=0.0)
+    # each contact's own place (``at``) over the params'
+    for c in contacts:
+        if c.index > 1 and c.site in placement:
+            placement[c.anchor] = dict(placement[c.site])
+    for c, at in own_at:
+        placement[c.anchor] = {**placement.get(c.anchor, {}), **contact_place(c, at, scale)}
     dp, dp_extra = dumbbell_path(params.get("path"), doc, contacts, props, scale)
     if dp is not None:
         used.add("path")
         extra += dp_extra
     extra = [k for k in extra if not k.endswith(".descriptive")]
-    unused = sorted([k for k in params if k not in used] + extra)
+    unused = sorted([k for k in params if k not in used and k != "step_height"] + extra)
     descriptive = descriptive_params(params)
     applied = sorted(d for d in descriptive if d not in unused and d.split(".")[0] not in unused)
     if applied:
@@ -454,8 +544,8 @@ def build(resolved, profile: str) -> Problem:
         if not {"sole.L", "sole.R"} <= {c.site for c in contacts if c.on == "floor"}:
             raise ProblemError("balance: com_over 'midfoot' needs both soles on the floor (sole.L, sole.R)")
     families = list(resolved.families)
-    sym = _symmetric(contacts, keyposes)
-    return Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
+    sym = _symmetric(contacts, keyposes, placement)
+    out = Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
                    posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
                    contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
                    bar_path=bp, balance=doc.get("balance"),
@@ -464,6 +554,34 @@ def build(resolved, profile: str) -> Problem:
                    motion_key=resolved.motion_key(profile), dumbbell_path=dp,
                    interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
                                          if pose.get("interpolate")))
+    if "step_height" in params:
+        from titere_motion.solver import poses
+        if poses.swings(out):
+            out.step_height_m = _q(params["step_height"], {"H": H, "m": 1.0}, "params.step_height")
+        elif "step_height" not in descriptive:
+            out.unused_params = sorted(out.unused_params + ["step_height"])
+    return out
+
+
+def contact_place(c: ContactSpec, at: dict, scale: dict) -> dict:
+    """A contact's ``at`` (module docstring) as the solver's placement: x and y (m, world), yaw (deg)."""
+    side = -1.0 if c.site.endswith(".R") else 1.0
+    out = {}
+    if "lateral" in at:
+        out["x"] = side * _q(at["lateral"], scale, f"contact {c.site}: at.lateral")
+    if "forward" in at:
+        out["y"] = -_q(at["forward"], scale, f"contact {c.site}: at.forward")
+    if "turn_out" in at:
+        if c.site.split(".")[0] not in DIRECTED_SITES or c.lock != "full":
+            raise ProblemError(f"contact {c.site}: at.turn_out needs a flat {', '.join(DIRECTED_SITES)} (lock full)")
+        out["yaw"] = side * _q(at["turn_out"], {"deg": 1.0}, f"contact {c.site}: at.turn_out")
+    if c.prop is not None and c.site.startswith("palm_center.") and out and c.on.endswith((".shaft", ".handle")):
+        raise ProblemError(f"contact {c.site} on {c.on}: at places a contact on the floor or a static prop")
+    return out
+
+
+# sites whose patch has a long direction the solver keeps forward (Solver._direction)
+DIRECTED_SITES = ("sole", "forefoot", "palm_center", "forearm")
 
 
 def dumbbell_path(path, doc: dict, contacts: list, props: dict, scale: dict):
@@ -531,8 +649,10 @@ def _check_orient(c, model, params) -> None:
         kind = f"{model.props[prop].kind}_grip"
     elif c.site.startswith("palm_center."):
         kind = "support_palm"
-    elif c.site.startswith("sole."):
+    elif c.site.startswith(("sole.", "forefoot.")):
         kind = "support_sole"
+    elif c.site.startswith("forearm."):
+        kind = "support_forearm"
     else:
         kind = None
     allowed = ORIENT_SUPPORTED.get(kind, {})
@@ -546,13 +666,30 @@ def _check_orient(c, model, params) -> None:
                                "type's pronation window; declare params.grip.type")
 
 
-def _symmetric(contacts, keyposes) -> bool:
+def _symmetric(contacts, keyposes, placement=None) -> bool:
+    """Left and right do the same: the same contacts in the same keyposes at mirrored places, the
+    same targets, and no target that bends or turns the spine to one side."""
     sites = {c.site for c in contacts}
+    active = {}
+    for c in contacts:
+        base, _, side = c.site.partition(".")
+        if side:
+            pl = (placement or {}).get(c.anchor, {})
+            place = tuple(None if k not in pl else round(sg * pl[k], 9)
+                          for k, sg in (("x", 1.0 if side == "L" else -1.0), ("y", 1.0),
+                                        ("yaw", 1.0 if side == "L" else -1.0)))
+            active.setdefault(side, set()).add((base, c.on.split(".")[-1], c.lock, c.keyposes, place))
+        elif (placement or {}).get(c.anchor, {}).get("x"):
+            return False
+    if active.get("L", set()) != active.get("R", set()):
+        return False
     for s in sites:
         if s.endswith(".L") and s[:-2] + ".R" not in sites or s.endswith(".R") and s[:-2] + ".L" not in sites:
             return False
     for targets in keyposes.values():
         for name, t in targets.items():
+            if name in skeleton.SPINE_TURNS and (t.v or (t.lo or 0.0) > 0.0 or (t.hi or 0.0) < 0.0):
+                return False
             if name.endswith((".L", ".R")):
                 other = name[:-2] + (".R" if name.endswith(".L") else ".L")
                 o = targets.get(other)

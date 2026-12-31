@@ -68,6 +68,56 @@ Overlay rules:
   blocks, review freshness), so a pre-commit or CI hook that validates only
   the changed overlay still catches a correction that breaks them.
 
+## Postures and contacts of bodyweight work
+
+`params.posture` says what the body does; a posture with a `start` in the `postures` table (version 4)
+is solved by one general rule (`solver/poses.py`): the table's start with the keypose's joint targets,
+put down on the keypose's contacts, then fitted to every solver row at once, then the strict solve.
+No spec needs a seed of its own.
+
+| `posture` | For |
+|---|---|
+| `stance` | one foot or two, anywhere: split stance, lunges, single leg, step-ups, heels raised, a squat to a box; with or without a barbell or dumbbells |
+| `kneeling` | both knees, or one knee and the other foot |
+| `quadruped` | hands (or forearms) and knees |
+| `plank` | straight body on palms or forearms and feet or knees, either end raised |
+| `side_plank` | one forearm or palm and the side of the foot or the knee; the side is the one whose arm has the contact |
+| `prone` | face down on the floor, a bench or a raised backrest |
+| `supine_free` | on the back with trunk and legs free: crunch, sit-up, leg raise, alternating limbs |
+| `side_lying`, `floor_seated`, `rear_support` | on the side; sitting on the floor; hands behind the body (dips, reverse planks) |
+
+`standing`, `seated`, `supine`, `supine_bench` and `prone_plank` keep their own seeds, unchanged. In the
+postures above a keypose's own target wins over the posture's band for that joint (a stretch that rounds
+the back says so); the bands hold the joints the keypose does not name.
+
+A contact may say where it goes, and a site may have several contacts as long as they are never active in
+the same keypose. A foot that steps is two contacts:
+
+```json
+"contacts": [
+  {"site": "sole.L", "on": "floor", "lock": "full", "phase": "all", "at": {"lateral": {"v": 0.25, "unit": "hip_width"}}},
+  {"site": "sole.R", "on": "floor", "lock": "full", "phase": ["stand"], "at": {"lateral": {"v": 0.55, "unit": "hip_width"}}},
+  {"site": "forefoot.R", "on": "floor", "lock": "full", "phase": ["reach", "bottom"],
+   "at": {"forward": {"v": -0.36, "unit": "H"}, "lateral": {"v": 0.6, "unit": "hip_width"}}}]
+```
+
+`at.forward` is ahead of the world origin, `at.lateral` from the midline toward the site's own side,
+`at.turn_out` in deg. Between two keyposes that both put a limb down, but by different contacts, the limb
+swings: along an arch (`params.step_height`, default 0.04 H), up before over when it climbs. On those
+frames the other contacts carry the body, so the keyposes either side of the step are balanced over them:
+a step is quasi-static, and the body shifts its weight before the foot leaves (`balance.com_support`).
+On a narrow support (one foot, the balls of the feet) the solver keeps the centre of mass near its middle
+and leans against the centre of pressure of the full inverse dynamics.
+
+A spec whose sides differ (contacts, times, places, targets, or a turned or side-bent spine) is
+asymmetric; nothing has to be declared. Give unequal legs `.L`/`.R` targets.
+
+Every contact site is also an opt-in measure in H: `<site>_height`, `<site>_forward`, `<site>_lateral`
+(`"knee_height.R": {"min": 0.025}`), and so are the spine's side bends and rotations
+(`lumbar_`, `thoracic_`, `cervical_` with `lat_bend`, `axial_rot`).
+
+Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`.
+
 ## Units
 
 Anatomical degrees (`deg`); widths in `hip_width` (distance between hip joint
@@ -713,9 +763,9 @@ barbell grip (P0: the knuckle line, each hand's grip axis, along the bar), and
 `palm: forward|down` on a grip, realized through the declared grip type's
 pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
-Not supported yet (the compile stops with a clear error): two contacts on one site, a
+Not supported yet (the compile stops with a clear error): two contacts on one site in the same keypose, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
-more than one static support prop, props other than barbell, dumbbell, mat, bench and adjustable bench. A bar path
+more than one mat, props other than barbell, dumbbell, mat, bench, adjustable bench and box. A bar path
 other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
 are listed as params the solver does not use.
 

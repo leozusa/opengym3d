@@ -1,0 +1,134 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_split_squat",
+  "rev": 1,
+  "$comment": "Public example: a static split squat. Shows two feet with places of their own (at) and the rear foot on its forefoot only.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors",
+      "hamstrings"
+    ],
+    "stabilizer": [
+      "gluteus_medius",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "stance"
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.22,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "forefoot.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": -0.22,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 12,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.5
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 95,
+          "w": 0.8
+        },
+        "knee_flex.R": {
+          "v": 95,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.5
+        },
+        "shin_incl.L": {
+          "min": -5,
+          "max": 25
+        },
+        "knee_height.R": {
+          "min": 0.025
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

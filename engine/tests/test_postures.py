@@ -1,0 +1,235 @@
+"""Postures with a start of their own (solver/poses.py, postures@4) and the supports they need: contacts
+placed one by one, a foot that leaves the floor and lands elsewhere, one foot, the ball of the foot, a
+box, knees, forearms, the front and the side of the body, the free trunk on the floor, static holds. Each
+capability is proven by a public example compiled qa_green for both profiles, with its form checked on
+the frames."""
+
+import copy
+import json
+from functools import lru_cache
+
+import numpy as np
+import pytest
+
+from conftest import EXAMPLES
+from titere_motion import compile as compile_mod
+from titere_motion import paths, resolve, semantic, skeleton, tables
+from titere_motion.gates import Context
+from titere_motion.model import build_model
+from titere_motion.solver import poses
+from titere_motion.solver import problem as pm
+
+PROFILES = ("male", "female")
+ROOTS = paths.discover(None, env={})
+
+
+@lru_cache(maxsize=None)
+def compiled(slug, profile):
+    return compile_mod.compile_target(slug, profile)
+
+
+def spec(slug):
+    return json.loads((EXAMPLES / "specs" / f"{slug}.json").read_text())
+
+
+def build(slug, profile="male", edit=None):
+    doc = copy.deepcopy(resolve.resolve_slug(slug, ROOTS).doc)
+    if edit:
+        edit(doc)
+    return pm.build(resolve.resolve_doc(doc, ROOTS), profile)
+
+
+def at(res, kp):
+    """(context, first frame) of a keypose."""
+    ctx = Context(res.motion)
+    return ctx, res.motion.keypose_frames()[kp][0]
+
+
+def assert_green(slug, profile):
+    res = compiled(slug, profile)
+    assert res.exit_code == 0 and res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
+    for gate in ("contact", "geometry", "balance", "dynamics"):
+        assert res.qa["gates"][gate]["status"] != "FAIL", gate
+    return res
+
+
+def meas(ctx, name, i):
+    return float(ctx.measures()[name][i])
+
+
+# ------------------------------------------------------------------ 1. asymmetric and on one foot
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_split_squat_lowers_the_back_knee_between_feet_that_stay_where_the_spec_puts_them(profile):
+    res = assert_green("example_split_squat", profile)
+    assert not res.motion.symmetric
+    ctx, i = at(res, "bottom")
+    H = ctx.H
+    for site, fwd in (("sole.L", 0.22), ("forefoot.R", -0.22)):
+        y = ctx.site(site)[:, 1]
+        assert np.allclose(y, -fwd * H, atol=0.006), site
+    assert 85 < meas(ctx, "knee_flex.L", i) < 105 and 80 < meas(ctx, "knee_flex.R", i) < 105
+    assert abs(meas(ctx, "trunk_incl", i)) < 15
+    # the pelvis level and facing forward, the back knee near the floor
+    ml = ctx.body_R("pelvis", i)[:, 0]
+    assert np.degrees(np.arccos(ml[0])) < 8
+    assert 0.02 * H < ctx.body_pos("tibia.R")[i, 2] < 0.10 * H
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_reverse_lunge_steps_back_on_one_foot_and_returns(profile):
+    res = assert_green("example_reverse_lunge", profile)
+    mo = res.motion
+    ctx = Context(mo)
+    back = [c for c in mo.contacts if c.site in ("sole.R", "forefoot.R")]
+    air = [i for i in range(mo.n) if not any(c.active(i) for c in back)]
+    assert len(air) > 0.3 * mo.n                                    # the foot flies both ways
+    # clear of the floor in mid-swing, and the trunk upright seen from the front all along
+    heights = np.array([min(p[2] for p in ctx.patch_points("sole.R", i)) for i in air])
+    assert heights.max() > 0.03
+    R = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)
+    assert np.degrees(np.abs(np.arctan2(R[:, 0, 2], R[:, 2, 2]))).max() < 10
+    assert np.allclose(mo.root_pos[0], mo.root_pos[-1], atol=0.005)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_single_leg_deadlift_balances_on_one_foot_with_the_free_leg_in_line_with_the_trunk(profile):
+    res = assert_green("example_single_leg_deadlift", profile)
+    assert {c.site for c in res.motion.contacts} == {"sole.L"}
+    ctx, i = at(res, "bottom")
+    assert meas(ctx, "trunk_incl", i) > 55
+    thigh = ctx.body_pos("tibia.R")[i] - ctx.body_pos("femur.R")[i]
+    trunk = ctx.body_pos("pelvis")[i] - ctx.body_pos("head")[i]
+    cos = thigh @ trunk / np.linalg.norm(thigh) / np.linalg.norm(trunk)
+    assert np.degrees(np.arccos(cos)) < 25
+    # the arms swing forward, not out to the sides, on the way
+    m = ctx.measures()
+    for s in "LR":
+        pl = m[f"shoulder_plane.{s}"]
+        assert np.nanmin(pl) > 45, s
+
+
+def test_contacts_place_themselves_and_one_site_may_have_several_places():
+    p = build("example_reverse_lunge")
+    H = p.model.profile.stature_m
+    hip = 2 * abs(p.model.anth.landmarks["hjc"][0])
+    assert p.placement["forefoot.R"]["y"] == pytest.approx(0.36 * H)
+    assert p.placement["sole.L"] == {"x": pytest.approx(0.25 * hip), "y": 0.0}
+
+    def twice(d):
+        d["contacts"][2]["site"] = "sole.R"
+    q = build("example_reverse_lunge", edit=twice)
+    second = [c for c in q.contacts if c.site == "sole.R"][1]
+    assert second.index == 2 and second.anchor == "sole.R#2" and second.key.endswith("#2")
+    assert q.placement["sole.R#2"]["y"] == pytest.approx(0.36 * H) and q.placement["sole.R"]["y"] == 0.0
+
+    def clash(d):
+        twice(d)
+        d["contacts"][2]["phase"] = "all"
+    with pytest.raises(pm.ProblemError, match="two contacts on one site"):
+        build("example_reverse_lunge", edit=clash)
+
+
+def test_a_keypose_next_to_a_step_is_balanced_over_the_foot_that_stays():
+    p = build("example_reverse_lunge")
+    assert p.transition_supports("stand") == [frozenset({"sole.L@floor"})]
+    assert p.transition_supports("reach") == [frozenset({"sole.L@floor"})]
+    assert p.transition_supports("bottom") == []
+    assert poses.swings(p) == {("stand", "reach"): [("foot", "R")], ("reach", "stand"): [("foot", "R")]}
+
+
+def test_a_swing_arches_and_goes_up_before_it_goes_over_an_edge():
+    flat = [poses.swing_point([0, 0, 0], [0, 1, 0], h, 0.05) for h in (0.0, 0.5, 1.0)]
+    assert np.allclose(flat, [[0, 0, 0], [0, 0.5, 0.05], [0, 1, 0]])
+    up = poses.swing_point([0, 0, 0], [0, 1, 0.4], 0.5, 0.0)
+    down = poses.swing_point([0, 1, 0.4], [0, 0, 0], 0.5, 0.0)
+    assert up[2] > 0.3 and up[1] < 0.4 and down[2] > 0.3 and down[1] < 0.4
+
+
+def test_step_height_is_applied_to_a_swing_and_reported_without_one():
+    h = {"v": 0.08, "unit": "H"}
+    p = build("example_reverse_lunge", edit=lambda d: d["params"].update(step_height=h))
+    assert p.step_height_m == pytest.approx(0.08 * p.model.profile.stature_m) and not p.unused_params
+    assert build("example_split_squat", edit=lambda d: d["params"].update(step_height=h)).unused_params == ["step_height"]
+
+
+def test_a_spec_is_asymmetric_when_the_sides_differ_in_time_place_or_the_spine_turns():
+    assert build("example_glute_bridge").symmetric
+
+    def when(d):
+        d["contacts"][0] = {"site": "sole.L", "on": "floor", "lock": "full", "phase": "all"}
+        d["contacts"].append({"site": "sole.R", "on": "floor", "lock": "full", "phase": ["bottom"]})
+
+    def where(d):
+        when(d)
+        d["contacts"][-1].update(phase="all", at={"forward": {"v": 0.1, "unit": "H"}})
+
+    def turn(d):
+        d["keyposes"]["top"]["targets"]["lumbar_axial_rot"] = 8
+    for edit in (when, where, turn):
+        assert not build("example_glute_bridge", edit=edit).symmetric, edit.__name__
+
+
+def test_a_target_wins_over_the_band_of_a_posture_with_a_start_only():
+    p = build("example_split_squat")
+    assert "lumbar_flex" in p.posture_bands(["knee_flex.L"]) and "lumbar_flex" not in p.posture_bands(["lumbar_flex"])
+    old = build("example_deadlift")
+    assert "lumbar_flex" in old.posture_bands(["lumbar_flex"])
+
+
+def test_the_units_of_a_contact_place_are_checked():
+    doc = resolve.resolve_slug("example_split_squat", ROOTS).doc
+    bad = copy.deepcopy(doc)
+    bad["contacts"][0]["at"] = {"forward": {"v": 5, "unit": "deg"}, "turn_out": {"v": 5, "unit": "H"}}
+    errors = semantic.check(bad).errors
+    assert any("at.forward" in e for e in errors) and any("at.turn_out" in e for e in errors)
+    assert semantic.check(doc).errors == []
+
+
+# ------------------------------------------------------------------ tables and vocabulary
+
+
+def test_the_posture_table_is_cited_or_own_and_every_start_names_model_joints():
+    m = build_model("male", {})
+    for name, e in tables.load("postures")["postures"].items():
+        for d, bd in {**e["bands"], **e.get("style", {})}.items():
+            assert (bd.get("basis") == "own" or bd.get("source")) and bd["min"] < bd["max"], (name, d)
+        for d in e.get("start", {}).get("joints", {}):
+            assert d in m.dadr or f"{d}.L" in m.dadr, (name, d)
+
+
+def test_older_postures_are_as_they_were():
+    new, old = tables.load("postures")["postures"], tables.load("postures", 3)["postures"]
+    assert {k: new[k] for k in old} == old
+    g, g3 = tables.load("model_geometry"), tables.load("model_geometry", 3)
+    for k in ("proxies", "joint_ranges", "contact_patches"):
+        assert g[k] == g3[k], k
+    assert {k: g["props"][k] for k in g3["props"]} == g3["props"]
+    c, c3 = tables.load("collision_allowlist"), tables.load("collision_allowlist", 3)
+    assert c["self"] == c3["self"] and c["prop"][:len(c3["prop"])] == c3["prop"]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_data_defined_site_is_in_the_vocabulary_on_its_segment_and_mirrored(profile):
+    m = build_model(profile, {})
+    d = m.forward(m.rest_qpos())
+    for name, e in skeleton.contact_sites().items():
+        for s in ("L", "R") if e["sided"] else (None,):
+            full = f"{name}.{s}" if s else name
+            assert skeleton.SITES[full].segment == m.site_segment(full)
+            pts = np.array([m.world(d, b, p) for b, p in m.patch(full)])
+            assert np.linalg.norm(pts.mean(axis=0) - d.site_xpos[m.sites[full]]) < 0.06 * m.profile.stature_m, full
+        if e["sided"]:
+            left, right = d.site_xpos[m.sites[f"{name}.L"]], d.site_xpos[m.sites[f"{name}.R"]]
+            assert np.allclose(left * [-1, 1, 1], right), name
+
+
+def test_site_measures_are_opt_in_and_measure_the_site():
+    assert skeleton.MEASURES["sole_height"]["unit"] == "H" and "sole_height" in skeleton.OPT_IN_MEASURES
+    assert "chest_height" in skeleton.UNSIDED_MEASURES and "knee_height" not in skeleton.UNSIDED_MEASURES
+    res = compiled("example_split_squat", "male")
+    ctx = Context(res.motion)
+    got = ctx.measures()["knee_height.R"]
+    assert np.allclose(got, ctx.site("knee.R")[:, 2] / ctx.H, atol=1e-9)
+    assert "sole_height.L" not in ctx.measures()
