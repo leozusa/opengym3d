@@ -1531,6 +1531,7 @@ ROW_AUDIT = {
     "contact:guide": "contact:guide@prop.<bar>: a guided bar off its rail",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
+    "contact:grip:facing": "contact:grip@prop.<p>:facing: a palm turned away from the dumbbell's head it carries",
     "contact:grip:width": "contact:grip@prop.<bar>: the hands off the declared grip width",
     "contact:grip:centre": "contact:grip@prop.<bar>:centre: the bar off centre on the first keypose",
     "collision:props": "collision:prop.<p>.<part>|<segment>: a held prop into a body proxy",

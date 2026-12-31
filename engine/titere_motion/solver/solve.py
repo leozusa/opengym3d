@@ -162,8 +162,8 @@ class Solver(EquipmentRows):
         # the prop held between both palms, and those held in one palm
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
-        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell"
-                                or self.model.props[pn].data.get("hands") in SIDES)
+        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if pn != self.bar and (
+            cfg["kind"] == "dumbbell" or self.model.props[pn].data.get("hands") in SIDES))
         self.pad = next((pn for pn in problem.static_poses
                          if self.model.props[pn].kind in ("mat", "bench", "adjustable_bench")), None)
         # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
@@ -478,6 +478,11 @@ class Solver(EquipmentRows):
         if own:
             d[:, own] = geometry.seg_dist_any(pa[:, own, None], pb[:, own, None], P1[:, None], P2[:, None]) \
                 - pr[None, own, None] - self.geom_r[None, None]
+            S = None
+            for k in own:                    # a dumbbell held in both hands: its heads as the cylinders they are
+                if parts[k][6] == "cylinder":
+                    S = P1[:, :, None] + (P2 - P1)[:, :, None] * np.linspace(0.0, 1.0, 33)[:, None] if S is None else S
+                    d[:, k] = geometry.cylinder_sdf(S, pa[:, k], pb[:, k], pr[k]).min(axis=2) - self.geom_r[None]
         t = np.linspace(0.0, 1.0, 33)
         for k, p in enumerate(parts):
             if p[6] != "cylinder" or p[5] is None:
@@ -1139,7 +1144,7 @@ class Solver(EquipmentRows):
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
             elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
-                nw = cpl["neutral_wrist_under_load"]
+                nw = self.wrist_windows()
                 for m in ("wrist_flex", "wrist_ulnar_dev"):
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]

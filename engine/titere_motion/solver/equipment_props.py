@@ -6,6 +6,9 @@
                 params.grip.half_width and grip.type); rail {forward, tilt}: a guided bar (Smith machine),
                 its rail crossing the floor ``forward`` of the world origin (toward -Y, signed, H or m)
                 and leaning ``tilt`` deg from the vertical (+ the top forward)
+    dumbbell    mass, head_radius, head_width as before, plus hold: handle (default, one palm) | end (both palms
+                under its upper head: it hangs from them) | goblet (its upper head cupped in front of the
+                chest). A contact with lock 'position' lets one held by its end hang plumb
     kettlebell  mass; hold: hang (default) | goblet | rack; ball_radius, window (m). A contact with lock
                 'position' lets a hanging one swing free: it hangs plumb instead of turning with the hand
     fixed_bar   layout: single (default, one bar across the body) | parallel (one per hand, along the
@@ -102,6 +105,23 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
     return cfg
 
 
+def dumbbell_config(doc: dict, name: str, p: dict, error) -> dict:
+    """The hold of a dumbbell in both hands: {} for the usual one-palm grip of its handle."""
+    where = f"props.{name}"
+    hold, both = p.get("hold", "handle"), hands_on(doc, name) == "LR"
+    if hold not in equipment.DUMBBELL_HOLDS:
+        raise error(f"{where}.hold: one of {', '.join(equipment.DUMBBELL_HOLDS)}, got {hold!r}")
+    if both == (hold == "handle"):
+        raise error(f"{where}: both palms hold this dumbbell; say how with hold, end or goblet" if both else
+                    f"{where}.hold: {hold} takes both hands on the dumbbell")
+    if not both:
+        return {}
+    swings = any(c.get("lock") == "position" for c in doc["contacts"] if c["on"].startswith(f"prop.{name}."))
+    if swings and hold == "goblet":
+        raise error(f"{where}.hold: a goblet hold cannot swing in the hands; its contacts are locked 'full'")
+    return {"hold": hold, "hands": "LR", **({"swings": True} if swings else {})}
+
+
 def _refuse_unused(kind: str, by: str, value: str, p: dict, where: str, error) -> None:
     for k, why in NOT_USED.get((kind, by, value), {}).items():
         if k in p:
@@ -117,7 +137,8 @@ def problems(doc: dict) -> list:
     from titere_motion.solver.problem import ProblemError, length_scale, model_props
 
     own = {n: p for n, p in (doc.get("props") or {}).items()
-           if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))}
+           if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))
+           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) == "LR"))}
     out = []
     for prof in ("male", "female") if own else ():
         d = for_profile({**doc, "props": own}, prof)

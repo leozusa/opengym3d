@@ -12,6 +12,8 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
                         its own grip line. A rope or a band held in the hand bends over it: only
                         its distance and place are judged. An attachment on its swivel, or a load
                         swinging free under the hand, turns about its grip: only its slip along it
+palms_face.<prop>      a dumbbell held in both hands by its end: each palm faces the head it carries, within
+                        equipment dumbbell_hold end_facing_max_deg
 static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
                         place on the bar, angle and slip (along the bar, and the hand's roll about it as
                         an arc on the bar's surface)
@@ -308,6 +310,24 @@ def _guide(ctx, name: str) -> dict:
                  residual=off[k] - slip)
 
 
+def _palms_face(ctx, name: str) -> dict:
+    """How far (deg) the palms under a dumbbell's head are turned from facing it, the worse hand of each frame
+    that holds it."""
+    p, m = ctx.model.props[name], ctx.model
+    most = p.data["palms_face"]
+    held = np.array([all(any(c.site == f"palm_center.{s}" and c.prop == name for c in ctx.motion.active_contacts(i))
+                         for s in "LR") for i in range(ctx.motion.n)])
+    z = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 2]
+    n = [equipment.palm_normal(s, ctx.site_xmat[:, m.sites[f"grip_axis.{s}"]][:, [2, 5, 8]],
+                               ctx.xmat[:, m.segments[f"hand.{s}"]][:, [2, 5, 8]]) for s in "LR"]
+    off = np.degrees(np.arccos(np.clip([np.sum(v * z, axis=1) for v in n], -1.0, 1.0))).max(axis=0)
+    bad = held & (off > most + 0.5)
+    w, wi = argworst(np.where(held, off, -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"palm_to_head_max_deg": most}, values=np.where(held, off, np.nan),
+                 worst_value=w, worst_frame=wi, fail_mask=bad, unit="deg", target=f"contact:grip@prop.{name}:facing",
+                 priority="P0", residual=w - most)
+
+
 def _hang_clearance(ctx):
     """Height (m) of the lowest body proxy over the floor on the frames whose only support is a static bar:
     within the contact band the body touches the floor, which carries it in part though no contact says so
@@ -339,6 +359,7 @@ def _hang_clearance(ctx):
 
 def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
+    checks.update({f"palms_face.{n}": _palms_face(ctx, n) for n, p in sorted(ctx.model.props.items()) if "palms_face" in p.data})
     clear = _hang_clearance(ctx)
     if clear is not None:
         checks["hang_clearance"] = clear

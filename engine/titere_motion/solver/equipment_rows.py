@@ -5,7 +5,8 @@ Held props with a frame of their own (a kettlebell, an angled bar, what a cable 
   P0  each hand's grip axis along its own grip line on the prop (angled grips, the horns of a goblet
       hold); a rope or a band held in the hand bends over it and sets none, but the hands on a rope
       stay within its strands' reach; no part of the prop below the floor, and neither its solids nor
-      its line (the cable, the band, a rope's strands) into a body proxy
+      its line (the cable, the band, a rope's strands) into a body proxy; the palms under a dumbbell
+      held by its end facing its head
 
 A static bar in the hands (a pull-up bar, dip bars):
 
@@ -30,7 +31,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from titere_motion import grip
+from titere_motion import grip, tables
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
 from titere_motion.model import equipment
@@ -47,6 +48,9 @@ HANG_KEYPOSE_M = 0.001
 HANDS_BUFFER_M = 0.002
 # fraction of the contact gate's slip the hand's roll about a static bar may use
 ROLL_SHARE = 0.8
+# how far a palm under a dumbbell's head turns on it from pointing straight across the two hands: inside the contact
+# gate's grip_axis_angle_max_deg. Held straight, two hands close together put both wrists on their ulnar limit
+PALM_TURN_DEG = 28.0
 # how much of a rope's strand length the hands may be apart, each side of its clip
 ROPE_SPREAD = 0.7
 
@@ -103,10 +107,30 @@ class EquipmentRows:
             elif kind == "capsule":
                 out.append((f"prop.{name}.{part}", equipment.local(p.data, c, R, geom[0]),
                             equipment.local(p.data, c, R, geom[1]), size, p.kind, side, "capsule"))
+            elif kind == "cylinder" and p.kind == "dumbbell":
+                out.append((f"prop.{name}.{part}", equipment.local(p.data, c, R, geom[0]),
+                            equipment.local(p.data, c, R, geom[1]), size, p.kind, side, "cylinder"))
         if "pull" in p.data:
             for part, u, v in equipment.line_segments(p.data, self._palms(b), self.pulls(b, name)):
                 out.append((f"prop.{name}.{part}", u, v, p.data["line_radius_m"], "line", side, "capsule"))
         return out
+
+    def wrist_windows(self) -> dict:
+        """The wrist's windows of a loaded grip (measure -> {min, max}): neutral, except under a dumbbell's
+        head."""
+        if any("palms_face" in self.model.props[n].data for n in self.held_general()):
+            return equipment.table()["dumbbell_hold"]["end_wrist"]
+        return tables.load("couplings")["couplings"]["neutral_wrist_under_load"]
+
+    def palms_off(self, b, name: str):
+        """(B, 2) degrees (left, right) each palm under a prop's head is turned from facing it; None for a hold
+        without a bound on it."""
+        if "palms_face" not in self.model.props[name].data:
+            return None
+        z = self.prop_frame(b, name)[1][:, :, 2]
+        n = [equipment.palm_normal(s, b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]],
+                                   b.xmat[:, self.model.segments[f"hand.{s}"]][:, [2, 5, 8]]) for s in SIDES]
+        return np.degrees(np.arccos(np.clip([np.sum(v * z, axis=1) for v in n], -1.0, 1.0))).T
 
     def line_limits(self, name: str, lim_row) -> None:
         """A line may touch the hands that hold it and the feet that stand on it (allowed overlap inf)."""
@@ -191,7 +215,15 @@ class EquipmentRows:
                 for s in SIDES:
                     g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
                     a = np.einsum("bij,j->bi", R, equipment.grip_line(data, s)[1])
+                    if "palms_face" in data:             # flat under the head, a hand may turn on it
+                        out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1)[:, None]
+                                                            - np.sin(np.radians(PALM_TURN_DEG))), f"contact:palm_center.{s}@prop.{n}:axis"))
+                        continue
                     out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{n}:axis"))
+            off = self.palms_off(b, n)
+            if off is not None:
+                out.append(self._le("P0", b, ANG * np.radians(off - data["palms_face"] + settings.LIMIT_MARGIN_DEG),
+                                    f"contact:grip@prop.{n}:facing"))
             if "strand_m" in data:
                 w = 0.5 * np.linalg.norm(self._palms(b)["L"] - self._palms(b)["R"], axis=1)
                 out.append(self._le("P0", b, (w - ROPE_SPREAD * data["strand_m"])[:, None], f"contact:grip@prop.{n}:reach"))
@@ -360,6 +392,9 @@ class EquipmentRows:
                     ang = float(np.degrees(np.arccos(min(1.0, abs(float(g @ a))))))
                     if ang > amax:
                         add(f"contact:palm_center.{s}@prop.{n}", "P0", "deg", i, ang - amax)
+            off = self.palms_off(b, n)
+            if off is not None and off.max() > data["palms_face"] + 0.5:
+                add(f"contact:grip@prop.{n}:facing", "P0", "deg", i, float(off.max()) - data["palms_face"])
             if "strand_m" in data:
                 w = 0.5 * float(np.linalg.norm(self._palms(b)["L"][0] - self._palms(b)["R"][0]))
                 if w > data["strand_m"]:

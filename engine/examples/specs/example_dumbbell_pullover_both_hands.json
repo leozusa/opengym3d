@@ -1,0 +1,150 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dumbbell_pullover_both_hands",
+  "rev": 1,
+  "$comment": "Public example: a pullover lying on a flat bench with one dumbbell in both hands, the palms under its upper head, from over the chest to behind the head with the elbows a little bent, at the controlled tempo of every spec. Shows hold end of a dumbbell in the supine posture.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "pectoralis_major"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_bench",
+    "stance_width": {
+      "v": 2.2,
+      "unit": "hip_width"
+    },
+    "sacrum_from_pad_end": {
+      "v": 0.3,
+      "unit": "m"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "pad_height": {
+        "v": 0.43,
+        "unit": "m"
+      }
+    },
+    "db": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 14,
+        "unit": "kg",
+        "by_profile": {
+          "male": 14,
+          "female": 8
+        }
+      },
+      "hold": "end"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "upper_back",
+        "sacrum"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.db.head",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 20,
+          "w": 0.7
+        },
+        "shoulder_flex": {
+          "v": 85,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "min": -12,
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.7
+        },
+        "shoulder_flex": {
+          "v": 165,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "min": -12,
+          "max": 8
+        },
+        "scap_elev": {
+          "max": 28
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

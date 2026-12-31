@@ -232,9 +232,11 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
             for k in MOVABLE_PROP_FIELDS[kind]:
                 if k in p:
                     cfg[f"{k}_m"] = _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
-            own = equipment_props.BAR_FIELDS if kind == "barbell" else ()
-            if own:
+            own = equipment_props.BAR_FIELDS if kind == "barbell" else ("hold",)
+            if kind == "barbell":
                 cfg.update(equipment_props.bar_config(doc, name, p, _q, scale, ProblemError))
+            else:
+                cfg.update(equipment_props.dumbbell_config(doc, name, p, ProblemError))
             extra = sorted(k for k in p if k not in ("kind", "mass") + MOVABLE_PROP_FIELDS[kind] + own)
             if extra:
                 # a prop field the model does not build would be dropped silently: refused
@@ -429,7 +431,7 @@ def build(resolved, profile: str) -> Problem:
         used.add("bar_position")
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
-        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] == "kettlebell" else None
+        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell") else None
         if own is not None:
             if grip_hw is not None:
                 raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "

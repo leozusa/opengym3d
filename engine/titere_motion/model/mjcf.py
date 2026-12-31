@@ -196,8 +196,9 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         geoms = [("handle", "capsule", ((-hl, 0, 0), (hl, 0, 0)), p["handle_radius_m"]),
                  ("head.a", "cylinder", ((hl, 0, 0), (hl + t, 0, 0)), r),
                  ("head.b", "cylinder", ((-hl, 0, 0), (-hl - t, 0, 0)), r)]
-        return {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
-                "grip_half_length_m": hl, "movable": True, "grip_part": "handle"}
+        out = {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
+               "grip_half_length_m": hl, "movable": True, "grip_part": "handle"}
+        return equipment.dumbbell_in_both_hands(name, cfg, out, t, r) if "hold" in cfg else out
     if kind == "bench":
         p = dict(g["bench"])
         for k in ("pad_height_m", "pad_length_m", "pad_width_m"):
