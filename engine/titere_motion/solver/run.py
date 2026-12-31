@@ -421,8 +421,9 @@ def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
         return np.concatenate([np.atleast_1d(np.asarray(o, float)) for o in out])
 
     h = solver.support_frame(seat)[1][2]
-    lo = [-1.0, h, -30.0, -10.0, -15.0, 40.0, -30.0]
-    hi = [1.0, h + 0.3, 30.0, 20.0, 20.0, 115.0, 30.0]
+    y0 = float(solver.p.static_poses[seat.prop][0][1])           # wherever the seat stands
+    lo = [y0 - 1.0, h, -30.0, -10.0, -15.0, 40.0, -30.0]
+    hi = [y0 + 1.0, h + 0.3, 30.0, 20.0, 20.0, 115.0, 30.0]
     x0 = [0.0, h + 0.045 * solver.H, 0.0, 0.0, 0.0, 90.0, 0.0]
     x0[0] = float(solver.support_frame(seat)[1][1])
     x = np.round(least_squares(residual, x0, bounds=(lo, hi), max_nfev=400).x, 6)

@@ -111,3 +111,27 @@ def test_every_posture_of_the_table_says_its_contacts():
     for name, lists in known.items():
         assert lists and all(lists), name
         assert {s for any_of in lists for s in any_of} <= sites, name
+
+
+# ---- a bench that stands off the origin, and the fields of the static props
+
+def test_the_lifter_goes_with_a_bench_that_is_moved_forward():
+    here = build("example_bench_press")
+    there = build("example_bench_press", lambda d: d["props"]["bench"].update(forward={"v": 0.6, "unit": "m"}))
+    assert there.placement["sacrum"]["y"] == pytest.approx(here.placement["sacrum"]["y"] - 0.6)
+    assert there.placement["sacrum"]["x"] == here.placement["sacrum"]["x"]
+
+
+@pytest.mark.parametrize("field", ["lateral", "turn"])
+def test_a_bench_off_the_midline_under_a_lying_lifter_is_refused(field):
+    q = {"v": 30, "unit": "deg"} if field == "turn" else {"v": 0.3, "unit": "m"}
+    with pytest.raises(pm.ProblemError, match="moves only forward"):
+        build("example_bench_press", lambda d: d["props"]["bench"].update({field: q}))
+
+
+def test_unknown_fields_of_a_bench_and_a_mat_are_refused():
+    with pytest.raises(pm.ProblemError, match="pad_hieght of a bench"):
+        build("example_bench_press", lambda d: d["props"]["bench"].update(pad_hieght={"v": 0.4, "unit": "m"}))
+    with pytest.raises(pm.ProblemError, match="thicknes of a mat"):
+        build("example_forearm_plank",
+              lambda d: d.setdefault("props", {}).update(mat={"kind": "mat", "thicknes": {"v": 0.02, "unit": "m"}}))

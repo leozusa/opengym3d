@@ -255,6 +255,14 @@ def _q(x, unit_scale: dict, what: str) -> float:
     return float(x["v"]) * unit_scale[x["unit"]]
 
 
+def _known_fields(name: str, p: dict, fields: tuple) -> None:
+    """A static prop's field the model does not build would be dropped in silence: refused."""
+    extra = sorted(k for k in p if k not in fields + STATIC_PLACE_FIELDS + ("kind",))
+    if extra:
+        raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of a {p['kind']} are not applied by the solver "
+                           f"(it takes {', '.join(fields + STATIC_PLACE_FIELDS)})")
+
+
 def model_props(doc: dict) -> dict:
     """Model prop configs from the spec's props."""
     out = {}
@@ -274,16 +282,15 @@ def model_props(doc: dict) -> dict:
                                    f"model (it takes mass{''.join(', ' + k for k in MOVABLE_PROP_FIELDS[kind])})")
             out[name] = cfg
         elif kind == "mat":
+            _known_fields(name, p, MAT_FIELDS)
             out[name] = {"kind": "mat", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
-                                          for k in ("thickness", "length", "width") if k in p}}
+                                          for k in MAT_FIELDS if k in p}}
         elif kind == "bench":
+            _known_fields(name, p, BENCH_FIELDS)
             out[name] = {"kind": "bench", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
-                                            for k in ("pad_height", "pad_length", "pad_width") if k in p}}
+                                            for k in BENCH_FIELDS if k in p}}
         elif kind == "box":
-            extra = sorted(k for k in p if k not in BOX_FIELDS + STATIC_PLACE_FIELDS + ("kind",))
-            if extra:
-                raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of a box are not applied by the solver "
-                                   f"(it takes {', '.join(BOX_FIELDS + STATIC_PLACE_FIELDS)})")
+            _known_fields(name, p, BOX_FIELDS)
             out[name] = {"kind": kind, **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
                                           for k in BOX_FIELDS if k in p}}
         elif kind == "adjustable_bench":
@@ -309,6 +316,8 @@ MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius",
 # back_angle (deg from the horizontal)
 ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
 BOX_FIELDS = ("height", "width", "length")
+BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
+MAT_FIELDS = ("thickness", "length", "width")
 STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
@@ -489,20 +498,35 @@ def build(resolved, profile: str) -> Problem:
         # the bearing patch of a bar on the upper back (model_geometry upper_back_bar) is the high-bar
         # place on the upper trapezius; a low bar has no patch yet
         used.add("bar_position")
-    bench = next((n for n, cfg in props.items() if cfg["kind"] == "bench"), None)
+    benches = [n for n, cfg in props.items() if cfg["kind"] == "bench"]
+    bench = next((c.prop for c in contacts if c.site == "sacrum" and c.prop in benches), next(iter(benches), None))
+    for c in contacts:
+        if c.prop in static and c.site in ("sacrum", "upper_back", "ischia") and \
+                params.get("posture") in (None, "supine", "supine_bench", "seated"):
+            # these seeds lie or sit along the world's midline
+            spec = doc["props"][c.prop]
+            for k in ("lateral", "turn"):
+                if k in spec and spec[k]["v"]:
+                    raise ProblemError(f"props.{c.prop}.{k}: a body in posture {params.get('posture') or 'supine_bench'} "
+                                       "lies along the midline; its bench moves only forward")
     if bench is not None and "sacrum" in sites:
         from titere_motion.solver import settings
         d = settings.BENCH_SACRUM_FROM_END_M
         if "sacrum_from_pad_end" in params:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
             used.add("sacrum_from_pad_end")
-        place("sacrum", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
+        # near the pad's foot end, wherever the bench stands
+        pos, quat = static[bench]
+        along = -0.5 * model.props[bench].data["pad_length_m"] + d
+        turn = 2.0 * np.arctan2(quat[3], quat[0])
+        place("sacrum", x=float(pos[0]) - np.sin(turn) * along if turn or pos[0] else 0.0,
+              y=float(pos[1]) + np.cos(turn) * along if turn else float(pos[1]) + along)
     seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
         for c in contacts:
-            if c.site == "ischia" and c.prop == seat:
-                place("ischia", x=0.0)
+            if c.site == "ischia" and c.prop == seat and not static[seat][1][3]:
+                place("ischia", x=float(static[seat][0][0]))
     bp = params.get("bar_path")
     if isinstance(bp, dict) and bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
         # only a vertical path over the midfoot is a solver row (P3) and a gate; extra fields of

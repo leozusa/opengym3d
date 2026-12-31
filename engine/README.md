@@ -140,7 +140,9 @@ and lists `sole` only in the keypose with the heels down; on the edge of a step 
 **A box and placed benches.** `box` is a solid support with one pad, `top`: `height`, `width`, `length` in m
 (0.45, 0.60 and 0.50 by default). Any static prop (box, bench, adjustable bench, mat) may stand off the
 origin: `forward` and `lateral` in m, `turn` in deg about the vertical (a bench across the body: 90; a
-raised backrest the body leans its chest on: 180). A spec may have several, one mat at most.
+raised backrest the body leans its chest on: 180). A spec may have several, one mat at most. A field a
+prop does not have is refused. In the older lying and sitting postures the lifter goes with a bench moved
+`forward`; `lateral` and `turn` are refused there, because those postures lie along the midline.
 
 ```json
 "props": {"box": {"kind": "box", "height": {"v": 0.3, "unit": "m"}, "length": {"v": 0.4, "unit": "m"}, "forward": {"v": 0.4, "unit": "m"}}},
