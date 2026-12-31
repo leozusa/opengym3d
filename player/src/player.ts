@@ -40,7 +40,7 @@ export type Player = {
   setBody(b: "mannequin" | "skin" | "both"): void;
   setQuality(q: Quality): void;
   highlight(h: Highlight): void;
-  /** Tint the segments of the muscle groups of the current phase: the ones that lead, and lighter the ones that assist. */
+  /** Tint the segments of the muscle groups of the current phase: the ones that lead, lighter the ones that assist, and lightest those without a role. */
   setMuscles(on: boolean): void;
   /**
    * Draw the hands that hold something with another grip style, both or one side; null goes back to the bundle's.
@@ -285,16 +285,18 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     for (const cb of [...drawListeners]) cb();
   }
 
-  /** The segments of the phase's muscle groups; one that leads anywhere on a segment decides for it. */
-  function segmentsOfPhase(): Map<string, MuscleRole> {
-    const out = new Map<string, MuscleRole>();
+  /** The segments of the phase's muscle groups; the strongest role on a segment decides for it. */
+  function segmentsOfPhase(): Map<string, MuscleRole | "other"> {
+    const out = new Map<string, MuscleRole | "other">();
+    const rank = { other: 0, assist: 1, main: 2 };
     if (!bundle) return out;
     const phases = bundle.phases;
     let idx = phases.findIndex((p) => frame >= p.frames[0] && frame <= p.frames[1]);
     if (idx < 0) idx = 0;
     const entry = bundle.muscles.find((m) => m.phase === idx) ?? bundle.muscles[0];
     for (const g of entry?.groups ?? []) {
-      for (const s of g.segments) if (out.get(s) !== "main") out.set(s, g.role ?? "main");
+      const role = g.role ?? "other";
+      for (const s of g.segments) if (rank[role] >= rank[out.get(s) ?? "other"]) out.set(s, role);
     }
     return out;
   }
@@ -306,7 +308,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     const tint = (segment: string, own: THREE.Material): THREE.Material => {
       if (hlSet?.has(segment)) return hl!.status === "FAIL" ? mats.fail : mats.warn;
       const role = muscleSet?.get(segment);
-      return role ? (role === "main" ? mats.muscle : mats.muscleAssist) : own;
+      return role ? { main: mats.muscle, assist: mats.muscleAssist, other: mats.muscleOther }[role] : own;
     };
     for (const mesh of meshes) {
       const g = mesh.userData.geom as Geom;
