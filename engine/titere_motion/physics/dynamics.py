@@ -89,7 +89,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
     out = {
         "residual_force": np.zeros(n), "residual_moment": np.zeros(n), "required_force": np.zeros(n),
         "tau": np.zeros((n, m.nv)), "active": np.zeros((n, m.nv)), "stop": np.zeros((n, m.nv)),
-        "support_force": np.zeros(n), "loads": [],
+        "support_force": np.zeros(n), "support_vertical": np.zeros(n), "loads": [],
         "prop_residual_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_residual_moment": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
         "prop_required_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
@@ -197,5 +197,6 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         out["stop"][i] = stop
         out["active"][i] = act
         out["support_force"][i] = float(np.linalg.norm(sol["forces"].sum(axis=0))) if len(sol["forces"]) else 0.0
+        out["support_vertical"][i] = float(sol["forces"][:, 2].sum()) if len(sol["forces"]) else 0.0
         out["loads"].append(loads)
     return out

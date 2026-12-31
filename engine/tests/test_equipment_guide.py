@@ -10,10 +10,11 @@ import numpy as np
 import pytest
 
 from titere_motion import compile as compile_mod
-from titere_motion import paths, resolve, scene
+from titere_motion import paths, report, resolve, scene
 from titere_motion.gates import Context, balance, contact
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.model.mjcf import prop_geometry
+from titere_motion.motion import compose
 from titere_motion.solver import problem as pm
 
 ROOTS = paths.discover(None, env={})
@@ -92,6 +93,48 @@ def test_the_gate_rejects_a_bar_off_its_rail():
     props = copy.deepcopy(mo.props)
     props["bar"]["guide_y_m"] += 0.02
     assert contact.run(Context(dataclasses.replace(mo, props=props)))["checks"]["guide.bar"]["status"] == "FAIL"
+
+
+def leaning(mo, lean_deg, n=4):
+    """The first frame held still, the body leaned back by the ankles with its feet where they were and the
+    rail moved to the bar."""
+    ctx = Context(mo)
+    model = ctx.model
+    j = {k: float(v[0]) for k, v in mo.joints.items()}
+    for s in "LR":
+        j[f"ankle_dorsi.{s}"] -= lean_deg
+    q = model.qpos(*compose.feet_anchor(model, j), j)
+    q[0:3] += ctx.site("midfoot.L")[0] - model.forward(q).site_xpos[model.sites["midfoot.L"]]
+    c, quat = compose.bar_between_palms(model, q)
+    props = copy.deepcopy(mo.props)
+    props["bar"]["guide_y_m"] = float(c[1])
+
+    def still(x):
+        return np.repeat(np.asarray(x, float)[None], n, 0)
+
+    return dataclasses.replace(mo, joints={k: still(v) for k, v in j.items()}, root_pos=still(q[:3]), root_quat=still(q[3:7]),
+                               props=props, prop_poses={"bar": (still(c), still(quat))}, phases=[],
+                               contacts=[dataclasses.replace(x, frames=[(0, n - 1)]) for x in mo.contacts])
+
+
+@pytest.mark.parametrize("lean, status", [(0.0, "PASS"), (14.0, "FAIL")])
+def test_the_rail_may_not_carry_more_than_the_feet_can_answer(lean, status):
+    """The gate judges the rail's own reaction over the vertical force on the feet, and reports it."""
+    mo = leaning(compiled("male").motion, lean)
+    ctx = Context(mo)
+    rep = report.evaluate(mo, ["dynamics"])
+    c = rep["gates"]["dynamics"]["checks"]["guide.bar.force"]
+    weight = G * (ctx.model.body_mass + ctx.model.props["bar"].mass_kg)
+    share = abs(dynamics_gate.inverse(ctx)["loads"][1]["bar"]["guide_N"]) / weight
+    assert c["status"] == status and c["per_frame"][1] == pytest.approx(share, rel=1e-3)
+    assert c["threshold"]["max_fraction"] == 0.2 and (share > 0.2) == (status == "FAIL")
+    assert rep["qa_green"] == (status == "PASS")
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_report_shows_the_rail_reaction_of_the_example(profile):
+    c = compiled(profile).qa["gates"]["dynamics"]["checks"]["guide.bar.force"]
+    assert c["status"] == "PASS" and 0.0 < c["worst"] < 0.2 and c["detail"]["peak_N"] > 0.0
 
 
 def test_the_scene_shows_the_rail():

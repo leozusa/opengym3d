@@ -311,7 +311,8 @@ follows from the contacts: name one palm for a one-hand hold.
   `com_midfoot` judge the static centre of pressure (`equipment.balance_point`) instead of the point under
   the centre of mass; without one they are the same point. A band under the feet is inside the system and
   shifts nothing. A guided bar's rail holds the lifter fore and aft, and the balance may count on at most
-  0.2 of the weight on the feet; the dynamics gate judges the actual reaction.
+  0.2 of the weight on the feet; the dynamics gate holds the actual reaction to the same fraction of the
+  vertical force under them, frame by frame (`guide.<bar>.force`, its value in the report).
 * **Hanging.** A static bar pushes the closed hand out from its own axis (four points per hand, friction
   included), so it passes a moment about itself only by friction. From one bar there is no support polygon:
   `com_hang` keeps the centre of mass within 0.03 H of the bar, and the pelvis residuals of the dynamics gate

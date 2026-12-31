@@ -19,6 +19,9 @@ prop_equilibrium.<prop>.force, .moment
 pull.<band>.tension
                   a held band is stretched: a line of it (each hand's strand on its own) slack on
                   every frame loads nothing and is FAIL; slack on some frames is WARN there
+guide.<bar>.force the push of a guided bar's rail, found with the support forces, over the vertical force
+                  of those supports (the feet of a standing lift) on every frame: at most
+                  guide_reaction_max_fraction, what the balance gate counts on (FAIL)
 end_stops         no DOF past its model end stop by more than the anatomical tolerance:
                   inverse dynamics with constraints off would silently drop the stop's force
 torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
@@ -33,6 +36,7 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
+from titere_motion.model import equipment
 from titere_motion.physics import dynamics
 
 
@@ -74,6 +78,21 @@ def pull_check(ctx, name: str) -> dict:
                  target=f"pull:{name}.tension", priority="P2", residual=0.0,
                  detail={"peak_tension_N": [num(x) for x in t.max(axis=0)], "slack_frames": int(mask.sum()),
                          "longest_m": num(max(length)), "rest_length_m": num(ctx.model.props[name].data["pull"]["rest_m"])})
+
+
+def guide_check(ctx, res: dict, name: str) -> dict:
+    """The rail's reaction (N, res loads guide_N) as a fraction of the vertical force on the supports. A
+    frame that hardly presses on them (under 1 % of the weight) is judged against that 1 %."""
+    model = ctx.model
+    push = np.array([abs(f.get(name, {}).get("guide_N", 0.0)) for f in res["loads"]])
+    least = 0.01 * equipment.G * (model.body_mass + model.props[name].mass_kg)
+    share = push / np.maximum(res["support_vertical"], least)
+    most = equipment.threshold("guide_reaction_max_fraction")
+    bad = share > most
+    w, wi = argworst(share)
+    return check(FAIL if bad.any() else PASS, threshold={"max_fraction": most}, values=share, worst_value=w, worst_frame=wi,
+                 fail_mask=bad, unit="ratio", target=f"guide:{name}.force", priority="P2",
+                 residual=None if w is None else w - most, detail={"peak_N": num(push.max()) if len(push) else None})
 
 
 def run(ctx) -> dict:
@@ -130,6 +149,8 @@ def run(ctx) -> dict:
     for pname, prop in sorted(model.props.items()):
         if prop.data.get("pull", {}).get("kind") == "band":
             checks[f"pull.{pname}.tension"] = pull_check(ctx, pname)
+        if "guide" in prop.data:
+            checks[f"guide.{pname}.force"] = guide_check(ctx, res, pname)
 
     tol = tables.load("anatomical_limits")["tolerance_deg"]
     past = np.zeros(n)
