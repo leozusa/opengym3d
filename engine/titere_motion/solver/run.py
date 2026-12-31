@@ -611,7 +611,8 @@ SQUAT_KNEE_STEP_DEG = 40.0
 
 
 def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
-    """Seed of the bottom of a squat with a bar borne on the back: a least-squares fit of the legs
+    """Seed of the bottom of a squat with a bar borne on the back, or with equipment held in the hands
+    (then without the bar's row over the midfoot): a least-squares fit of the legs
     (mirrored) and the lumbar and thoracic spine from the keypose before it (``q0``, whose arms and
     shoulder girdle it keeps, so the bar stays on the back), with both soles on their anchors, the bar
     over the midfoot, the centre of mass within the balance tolerance, every anatomical limit, posture
@@ -655,7 +656,7 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
         meas = solver.measures(b)
         mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
         now, want = sole_points(b)
-        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1])]]
+        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1]) if solver.bearing else 0.0]]
         pen = []
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
@@ -692,9 +693,11 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
 
 
 def _deep_squat(solver: Solver, targets: dict, q: np.ndarray) -> bool:
-    """Whether a keypose is the bottom of a squat with the bar on the back, reached from pose ``q``."""
+    """Whether a keypose is the bottom of a squat with the bar on the back (or equipment with a frame of its
+    own in the hands, both feet planted), reached from pose ``q``."""
     t = targets.get("knee_flex")
-    if not solver.bearing or t is None or not solver.anchors:
+    held = equipment_seeds.applies(solver) and {"sole.L", "sole.R"} <= set(solver.anchors)
+    if not (solver.bearing or held) or t is None or not solver.anchors:
         return False
     now = float(np.degrees(q[solver.model.qadr["knee_flex.L"]]))
     return _value(targets, "knee_flex", 0.0) - now >= SQUAT_KNEE_STEP_DEG

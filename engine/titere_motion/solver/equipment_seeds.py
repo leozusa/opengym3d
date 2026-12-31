@@ -28,7 +28,7 @@ ARM_DOFS = ("scap_abduction", "scap_elevation", "gh_plane_of_elevation", "gh_ele
             "elbow_flex", "forearm_pro", "wrist_flex", "wrist_dev")
 # starting arms (ARM_DOFS order): hanging, elbows bent in front, raised in front, at the chest, out to
 # the side, overhead, a retracted shoulder, overhead and bent
-STARTS = ((0.0, 0.0, 60.0, 8.0, -60.0, 10.0, 0.0, 0.0, 0.0),
+STARTS = ((0.0, 0.0, 80.0, 8.0, -80.0, 10.0, 0.0, 0.0, 0.0),
           (0.0, 0.0, 80.0, 10.0, -80.0, 95.0, 40.0, 0.0, 0.0),
           (5.0, 0.0, 80.0, 55.0, -80.0, 15.0, 40.0, 0.0, 0.0),
           (0.0, 0.0, 60.0, 30.0, -50.0, 125.0, 0.0, 0.0, 0.0),
@@ -205,8 +205,10 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
     arms = arm(x)
     for s in SIDES:
         if held and s not in held:
-            # a hand that holds nothing hangs by the side
+            # a hand that holds nothing hangs by the side, its elevation plane sagittal: the same pose as
+            # with every angle 0, but the arm swings forward from it and not out to the side
             arms.update({f"{k}.{s}": 0.0 for k in ARM_DOFS + ("scap_upward_rot",)})
+            arms.update({f"gh_plane_of_elevation.{s}": 80.0, f"gh_axial_rot.{s}": -80.0})
     return arms, x[len(ARM_DOFS):]
 
 

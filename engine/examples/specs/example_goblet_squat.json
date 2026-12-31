@@ -1,0 +1,160 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_goblet_squat",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a goblet squat, a kettlebell held by its horns in both hands in front of the chest, at the controlled tempo of every spec (eccentric 2 s, pause 0.3 s, concentric 1.3 s). Shows a goblet hold and a load whose centre of mass lies below the hands.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.3,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "kb": {
+      "kind": "kettlebell",
+      "mass": {
+        "v": 16,
+        "unit": "kg",
+        "by_profile": {
+          "male": 16,
+          "female": 10
+        }
+      },
+      "hold": "goblet"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.kb.horns",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "max": 5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 126,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "max": 5
+        },
+        "shoulder_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "wrist_ulnar_dev": {
+          "v": 20,
+          "w": 0.6
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 105,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 20,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 126,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "max": 5
+        },
+        "shoulder_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "wrist_ulnar_dev": {
+          "v": 20,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "max": 15
+        },
+        "knee_valgus": {
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Schoenfeld 2010",
+      "Neumann 2017"
+    ]
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_kettlebell_one_arm_press",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a standing one-arm press with a kettlebell racked on the back of the forearm, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a one-hand hold, a load off the midline and an asymmetric motion.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "deltoid_lateral",
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "kb": {
+      "kind": "kettlebell",
+      "mass": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 6
+        }
+      },
+      "hold": "rack"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.kb.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "rack": {
+      "targets": {
+        "elbow_flex.R": {
+          "v": 125,
+          "w": 0.5
+        },
+        "shoulder_abd.R": {
+          "v": 35,
+          "w": 0.5
+        }
+      }
+    },
+    "lockout": {
+      "targets": {
+        "elbow_flex.R": {
+          "max": 12
+        },
+        "shoulder_abd.R": {
+          "v": 165,
+          "w": 0.6
+        },
+        "scap_elev.R": {
+          "max": 20
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.05
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.075
+    },
+    {
+      "to": "rack",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
