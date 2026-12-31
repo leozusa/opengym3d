@@ -126,17 +126,44 @@ def _lines(ctx, name: str) -> tuple:
     ids = np.array([g for g, _ in bg])
     half = np.array([m.geom_size[g][1] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0 for g in ids])
     rad = np.array([m.geom_size[g][0] for g in ids])
+    names = [m.geom(int(g)).name for g in ids]
+    hips = _hips(ctx, ids, [s for _, s in bg])
+    if hips is not None:
+        rad, names = np.append(rad, min(rad[hips[0][0]], rad[hips[1][0]])), names + ["pelvis:between_thighs"]
     excess, worst_pair = np.zeros(n), [None] * n
     for i in range(n):
         d = ctx.data(i)
         P1, P2 = geometry.capsule_ends(d.geom_xpos[ids][None], d.geom_xmat[ids][None], half)
+        if hips is not None:
+            a, b = ((P1, P2)[end][:, k:k + 1] for k, end in hips)
+            P1, P2 = np.concatenate([P1, a], axis=1), np.concatenate([P2, b], axis=1)
         for part, a, b in ctx.held_pull(name, i)["lines"]:
             depth = r + rad - geometry.seg_dist_any(a[None, None], b[None, None], P1, P2)[0]
             k = int(np.argmax(depth))
             if depth[k] - lim > excess[i]:
                 excess[i] = depth[k] - lim
-                worst_pair[i] = f"prop.{name}.{part}|{m.geom(int(ids[k])).name}:{depth[k]:.4f}"
+                worst_pair[i] = f"prop.{name}.{part}|{names[k]}:{depth[k]:.4f}"
     return excess, worst_pair
+
+
+def _hips(ctx, ids, segments):
+    """[(index of the thigh proxy nearest its hip joint, 0 or 1: the end at the hip)] left and right. The
+    proxies leave a gap where the thighs meet the pelvis; a line through it would run through the body, so a
+    line is also kept off the capsule that joins the two upper thighs."""
+    m, d = ctx.model.mj, ctx.data(0)
+    from titere_motion.solver import geometry
+    out = []
+    for s in ("L", "R"):
+        near = []
+        for k, (g, seg) in enumerate(zip(ids, segments)):
+            if seg == f"femur.{s}":
+                h = np.array([m.geom_size[g][1] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0])
+                ends = geometry.capsule_ends(d.geom_xpos[[g]][None], d.geom_xmat[[g]][None], h)
+                near += [(float(np.linalg.norm(e[0, 0] - d.xpos[ctx.model.segments[seg]])), k, i) for i, e in enumerate(ends)]
+        if not near:
+            return None
+        out.append(min(near)[1:])
+    return out
 
 
 def run(ctx) -> dict:

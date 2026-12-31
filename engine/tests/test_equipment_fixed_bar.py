@@ -134,3 +134,18 @@ def test_the_grip_type_says_where_the_palms_face():
     res.doc["params"]["grip"]["type"] = "mixed"
     with pytest.raises(pm.ProblemError, match="mixed"):
         pm.build(res, "male")
+
+
+@pytest.mark.parametrize("lowered, status", [(0.0, "PASS"), (0.25, "FAIL")])
+def test_a_body_that_reaches_the_floor_does_not_hang(lowered, status):
+    """A bar too low: the feet touch the floor, which carries them though no contact says so."""
+    mo = compiled("example_dead_hang", "male").motion
+    props, poses = copy.deepcopy(mo.props), dict(mo.prop_poses)
+    ctx = Context(mo)
+    foot = min(ctx.site(f"{s}.L")[:, 2].min() for s in ("toe_tip", "heel_med", "sole"))
+    down = 0.0 if not lowered else foot + 0.005
+    props["rig"]["height_m"] -= down
+    poses["rig"] = (poses["rig"][0] - [0.0, 0.0, down], poses["rig"][1])
+    low = dataclasses.replace(mo, props=props, prop_poses=poses, root_pos=mo.root_pos - [0.0, 0.0, down])
+    c = contact.run(Context(low))["checks"]["hang_clearance"]
+    assert c["status"] == status and c["detail"]["lowest_segment"].split(".")[0] in ("toes", "talus", "calcaneus")

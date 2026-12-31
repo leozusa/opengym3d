@@ -37,6 +37,7 @@ prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the u
 
 from __future__ import annotations
 
+import mujoco
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
@@ -307,8 +308,40 @@ def _guide(ctx, name: str) -> dict:
                  residual=off[k] - slip)
 
 
+def _hang_clearance(ctx):
+    """Height (m) of the lowest body proxy over the floor on the frames whose only support is a static bar:
+    within the contact band the body touches the floor, which carries it in part though no contact says so
+    (a bar too low to hang from). None when no frame is carried by the hands alone."""
+    n = ctx.motion.n
+    m = ctx.model.mj
+    low = np.full(n, np.nan)
+    where = [None] * n
+    for i in range(n):
+        act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+        if not act or not all(ctx.is_static_grip(c) for c in act):
+            continue
+        d = ctx.data(i)
+        z = []
+        for g, seg in ctx.model.body_geoms:
+            half = m.geom_size[g][1] if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE else 0.0
+            z.append((float(d.geom_xpos[g][2] - half * abs(d.geom_xmat[g][8]) - m.geom_size[g][0]), seg))
+        low[i], where[i] = min(z)
+    judged = ~np.isnan(low)
+    if not judged.any():
+        return None
+    least = th("contact", "support_height_max_m")
+    bad = judged & (np.nan_to_num(low) <= least)
+    w, wi = argworst(np.where(judged, low, np.inf), larger_is_worse=False)
+    return check(FAIL if bad.any() else PASS, threshold={"floor_clearance_min_m": least}, values=low, worst_value=w,
+                 worst_frame=wi, fail_mask=bad, unit="m", target="contact:hang_clearance", priority="P0", residual=least - w,
+                 detail={"lowest_segment": where[wi]})
+
+
 def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
+    clear = _hang_clearance(ctx)
+    if clear is not None:
+        checks["hang_clearance"] = clear
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
         if ctx.is_static_grip(c):

@@ -323,10 +323,12 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 * **Hanging.** A static bar pushes the closed hand out from its own axis (four points per hand, friction
   included), so it passes a moment about itself only by friction. From one bar there is no support polygon:
   `com_hang` keeps the centre of mass within 0.03 H of the bar, and the pelvis residuals of the dynamics gate
-  are the strict judge. Transitions on the hands alone follow one fitted path (`equipment_seeds.CarryPath`).
+  are the strict judge. `hang_clearance` (contact gate) FAILs a body carried by its hands alone that comes within
+  the contact band of the floor (1.5 cm): a bar too low. Transitions on the hands alone follow one fitted path (`equipment_seeds.CarryPath`).
 * **Rail.** The rail pushes the bar only across itself; `guide.<bar>` (contact gate) keeps the bar on it.
 * **Lines.** `line.<prop>` (collision gate) keeps cables, bands and strands off the body, 1 cm at most, the
-  hands that hold them and the feet that stand on a band aside. They are straight: they do not wrap around it.
+  hands that hold them and the feet that stand on a band aside, and out of the groin, where the proxies leave a
+  gap between the thighs (a pulley inside the body cannot pass). They are straight: they do not wrap around it.
 * **Not covered.** A mixed grip on a fixed bar and a band stretched between the two hands without an anchor
   are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
   modelled.

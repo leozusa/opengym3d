@@ -139,6 +139,23 @@ def test_a_line_through_the_body_fails_the_gate():
     assert collision.run(ctx)["checks"]["line.cable"]["status"] == "FAIL"
 
 
+def test_a_line_between_the_thighs_into_the_groin_fails_the_gate():
+    """The proxies leave a gap under the pelvis between the thighs, through which a pulley behind the hips
+    pulled a bar in front of them; under the crotch a line is free to pass (a pull-through)."""
+    mo = compiled("example_cable_row", "male").motion
+    ctx = Context(mo)
+    hip = 0.5 * (ctx.body_pos("femur.L")[0] + ctx.body_pos("femur.R")[0])
+    held = ctx.held_pull
+
+    def through(z):
+        a, b = np.array([0.0, hip[1] - 0.3, z]), np.array([0.0, hip[1] + 0.3, z])
+        ctx.held_pull = lambda name, i: {**held(name, i), "lines": [("line", a, b)]}
+        return collision._lines(ctx, "cable")[0][0]
+
+    assert through(hip[2] - 0.05) > 0.0
+    assert through(hip[2] - 0.16) == 0.0
+
+
 @pytest.mark.parametrize("slug, names", [("example_cable_pushdown", ["line"]),
                                          ("example_rope_pushdown", ["line", "strand.L", "strand.R"])])
 def test_the_scene_shows_the_cable_and_its_pulley(slug, names):
