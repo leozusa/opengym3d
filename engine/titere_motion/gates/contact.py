@@ -15,8 +15,9 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
 static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
                         place on the bar, angle and slip (along the bar, and the hand's roll about it as
                         an arc on the bar's surface)
-guide.<prop>            a guided bar (Smith machine): its centre on the plane of its rail, within the
-                        contact slip
+guide.<prop>            a guided bar (Smith machine): its middle and both its ends on the plane of its rails,
+                        one end no higher than the other and the middle where the machine has it from
+                        side to side, all within the contact slip
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
@@ -324,16 +325,20 @@ def _nmax(a):
 
 
 def _guide(ctx, name: str) -> dict:
-    """The centre of a guided bar on its rail on every frame."""
+    """The whole of a guided bar where its rails hold it, on every frame."""
     p = ctx.model.props[name]
     point, normal = p.data["guide"]
-    off = np.abs((ctx.xpos[:, p.body] - point) @ normal)
+    middle = np.abs((ctx.xpos[:, p.body] - point) @ normal)
+    axis = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 0]
+    ends, side = (np.array(v) for v in zip(*(equipment.off_the_rail(p.data, c, a) for c, a in zip(ctx.xpos[:, p.body], axis))))
+    off = np.max(np.stack([middle, ends, side]), axis=0)
     slip = th("contact", "slip_max_m")
     bad = off > slip
     k = int(np.argmax(off))
     return check(FAIL if bad.any() else PASS, threshold={"rail_distance_max_m": slip}, values=off, worst_value=off[k],
                  worst_frame=k, fail_mask=bad, unit="m", target=f"contact:guide@prop.{name}", priority="P0",
-                 residual=off[k] - slip)
+                 residual=off[k] - slip, detail={"middle_max_m": _nmax(middle), "ends_max_m": _nmax(ends),
+                                                 "side_max_m": _nmax(side)})
 
 
 def _band_foot(ctx, name: str, side: str) -> dict:

@@ -198,6 +198,23 @@ class Problem:
     step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
 
     @property
+    def mirrored_arms(self) -> bool:
+        """In a spec that is not symmetric (uneven feet), both hands on one barbell from start to end and nothing
+        asked of one arm alone: the arms are mirror images of each other, and the bar lies along the shoulders."""
+        held = {c.site: c for c in self.contacts if c.site.startswith("palm_center.")}
+        on = {c.prop for c in held.values()}
+        if self.symmetric or len(held) != 2 or len(on) != 1 or None in on or self.props[min(on)]["kind"] != "barbell" or \
+                any(c.keyposes is not None for c in held.values()):
+            return False
+        for targets in self.keyposes.values():
+            for name, t in targets.items():
+                if name[-2:] in (".L", ".R") and name.startswith(ARM_MEASURES):
+                    o = targets.get(name[:-1] + ("R" if name[-1] == "L" else "L"))
+                    if o is None or (o.v, o.lo, o.hi) != (t.v, t.lo, t.hi):
+                        return False
+        return True
+
+    @property
     def arms_differ(self) -> bool:
         """The hands hold with a different grip type each (a mixed grip): the arms are not mirror images."""
         return grip_mod.differ(self.params)
@@ -357,6 +374,10 @@ MAT_FIELDS = ("thickness", "length", "width")
 STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
+
+
+# what the arms' and shoulder blades' measures and DOFs start with
+ARM_MEASURES = ("shoulder", "scap", "elbow", "forearm", "wrist", "gh_")
 
 
 def static_pose(name: str, spec: dict, height_m: float):
@@ -691,11 +712,13 @@ def build(resolved, profile: str) -> Problem:
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
                   interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
                                         if pose.get("interpolate")))
-    if out.arms_differ and sym:
+    palms = [c.prop for c in contacts if c.site.startswith("palm_center.") and c.prop and model.props[c.prop].movable]
+    if out.arms_differ and (sym or len(palms) != len(set(palms))):
         from titere_motion.solver import mixed_grip
         if not mixed_grip.applies(out):
             raise ProblemError("params.grip.type: a different grip in each hand is solved for both hands on one barbell, "
-                               "held through the whole rep; here the two arms move as mirror images")
+                               "held through the whole rep with nothing asked of one arm alone: the two arms move as "
+                               "mirror images and then one is turned")
     if "step_height" in params:
         from titere_motion.solver import poses
         if poses.swings(out):

@@ -21,6 +21,9 @@ com_midfoot    when the motion carries the spec's balance {com_over: midfoot, to
                the midpoint of the two midfoot sites stays within tol_H x stature on every
                frame (the solver keeps it as a P2 row); beyond it is FAIL, P2
 bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
+bar_turn.<p>   barbell held in both hands across the way the lifter faces, within 3 deg, every frame
+               it is held (on uneven feet nothing else keeps it from turning); not judged when a
+               target of the spec turns the trunk
 bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
                0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held;
                with a bench J (kind j_curve, keyposes top and bottom), its place along the body
@@ -217,6 +220,19 @@ def run(ctx) -> dict:
                                              worst_frame=wi, fail_mask=tilt > tilt_max, unit="deg",
                                              target=f"prop.{p.name}.tilt", priority="P3",
                                              residual=None if w is None else w - tilt_max)
+        held = [c for c in mo.contacts if c.prop == p.name and c.site.startswith("palm_center.")]
+        if len(held) < 2 or any(n.endswith("_axial_rot") for t in mo.targets.values() for n in t):
+            na.append(f"bar_turn.{p.name}: not in both hands, or a target turns the trunk")
+        else:
+            on = np.array([all(c.active(i) for c in held) for i in range(n)])
+            turn = np.where(on, np.degrees(np.arcsin(np.clip(np.abs(ax[:, 1]), 0.0, 1.0))), np.nan)
+            turn_max = th("balance", "bar_turn_max_deg")
+            bad = on & (np.nan_to_num(turn) > turn_max)
+            w, wi = argworst(np.where(on, turn, -np.inf))
+            checks[f"bar_turn.{p.name}"] = check(FAIL if bad.any() else PASS, threshold={"max_deg": turn_max}, values=turn,
+                                                 worst_value=w, worst_frame=wi, fail_mask=bad, unit="deg",
+                                                 target=f"prop.{p.name}.turn", priority="P3",
+                                                 residual=None if w is None else w - turn_max)
         bp = mo.bar_path or {}
         if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
             dev = np.full(n, np.nan)

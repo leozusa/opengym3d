@@ -360,6 +360,16 @@ def grip_contacts(centre, axis, radius: float, half: float) -> list:
     return out
 
 
+def off_the_rail(data: dict, centre, axis) -> tuple:
+    """(how far (m) the ends of a guided bar are from where its rails hold them, how far its middle is from the
+    machine's to a side): the ends off the plane of the rails, or one above the other by twice that."""
+    point, normal = data["guide"]
+    c, a = np.asarray(centre, float), np.asarray(axis, float)
+    h = max(abs(float(p[0])) for _, _, ends, _ in data["geoms"] for p in ends)
+    ends = [abs(float((c + sg * h * a - point) @ normal)) for sg in (-1.0, 1.0)]
+    return max(*ends, h * abs(float(a[2]))), abs(float(c[0] - point[0]))
+
+
 def on_feet(data: dict) -> bool:
     """The body itself holds the anchor (a band under a foot or both): no outside force pulls it."""
     return data["anchor"][0] != "point"

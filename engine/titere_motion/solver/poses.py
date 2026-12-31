@@ -193,7 +193,9 @@ def base_pose(solver, targets: dict) -> np.ndarray:
 
 def lean(solver, j: dict, targets: dict) -> dict:
     """A body on its feet leaning by its trunk target: on a leg whose foot bears weight and whose hip
-    and ankle no target names, the ankle takes half the knee's bend and the hip the rest and the lean."""
+    and ankle no target names, the ankle takes half the knee's bend and the hip the rest and the lean. Arms
+    a barbell hangs from stay vertical while the trunk leans: left along it, the bar started inside the
+    thighs and the fit took it out behind them."""
     if solver.p.posture != "stance" or "trunk_incl" not in targets:
         return j
     j = dict(j)
@@ -206,6 +208,13 @@ def lean(solver, j: dict, targets: dict) -> dict:
             j[f"ankle_dorsi.{s}"] = min(0.4 * j[f"knee_flex.{s}"], 30.0)
         hip = value(targets["trunk_incl"]) + j[f"knee_flex.{s}"] - j[f"ankle_dorsi.{s}"] - j["lumbar_flex"]
         j[f"hip_flex.{s}"] = float(np.clip(hip, *solver.model.range_deg[f"hip_flex.{s}"]))
+    names = {skeleton.measure_of(n) for n in targets}
+    if solver.bar and solver.p.mirrored_arms and not solver.active_bearing() and \
+            not any((n or "").startswith("shoulder") for n in names) and j["elbow_flex.L"] < 45.0:
+        up = max(value(targets["trunk_incl"]), 0.0)
+        for s in SIDES:
+            j.update({f"gh_plane_of_elevation.{s}": 90.0, f"gh_elevation.{s}": max(up / 1.5, 6.0),
+                      f"scap_upward_rot.{s}": up / 3.0})
     return j
 
 

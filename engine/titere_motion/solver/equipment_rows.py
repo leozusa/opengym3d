@@ -18,7 +18,14 @@ A static bar in the hands (a pull-up bar, dip bars):
 
 A guided bar (Smith machine):
 
-  P0  the bar's centre on its rail
+  P0  the bar's centre on its rail; in a spec that is not symmetric the whole bar: level, along the
+      machine and where the machine has it from side to side
+
+A barbell in a spec that is not symmetric (uneven legs leave the hands free to turn it):
+
+  P3  level and across the body's way, within BAR_ROOM_DEG; its turn is left alone when a target names a
+      rotation of the trunk
+  P0  on the back, its middle on the middle of the back where the first keypose places it
 
 Balance with outside forces: the P2 rows, the centre-of-mass path and the audit use the static
 centre of pressure (equipment.balance_point) wherever a cable or a band anchored off the body pulls
@@ -38,6 +45,7 @@ from titere_motion.physics import contacts
 from titere_motion.solver import geometry, settings
 
 SIDES = ("L", "R")
+BAR_ROOM_DEG = 0.25          # how far off level and square the solver lets an uneven stance leave a barbell
 ANG = settings.ANGLE_SCALE_M_PER_RAD
 # a body hanging still from one bar: its centre of mass this near the vertical plane of the bar (m)
 HANG_KEYPOSE_M = 0.001
@@ -49,6 +57,11 @@ HANDS_BUFFER_M = 0.002
 ROLL_SHARE = 0.8
 # how much of a rope's strand length the hands may be apart, each side of its clip
 ROPE_SPREAD = 0.7
+
+
+def turned_on_purpose(keyposes: dict) -> bool:
+    """Whether some keypose's targets name a rotation of the trunk (a barbell turns with it)."""
+    return any(n.endswith("_axial_rot") for targets in keyposes.values() for n in targets)
 
 
 def two_handed(data: dict) -> bool:
@@ -203,7 +216,22 @@ class EquipmentRows:
         if guide is not None:
             p0, nrm = guide
             out.append(self._eq("P0", b, ((self.grip_frame(b)[0] - p0) @ nrm)[:, None], f"contact:guide@prop.{self.bar}"))
-        return out
+        return out + self._bar_rows(b)
+
+    def _bar_rows(self, b) -> list:
+        """Level and square: what the symmetry rows give a barbell in a symmetric spec."""
+        if self.p.symmetric or not self.bar or self.model.props[self.bar].kind != "barbell" or \
+                not {c.site for c in self.active_grips() if c.prop == self.bar} >= {"palm_center.L", "palm_center.R"}:
+            return []
+        c, a, _ = self.grip_frame(b)
+        guide = self.guide()
+        if guide is not None:
+            key = f"contact:guide@prop.{self.bar}"
+            return [self._eq("P0", b, ANG * np.stack([a[:, 2], a @ guide[1]], axis=1), key + ":level"),
+                    self._eq("P0", b, (c[:, 0] - guide[0][0])[:, None], key + ":side")]
+        off = a[:, 1:] if not turned_on_purpose(self.p.keyposes) else a[:, 2:]
+        room = np.sin(np.radians(BAR_ROOM_DEG))
+        return [self._le("P3", b, ANG * np.concatenate([off - room, -off - room], axis=1), "bar:level")]
 
     def lowest(self, b, name: str, c, R):
         """(B,) height of the lowest point of a held prop's solids; None without any."""
@@ -372,6 +400,10 @@ class EquipmentRows:
             off = abs(float((self.grip_frame(b)[0][0] - guide[0]) @ guide[1]))
             if off > slip:
                 add(f"contact:guide@prop.{self.bar}", "P0", "m", i, off - slip)
+            for name, off in zip(("level", "side"), equipment.off_the_rail(
+                    self.model.props[self.bar].data, *(x[0] for x in self.grip_frame(b)[:2]))):
+                if off > slip:
+                    add(f"contact:guide@prop.{self.bar}:{name}", "P0", "m", i, off - slip)
         for c in self.active_holds():
             s = c.site.split(".")[1]
             key = f"contact:{c.site}@{c.on}"

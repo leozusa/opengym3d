@@ -26,7 +26,8 @@ from titere_motion.gates.common import runs, th
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import equipment_seeds, geometry, mixed_grip, poses, settings
-from titere_motion.solver.problem import Problem, Target
+from titere_motion.solver.equipment_rows import turned_on_purpose
+from titere_motion.solver.problem import ARM_MEASURES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
 
@@ -1560,6 +1561,11 @@ ROW_AUDIT = {
     "contact:roll": "contact:palm_center.<s>@prop.<bar>:roll: a hand sliding on or rolling about its static bar",
     "contact:grip:reach": "contact:grip@prop.<rope>:reach: the hands farther apart than a rope's strands reach",
     "contact:guide": "contact:guide@prop.<bar>: a guided bar off its rail",
+    "contact:level": "contact:guide@prop.<bar>:level: an end of a guided bar off its rails, or above the other",
+    "contact:side": "contact:guide@prop.<bar>:side: a guided bar beside the middle of its machine",
+    "contact:centred": "contact:<site>@prop.<bar>.shaft:centred: a bar whose middle is not on the middle of the back",
+    "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
+                 "the way the body faces (balance gate bar_tilt, bar_turn)",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
     "contact:grip:width": "contact:grip@prop.<bar>: the hands off the declared grip width",
@@ -1584,6 +1590,8 @@ ROW_AUDIT = {
     "balance:com_over_midfoot": "balance:com_over_midfoot",
     "torque": "torque:<dof>:<action>: quasi-static torque beyond the fail line, on every frame",
     "symmetry": "symmetry:<dof>: left and right apart by more than the geometry gate allows",
+    "symmetry:arms": "symmetry:arms.<dof>: the two arms on one barbell apart by more than the geometry gate allows a "
+                     "symmetric spec, in a spec whose feet are uneven",
     "symmetry:spine": "symmetry:<dof>: lateral bend or axial rotation of a symmetric spec",
     "symmetry:pelvis": "symmetry:pelvis: the pelvis tilted or turned out of the sagittal plane",
     "symmetry:midline": "symmetry:midline: the pelvis off the midline",
@@ -1804,11 +1812,13 @@ def audit(solver: Solver, sol: Solution) -> list:
             dev = float(np.max(np.linalg.norm(loc[0] - sol.anchors[c.site], axis=-1)))
             if dev > slip:
                 add(key, "P0", "m", i, dev - slip)
+            if placing(c.site, i) and abs(float(loc[0, :, 0].mean())) > slip:
+                add(key + ":centred", "P0", "m", i, abs(float(loc[0, :, 0].mean())) - slip)
         if solver.bar and any(c.prop == solver.bar for c in solver.active_grips()):
             c, ax, wdt = solver.grip_frame(b)
             if p.grip_half_width_m is not None and abs(wdt[0] - 2 * p.grip_half_width_m) > 2 * slip:
                 add(f"contact:grip@prop.{solver.bar}", "P0", "m", i, abs(wdt[0] - 2 * p.grip_half_width_m) - 2 * slip)
-            if placing(f"grip@prop.{solver.bar}", i) and abs(float(c[0, 0])) > slip:
+            if solver.centred_bar and placing(f"grip@prop.{solver.bar}", i) and abs(float(c[0, 0])) > slip:
                 add(f"contact:grip@prop.{solver.bar}:centre", "P0", "m", i, abs(float(c[0, 0])) - slip)
             for s in SIDES if "hands" not in model.props[solver.bar].data else ():
                 g = b.site_xmat[0, model.sites[f"grip_axis.{s}"]][[2, 5, 8]]
@@ -1816,6 +1826,11 @@ def audit(solver: Solver, sol: Solution) -> list:
                 if ang > th("contact", "grip_axis_angle_max_deg"):
                     add(f"contact:palm_center.{s}@prop.{solver.bar}.shaft", "P0", "deg", i,
                         ang - th("contact", "grip_axis_angle_max_deg"))
+            if model.props[solver.bar].kind == "barbell" and not p.symmetric:
+                for name, x, most in (("level", ax[0, 2], "bar_tilt_max_deg"), ("turn", ax[0, 1], "bar_turn_max_deg")):
+                    off = float(np.degrees(np.arcsin(min(1.0, abs(float(x))))))
+                    if off > th("balance", most) and not (name == "turn" and turned_on_purpose(p.keyposes)):
+                        add(f"bar:{name}.{solver.bar}", "P3", "deg", i, off - th("balance", most))
             pr = model.props[solver.bar].data.get("plate_radius_m")
             if pr and pr - float(c[0, 2]) > overlap:
                 add(f"collision:prop.{solver.bar}|floor", "P0", "m", i, pr - float(c[0, 2]) - overlap)
@@ -1958,16 +1973,6 @@ def audit(solver: Solver, sol: Solution) -> list:
                         add(f"symmetry:{nm[:-2]}", "P3", "deg", i, dv - sym_max)
                 elif ("lat_bend" in nm or "axial_rot" in nm) and "." not in nm and abs(joints[i, k]) > sym_max:
                     add(f"symmetry:{nm}", "P3", "deg", i, abs(joints[i, k]) - sym_max)
-            if p.arms_differ:
-                # the hands' types are a preference of the solver (P4), but two hands that were meant to face
-                # opposite ways and do not are another exercise
-                windows = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
-                for c in solver.active_grips():
-                    w = windows[grip_mod.types(p.params)[c.site[-1]]]
-                    v = joints[i, names.index(f"forearm_pro.{c.site[-1]}")]
-                    over = max(w["min"] - v, v - w["max"])
-                    if over > ang_tol:
-                        add(f"grip:type.{c.site[-1]}", "P3", "deg", i, over - ang_tol)
             pel = b.xmat[0, model.segments["pelvis"]][[0, 3, 6]]
             tilt = float(np.degrees(np.arcsin(min(1.0, float(np.linalg.norm(pel[1:3]))))))
             if tilt > sym_max:
@@ -1975,6 +1980,23 @@ def audit(solver: Solver, sol: Solution) -> list:
             off, tol = abs(float(b.xpos[0, model.segments["pelvis"], 0])), th("targets", "length_tolerance_H") * solver.H
             if off > tol:
                 add("symmetry:midline", "P3", "m", i, off - tol)
+        if p.arms_differ and (p.symmetric or p.mirrored_arms):
+            # the hands' types are a preference of the solver (P4), but two hands that were meant to face
+            # opposite ways and do not are another exercise
+            windows = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
+            for c in solver.active_grips():
+                w = windows[grip_mod.types(p.params)[c.site[-1]]]
+                v = joints[i, names.index(f"forearm_pro.{c.site[-1]}")]
+                over = max(w["min"] - v, v - w["max"])
+                if over > ang_tol:
+                    add(f"grip:type.{c.site[-1]}", "P3", "deg", i, over - ang_tol)
+        if p.mirrored_arms:
+            for k, nm in enumerate(names):
+                if nm.endswith(".L") and nm.startswith(ARM_MEASURES) and not (
+                        p.arms_differ and nm[:-2] in grip_mod.ARM_DOFS):
+                    dv = abs(joints[i, k] - float(np.degrees(q[model.qadr[nm[:-2] + ".R"]])))
+                    if dv > sym_max:
+                        add(f"symmetry:arms.{nm[:-2]}", "P3", "deg", i, dv - sym_max)
         mode_i = loop_modes.get(i)
         if mode_i is not None:
             for k, qa in zip(solver.loop_q, solver.loop_q):

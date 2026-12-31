@@ -37,7 +37,7 @@ ROLL_SHARE = 0.6
 
 def applies(problem) -> bool:
     """Both hands on one straight barbell, gripped differently."""
-    if not problem.arms_differ or not problem.symmetric:
+    if not problem.arms_differ or not (problem.symmetric or problem.mirrored_arms):
         return False
     held = {c.site: c.prop for c in problem.contacts if c.site.startswith("palm_center.")}
     bar = held.get("palm_center.L")

@@ -96,7 +96,7 @@ from titere_motion.gates.common import th
 from titere_motion.solver import geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
-from titere_motion.solver.problem import Problem
+from titere_motion.solver.problem import ARM_MEASURES, Problem
 from titere_motion.solver.torque import QuasiStatic
 
 LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
@@ -222,6 +222,8 @@ class Solver(EquipmentRows):
         self.loop_dofs = np.array(sorted(self.model.dadr[n] for n in loop), int)
         self.loop_q = np.array([self.model.qadr[n] for n in sorted(loop, key=lambda n: self.model.dadr[n])], int)
         self.contact_shaped = {k for k, n in enumerate(self.model.dof_names) if n in shaped}
+        self.arm_pairs = [(self.model.dadr[n], self.model.dadr[n[:-2] + ".R"], self.model.qadr[n], self.model.qadr[n[:-2] + ".R"])
+                          for n in self.model.dof_names if n.endswith(".L") and n.startswith(ARM_MEASURES)]
         self.pairs_lr = [(self.model.dadr[n], self.model.dadr[n[:-2] + ".R"], self.model.qadr[n],
                           self.model.qadr[n[:-2] + ".R"]) for n in self.model.dof_names if n.endswith(".L")
                          and not (problem.arms_differ and n[:-2] in grip.ARM_DOFS)]
@@ -667,12 +669,21 @@ class Solver(EquipmentRows):
             for s in SIDES if "hands" not in self.model.props[self.bar].data else ():
                 g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
                 out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"))
-            if f"grip@prop.{self.bar}" not in self.anchors:
+            if self.centred_bar and f"grip@prop.{self.bar}" not in self.anchors:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
         out += self._bearing_rows(b)
         out += self._held_rows(b)
         out += self._hold_rows(b)
         return out
+
+    @property
+    def centred_bar(self) -> bool:
+        """Whether the first keypose puts what both hands hold on the world's midline: in a symmetric spec, whose
+        symmetry keeps it there. Uneven feet decide where the body stands, and the bar is where the body is: held
+        to the midline there, a lifter over one foot leaned 10 deg sideways to reach it, and once its
+        anchor was fixed the row was gone and the bar slid some millimetres back (the bar is centred on the
+        back instead: _bearing_rows). The two strands of a band hold each hand by itself: no middle to place."""
+        return self.p.symmetric and not self.model.props[self.bar].data.get("strands")
 
     def bar_frame(self, b):
         """Barbell centre (B, 3) and rotation (B, 3, 3), columns the bar's x (axis, left minus
@@ -712,6 +723,9 @@ class Solver(EquipmentRows):
                 top = self._pick(f"bearing:{c.site}", lambda: self._upper_edge(c))
                 out.append(self._eq("P0", b, dist[:, top] - settings.BEARING_CLEARANCE_M, key))
                 out.append(self._le("P0", b, -dist, key + ":above"))
+                if not self.p.symmetric:
+                    # the middle of the bar on the middle of the back
+                    out.append(self._eq("P0", b, loc[:, :, 0].mean(axis=1)[:, None], key + ":centred"))
                 # the bar rests on top of the shelf: the line from the patch's upper edge to the
                 # bar's axis within BEARING_TILT_DEG of the segment's long axis (a bar placed
                 # behind the shoulders would hang from the hands by friction instead)
@@ -1190,6 +1204,14 @@ class Solver(EquipmentRows):
             pel = b.xmat[:, self.model.segments["pelvis"]][:, [0, 3, 6]]       # medio-lateral axis
             out.append(self._eq("P3a", b, ANG * pel[:, 1:3], "symmetry:pelvis"))
             out.append(self._eq("P3a", b, b.xpos[:, self.model.segments["pelvis"], 0:1], "symmetry:midline"))
+        elif self.p.mirrored_arms:
+            # uneven feet, even hands: one nearly straight arm longer than the other under a level bar left
+            # the levels no room, and the trunk twisted to give an arm its reach
+            G = np.zeros((len(self.arm_pairs), self.nv))
+            r = np.zeros(len(self.arm_pairs))
+            for k, (dl, dr, ql, qr) in enumerate(self.arm_pairs):
+                G[k, dl], G[k, dr], r[k] = 1.0, -1.0, b.qpos[0][ql] - b.qpos[0][qr]
+            out.append(Rows("P3a", "eq", G * ANG, r * ANG, "symmetry:arms"))
         if mode.get("kp") is None and len(self.loop_dofs) and mode.get("prior") is not None:
             # on a transition frame the arms of a closed loop (a bar on the back held in both
             # hands) keep the blend of their keyposes: the loop moves with the trunk as one piece.
