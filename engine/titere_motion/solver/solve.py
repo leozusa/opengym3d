@@ -1073,7 +1073,7 @@ class Solver(EquipmentRows):
                                                   and not self.active_supports() else settings.BALANCE_BUFFER_M)
         held = self.guided(b, com, self.support_points(b)[:, :2].mean(axis=0))
         if self.p.posture_entry().get("start"):
-            return out + self._support_rows(b, com, margin, held)
+            return out + self._support_rows(b, com, margin, held) + self._midfoot_rows(b, com)
         rows = []
         k = len(poly)
         for i in range(k):
@@ -1089,6 +1089,10 @@ class Solver(EquipmentRows):
             # phase and has to be pushed back by whatever joint is cheapest in one frame
             d = com - path[None, :2]
             out.append(self._eq("objective", b, d, "balance:com_path", settings.COM_PATH_WEIGHT))
+        return out + self._midfoot_rows(b, com)
+
+    def _midfoot_rows(self, b, com) -> list:
+        """P2: the spec's balance {com_over: midfoot, tol_H}, on both soles."""
         bal = self.p.balance or {}
         if bal.get("com_over") == "midfoot" and "tol_H" in bal and \
                 {"sole.L", "sole.R"} <= {c.site for c in self.active_supports()}:
@@ -1100,8 +1104,8 @@ class Solver(EquipmentRows):
             # regular octagon inscribed in it
             ang = np.arange(8) * np.pi / 4.0
             nrm = np.stack([np.cos(ang), np.sin(ang)], axis=1)               # (8, 2)
-            out.append(self._le("P2", b, d @ nrm.T - (tol * np.cos(np.pi / 8.0) - settings.MIDFOOT_BUFFER_M), "balance:com_over_midfoot"))
-        return out
+            return [self._le("P2", b, d @ nrm.T - (tol * np.cos(np.pi / 8.0) - settings.MIDFOOT_BUFFER_M), "balance:com_over_midfoot")]
+        return []
 
     def _torque_rows(self, b) -> list:
         """P2: every judged joint torque near or above its bound gets a row; its Jacobian by

@@ -659,3 +659,23 @@ def test_a_segment_its_own_flat_contact_places_has_no_depth_row_of_its_own():
     s = Solver(p)
     s.set_active([c.key for c in p.contacts])
     assert np.isfinite(dict(zip([seg for _, seg in s.geoms], s.pad_allowance("box")))["toes.R"])
+
+
+def test_a_posture_with_a_start_keeps_the_centre_of_mass_over_the_midfoot_as_a_standing_one_does():
+    from titere_motion.solver.solve import Solver
+
+    def edit(d):
+        d["contacts"] = [{"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"}]
+        d["params"]["stance_width"] = {"v": 1.3, "unit": "hip_width"}
+        d["balance"] = {"com_over": "midfoot", "tol_H": 0.015}
+    s = Solver(build("example_split_squat", edit=edit))
+    s.set_active([c.key for c in s.p.contacts])
+    b = s.kin.batch(np.array(s.model.mj.qpos0, float))
+    s._sel, s._mode_com, s._mode_kp = {}, None, "top"
+    rows = {r.name: r for r in s._balance_rows(b)}
+    mid = 0.5 * sum(b.site_xpos[0, s.model.sites[f"midfoot.{x}"]] for x in "LR")[:2]
+    off = float(np.linalg.norm(s.balance_com(b)[0, :2] - mid))
+    r = rows["balance:com_over_midfoot"]
+    assert r.level == "P2" and r.kind == "le"
+    # a standing body leans on its heels here: past the tolerance the row says how far
+    assert off > 0.015 * s.H and r.r.max() > 0
