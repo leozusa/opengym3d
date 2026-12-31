@@ -379,6 +379,12 @@ def build(resolved, profile: str) -> Problem:
     contacts, own_at = [], []
     for c in doc.get("contacts", []):
         phase = c.get("phase", "all")
+        prop = c["on"].split(".")[1] if c["on"].startswith("prop.") else None
+        if prop is not None and prop not in props:
+            raise ProblemError(f"contact {', '.join(_sites(c))} on {c['on']}: prop {prop!r} is not declared in props")
+        if phase != "all" and not set([phase] if isinstance(phase, str) else phase) & held:
+            raise ProblemError(f"contact {', '.join(_sites(c))} on {c['on']}: active only in {phase!r}, which no phase "
+                               "holds or reaches: it would never touch")
         kps = None if phase == "all" else frozenset([phase] if isinstance(phase, str) else phase)
         for s in _sites(c):
             contacts.append(ContactSpec(s, c["on"], c.get("lock", "full"), dict(c.get("orient", {})), kps))

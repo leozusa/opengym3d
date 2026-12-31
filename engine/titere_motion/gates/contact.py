@@ -26,6 +26,7 @@ prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the u
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
+never_active.<site>@<surf>  a contact with no active frame fails: it holds nothing
 free.<limb>.<side>     a foot, hand or knee without an active contact (free_limbs): never under
                         the floor or a pad, and not within 1 cm of it while it moves along it,
                         3 frames around its contacts' release and touch-down excepted
@@ -235,6 +236,12 @@ def _prop_contact(ctx, c) -> dict:
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
 
 
+def _never_active(ctx, c) -> dict:
+    """A contact the motion declares and no frame has: whatever it was to hold, nothing did."""
+    return check(FAIL, threshold={"active_frames_min": 1}, fail_mask=np.ones(ctx.motion.n, bool), unit="frames",
+                 target=f"contact:{c.site}@{c.on}", priority="P0", residual=1.0, detail={"active_frames": 0})
+
+
 def _nmax(a):
     a = np.asarray(a, float)
     return None if np.all(np.isnan(a)) else round(float(np.nanmax(a)), 6)
@@ -248,7 +255,9 @@ def run(ctx) -> dict:
         seen[key] = seen.get(key, 0) + 1
         if seen[key] > 1:
             key += f"#{seen[key]}"           # the same site on the same surface again, somewhere else
-        if ctx.is_support(c):
+        if not any(c.active(i) for i in range(ctx.motion.n)):
+            checks[f"never_active.{key}"] = _never_active(ctx, c)
+        elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
         elif ctx.is_grip(c):
             checks[f"grip.{key}"] = _grip(ctx, c)

@@ -135,3 +135,27 @@ def test_unknown_fields_of_a_bench_and_a_mat_are_refused():
     with pytest.raises(pm.ProblemError, match="thicknes of a mat"):
         build("example_forearm_plank",
               lambda d: d.setdefault("props", {}).update(mat={"kind": "mat", "thicknes": {"v": 0.02, "unit": "m"}}))
+
+
+# ---- a contact that never touches
+
+def ghost(d):
+    d["keyposes"]["ghost"] = copy.deepcopy(next(iter(d["keyposes"].values())))
+    d["contacts"].append({"site": "palm_center.L", "on": "floor", "lock": "none", "phase": ["ghost"]})
+
+
+def test_a_contact_of_a_keypose_no_phase_reaches_is_an_error():
+    assert any("it would never touch" in e for e in semantic.check(edited("example_split_squat", ghost)).errors)
+    with pytest.raises(pm.ProblemError, match="it would never touch"):
+        build("example_split_squat", ghost)
+
+
+def test_a_contact_with_no_active_frame_fails_its_gate(monkeypatch):
+    mo = hb.standing("male")
+    ctx = Context(mo)
+    c = next(c for c in mo.contacts if c.site == "sole.L")
+    monkeypatch.setattr(type(c), "active", lambda self, i: self is not c)
+    g = contact.run(ctx)
+    assert g["status"] == "FAIL"
+    assert g["checks"]["never_active.sole.L@floor"]["status"] == "FAIL"
+    assert "support.sole.L@floor" not in g["checks"]

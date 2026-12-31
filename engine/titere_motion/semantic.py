@@ -85,6 +85,10 @@ def _check_contacts(doc, rep):
             for k in phase if isinstance(phase, list) else [phase]:
                 if k not in keyposes:
                     rep.errors.append(f"contact {i}: phase refers to unknown keypose {k!r}")
+            named = set(phase if isinstance(phase, list) else [phase])
+            if named <= set(keyposes) and not named & {p.get("hold", p.get("to")) for p in doc.get("phases", [])}:
+                rep.errors.append(f"contact {i}: active only in {', '.join(sorted(named))}, which no phase holds or "
+                                  "reaches: it would never touch")
         for k, q in sorted(c.get("at", {}).items()):
             if (q["unit"] == "deg") != (k == "turn_out") or q["unit"] not in LENGTH_UNITS + ("deg",):
                 rep.errors.append(f"contact {i}: at.{k} is in {'deg' if k == 'turn_out' else ', '.join(LENGTH_UNITS)}, "
