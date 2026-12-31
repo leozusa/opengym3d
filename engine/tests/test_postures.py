@@ -601,3 +601,28 @@ def test_site_measures_are_opt_in_and_measure_the_site():
     got = ctx.measures()["knee_height.R"]
     assert np.allclose(got, ctx.site("knee.R")[:, 2] / ctx.H, atol=1e-9)
     assert "sole_height.L" not in ctx.measures()
+
+
+def test_the_pressure_point_counts_an_outside_pull():
+    """A pull on the body shifts where the floor must answer: by z Fx / N for a horizontal force at
+    height z, and away from a pull upward. The one place the pulls come from is Solver.outside_forces (poses.outside_forces), [(point (B, 3), force (B, 3))]."""
+    from titere_motion.solver.solve import Solver
+    p = build("example_split_squat")
+    s = Solver(p)
+    q = np.array(s.model.mj.qpos0, float)
+    frames = [q.copy() for _ in range(p.timing.n)]
+    alone = poses.pressure_points(s, frames)
+    weight = 9.81 * s.kin.total_mass
+    at_ = np.array([0.1, -0.3, 1.2])
+
+    def pulled(force):
+        s.outside_forces = lambda b: [(np.tile(at_, (len(b.xpos), 1)), np.tile(np.array(force, float), (len(b.xpos), 1)))]
+        return poses.pressure_points(s, frames) - alone
+    assert np.allclose(pulled([0.0, 0.0, 0.0]), 0.0)
+    # held back by the floor: the centre of pressure moves the way the force pushes the top of the body
+    assert np.allclose(pulled([0.0, -60.0, 0.0]), [0.0, -60.0 * 1.2 / weight], atol=1e-6)
+    assert np.allclose(pulled([40.0, 0.0, 0.0]), [40.0 * 1.2 / weight, 0.0], atol=1e-6)
+    # a cable from above carries part of the weight at its own place
+    up = 200.0
+    expected = (weight * alone - up * at_[:2]) / (weight - up) - alone
+    assert np.allclose(pulled([0.0, 0.0, up]), expected, atol=1e-6)

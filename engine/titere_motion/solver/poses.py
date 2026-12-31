@@ -288,11 +288,20 @@ def start(solver, kp: str, targets: dict, rows: list, q: np.ndarray | None) -> n
 # ------------------------------------------------------------------ centre of pressure
 
 
+def outside_forces(solver, b) -> list:
+    """[(point (B, 3), force (B, 3))] in N, world axes: what acts on the body and its held loads besides
+    their weight and the supports (a cable, a band anchored off the body). The one place this module takes
+    them from: a solver with such equipment says them in its own ``outside_forces(b)``; none without it."""
+    feed = getattr(solver, "outside_forces", None)
+    return [] if feed is None else feed(b)
+
+
 def pressure_points(solver, frames: list) -> np.ndarray:
     """(n, 2) where the ground reaction must act on each frame of a pass for the body and its held
     loads to move as they do: from the root wrench of the inverse dynamics (gravity, inertia and the
     turning of every segment; a point mass at the centre of mass misses the moment of a trunk that
-    swings, which on one foot is most of the foot's width). At the height of the supports."""
+    swings, which on one foot is most of the foot's width) less what outside forces give of it
+    (outside_forces). At the height of the supports."""
     import mujoco
 
     from titere_motion.physics import contacts
@@ -306,13 +315,14 @@ def pressure_points(solver, frames: list) -> np.ndarray:
         solver.set_active([c.key for c in p.contacts if p.contact_active(c, i)])
         b = solver.kin.batch(q[i], perturb=False)
         heights = [solver.support_frame(c)[1][2] if c.on != "floor" else 0.0 for c in solver.active_supports()]
-        centres.append(({k: x[0] for k, x in solver.prop_centres(b).items()}, float(np.mean(heights)) if heights else 0.0))
+        centres.append(({k: x[0] for k, x in solver.prop_centres(b).items()}, float(np.mean(heights)) if heights else 0.0,
+                        [(x[0], f[0]) for x, f in outside_forces(solver, b)]))
     out = np.zeros((len(frames), 2))
     for i in range(len(frames)):
         f = contacts.inverse_dynamics(m, d, q[i], v[i], a[i])[solver.model.root_dofs]
         R = compose.quat2mat(q[i, 3:7])
         F, M, r = f[:3].copy(), R @ f[3:], q[i, :3]
-        held, z = centres[i]
+        held, z, pulls = centres[i]
         for name, c in held.items():
             acc = np.zeros(3)
             if 0 < i < len(frames) - 1 and name in centres[i - 1][0] and name in centres[i + 1][0]:
@@ -320,6 +330,9 @@ def pressure_points(solver, frames: list) -> np.ndarray:
             fp = solver.model.props[name].mass_kg * (acc + np.array([0.0, 0.0, 9.81]))
             F += fp
             M += np.cross(c - r, fp)
+        for x, fp in pulls:
+            F -= fp
+            M -= np.cross(x - r, fp)
         dz = z - r[2]
         out[i] = r[0] + (dz * F[0] - M[1]) / F[2], r[1] + (M[0] + dz * F[1]) / F[2]
     return out
