@@ -25,7 +25,8 @@
           "sacrum",
           "tailbone",
           "upper_back",
-          "lower_back"
+          "lower_back",
+          "mid_back"
         ]
       ],
       "supine_bench": [
@@ -33,7 +34,8 @@
           "sacrum",
           "tailbone",
           "upper_back",
-          "lower_back"
+          "lower_back",
+          "mid_back"
         ]
       ],
       "prone_plank": [

@@ -609,7 +609,7 @@ def build(resolved, profile: str) -> Problem:
     benches = [n for n, cfg in props.items() if cfg["kind"] == "bench"]
     bench = next((c.prop for c in contacts if c.site == "sacrum" and c.prop in benches), next(iter(benches), None))
     for c in contacts:
-        if c.prop in static and c.site in ("sacrum", "upper_back", "ischia") and \
+        if c.prop in static and c.site in ("sacrum", "upper_back", "mid_back", "ischia") and \
                 params.get("posture") in (None, "supine", "supine_bench", "seated"):
             # these seeds lie or sit along the world's midline
             spec = doc["props"][c.prop]
