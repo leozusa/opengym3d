@@ -12,8 +12,11 @@ mjcf.prop_geometry returns) with these extra entries, all optional:
     flexible    the hand's direction on the prop is free (a rope, a band held in the hand)
     pull        {"kind": "cable", "force_N"} | {"kind": "band", "rest_m", "stiffness_N_m"}
     anchor      where the pull goes: ("point", (x, y, z)) world, or ("sites", ((site, share), ...))
-                a point under the feet, which take the reaction
+                a point under a foot, which takes the reaction, or ("sides", {side: site}) under both
+                feet, each strand to the foot of its side
     attach_m    the pulled point, this far from the origin toward the anchor (prop z)
+    strands     a band held in both hands: one line from each hand to the anchor and not one from the
+                middle, each with its own stretch
     strand_m    a rope: the pulled point is where two strands of this length from the palms meet
     guide       (point, unit normal) of the rail's plane: the origin stays on it
     holds       a static bar: side -> (point, unit axis, half length) of the bar in the prop frame
@@ -30,6 +33,7 @@ gates and the emitted motion share one definition.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 
@@ -228,8 +232,10 @@ def _pulled(name: str, cfg: dict) -> dict:
         out.update(grip_part=None, grip_half_length_m=1.0, geoms=[], flexible=True, strand_m=p["strand_length_m"])
     else:
         h = p["grip_half_length_m"]
-        out.update(grip_part="grip", grip_half_length_m=h if hands != "LR" else 1.0, flexible=True, roll="hand")
+        out.update(grip_part="grip", grip_half_length_m=h, flexible=True, roll="hand")
         out["geoms"] = [("grip", "capsule", ((-h, 0.0, 0.0), (h, 0.0, 0.0)), r)]
+        if hands == "LR":                                  # two ends, nothing solid between the hands
+            out.update(grip_part=None, grip_half_length_m=1.0, geoms=[])
     if kind == "cable":
         if not float(cfg.get("load_kg", 0.0)) > 0:
             raise ValueError(f"prop {name}: a cable needs its load (kg, positive)")
@@ -238,9 +244,11 @@ def _pulled(name: str, cfg: dict) -> dict:
         rest, k = float(cfg.get("rest_length_m", 0.0)), float(cfg.get("stiffness_N_m", 0.0))
         _positive(name, rest_length=rest, stiffness=k)
         out["pull"] = {"kind": "band", "rest_m": rest, "stiffness_N_m": k}
+    if hands == "LR" and (att == "loop" or cfg.get("anchor_at") == "feet"):
+        out["strands"] = True
     if cfg.get("anchor_at") == "feet":
-        out["anchor"] = ("sites", tuple((f"midfoot.{s}", 0.5) for s in ("L", "R")) if hands == "LR" else
-                         ((f"heel_lat.{hands}", 0.5), (f"mt5_head.{hands}", 0.5)))
+        out["anchor"] = ("sides", {s: f"midfoot.{s}" for s in ("L", "R")}) if hands == "LR" else \
+            ("sites", ((f"heel_lat.{hands}", 0.5), (f"mt5_head.{hands}", 0.5)))
     elif {"anchor_x_m", "anchor_y_m", "anchor_z_m"} <= set(cfg):
         out["anchor"] = ("point", tuple(float(cfg[f"anchor_{a}_m"]) for a in "xyz"))
     else:
@@ -299,10 +307,13 @@ def grip_line(data: dict, side: str):
 
 
 def anchor_point(data: dict, site) -> np.ndarray:
-    """World place of the anchor; ``site(name)`` gives a site's world place (..., 3)."""
+    """World place the pull goes to, seen from the prop; ``site(name)`` gives a site's world place
+    (..., 3). For a band under both feet, the middle between them."""
     kind, a = data["anchor"]
     if kind == "point":
         return np.asarray(a, float)
+    if kind == "sides":
+        return 0.5 * (site(a["L"]) + site(a["R"]))
     return sum(w * site(n) for n, w in a)
 
 
@@ -349,20 +360,45 @@ def grip_contacts(centre, axis, radius: float, half: float) -> list:
     return out
 
 
-def reactions(data: dict) -> tuple:
-    """((site, share), ...) of the body that hold the anchor (a band under the feet): each takes the
-    opposite of that share of the pull. Empty for an anchor on the ground or the machine."""
+def on_feet(data: dict) -> bool:
+    """The body itself holds the anchor (a band under a foot or both): no outside force pulls it."""
+    return data["anchor"][0] != "point"
+
+
+class Pull(NamedTuple):
+    """One line that pulls a prop (world; arrays may have leading dimensions)."""
+
+    name: str
+    attach: np.ndarray                 # the pulled point
+    anchor: np.ndarray
+    force: np.ndarray                  # on the prop
+    holds: tuple                       # ((site, share), ...) of the body holding the anchor, each pushed by
+    #                                    the opposite of that share of the force; empty for an outside anchor
+
+
+def pulls(data: dict, c, R, palms: dict, site) -> list:
+    """The lines that pull a held prop: a cable's or a band's one, or a band's two strands (left first)."""
     kind, a = data["anchor"]
-    return a if kind == "sites" else ()
+    if data.get("strands"):
+        ends = [(f"line.{s}", palms[s], site(a[s]), ((a[s], 1.0),)) if kind == "sides" else
+                (f"line.{s}", palms[s], np.broadcast_to(np.asarray(a, float), palms[s].shape), ()) for s in ("L", "R")]
+    else:
+        at = attach_point(data, c, R, palms)
+        ends = [("line", at, np.broadcast_to(anchor_point(data, site), at.shape), a if kind == "sites" else ())]
+    return [Pull(n, p, q, pull_force(data, p, q), h) for n, p, q, h in ends]
 
 
-def line_segments(data: dict, c, R, palms: dict, anchor) -> list:
-    """[(name, end a, end b)] of the flexible lines of a pulled prop: the cable or band and, for a rope,
-    its two strands."""
-    at = attach_point(data, c, R, palms)
-    out = [("line", at, np.broadcast_to(anchor, at.shape))]
+def own_strand(data: dict) -> bool:
+    """Each hand holds the end of its own strand and nothing rigid joins them: it feels that one's pull."""
+    return bool(data.get("strands")) and bool(data.get("flexible"))
+
+
+def line_segments(data: dict, palms: dict, lines: list) -> list:
+    """[(name, end a, end b)] of the flexible lines of a pulled prop: its pulls (``pulls``) and, for a
+    rope, its two strands."""
+    out = [(p.name, p.attach, p.anchor) for p in lines]
     if "strand_m" in data:
-        out += [(f"strand.{s}", palms[s], at) for s in ("L", "R")]
+        out += [(f"strand.{s}", palms[s], lines[0].attach) for s in ("L", "R")]
     return out
 
 

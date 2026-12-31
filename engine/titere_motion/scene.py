@@ -27,6 +27,7 @@ from titere_motion import pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates.context import Context
+from titere_motion.model import equipment
 from titere_motion.model.build import Model
 from titere_motion.motion.format import CompiledMotion
 
@@ -224,13 +225,13 @@ def _lines(ctx: Context) -> list:
         if "pull" in p.data:
             states = [ctx.held_pull(name, i) for i in range(n)]
             for k, (part, _, _) in enumerate(states[0]["lines"]):
-                e = {"prop": name, "name": part, "kind": p.kind if part == "line" else "rope",
-                     "radius": float(_clean(p.data["line_radius_m"] if part == "line" else p.data["grip_radius_m"], SIZE_DECIMALS)),
+                pulls = k < len(states[0]["pulls"])                # then a rope's strands
+                e = {"prop": name, "name": part, "kind": p.kind if pulls else "rope",
+                     "radius": float(_clean(p.data["line_radius_m"] if pulls else p.data["grip_radius_m"], SIZE_DECIMALS)),
                      "points": [[_round(s["lines"][k][1], POS_DECIMALS), _round(s["lines"][k][2], POS_DECIMALS)] for s in states]}
-                if part == "line":
-                    feet = p.data["anchor"][0] == "sites"
-                    e["anchor"] = "feet" if feet else ("pulley" if p.kind == "cable" else "point")
-                    e["tension_N"] = [_val(s["tension"], 2) for s in states]
+                if pulls:
+                    e["anchor"] = "feet" if equipment.on_feet(p.data) else ("pulley" if p.kind == "cable" else "point")
+                    e["tension_N"] = [_val(s["tension"][k], 2) for s in states]
                 out.append(e)
         if "guide" in p.data:
             ends = [_round(v, POS_DECIMALS) for v in guide_ends(p.data["guide"], ctx.H)]

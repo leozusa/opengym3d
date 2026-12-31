@@ -155,8 +155,8 @@ class Context:
         return [(body, w, n) for w, n in equipment.grip_contacts(self.site_xpos[i, sid], ax, p["radius_m"], p["grip_half_m"])]
 
     def held_pull(self, name: str, i: int) -> dict:
-        """What pulls a cable or band prop on frame i: ``attach`` and ``anchor`` (world), the ``force`` (N)
-        on the prop there, ``tension`` (N), ``length`` (m), ``lines`` [(name, end, end)] and
+        """What pulls a cable or band prop on frame i: ``pulls`` (equipment.Pull, world), the total
+        ``force`` on the prop and the ``tension`` of each (N), ``lines`` [(name, end, end)] and
         ``reactions`` [(site, body, point, force on the body)] of an anchor under the feet."""
         p = self.model.props[name]
         c, R = self.xpos[i, p.body], self.xmat[i, p.body].reshape(3, 3)
@@ -165,13 +165,12 @@ class Context:
             return self.site_xpos[i, self.model.sites[n]]
 
         palms = {s: site(f"palm_center.{s}") for s in SIDES}
-        anchor = equipment.anchor_point(p.data, site)
-        at = equipment.attach_point(p.data, c, R, palms)
-        f = equipment.pull_force(p.data, at, anchor)
-        return {"attach": at, "anchor": anchor, "force": f, "tension": float(np.linalg.norm(f)),
-                "length": float(np.linalg.norm(anchor - at)), "lines": equipment.line_segments(p.data, c, R, palms, anchor),
-                "reactions": [(n, int(self.model.mj.site_bodyid[self.model.sites[n]]), site(n).copy(), -w * f)
-                              for n, w in equipment.reactions(p.data)]}
+        pulls = equipment.pulls(p.data, c, R, palms, site)
+        return {"pulls": pulls, "force": sum(q.force for q in pulls),
+                "tension": [float(np.linalg.norm(q.force)) for q in pulls],
+                "lines": equipment.line_segments(p.data, palms, pulls),
+                "reactions": [(n, int(self.model.mj.site_bodyid[self.model.sites[n]]), site(n).copy(), -w * q.force)
+                              for q in pulls for n, w in q.holds]}
 
     def prop_com(self, name: str) -> np.ndarray:
         """(n, 3) centre of mass of a movable prop."""

@@ -1,0 +1,187 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_band_one_arm_row",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a one-arm row with a band tied to a post in front of the body, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows a band anchored at a point, whose pull and the balance it asks for change along the repetition.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "rhomboids"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral"
+    },
+    "stance_width": {
+      "v": 1.4,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "band": {
+      "kind": "band",
+      "rest_length": {
+        "v": 0.7,
+        "unit": "m"
+      },
+      "stiffness": {
+        "v": 120,
+        "unit": "N/m",
+        "by_profile": {
+          "male": 120,
+          "female": 75
+        }
+      },
+      "anchor": {
+        "height": {
+          "v": 1.0,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 1.4,
+          "unit": "m"
+        },
+        "left": {
+          "v": 0.15,
+          "unit": "m"
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.band.grip",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "out": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 50,
+          "w": 0.6
+        },
+        "scap_retract.L": {
+          "v": -10,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 22,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "scap_elev.L": {
+          "max": 8
+        }
+      }
+    },
+    "in": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 95,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": -10,
+          "w": 0.6
+        },
+        "scap_retract.L": {
+          "v": 15,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 22,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "scap_elev.L": {
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "out",
+      "dur": 0.05
+    },
+    {
+      "to": "in",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "in",
+      "dur": 0.075
+    },
+    {
+      "to": "out",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "out",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

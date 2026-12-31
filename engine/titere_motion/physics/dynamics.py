@@ -37,6 +37,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion.model import equipment
 from titere_motion.physics import contacts
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
@@ -116,7 +117,8 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             if pull is not None:
                 # the line's pull is an outside force on the prop: the body supplies the rest of what it
                 # needs, and holds the anchor when that is under its feet
-                wrench -= np.concatenate([pull["force"], contacts.cross(pull["attach"] - centre, pull["force"])])
+                for q in pull["pulls"]:
+                    wrench -= np.concatenate([q.force, contacts.cross(q.attach - centre, q.force)])
             out["prop_required_force"][pname][i] = float(np.linalg.norm(wrench[:3]))
             if not held:
                 floor = [("floor", -1, w, FLOOR_NORMAL) for w in ctx.prop_floor_points(pname, i)]
@@ -134,8 +136,11 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                 else:
                     bearing += [(c.site, body, w, push) for body, _, w, _, push in ctx.prop_bearing_points(c, i)]
             if "strand_m" in prop.data:
-                sol = contacts.distribute_rope(grips, pull["attach"], pull["force"],
+                sol = contacts.distribute_rope(grips, pull["pulls"][0].attach, pull["force"],
                                                prop.mass_kg * (prop_acc[pname][i] - GRAVITY))
+            elif equipment.own_strand(prop.data):
+                sol = contacts.distribute_strands(grips, [q.force for q in pull["pulls"]],
+                                                  prop.mass_kg * (prop_acc[pname][i] - GRAVITY))
             else:
                 sol = contacts.distribute_prop(centre, grips, bearing, mu, wrench)
             on_body = {}
@@ -146,6 +151,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             for site, body, tau in sol["moments"]:
                 ext += contacts.generalized_moment(m, d, body, -tau)
                 moments[site] = (-tau).tolist()
+            for site, body, point, f in pull["reactions"] if pull is not None else ():
+                ext += contacts.generalized_force(m, d, body, point, f)
+                on_body[site] = on_body.get(site, np.zeros(3)) + f
             out["prop_residual_force"][pname][i] = sol["residual_force"]
             out["prop_residual_moment"][pname][i] = sol["residual_moment"]
             loads[pname] = {"force_on_body": {k: v.tolist() for k, v in sorted(on_body.items())},
@@ -153,10 +161,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                             "sites": sorted({c.site for c in held}),
                             "residual_force": sol["residual_force"], "residual_moment": sol["residual_moment"]}
             if pull is not None:
-                for site, body, point, f in pull["reactions"]:
-                    ext += contacts.generalized_force(m, d, body, point, f)
-                    on_body[site] = f
-                loads[pname].update(pull_N=pull["force"].tolist(), tension_N=pull["tension"], length_m=pull["length"])
+                loads[pname].update(pull_N=pull["force"].tolist(), tension_N=pull["tension"])
             if "guide" in prop.data:
                 rail.append((pname, contacts.guide_column(m, d, prop.data["guide"][1],
                                                           [(b_, w) for _, b_, w, _ in bearing] or

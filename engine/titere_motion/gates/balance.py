@@ -106,9 +106,8 @@ def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     mass = ctx.model.body_mass + sum(p.mass_kg for p in held)
     forces = []
     for p in held:
-        if "pull" in p.data and not equipment.reactions(p.data):
-            s = ctx.held_pull(p.name, i)
-            forces.append((s["attach"], s["force"]))
+        if "pull" in p.data and not equipment.on_feet(p.data):
+            forces += [(q.attach, q.force) for q in ctx.held_pull(p.name, i)["pulls"]]
     point = equipment.balance_point(com, mass, forces) if forces else com[:2].copy()
     guided = next((p for p in held if "guide" in p.data), None)
     if guided is not None and reach is not None:

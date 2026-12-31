@@ -1,0 +1,134 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_band_curl",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a curl with a band under both feet, one end in each hand, at the controlled tempo of every spec (concentric 1.3 s, pause 0.3 s, eccentric 2 s). Shows two strands whose pull grows with their stretch and that the feet hold down.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 1.1,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 0.9,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "band": {
+      "kind": "band",
+      "rest_length": {
+        "v": 0.6,
+        "unit": "m"
+      },
+      "stiffness": {
+        "v": 150,
+        "unit": "N/m",
+        "by_profile": {
+          "male": 150,
+          "female": 90
+        }
+      },
+      "anchor": "feet"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.band.grip",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 5,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "max": 8
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 10,
+          "w": 0.6
+        },
+        "scap_elev": {
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

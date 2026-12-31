@@ -113,7 +113,7 @@ def line_exempt(data: dict, seg: str) -> bool:
     """A segment a held prop's line may touch: a hand that holds it, a foot that stands on its band."""
     b, side = _base(seg)
     return (b == "hand" and side in data["hands"]) or \
-        (bool(equipment.reactions(data)) and b in ("talus", "calcaneus", "toes"))
+        (equipment.on_feet(data) and b in ("talus", "calcaneus", "toes"))
 
 
 def _lines(ctx, name: str) -> tuple:

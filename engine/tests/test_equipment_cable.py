@@ -101,7 +101,7 @@ def test_cable_example_compiles_qa_green_and_the_hands_hold_the_tension(slug, pr
     r = dynamics_gate.inverse(ctx)
     for i in (0, ctx.motion.n // 2):
         held = r["loads"][i]["cable"]
-        assert held["tension_N"] == pytest.approx(load, rel=1e-6)
+        assert held["tension_N"] == pytest.approx([load], rel=1e-6)
         # nothing else holds the attachment: the hands feel the tension, less its small weight and inertia
         total = np.linalg.norm(np.sum(list(held["force_on_body"].values()), axis=0))
         assert abs(total - load) < 0.1 * load + 2.0 * G * ctx.model.props["cable"].mass_kg

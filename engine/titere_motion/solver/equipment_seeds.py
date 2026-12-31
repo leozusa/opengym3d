@@ -146,6 +146,8 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
         windows.append(("forearm_pro", g_win["min"], g_win["max"]))
     two = bool(solver.bar) or len(solver.holds) == 2
     hw = solver.p.grip_half_width_m if two else None
+    # one hand's place is free: unless the spec says how far out the arm goes, the nearest to the side
+    abd_declared = any(skeleton.measure_of(name) == "shoulder_abd" for name, _ in wanted)
     parallel = [model.props[c.prop].data for c in solver.holds if model.props[c.prop].data["layout"] == "parallel"]
     if parallel:
         hw = 0.5 * parallel[0]["spacing_m"]
@@ -183,6 +185,9 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
         g = b.site_xmat[0, model.sites[f"grip_axis.{side}"]][[2, 5, 8]]
         if hw is not None:
             out.append(2.0 * (sg * pc[0] - hw))
+        elif not abd_declared:
+            v = float(meas[f"shoulder_abd.{side}"][0])
+            out.append(0.0 if np.isnan(v) else 1e-3 * v)
         for n in active:
             data = model.props[n].data
             if data["hands"] == "LR" and not data.get("flexible"):

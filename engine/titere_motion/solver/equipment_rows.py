@@ -65,6 +65,11 @@ class EquipmentRows:
         up = {s: b.xmat[:, self.model.segments[f"hand.{s}"]][:, [2, 5, 8]] for s in sides}
         return equipment.held_pose(data, palms, axes, up, self.pull_anchor(b, name) if "anchor" in data else None)
 
+    def pulls(self, b, name: str) -> list:
+        """equipment.pulls of a held cable or band."""
+        return equipment.pulls(self.model.props[name].data, *self.prop_frame(b, name), self._palms(b),
+                               lambda n: b.site_xpos[:, self.model.sites[n]])
+
     def pull_anchor(self, b, name: str):
         a = equipment.anchor_point(self.model.props[name].data, lambda n: b.site_xpos[:, self.model.sites[n]])
         return np.broadcast_to(a, (b.size, 3))
@@ -97,7 +102,7 @@ class EquipmentRows:
                 out.append((f"prop.{name}.{part}", equipment.local(p.data, c, R, geom[0]),
                             equipment.local(p.data, c, R, geom[1]), size, p.kind, side, "capsule"))
         if "pull" in p.data:
-            for part, u, v in equipment.line_segments(p.data, c, R, self._palms(b), self.pull_anchor(b, name)):
+            for part, u, v in equipment.line_segments(p.data, self._palms(b), self.pulls(b, name)):
                 out.append((f"prop.{name}.{part}", u, v, p.data["line_radius_m"], "line", side, "capsule"))
         return out
 
@@ -113,16 +118,14 @@ class EquipmentRows:
         out = []
         for n in self.held_general():
             data = self.model.props[n].data
-            if "pull" in data and not equipment.reactions(data):
-                c, R = self.prop_frame(b, n)
-                at = equipment.attach_point(data, c, R, self._palms(b))
-                out.append((at, equipment.pull_force(data, at, self.pull_anchor(b, n))))
+            if "pull" in data and not equipment.on_feet(data):
+                out += [(q.attach, q.force) for q in self.pulls(b, n)]
         return out
 
     @property
     def pulled(self) -> bool:
         """Some cable or band anchored off the body pulls it."""
-        return any("pull" in p.data and not equipment.reactions(p.data) for p in self.model.props.values())
+        return any("pull" in p.data and not equipment.on_feet(p.data) for p in self.model.props.values())
 
     def floor_share(self, b) -> float:
         """Share of the weight of the body and what it holds that the floor carries at the pose (a cable from

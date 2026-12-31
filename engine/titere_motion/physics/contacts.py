@@ -206,6 +206,15 @@ def distribute_rope(grips, knot, pull, own) -> dict:
             "residual_force": float(np.linalg.norm(pull - U @ t)), "residual_moment": 0.0}
 
 
+def distribute_strands(grips, forces, own) -> dict:
+    """distribute_prop for a band whose two ends the hands hold: each hand opposes its own strand's pull
+    (``forces``, left first) and carries half of what the band's mass needs (``own``)."""
+    own = np.asarray(own, float)
+    pull = {"L": forces[0], "R": forces[1]}
+    return {"forces": [(site, body, np.asarray(p, float), own / len(grips) - pull[site[-1]]) for site, body, p in grips],
+            "moments": [], "residual_force": 0.0, "residual_moment": 0.0}
+
+
 def distribute(m, d, points, mu: float, b: np.ndarray, free: list | None = None) -> dict:
     """Support forces in the friction pyramids that best supply the root rows of ``b``.
 

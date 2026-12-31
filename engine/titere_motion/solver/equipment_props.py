@@ -13,8 +13,10 @@
     cable       load (kg on the hand: the constant tension over g), anchor {height, forward, left} (H or
                 m; forward and left signed, from the world origin; left 0 by default),
                 attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
-    band        rest_length (m), stiffness (N/m), anchor as a cable's or "feet" (under the foot of the
-                hand's side, or both), attachment: loop (default, the band in the hand) | handle | bar
+    band        rest_length (m), stiffness (N/m), anchor as a cable's or "feet", attachment: loop
+                (default, the band in the hand) | handle | bar. Under the feet it runs from the hand to the
+                foot of its side. A loop in both hands, or any band from both hands to both feet, runs
+                as two strands, one per hand, each of that rest length and stiffness
 
 Whether one hand or both hold a prop follows from the spec's contacts. Every other field is refused:
 the model would drop it silently.

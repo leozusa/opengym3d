@@ -105,12 +105,16 @@ class QuasiStatic:
             wrench = np.array([0.0, 0.0, prop.mass_kg * 9.81, 0.0, 0.0, 0.0])
             if "hands" in prop.data:
                 own = wrench[:3].copy()
-                centre, wrench, held, pull = self._own_frame(pname, prop.data, wrench)
+                centre, wrench, held, pulls = self._own_frame(pname, prop.data, wrench)
                 for body, point, f in held:
                     ext += contacts.generalized_force(m, d, body, point, f)
             hands = [(site, body, p) for (site, body), p in zip(grips, pts)]
-            sol = contacts.distribute_rope(hands, *pull, own) if "strand_m" in prop.data else \
-                contacts.distribute_prop(centre, hands, bear, self.mu, wrench)
+            if "strand_m" in prop.data:
+                sol = contacts.distribute_rope(hands, pulls[0].attach, pulls[0].force, own)
+            elif equipment.own_strand(prop.data):
+                sol = contacts.distribute_strands(hands, [q.force for q in pulls], own)
+            else:
+                sol = contacts.distribute_prop(centre, hands, bear, self.mu, wrench)
             for _, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)
             for _, body, tau in sol["moments"]:
@@ -143,9 +147,10 @@ class QuasiStatic:
         return act
 
     def _own_frame(self, name: str, data: dict, wrench):
-        """(centre of mass, wrench the body must supply, [(body, point, force on the body)], (pulled point,
-        pull) or None) of a held prop with its own frame (model.equipment) at the pose in ``d``: a cable's or a band's pull is taken off
-        what the body supplies, and a band under the feet pulls them the other way."""
+        """(centre of mass, wrench the body must supply, [(body, point, force on the body)], its
+        equipment.pulls) of a held prop with its own frame (model.equipment) at the pose in ``d``: a
+        cable's or a band's pull is taken off what the body supplies, and a band under the feet pulls
+        them the other way."""
         d, model = self.d, self.model
 
         def site(n):
@@ -158,11 +163,12 @@ class QuasiStatic:
                                    anchor)
         centre = equipment.com(data, c, R)
         if "pull" not in data:
-            return centre, wrench, [], None
-        at = equipment.attach_point(data, c, R, palms)
-        f = equipment.pull_force(data, at, anchor)
-        return centre, wrench - np.concatenate([f, contacts.cross(at - centre, f)]), \
-            [(int(self.m.site_bodyid[model.sites[n]]), site(n), -w * f) for n, w in equipment.reactions(data)], (at, f)
+            return centre, wrench, [], []
+        pulls = equipment.pulls(data, c, R, palms, site)
+        for q in pulls:
+            wrench = wrench - np.concatenate([q.force, contacts.cross(q.attach - centre, q.force)])
+        held = [(int(self.m.site_bodyid[model.sites[n]]), site(n), -w * q.force) for q in pulls for n, w in q.holds]
+        return centre, wrench, held, pulls
 
     def fail_lines(self, q: np.ndarray) -> np.ndarray:
         """The dynamics gate's FAIL line (mean + 2 SD, N m) of every entry at pose q."""
