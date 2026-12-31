@@ -1,6 +1,6 @@
 {
   "calibration": {
-    "base_table": "model_geometry@2",
+    "base_table": "model_geometry@3",
     "coverage": {
       "female": {
         "calcaneus": {
@@ -632,7 +632,24 @@
   },
   "contact_patches": {
     "basis": "own",
-    "note": "points that carry a support contact on the floor or a pad, as offsets in H from the named site in the segment's rest frame (x lateral, y posterior, z up). A sole uses the four plantar points of the foot (heel medial and lateral, first and fifth metatarsal heads) and a palm the four corners of its palm patch.",
+    "ischia": {
+      "basis": "own",
+      "note": "sitting bones: the left and right ischial tuberosities, 0.033 H either side of the midline (an interischial distance of about 12 cm for the male reference), offsets from the ischia site (0.045 H below and 0.01 H behind the mid-hip at rest: the hip joint centre about 8 cm above a compressed seat, as the thigh proxies' underside, 0.038 H below the hip joint centre, needs). Version 3",
+      "points": [
+        [
+          -0.033,
+          0.0,
+          0.0
+        ],
+        [
+          0.033,
+          0.0,
+          0.0
+        ]
+      ],
+      "segment": "pelvis"
+    },
+    "note": "points that carry a support contact on the floor or a pad, as offsets in H from the named site in the segment's rest frame (x lateral, y posterior, z up). A sole uses the four plantar points of the foot (heel medial and lateral, first and fifth metatarsal heads) and a palm the four corners of its palm patch. A seated body bears on its two ischial tuberosities (ischia), one point each side: the pelvis may rock on them, as it does on a seat.",
     "occiput": {
       "points": [
         [
@@ -722,7 +739,7 @@
       "segment": "thorax"
     }
   },
-  "description": "Collision proxies fitted to the MPFB2 athletes' skin (calibration mpfb2@2; owner policy T4), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.proxies from the measurement files in 'calibration' and model_geometry@2, which it copies except the capsules: per sex, each capsule's radius and the offsets of its ends are those of the smallest capsule containing the skin it covers, carried into the canonical rest (limbs: the skin projecting onto the capsule's axis, ends moved together across the limb; skull: the smallest sphere on the midline; trunk: each base capsule replaced by 3 medio-lateral capsules stacked over its body's height). The hand, foot and toe capsules keep the base values (the hand grips props, the foot and toes rest on the sole); their skin coverage is reported. Joint ranges, contact patches and props are the base table's.",
+  "description": "Collision proxies fitted to the MPFB2 athletes' skin (calibration mpfb2@2; owner policy T4), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.proxies from the measurement files in 'calibration' and model_geometry@3, which it copies except the capsules: per sex, each capsule's radius and the offsets of its ends are those of the smallest capsule containing the skin it covers, carried into the canonical rest (limbs: the skin projecting onto the capsule's axis, ends moved together across the limb; skull: the smallest sphere on the midline; trunk: each base capsule replaced by 3 medio-lateral capsules stacked over its body's height). The hand, foot and toe capsules keep the base values (the hand grips props, the foot and toes rest on the sole); their skin coverage is reported. Joint ranges, contact patches and props are the base table's.",
   "joint_ranges": {
     "ankle_dorsi": {
       "from_limit": "ankle_dorsi"
@@ -849,6 +866,17 @@
     }
   },
   "props": {
+    "adjustable_bench": {
+      "back_angle_deg": 85.0,
+      "back_length_m": 0.8,
+      "back_width_m": 0.26,
+      "basis": "own",
+      "note": "an adjustable gym bench set with its backrest raised: a horizontal seat pad and a backrest pad, each a finite rectangle of the given width and length with the given thickness below its surface. The body origin is the centre of the seat's top surface (local y along the seat, toward the backrest); the backrest's front surface starts at the seat's rear edge, level with the seat top, and rises toward +y at back_angle_deg from the horizontal (90: vertical). Dimensions of common commercial adjustable benches (seat about 45 cm high, 30 cm wide and deep; backrest about 26 cm wide and 80 cm long), own estimates; a spec may override each one",
+      "pad_thickness_m": 0.06,
+      "seat_height_m": 0.45,
+      "seat_length_m": 0.3,
+      "seat_width_m": 0.3
+    },
     "barbell": {
       "bar_mass_kg": 20.0,
       "basis": "own",

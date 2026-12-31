@@ -3,7 +3,7 @@
   "description": "One-time calibration of the canonical skeleton against the MPFB2 athletes (design section 5.1), anatomical: the canonical joints are anatomical joint centres estimated on the measured MPFB2 skin and rig (titere_motion.calibration.anatomy), the rig's joints are corrected to them by per-joint offsets (anthropometry_mpfb@2 calibration.rig_offsets) and the residual left after the offsets is gated; the collision proxies are fitted to the measured skin (model_geometry_mpfb@1) and the collision allow-list is reviewed against them (collision_allowlist_mpfb@1). Measured from MPFB2 2.0.16's data files with numpy (python -m titere_motion.calibration measure). Opt-in: TITERE_CALIBRATION=mpfb2@2 makes the engine read the tables listed here instead of the defaults. Supersedes mpfb2@1, whose canonical joints copied the rig's.",
   "joints": "anatomical",
   "tables": {"anthropometry": "anthropometry_mpfb@2", "model_geometry": "model_geometry_mpfb@1", "collision_allowlist": "collision_allowlist_mpfb@1"},
-  "base_tables": {"anthropometry": "anthropometry@2", "model_geometry": "model_geometry@2", "collision_allowlist": "collision_allowlist@2"},
+  "base_tables": {"anthropometry": "anthropometry@2", "model_geometry": "model_geometry@3", "collision_allowlist": "collision_allowlist@3"},
   "measurements": {"male": "mpfb2_athlete.male.format2.json", "female": "mpfb2_athlete.female.format2.json"},
   "gate": {
     "joint_residual_max_m": {"value": 0.015, "basis": "policy", "note": "design sections 5.1 and 7: residual of every canonical joint against the MPFB2 rig's joint after the rig is corrected by the per-joint offsets, the canonical skeleton standing in the MPFB2 rest pose (titere_motion.calibration.residual), at the profile's stature"},

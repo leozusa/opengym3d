@@ -1,6 +1,6 @@
 {
   "calibration": {
-    "base_table": "collision_allowlist@2",
+    "base_table": "collision_allowlist@3",
     "name": "mpfb2@2",
     "note": "review: every self pair whose calibrated capsules overlap at rest by more than the gate's threshold (rest_overlap_m: the larger sex, at the profile's stature), its allowance before (was; null: not listed) and after",
     "review": [
@@ -187,7 +187,7 @@
     ],
     "threshold_m": 0.01
   },
-  "description": "Collision allow-list reviewed against the calibrated collision proxies (calibration mpfb2@2), opt-in. collision_allowlist@2 copied, except the self pairs whose fitted capsules (which contain the skin) overlap in the standing rest pose: their allowance is the rest overlap of the larger sex plus the base allowance, so a segment driven deeper into its neighbour than at rest still fails by the same margin as before. Built by titere_motion.calibration.proxies; review: calibration.review.",
+  "description": "Collision allow-list reviewed against the calibrated collision proxies (calibration mpfb2@2), opt-in. collision_allowlist@3 copied, except the self pairs whose fitted capsules (which contain the skin) overlap in the standing rest pose: their allowance is the rest overlap of the larger sex plus the base allowance, so a segment driven deeper into its neighbour than at rest still fails by the same margin as before. Built by titere_motion.calibration.proxies; review: calibration.review.",
   "prop": [
     {
       "basis": "own",
@@ -334,6 +334,38 @@
       "prop": "mat",
       "reason": "lying on the mat",
       "segment": "head"
+    },
+    {
+      "basis": "own",
+      "prop": "adjustable_bench",
+      "reason": "sitting on the seat, the buttocks against the foot of the backrest",
+      "segment": "pelvis"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "pelvis"
+      ],
+      "max_overlap_m": 0.03,
+      "prop": "adjustable_bench",
+      "reason": "the backs of the thighs resting on the seat while sitting on it: the thigh's soft tissue and the seat's foam compress (about 3 cm together); a thigh driven deeper still fails",
+      "segment": "femur"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "prop": "adjustable_bench",
+      "reason": "the lower back against the backrest while sitting with the back on it",
+      "segment": "lumbar"
+    },
+    {
+      "basis": "own",
+      "prop": "adjustable_bench",
+      "reason": "the back on the backrest",
+      "segment": "thorax"
     }
   ],
   "self": [
