@@ -52,6 +52,12 @@ def test_the_dumbbell_hangs_from_its_upper_head():
         assert p[0] * sg > 0 and a[2] > 0 and a[0] * sg > 0
 
 
+@pytest.mark.parametrize("slug", EXAMPLES)
+def test_example_is_valid(slug):
+    rep = validate.validate_file(ENGINE / "examples" / "specs" / f"{slug}.json", ROOTS)
+    assert rep.ok and not rep.warnings, rep.errors + rep.warnings
+
+
 @pytest.mark.parametrize("profile", PROFILES)
 @pytest.mark.parametrize("slug", EXAMPLES)
 def test_example_compiles_qa_green(slug, profile):

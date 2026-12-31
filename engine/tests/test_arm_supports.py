@@ -50,6 +50,12 @@ def at(ctx, kp):
     return ctx.motion.keypose_frames()[kp][0]
 
 
+@pytest.mark.parametrize("slug", EXAMPLES)
+def test_example_is_valid(slug):
+    rep = validate.validate_file(ENGINE / "examples" / "specs" / f"{slug}.json", ROOTS)
+    assert rep.ok and not rep.warnings, rep.errors + rep.warnings
+
+
 @pytest.mark.parametrize("profile", PROFILES)
 @pytest.mark.parametrize("slug", EXAMPLES)
 def test_example_compiles_qa_green(slug, profile):
