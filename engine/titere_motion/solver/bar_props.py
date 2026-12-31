@@ -13,6 +13,12 @@
     params.arm_start  targets: the arms start each keypose from a fit to its own arm targets with the bar in
                       the hands, instead of from the posture's preset (solver.bar_seeds). Always so where
                       a posture has no preset that reaches the bar
+    params.stance     sumo: the feet wide and turned out, the knees out over the toes. A pull starts from a pose
+                      with the hips open (solver.bar_body_seeds), and the knees' angle seen from the front is
+                      not taken for a varus (table bar_places sumo)
+    params.grip.oblique   deg, at most OBLIQUE_MAX_DEG: how far from square across the palms a straight bar may lie.
+                      Without it the bar lies exactly along the knuckles, and an underhand bar brought to the
+                      chest asks for more supination than a forearm has: a lifter lets it lie across the palm
 """
 
 from __future__ import annotations
@@ -20,8 +26,9 @@ from __future__ import annotations
 from titere_motion import grip
 from titere_motion.model import bar_places
 
+OBLIQUE_MAX_DEG = 25.0          # the contact gate allows 30 (grip_axis_angle_max_deg)
 PALMS = ("palm_center.L", "palm_center.R")
-WORDS = {"elbows": ("behind_trunk",), "arm_start": ("targets",)}
+WORDS = {"elbows": ("behind_trunk",), "arm_start": ("targets",), "stance": ("sumo",)}
 
 
 def low_bar(params: dict, site: str, on_barbell: bool) -> str:
@@ -81,6 +88,13 @@ def problems(doc: dict) -> list:
                                "(phase all, lock full)")
         if not palms and "grip_angle" in doc["props"][bar]:
             out.append(f"{where}.grip_angle: no hand holds this bar; an angled bar is placed by the hands")
+    g = params.get("grip")
+    if isinstance(g, dict) and "oblique" in g and not _descriptive(g["oblique"]):
+        v = g["oblique"]
+        if not (isinstance(v, dict) and v.get("unit") == "deg" and 0.0 < v.get("v", 0.0) <= OBLIQUE_MAX_DEG):
+            out.append(f"params.grip.oblique: expected an angle over 0 and at most {OBLIQUE_MAX_DEG:g} deg, got {v!r}")
+        elif not any(set(PALMS) <= {s for s, _ in h} and "grip_angle" not in doc["props"][b] for b, h in bars.items()):
+            out.append("params.grip.oblique: it turns a straight bar across both palms; none is held here")
     for name, known in WORDS.items():
         v = params.get(name)
         if v is not None and not _descriptive(v) and v not in known:
@@ -95,7 +109,7 @@ def _descriptive(v) -> bool:
 
 
 def used(params: dict, contacts, props: dict) -> set:
-    """Which of bar_position, elbows and arm_start the solver applies (the rest are reported as not used)."""
+    """Which of bar_position, elbows, stance and arm_start the solver applies (the rest are reported as not used)."""
     bar = next((n for n, cfg in props.items() if cfg["kind"] == "barbell"), None)
     if bar is None:
         return set()
@@ -111,4 +125,6 @@ def used(params: dict, contacts, props: dict) -> set:
         out.add("elbows")
     if held and params.get("arm_start") in WORDS["arm_start"] and not grip.differ(params):
         out.add("arm_start")
+    if held and params.get("stance") in WORDS["stance"] and {"sole.L", "sole.R"} <= {c.site for c in contacts}:
+        out.add("stance")
     return out

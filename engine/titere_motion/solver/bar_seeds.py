@@ -63,13 +63,13 @@ def _straight(solver) -> bool:
         "hands" not in solver.model.props[solver.bar].data
 
 
-def _in_both_hands(solver) -> bool:
+def in_both_hands(solver) -> bool:
     return _straight(solver) and {c.site for c in solver.grips if c.prop == solver.bar} == {"palm_center.L", "palm_center.R"}
 
 
 def reseeds(solver) -> bool:
     """Whether the arms start from their own targets (module docstring)."""
-    if not _in_both_hands(solver) or solver.bearing or grip.differ(solver.p.params):
+    if not in_both_hands(solver) or solver.bearing or grip.differ(solver.p.params):
         return False
     params = solver.p.params
     if params.get("arm_start") == "targets" or bar_places.arms_behind(params):
@@ -82,19 +82,26 @@ def reseeds(solver) -> bool:
     return solver.p.posture in ("seated", "supine", "supine_bench") and grip.types(params)["L"] == "supinated"
 
 
+def own_start(solver) -> bool:
+    """The spec uses something of this module or of bar_body_seeds: a bar place other than the upper back, or
+    a start of its own."""
+    return bool(solver.bar) and (place(solver) is not None or reseeds(solver) or bar_places.sumo(solver.p.params))
+
+
 def sets_arms(targets: dict) -> bool:
     return any(skeleton.measure_of(n) in ARM_MEASURES for n in targets)
 
 
-def with_arms(solver, targets: dict, q: np.ndarray, near: bool = False) -> np.ndarray:
+def with_arms(solver, targets: dict, q: np.ndarray, near: bool = False, centre=None,
+              force: bool = False) -> np.ndarray:
     """A seed with its arms fitted; unchanged when nothing here applies. ``near``: from the arms of ``q`` when
-    they already fit, else from every start."""
+    they already fit, else from every start. ``centre``: where the bar's centre goes, when the caller knows. ``force``: fit them whatever the
+    spec says."""
     c = place(solver)
-    if c is None and not reseeds(solver):
+    if c is None and not reseeds(solver) and not force:
         return q
     model = solver.model
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
-    centre = None
     if c is not None and not c.site.startswith("elbow_crook."):
         b = solver.kin.batch(q, perturb=False)
         pts = np.stack([b.points(body, local)[0] for body, local in model.patch(c.site, bearing=True)])
@@ -115,7 +122,7 @@ class _Fit:
     def __init__(self, solver, targets, joints, q, centre):
         self.s, self.joints, self.q, self.centre = solver, joints, q, centre
         self.c = place(solver)
-        self.palms = _in_both_hands(solver)
+        self.palms = in_both_hands(solver)
         self.crooks = self.c is not None and self.c.site.startswith("elbow_crook.")
         m = solver.model
         self.lo = np.array([m.range_deg[f"{k}.L"][0] for k in ARM_DOFS]) + 1.0
@@ -182,7 +189,10 @@ class _Fit:
         if self.palms:
             pc = b.site_xpos[0, m.sites["palm_center.L"]]
             g = b.site_xmat[0, m.sites["grip_axis.L"]][[2, 5, 8]]
-            out += list(np.cross(g, [1.0, 0.0, 0.0]))
+            off = np.cross(g, [1.0, 0.0, 0.0])
+            slant = np.sin(np.radians(max(s.p.grip_oblique_deg - 1.0, 0.0)))
+            n = float(np.linalg.norm(off))
+            out += list(off if not slant else off * (0.05 + max(0.0, n - slant) / max(n, 1e-9)))
             if self.centre is not None:
                 out += list(3.0 * (pc - self.centre - np.array([self.hw, 0.0, 0.0])))
             else:
@@ -213,6 +223,9 @@ class _Fit:
         arm = [k for k, (_, seg) in enumerate(s.geoms) if seg in ("humerus.L", "ulna.L", "hand.L")]
         low = np.minimum(P1[0, arm, 2], P2[0, arm, 2]) - s.geom_r[arm]
         out.append(3.0 * max(0.0, surf - float(low.min())))
+        for box in s.pad_boxes:                                       # beside a bench, not through it
+            room = s.pad_allowance(m.props[box[0]].kind)[arm] - 2.0 * settings.PENETRATION_MARGIN_M
+            out.append(3.0 * max(0.0, float((s.pad_depths(P1, P2, box)[0, arm] - room).max())))
         return np.concatenate([out, 2e-4 * (x - x0)])
 
     def _run(self, x0, nfev):

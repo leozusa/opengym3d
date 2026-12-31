@@ -126,6 +126,16 @@ def arms_behind(params: dict | None) -> bool:
     return p.get("bar_position") == "behind_body" or p.get("elbows") == "behind_trunk"
 
 
+def sumo(params: dict | None) -> bool:
+    """The spec stands wide with the hips open and turned out, the knees over the toes (params.stance sumo)."""
+    return (params or {}).get("stance") == "sumo"
+
+
+def valgus_min(default: float) -> float:
+    """Lower bound (deg) of knee_valgus in that stance."""
+    return min(default, float(table()["sumo"]["knee_valgus_min_deg"]))
+
+
 def plane_min(elevation_deg, default: float):
     """Lower bound (deg) of shoulder_plane at an elevation of the arm (scalar or array)."""
     e = table()["arm_behind"]

@@ -169,6 +169,8 @@ class Problem:
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
+    # how far (deg) from square across the palms the bar may lie (params.grip.oblique); 0: exactly square
+    grip_oblique_deg: float = 0.0
 
     @property
     def arms_differ(self) -> bool:
@@ -424,6 +426,8 @@ def build(resolved, profile: str) -> Problem:
                 fields.add("half_width")                 # one prop in both hands: it says how far apart they are
         if "type" in grip and held:
             fields.add("type")
+        if "oblique" in grip and held:
+            fields.add("oblique")                    # bar_props.problems refuses it on anything but a straight bar
         if "style" in grip and any(c.site.startswith("palm_center.") for c in contacts):
             fields.add("style")                      # drawn, not solved (titere_motion.grip)
         if fields:
@@ -514,6 +518,8 @@ def build(resolved, profile: str) -> Problem:
             raise ProblemError("balance: com_over 'midfoot' needs both soles on the floor (sole.L, sole.R)")
     families = list(resolved.families)
     sym = _symmetric(contacts, keyposes)
+    oblique = _q(grip["oblique"], {"deg": 1.0}, "params.grip.oblique") if isinstance(grip, dict) and \
+        "oblique" in grip and "grip.oblique" not in descriptive else 0.0
     out = Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
                   posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
                   contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
@@ -521,7 +527,7 @@ def build(resolved, profile: str) -> Problem:
                   residuals=dict(doc.get("residuals", {})), unused_params=unused,
                   descriptive_params=sorted(descriptive), params=dict(params),
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
-                  interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
+                  grip_oblique_deg=oblique, interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
                                         if pose.get("interpolate")))
     if out.arms_differ and sym:
         from titere_motion.solver import mixed_grip

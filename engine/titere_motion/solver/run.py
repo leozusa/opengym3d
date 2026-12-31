@@ -25,7 +25,7 @@ from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import bar_seeds, equipment_seeds, geometry, mixed_grip, settings
+from titere_motion.solver import bar_body_seeds, bar_seeds, equipment_seeds, geometry, mixed_grip, settings
 from titere_motion.solver.problem import Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
@@ -108,7 +108,11 @@ def seed(solver: Solver) -> np.ndarray:
     q = _posture_seed(solver)
     if solver.p.posture in (None, "standing") and bar_seeds.place(solver) is not None:
         return q                         # _standing_seed fitted them before it leaned the body over its feet
-    return bar_seeds.with_arms(solver, targets, q)
+    fitted = bar_seeds.with_arms(solver, targets, q)
+    if fitted is not q and solver.p.posture in (None, "standing"):
+        # the arms moved the bar: the body leaned over its feet again
+        return _lean_over_midfoot(solver, {n: float(np.degrees(fitted[solver.model.qadr[n]])) for n in solver.model.dof_names})
+    return fitted
 
 
 def _posture_seed(solver: Solver) -> np.ndarray:
@@ -534,6 +538,9 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
     Deterministic: fixed starts, the best fit wins, ties to the earliest."""
     from scipy.optimize import least_squares
 
+    own = bar_body_seeds.pull(solver, targets, z_bar, clearance)
+    if own is not None:                                 # a wide stance, or the bar behind the legs
+        return own
     p, model = solver.p, solver.model
     hw = p.grip_half_width_m or 1.35 * abs(float(model.anth.landmarks["sjc"][0]))
     base = {**compose.zero_joints(), **SEED_JOINTS["grip_barbell"]}
@@ -731,13 +738,13 @@ def _deep_squat(solver: Solver, targets: dict, q: np.ndarray) -> bool:
     own in the hands, both feet planted), reached from pose ``q``."""
     t = targets.get("knee_flex")
     held = equipment_seeds.applies(solver) and {"sole.L", "sole.R"} <= set(solver.anchors)
-    if not (solver.bearing or held) or t is None or not solver.anchors:
+    if not (solver.bearing or held or bar_body_seeds.overhead(solver, q)) or t is None or not solver.anchors:
         return False
     now = float(np.degrees(q[solver.model.qadr["knee_flex.L"]]))
     return _value(targets, "knee_flex", 0.0) - now >= SQUAT_KNEE_STEP_DEG
 
 
-def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
+def _bench_bottom_seed(solver: Solver, q: np.ndarray, targets: dict | None = None) -> np.ndarray:
     """Seed of the bottom of a bench J: the pose before it with both arms refitted (_fit_arms: every
     anatomical limit kept, the grip's pronation window and a near-neutral wrist) so that the bar
     rests on the chest proxy level with the xiphoid, at the grip width. Solved from the top keypose
@@ -763,6 +770,8 @@ def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
           for _, a, _, r in caps if (r + rb) ** 2 >= (float(a[2]) - z) ** 2]
     y = min(ys) if ys else float(caps[0][1][1])
     centre = d.xpos[body] + R @ np.array([0.0, y, z])
+    if bar_seeds.reseeds(solver):
+        return bar_seeds.with_arms(solver, targets or {}, q, near=True, centre=centre)
     hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
     joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     joints.update(_fit_arms(solver, joints, q[0:3].copy(), q[3:7].copy(), centre + hw * R[:, 0]))
@@ -864,10 +873,12 @@ def solve_keyposes(solver: Solver) -> dict:
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
-            q, prior_weight = _squat_seed(solver, targets, q), settings.SEED_PRIOR_WEIGHT
+            under = not solver.bearing and bar_body_seeds.overhead(solver, q)
+            q = bar_body_seeds.squat_under(solver, targets, q) if under else _squat_seed(solver, targets, q)
+            prior_weight = settings.SEED_PRIOR_WEIGHT
         elif k > 0 and kp == "bottom" and (problem.bar_path or {}).get("kind") == "j_curve":
             # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
-            q, prior_weight = _bench_bottom_seed(solver, q), settings.SEED_PRIOR_WEIGHT
+            q, prior_weight = _bench_bottom_seed(solver, q, targets), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and bar_seeds.reseeds(solver) and bar_seeds.sets_arms(targets):
             q, prior_weight = bar_seeds.with_arms(solver, targets, q, near=True), settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
@@ -1321,7 +1332,12 @@ def retrace_priors(solver: Solver, frames: list, modes: dict) -> dict:
     out = {}
     for span, idx in by_span.values():
         a, b = span.source, span.keypose
-        if (a, b) not in vias or _bar_height_target(solver, p.keyposes.get(b, {})) is None or (b, a) not in rises:
+        if (b, a) not in rises:
+            continue
+        lowers = (a, b) in vias and _bar_height_target(solver, p.keyposes.get(b, {})) is not None
+        # arms started from their own targets go back the way they came (bar_seeds): solved again from the other
+        # end, they reached the keypose with the elbows on the other side of it
+        if not lowers and not (bar_seeds.reseeds(solver) and idx[0] > rises[(b, a)][0]):
             continue
         r = rises[(b, a)]
         # the rise from b (progress 0) to a (progress 1), its frames in between
@@ -2051,7 +2067,8 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
-                          grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params))
+                          grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
+                          sumo=bar_places.sumo(problem.params))
 
 
 def _balance_of(problem: Problem):

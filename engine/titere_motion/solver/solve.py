@@ -91,7 +91,7 @@ from titere_motion.model import bar_places, equipment
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
-from titere_motion.solver import geometry, hqp, settings
+from titere_motion.solver import bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.problem import Problem
@@ -320,6 +320,13 @@ class Solver(EquipmentRows):
                 if base == "shoulder_plane" and bar_places.arms_behind(self.p.params):
                     # the arms go behind the trunk: a low arm may extend straight back (bar_places arm_behind)
                     lim = {"min": float(bar_places.plane_min(0.0, lim["min"])), "max": lim["max"]}
+                if base == "body_incl" and bar_seeds.own_start(self):
+                    # a line's angle to the horizontal cannot pass 90 deg, but the solver's margin inside that
+                    # bound can bind: it kept an upright body 0.25 deg off the vertical, and with it the balance.
+                    # Only for the specs that start from bar_seeds: the others keep the curves they have
+                    continue
+                if base == "knee_valgus" and bar_places.sumo(self.p.params):
+                    lim = {"min": bar_places.valgus_min(lim["min"]), "max": lim["max"]}
                 rng = spec.get("range")
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row
@@ -636,7 +643,13 @@ class Solver(EquipmentRows):
                 out.append(self._eq("P0", b, (n - 2.0 * self.p.grip_half_width_m)[:, None], key + ":width"))
             for s in SIDES if "hands" not in self.model.props[self.bar].data else ():
                 g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
-                out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"))
+                name = f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"
+                if self.p.grip_oblique_deg:
+                    # the bar may lie obliquely across the palm, up to the declared angle
+                    most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
+                    out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
+                    continue
+                out.append(self._eq("P0", b, ANG * np.cross(g, a), name))
             if f"grip@prop.{self.bar}" not in self.anchors:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
         out += self._bearing_rows(b)

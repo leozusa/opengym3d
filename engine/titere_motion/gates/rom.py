@@ -35,6 +35,8 @@ def _bounds(ctx, name: str, i: int):
     if lim is not None:
         if base == "shoulder_plane" and ctx.motion.arms_behind:       # a low arm may extend straight back
             return float(bar_places.plane_min(ctx.measures()[f"shoulder_abd.{side}"][i], lim["min"])), lim["max"]
+        if base == "knee_valgus" and ctx.motion.sumo:                  # the knees out over turned-out toes
+            return bar_places.valgus_min(lim["min"]), lim["max"]
         return lim["min"], lim["max"]
     own = tables.own_range(base)
     if own is not None:

@@ -46,5 +46,10 @@
     "basis": "own",
     "note": "an arm taken straight back is an elevation of up to 60 deg (the shoulder_ext limit) in a plane near -90 deg. The -45 deg limit of shoulder_plane describes an arm raised to the side and drawn back (horizontal abduction), and applied to a low arm it allows no more than 20 deg of extension: up to this elevation the plane may turn as far as this bound, 20 deg past straight back, and shoulder_ext limits the arm"
   },
+  "sumo": {
+    "knee_valgus_min_deg": -75.0,
+    "basis": "own",
+    "note": "a wide stance with the hips open and turned out. knee_valgus is the hip-knee-ankle angle seen from the front, and with the thigh pointing outward over the toes it reads tens of degrees of varus on a knee that is a pure hinge: past the -20 deg limit half way down, with nothing wrong at the knee. In this stance the lower bound is this one; the bound on knees falling inward stays"
+  },
   "references": {}
 }
