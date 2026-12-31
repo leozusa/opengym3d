@@ -19,7 +19,7 @@ One rep of one exercise for one profile, sampled at a fixed rate:
                  {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
       "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}},  # optional
       "calibration": "mpfb2@1",                                  # optional, see below
-      "arms_behind": true, "sumo": true                          # optional, see below
+      "declared": {"stance": "sumo"}                             # optional, see below
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
@@ -33,10 +33,8 @@ skeleton measure, m or deg for a prop), judged from the frames by the targets ga
 ``calibration`` (written only when the calibration switch was on at the compile) names the
 calibration set whose skeleton the motion was solved on; absent means the default tables. The
 gates refuse to judge a motion on a model built under another set (``CalibrationMismatch``).
-``arms_behind`` (written only when true): the spec takes the arms behind the trunk (params.elbows,
-params.bar_position; solver.bar_props), so the ROM gate lets a low arm extend straight back.
-``sumo`` (written only when true): params.stance sumo, the knees out over turned-out toes; the ROM gate does
-not take their angle seen from the front for a varus.
+``declared`` (written only when the spec has one): the words of params elbows, stance and bar_position
+behind_body that the solver applied; the ROM gate checks that the frames do what they say (gates.declared).
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -108,8 +106,7 @@ class CompiledMotion:
     dumbbell_path: dict | None = None     # optional: a dumbbell press path, metres (solver.problem)
     calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
     grip: dict | None = None        # optional: {type: {L, R}} when the hands differ, {style: {L?, R?}} as drawn
-    arms_behind: bool = False       # optional: the spec takes the arms behind the trunk
-    sumo: bool = False              # optional: a wide stance with the hips open and the knees over the toes
+    declared: dict | None = None    # optional: {word of params: value} the motion must show (gates.declared)
 
     @property
     def arms_differ(self) -> bool:
@@ -165,8 +162,7 @@ class CompiledMotion:
             **({"dumbbell_path": self.dumbbell_path} if self.dumbbell_path else {}),
             **({"calibration": self.calibration} if self.calibration is not None else {}),
             **({"grip": self.grip} if self.grip else {}),
-            **({"arms_behind": True} if self.arms_behind else {}),
-            **({"sumo": True} if self.sumo else {}),
+            **({"declared": dict(self.declared)} if self.declared else {}),
         }
 
     @classmethod
@@ -218,14 +214,16 @@ class CompiledMotion:
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
                    targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
                    calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")),
-                   arms_behind=_flag(doc, "arms_behind"), sumo=_flag(doc, "sumo"))
+                   declared=_declared(doc.get("declared")))
 
 
-def _flag(doc: dict, name: str) -> bool:
-    v = doc.get(name, False)
-    if not isinstance(v, bool):
-        raise MotionFormatError(f"{name}: expected true or false, got {v!r}")
-    return v
+def _declared(d):
+    from titere_motion.model import bar_places
+    if d is None:
+        return None
+    if not isinstance(d, dict) or not d or any(bar_places.DECLARED.get(k) != v for k, v in d.items()):
+        raise MotionFormatError(f"declared: expected some of {bar_places.DECLARED}, got {d!r}")
+    return dict(d)
 
 
 def _grip(g):

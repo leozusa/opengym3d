@@ -93,7 +93,7 @@ from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
 from titere_motion.gates.common import th
-from titere_motion.solver import bar_seeds, geometry, hqp, settings
+from titere_motion.solver import bar_head_path, bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.problem import ARM_MEASURES, Problem
@@ -310,7 +310,8 @@ class Solver(EquipmentRows):
         def rows():
             lim = tables.limit("knee_over_foot")
             on = {c.site for c in self.active_supports()}
-            return [(f"knee_over_foot.{s}", float(lim["min"]), float(lim["max"])) for s in SIDES
+            top = bar_places.sumo_table()["knee_in_max_deg"] if bar_places.sumo(self.p.params) else lim["max"]
+            return [(f"knee_over_foot.{s}", float(lim["min"]), float(top)) for s in SIDES
                     if on & {f"sole.{s}", f"forefoot.{s}"}]
         return self._cached("foot_limits", rows)
 
@@ -348,9 +349,6 @@ class Solver(EquipmentRows):
                     if hit is None:
                         continue
                     lim = hit[1]
-                if base == "shoulder_plane" and bar_places.arms_behind(self.p.params):
-                    # the arms go behind the trunk: a low arm may extend straight back (bar_places arm_behind)
-                    lim = {"min": float(bar_places.plane_min(0.0, lim["min"])), "max": lim["max"]}
                 if base == "body_incl" and bar_seeds.own_start(self):
                     # a line's angle to the horizontal cannot pass 90 deg, but the solver's margin inside that
                     # bound can bind: it kept an upright body 0.25 deg off the vertical, and with it the balance.
@@ -566,23 +564,28 @@ class Solver(EquipmentRows):
                          for i, j in pairs], axis=1)
 
     def prop_limits(self, parts) -> np.ndarray:
-        """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh or shank,
-        inf for the hand gripping it, the collision gate's prop overlap otherwise."""
+        """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh, a shank or the
+        head, inf for the hand gripping it, the collision gate's prop overlap otherwise."""
         lim = np.full((len(parts), len(self.geoms)), th("collision", "prop_overlap_max_m"))
         # the segment a load-bearing contact rests the bar on (the thorax under the upper back)
         borne = {self.model.site_segment(c.site) for c in self.active_bearing()}
+        # on the upper back the patch alone says how the bar lies; on the places of bar_places the trunk's proxy
+        # may not go deeper than the gate allows either
+        own = [c for c in self.active_bearing() if c.site != bar_places.UPPER_BACK]
         for i, (name, _, _, _, kind, side, _) in enumerate(parts):
             if kind == "line":
                 self.line_limits(name, lim[i])
                 continue
             for k, (_, seg) in enumerate(self.geoms):
                 base, sside = (seg.split(".") + [None])[:2]
-                if kind == "barbell" and collision_gate.leg_segment(seg):
-                    lim[i, k] = th("collision", "barbell_leg_overlap_max_m")
+                policy = collision_gate.barbell_policy(seg) if kind == "barbell" else None
+                if policy is not None:
+                    lim[i, k] = th("collision", policy)
                 elif base == "hand" and (side is None or sside == side):
                     lim[i, k] = np.inf
                 elif kind == "barbell" and seg in borne:
-                    lim[i, k] = np.inf
+                    most = collision_gate.contact_allowance(self.model, "barbell", own, seg) if own else np.inf
+                    lim[i, k] = np.inf if most is None else most
         return lim
 
     def measures(self, b) -> dict:
@@ -755,13 +758,22 @@ class Solver(EquipmentRows):
                 # upper back (a bar placed behind the shoulders would hang from the hands by friction instead)
                 up = self.bearing_up(b, c)
                 cen = self.grip_frame(b)[0]
-                lift = np.sum((cen - pts[:, top].mean(axis=1)) * up, axis=1)
+                off = cen - pts[:, top].mean(axis=1)
+                lift = np.sum(off * up, axis=1)
                 r = self.model.props[self.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
-                tilt = settings.BEARING_TILT_DEG - settings.BEARING_TILT_MARGIN_DEG
+                if c.site != bar_places.UPPER_BACK:
+                    # the angle itself: a height alone let a bar too far from its place pass as on top of it
+                    r = np.linalg.norm(off, axis=1)
+                tilt = self.bearing_tilt(c) - settings.BEARING_TILT_MARGIN_DEG
                 out.append(self._le("P0", b, (np.cos(np.radians(tilt)) * r - lift)[:, None], key + ":on_top"))
             else:
                 out.append(self._eq("P0", b, (loc - self.anchors[c.site][None]).reshape(b.size, -1), key))
         return out
+
+    @staticmethod
+    def bearing_tilt(c) -> float:
+        """How far (deg) from a bar place's normal the bar may sit when it is placed."""
+        return settings.BEARING_TILT_DEG if c.site == bar_places.UPPER_BACK else bar_places.rest()["tilt_max_deg"]
 
     def bearing_up(self, b, c) -> np.ndarray:
         """(B, 3) world direction from the skin of a bar place to the axis of a bar resting on it."""
@@ -1290,6 +1302,8 @@ class Solver(EquipmentRows):
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
             out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1] + self.bar_ahead())[:, None], f"prop.{self.bar}.path"))
+        if self.bar_held() and bar_head_path.behind(self, mode.get("kp")):
+            out.append(self._le("P3", b, bar_head_path.offsets(self, b), f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         dp = self.p.dumbbell_path or {}

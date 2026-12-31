@@ -165,6 +165,11 @@
       "basis": "own",
       "note": "barbell axis to the left-right line, as its tilt; under it the plates' ends are 6 cm fore and aft of each other"
     },
+    "bar_behind_head_tolerance_m": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "on the keypose params.bar_path.behind names, how far the bar's axis may be short of lying wholly behind the skull proxy, or above its middle"
+    },
     "bar_path_tolerance_H": {
       "value": 0.03,
       "basis": "own",
@@ -195,6 +200,14 @@
         "tibia"
       ],
       "note": "project QA policy: the bar can never pass through the knees, shins or thighs; any overlap of a barbell part with a thigh or shank proxy fails, whatever contact is scheduled. Other props keep prop_overlap_max_m"
+    },
+    "barbell_head_overlap_max_m": {
+      "value": 0.0,
+      "basis": "policy",
+      "segments": [
+        "head"
+      ],
+      "note": "project QA policy: the bar never passes through the head or the neck, as it never passes through the legs, whatever contact is scheduled"
     },
     "prop_pair_overlap_max_m": {
       "value": 0.0,

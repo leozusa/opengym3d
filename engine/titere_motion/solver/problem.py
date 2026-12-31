@@ -678,8 +678,11 @@ def build(resolved, profile: str) -> Problem:
         bp = j
     elif isinstance(bp, dict) and bp.get("kind") == "around_head" and bar_props.held_free(contacts, props):
         # pressed around the head: between keyposes the bar goes round it (solver.bar_head_path)
-        extra += [f"bar_path.{k}" for k in sorted(bp) if k != "kind"]
-        bp = {"kind": "around_head"}
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "behind")]
+        behind = bp.get("behind")
+        if behind is not None and behind not in tm.keypose_order():
+            raise ProblemError(f"params.bar_path.behind: a keypose the phases reach, got {behind!r}")
+        bp = {"kind": "around_head", **({"behind": behind} if behind else {})}
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None

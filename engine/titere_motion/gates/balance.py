@@ -254,6 +254,8 @@ def run(ctx) -> dict:
                                                  residual=None if w is None else w - tol)
         elif bp.get("kind") == "j_curve" and {"top", "bottom"} <= set(mo.keypose_frames()):
             checks.update(_j_curve(ctx, p, bp, tol))
+        elif bp.get("kind") == "around_head" and bp.get("behind"):
+            checks[f"bar_path.{p.name}"] = _behind_head(ctx, p, bp["behind"])
         else:
             na.append(f"bar_path.{p.name}: no checkable bar_path declared ({bp.get('kind', 'none')})")
     dp = mo.dumbbell_path
@@ -306,6 +308,22 @@ def _dumbbell_path(ctx, p, side: str, dp: dict, tol: float):
                             **{f"{k}_m": v for k, v in sorted(declared.items())}},
                  values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m", target=f"prop.{p.name}.path",
                  priority="P3", residual=None if w is None else w - tol)
+
+
+def _behind_head(ctx, p, kp: str) -> dict:
+    """The bar wholly behind the skull and no higher than its middle on every frame of this keypose."""
+    from titere_motion.solver.bar_head_path import beyond
+    n, (g, r) = ctx.motion.n, ctx.model.skull()
+    tol = th("balance", "bar_behind_head_tolerance_m")
+    skull = np.array([ctx.data(i).geom_xpos[g].copy() for i in range(n)])
+    dev = beyond(skull, r, ctx.xpos[:, p.body], p.data["geoms"][0][3]).max(axis=1)
+    on = np.zeros(n, bool)
+    on[ctx.motion.keypose_frames().get(kp, [])] = True
+    bad = on & (dev > tol)
+    w, wi = argworst(np.where(on, dev, -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"tolerance_m": tol, "kind": "behind the head", "keypose": kp},
+                 values=np.where(on, dev, np.nan), worst_value=w, worst_frame=wi, fail_mask=bad, unit="m",
+                 target=f"prop.{p.name}.path", priority="P3", residual=None if w is None else w - tol)
 
 
 def _j_curve(ctx, p, bp: dict, tol: float) -> dict:
