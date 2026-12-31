@@ -304,7 +304,9 @@ follows from the contacts: name one palm for a one-hand hold.
   `stiffness x (length - rest_length)` and never pushes. The hands supply the rest of what the attachment
   needs, so the pull reaches every joint torque. A rope's strands pull each hand only along themselves. A
   loop held in both hands, or any band from both hands to both feet, runs as two strands, one per hand,
-  each of the declared rest length and stiffness.
+  each of the declared rest length and stiffness. A band pulls only while it is longer than its rest length:
+  `pull.<band>.tension` (dynamics gate) FAILs a line that is slack on every frame and warns on the frames
+  where one is slack.
 * **Balance.** An outside pull shifts the point where the floor must push: with one, `com_support` and
   `com_midfoot` judge the static centre of pressure (`equipment.balance_point`) instead of the point under
   the centre of mass; without one they are the same point. A band under the feet is inside the system and

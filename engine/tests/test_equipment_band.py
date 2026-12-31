@@ -1,6 +1,7 @@
 """An elastic band: tension by its stretch, anchored at a point or held down by the feet."""
 
 import copy
+import dataclasses
 import json
 from functools import lru_cache
 
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 from titere_motion import compile as compile_mod
-from titere_motion import paths, resolve, scene
+from titere_motion import paths, report, resolve, scene
 from titere_motion.gates import Context, balance
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.model import equipment
@@ -98,6 +99,35 @@ def test_the_feet_that_hold_a_band_down_feel_it_and_the_floor_does_not(profile):
     on = load["force_on_body"]
     assert on["palm_center.L"][2] < -25.0 < 25.0 < on["midfoot.L"][2]
     assert np.allclose(balance.balance_point(ctx, top), balance.system_com(ctx, top)[:2])
+
+
+@pytest.mark.parametrize("rest_m, status", [(3.0, "FAIL"), (None, "WARN"), (0.6, "PASS")])
+def test_a_band_that_does_not_stretch_is_not_green(rest_m, status):
+    """Slack for the whole rep the band trains nothing (FAIL); slack for part of it, the load vanishes
+    there (WARN). ``None``: a rest length between the shortest and the longest the band gets."""
+    mo = compiled("example_band_curl", "male").motion
+    ctx = Context(mo)
+    length = [np.linalg.norm(q.anchor - q.attach) for i in range(mo.n) for q in ctx.held_pull("band", i)["pulls"]]
+    rest = 0.5 * (min(length) + max(length)) if rest_m is None else rest_m
+    props = copy.deepcopy(mo.props)
+    props["band"]["rest_length_m"] = rest
+    rep = report.evaluate(dataclasses.replace(mo, props=props), ["dynamics"])
+    c = rep["gates"]["dynamics"]["checks"]["pull.band.tension"]
+    assert c["status"] == status and c["worst"] == pytest.approx(150.0 * max(min(length) - rest, 0.0), abs=1e-3)
+    assert rep["qa_green"] == (status != "FAIL")
+    slack = [i for i in range(mo.n) if min(np.array(length).reshape(mo.n, 2)[i]) <= rest]
+    frames = [i for a, b in c.get("warn_frames", []) + c["fail_frames"] for i in range(a, b + 1)]
+    assert frames == slack
+    if status == "FAIL":
+        assert "pull:band.tension" in [it["target"] for it in rep["infeasible"]["items"]]
+
+
+def test_one_slack_strand_of_two_is_not_hidden_by_the_other():
+    mo = compiled("example_band_curl", "male").motion
+    ctx = Context(mo)
+    held = ctx.held_pull
+    ctx.held_pull = lambda name, i: {**held(name, i), "tension": [80.0, 0.0]}
+    assert dynamics_gate.pull_check(ctx, "band")["status"] == "FAIL"
 
 
 def test_the_scene_shows_both_strands_and_what_holds_them():

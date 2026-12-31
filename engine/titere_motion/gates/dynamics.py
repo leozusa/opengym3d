@@ -16,6 +16,9 @@ prop_equilibrium.<prop>.force, .moment
                   fractions of the prop's peak required force (and of CoM height x that
                   force). A prop resting on nothing it touches (floating, released in the
                   air, held by a contact that does not reach it) fails here.
+pull.<band>.tension
+                  a held band is stretched: a line of it (each hand's strand on its own) slack on
+                  every frame loads nothing and is FAIL; slack on some frames is WARN there
 end_stops         no DOF past its model end stop by more than the anatomical tolerance:
                   inverse dynamics with constraints off would silently drop the stop's force
 torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
@@ -52,6 +55,25 @@ def inverse(ctx) -> dict:
         res = ctx.dynamics = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
                                           th("dynamics", "end_stop_capacity_Nm"))
     return res
+
+
+def pull_check(ctx, name: str) -> dict:
+    """Tension (N) of a held band per frame, its slackest line's. A band pulls nothing until it is longer
+    than its rest length: the motion would be judged, and look right, without its load."""
+    lines = [ctx.held_pull(name, i) for i in range(ctx.motion.n)]
+    t = np.array([x["tension"] for x in lines])
+    length = [float(np.linalg.norm(q.anchor - q.attach)) for x in lines for q in x["pulls"]]
+    slack = t <= 0.0
+    never = slack.all(axis=0)
+    least = t.min(axis=1)
+    w, wi = argworst(least, larger_is_worse=False)
+    fail = never.any()
+    mask = slack.any(axis=1)
+    return check(FAIL if fail else WARN if mask.any() else PASS, threshold={"tension_above_N": 0.0}, values=least,
+                 worst_value=w, worst_frame=wi, fail_mask=mask & fail, warn_mask=mask & ~fail, unit="N",
+                 target=f"pull:{name}.tension", priority="P2", residual=0.0,
+                 detail={"peak_tension_N": [num(x) for x in t.max(axis=0)], "slack_frames": int(mask.sum()),
+                         "longest_m": num(max(length)), "rest_length_m": num(ctx.model.props[name].data["pull"]["rest_m"])})
 
 
 def run(ctx) -> dict:
@@ -104,6 +126,10 @@ def run(ctx) -> dict:
                 FAIL if bad.any() else PASS, threshold=thr, values=vals, worst_value=w, worst_frame=wi,
                 fail_mask=bad, unit=unit, target=f"physics:prop_equilibrium.{pname}.{part}", priority="P2",
                 residual=None if w is None else w - lim, detail=dict(counts))
+
+    for pname, prop in sorted(model.props.items()):
+        if prop.data.get("pull", {}).get("kind") == "band":
+            checks[f"pull.{pname}.tension"] = pull_check(ctx, pname)
 
     tol = tables.load("anatomical_limits")["tolerance_deg"]
     past = np.zeros(n)
