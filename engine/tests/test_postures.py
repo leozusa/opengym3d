@@ -253,7 +253,7 @@ def test_a_step_up_lifts_the_other_foot_over_the_edge_onto_the_box(profile):
 def test_a_split_squat_with_the_back_foot_on_a_box_carries_its_dumbbells_at_the_sides(profile):
     res = assert_green("example_rear_foot_elevated_split_squat", profile)
     ctx, i = at(res, "bottom")
-    assert ctx.site("instep.R")[i, 2] == pytest.approx(0.4, abs=0.01)
+    assert ctx.site("instep.R")[i, 2] == pytest.approx(0.3, abs=0.01)
     # deep on the front leg, the back knee well below the front one
     assert 80 < meas(ctx, "knee_flex.L", i) < 105
     assert ctx.body_pos("tibia.R")[i, 2] < ctx.body_pos("tibia.L")[i, 2] - 0.05 * ctx.H

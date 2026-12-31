@@ -31,7 +31,7 @@
     "box": {
       "kind": "box",
       "height": {
-        "v": 0.4,
+        "v": 0.3,
         "unit": "m"
       },
       "width": {
