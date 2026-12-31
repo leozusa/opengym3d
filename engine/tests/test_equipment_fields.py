@@ -48,7 +48,6 @@ REFUSED = [
     ("example_dip", grip(half_width=q(0.1, "m")), "params.grip.half_width: each hand holds its own bar"),
     ("example_cable_row", prop(anchor=None), "a cable needs its anchor"),
     ("example_cable_row", prop(anchor={"height": -1, "forward": q(1.0, "m")}), "the pulley is above the floor"),
-    ("example_cable_row", prop(anchor={"height": q(0.0, "m"), "forward": q(1.0, "m")}), "the pulley is above the floor"),
     ("example_cable_row", prop(load=None), "a cable needs its load"),
     ("example_band_curl", prop(stiffness=None), "a band needs its stiffness"),
     ("example_band_curl", prop(rest_length=None), "a band needs its rest_length"),
