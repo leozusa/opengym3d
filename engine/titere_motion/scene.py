@@ -13,7 +13,8 @@ cable or a band what it is anchored to and its tension.
 Besides the geometry the bundle carries what the Estudio shows next to it: the measured series of
 every skeleton measure and hinge DOF, the technique corridors of the ROM gate, the issues of a QA
 report (every non-PASS check and INFEASIBLE item, with frame ranges and segments) and, per phase,
-the muscle groups the net joint torques call for (table muscle_groups@1).
+the muscle groups the net joint torques call for (table muscle_groups), and what each hand does
+(``hands``: closed around what it holds, flat on a support or relaxed; drawn only).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import json
 import mujoco
 import numpy as np
 
-from titere_motion import pointer, skeleton, tables
+from titere_motion import hands, pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates.context import Context
@@ -92,8 +93,12 @@ EDIT_CYCLE = (
     ("ankle", (("ankle_dorsi", SAG), ("subtalar_inv", FRO)), True),
     ("lumbar", (("lumbar_flex", SAG), ("lumbar_lat_bend", FRO), ("lumbar_axial_rot", TRA)), False),
     ("shoulder", (("shoulder_flex", SAG), ("shoulder_abd", FRO), ("shoulder_rot", TRA)), True),
-    ("elbow", (("elbow_flex", SAG), ("forearm_pro", TRA)), True),
+    ("elbow", (("elbow_flex", SAG),), True),
+    ("wrist", (("forearm_pro", TRA), ("wrist_flex", SAG), ("wrist_dev", FRO)), True),
 )
+# controls drawn at another joint's pivot: the forearm turns about its long axis from the elbow to the wrist, and
+# what it turns is the hand, so its ring belongs at the wrist and not over the elbow's
+DRAWN_AT = {"forearm_pro": "wrist_flex"}
 # hinge -> (measure, sign): the measure is sign * the hinge angle; hinges not listed carry no measure of their own
 HINGE_MEASURE = {
     "lumbar_flex": ("lumbar_flex", 1), "cervical_flex": ("cervical_flex", 1),
@@ -138,9 +143,12 @@ def _round(v, decimals):
 
 def _joint_entry(name, body, pos, axis, rng, measure, sign):
     base = name.rsplit(".", 1)[0] if name[-2:] in (".L", ".R") else name
-    return {"dof": name, "body": body, "pos": _round(pos, POS_DECIMALS), "axis": _round(axis, 6),
-            "range": None if rng is None else [float(rng[0]), float(rng[1])],
-            "measure": measure, "sign": sign, "plane": PLANE_OF.get(base)}
+    out = {"dof": name, "body": body, "pos": _round(pos, POS_DECIMALS), "axis": _round(axis, 6),
+           "range": None if rng is None else [float(rng[0]), float(rng[1])],
+           "measure": measure, "sign": sign, "plane": PLANE_OF.get(base)}
+    if base in DRAWN_AT:
+        out["at"] = name.replace(base, DRAWN_AT[base], 1)
+    return out
 
 
 def _skeleton_joints(model: Model) -> list:
@@ -168,8 +176,41 @@ def _skeleton_joints(model: Model) -> list:
     return out
 
 
-def _windows(motion: CompiledMotion) -> dict:
-    """{keypose: {measure: [lo, hi]}}: the technique windows of the motion's families, nearest first."""
+def _hand_windows(ctx: Context, frame: int) -> dict:
+    """{measure.side: [lo, hi]} of the wrists and forearms on a frame, by what each palm does (table couplings):
+    a loaded grip keeps the wrist near neutral and turns the forearm as its type says, a flat palm under the
+    body bends the wrist back. The type is the motion's, else the one whose window the forearm is nearest."""
+    cpl = tables.load("couplings")["couplings"]
+    pro = {k: w for k, w in cpl["pronation_by_grip"]["grips"].items() if "min" in w}
+    out = {}
+    for c in ctx.motion.active_contacts(frame):
+        if not c.site.startswith("palm_center."):
+            continue
+        s = c.site[-1]
+        if ctx.is_grip(c) or ctx.is_static_grip(c):
+            w = cpl["neutral_wrist_under_load"]
+            out.update({f"{m}.{s}": [w[m]["min"], w[m]["max"]] for m in ("wrist_flex", "wrist_ulnar_dev")})
+            if ctx.is_static_grip(c):
+                pro_ = {k: w for k, w in equipment.table()["fixed_bar"]["forearm_pro_by_grip"].items() if "min" in w}
+            else:
+                pro_ = pro
+            v = float(ctx.joint_deg(f"forearm_pro.{s}")[frame])
+            off = {k: max(w["min"] - v, v - w["max"], 0.0) for k, w in pro_.items()}
+            kinds = [((ctx.motion.grip or {}).get("type") or {}).get(s)]
+            if kinds[0] is None:
+                kinds = [k for k in off if off[k] == min(off.values())]
+            if len(kinds) == 1:                    # between two types that overlap (a static bar's): neither
+                out[f"forearm_pro.{s}"] = [pro_[kinds[0]]["min"], pro_[kinds[0]]["max"]]
+        elif ctx.palm_support(s, frame):
+            w = cpl["wrist_extension_palm_support"]["wrist_flex"]
+            out[f"wrist_flex.{s}"] = [w["min"], w["max"]]
+    return out
+
+
+def _windows(ctx: Context) -> dict:
+    """{keypose: {measure: [lo, hi]}}: the technique windows of the motion's families, nearest first, and those of
+    the hands (_hand_windows) for the measures no family bounds."""
+    motion = ctx.motion
     tw = tables.load("technique_windows")["windows"]
     out = {}
     for ph in motion.phases:
@@ -184,6 +225,9 @@ def _windows(motion: CompiledMotion) -> dict:
         for neg, pos_ in NEGATED.items():
             if neg in wins and pos_ not in wins:
                 wins[pos_] = [-wins[neg][1], -wins[neg][0]]
+        for m, w in _hand_windows(ctx, ph.frames[1]).items():
+            if m not in wins and m[:-2] not in wins:
+                wins[m] = w
         out[kp] = dict(sorted(wins.items()))
     return out
 
@@ -210,7 +254,7 @@ def _skeleton(ctx: Context) -> dict:
         pts = model.patch(c.site)
         patches[c.site] = {"body": m.body(pts[0][0]).name, "points": [_round(p, POS_DECIMALS) for _b, p in pts]}
     return {"bodies": bodies, "geoms": geoms, "joints": joints, "editable": editable_groups(joints),
-            "windows": _windows(ctx.motion), "patches": dict(sorted(patches.items()))}
+            "windows": _windows(ctx), "patches": dict(sorted(patches.items()))}
 
 
 def _lines(ctx: Context) -> list:
@@ -353,7 +397,8 @@ def muscle_table() -> dict:
 
 
 def _muscles(ctx: Context) -> list:
-    """Per phase, the muscle groups behind the sign of each joint's mean net torque."""
+    """Per phase, the muscle groups behind the sign of each joint's mean net torque; where the table gives them a
+    role by the position of another joint, main or assist, in the table's order, and the position."""
     tab = muscle_table()
     tau = dynamics_gate.inverse(ctx)["tau"]
     model = ctx.model
@@ -371,12 +416,29 @@ def _muscles(ctx: Context) -> list:
                     continue
                 key = f"{dof}{'+' if mean > 0 else '-'}"
                 entry = tab["entries"].get(key)
+                case = _role_case(ctx, entry, side, a, b)
+                order = {r["group"]: (n, r["role"]) for n, r in enumerate(case["groups"])} if case else {}
                 for g in (entry["groups"] if entry else []):
                     seg = f"{g['segment']}.{side}" if side else g["segment"]
-                    found.setdefault((key, g["group"]), set()).add(seg)
-        out.append({"phase": idx, "groups": [{"group": g, "segments": sorted(segs), "direction": k}
-                                              for (k, g), segs in sorted(found.items(), key=lambda kv: (kv[0][0], kv[0][1]))]})
+                    n, role = order.get(g["group"], (0, None))
+                    where = f"{entry['roles']['measure']}:{case['name']}" if case else None
+                    found.setdefault((key, where or "", n, g["group"], role), set()).add(seg)
+        out.append({"phase": idx, "groups": [{"group": g, "segments": sorted(segs), "direction": k,
+                                              **({"role": role, "position": where} if role else {})}
+                                             for (k, where, _, g, role), segs in sorted(found.items(), key=lambda kv: kv[0][:4])]})
     return out
+
+
+def _role_case(ctx: Context, entry: dict | None, side: str | None, a: int, b: int):
+    """The case of an entry's ``roles`` that the phase's mean angle falls in, or None without roles."""
+    roles = (entry or {}).get("roles")
+    if not roles:
+        return None
+    vals = ctx.measures()[f"{roles['measure']}.{side}" if side else roles["measure"]][a:b + 1]
+    if np.isnan(vals).all():
+        return None
+    v = float(np.nanmean(vals))
+    return next((c for c in roles["cases"] if c.get("min", -np.inf) <= v <= c.get("max", np.inf)), None)
 
 
 def added_keyposes(provenance: dict) -> set:
@@ -447,6 +509,7 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
         "phases": doc["phases"],
         "keyposes": _keyposes(motion, added),
         "contacts": doc["contacts"],
+        "hands": hands.export(ctx),
         "series": _series(ctx),
         "corridors": _corridors(ctx),
         "issues": [] if qa is None else _issues(qa, ctx.model.segments),

@@ -1,0 +1,138 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dumbbell_curl_neutral",
+  "rev": 1,
+  "extends": "curl.standing@1",
+  "$comment": "Public example: example_dumbbell_curl with the palms facing each other all the way (a neutral grip). With the other two it shows what turns with the forearm: the hands, and which elbow flexors the position favours.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "brachialis"
+    ],
+    "secondary": [
+      "brachioradialis",
+      "biceps_brachii"
+    ]
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.5
+        },
+        "shoulder_rot": {
+          "v": 0,
+          "w": 0.7
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "max": 20
+        },
+        "shoulder_rot": {
+          "v": 0,
+          "w": 0.7
+        }
+      }
+    }
+  }
+}

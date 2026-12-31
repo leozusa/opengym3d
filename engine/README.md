@@ -196,7 +196,8 @@ git submodule update --init --checkout engine/private
   `example_back_squat` (bar resting on the upper back and held in both hands),
   `example_glute_bridge` (supine floor seed, the sacrum on the floor in the bottom keypose only),
   `example_overhead_press` (standing barbell from the front rack),
-  `example_dumbbell_curl` (standing dumbbells, hanging),
+  `example_dumbbell_curl` (standing dumbbells, hanging), `example_dumbbell_curl_neutral` and
+  `example_dumbbell_curl_pronated` (the same curl with the forearm turned),
   `example_dumbbell_press` (standing dumbbells from the shoulders to overhead),
   `example_lateral_raise` (standing dumbbells raised from hanging to shoulder height),
   `example_mixed_grip_deadlift` (the deadlift with one palm each way, section Grip),
@@ -349,6 +350,34 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
   `relaxed` for the whole rep; one for both hands or `{"L": ..., "R": ...}`. It reaches the scene bundle through the
   compiled motion's optional `grip` and changes no joint, contact, mass or gate. It is part of the spec, so it is
   part of the motion key.
+
+## Scene bundle
+
+`python -m titere_motion scene <compiled.json> --out <scene.json> [--qa ...]` writes `titere.scene/1`, what the web player
+(`player/`) and an editor need without MuJoCo (`schema/titere.scene-1.schema.json`). Besides the geometry, the
+skeleton, the series and the issues:
+
+* **`skeleton.editable`**: the joints a reviewer may turn, each with its range and its windows. The `wrist.<side>` handle
+  cycles through the forearm's rotation, the wrist's flexion and its deviation (`forearm_pro`, `wrist_flex`,
+  `wrist_dev`); the forearm's ring is drawn at the wrist (`at`). A correction is the measure's target on the keypose
+  (`forearm_pro`, `wrist_flex`, `wrist_ulnar_dev`), checked and solved as any other. With both palms locked on a
+  bar the hands cannot turn on it, so a corrected wrist is reached by the rest of the arm, as a corrected elbow is;
+  a forearm can only turn as far as the shoulder turns back, and a target beyond that is reported unmet.
+* **`hands`**: what each hand does per frame range (`hands.py`), from the contacts and `params.grip.style`: a `fist`
+  round what it holds (its radius and centre line in the hand's frame, its style and the styles that suit it), `open`
+  on a floor, a mat, a bench or a box, else `relaxed`. A viewer draws them; the model keeps one capsule per hand.
+
+  ```json
+  "hands": {"shape": {"L": {"body": "hand.L", "geom": 8, "palm": [-1, 0, 0], "thumb": [0, -1, 0], "fingers": [0, 0, -1],
+                            "length": 0.08863, "surface": 0.01329}, "R": {"...": "..."}},
+            "L": [{"frames": [0, 120], "state": "fist", "on": "prop.bar.shaft", "radius": 0.014, "style": "hook",
+                   "styles": ["full", "hook", "thumbless", "straps"], "point": [-0.0133, 0, -0.0487], "axis": [0, -1, 0]}],
+            "R": [{"frames": [0, 120], "state": "relaxed"}]}
+  ```
+* **`muscles`**: per phase, the groups behind each net joint torque. Where the table (`muscle_groups@2`) has a rule with
+  a source, a group carries its `role`, `main` or `assist`, and the `position` it follows from: elbow flexion names the
+  biceps and the brachialis as leaders with the forearm supinated, the brachialis with it neutral, the brachialis and
+  the brachioradialis with it pronated. A role is no percentage of activation.
 
 ## Calibration against MPFB2 (F2, opt-in)
 

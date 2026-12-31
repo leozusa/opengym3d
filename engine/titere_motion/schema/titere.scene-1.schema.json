@@ -3,6 +3,39 @@
   "$id": "titere.scene/1",
   "title": "Scene bundle of a compiled motion",
   "description": "The world transform of every geom of the motion's model on every frame, with the geom list (shape, MuJoCo size, owner), phases and contacts. World axes are the engine's (Z up, metres); quaternions are w, x, y, z. Positions are rounded to 5 decimals, quaternions to 6. The floor is a plane geom (MuJoCo plane size; 0 half extents mean infinite). series: every skeleton measure and hinge DOF per frame (degrees or fractions of stature H; undefined values null). corridors: the technique corridors of the ROM gate, as [from, to, lo, hi] runs per measure. issues: the non-PASS checks and INFEASIBLE items of a QA report. muscles: per phase, the muscle groups behind the sign of each joint's mean net torque. skeleton: see its description; frames.joints and frames.root are the per-frame hinge angles and root pose it needs.",
+  "$defs": {
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "hand_shape": {
+      "type": "object",
+      "required": ["body", "geom", "palm", "thumb", "fingers", "length", "surface"],
+      "additionalProperties": false,
+      "properties": {
+        "body": {"type": "string"},
+        "geom": {"type": "integer", "minimum": 0},
+        "palm": {"$ref": "#/$defs/vec3"},
+        "thumb": {"$ref": "#/$defs/vec3"},
+        "fingers": {"$ref": "#/$defs/vec3"},
+        "length": {"type": "number", "exclusiveMinimum": 0},
+        "surface": {"type": "number"}
+      }
+    },
+    "hand_state": {
+      "type": "object",
+      "required": ["frames", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "frames": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2},
+        "state": {"enum": ["fist", "open", "relaxed"]},
+        "on": {"type": "string"},
+        "radius": {"type": "number", "exclusiveMinimum": 0},
+        "point": {"$ref": "#/$defs/vec3"},
+        "axis": {"$ref": "#/$defs/vec3"},
+        "style": {"$ref": "#/$defs/grip_style"},
+        "styles": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/grip_style"}}
+      }
+    },
+    "grip_style": {"enum": ["full", "hook", "thumbless", "straps"]}
+  },
   "type": "object",
   "required": [
     "format",
@@ -206,6 +239,22 @@
           "anchor": {"enum": ["pulley", "point", "feet"]},
           "tension_N": {"type": "array", "items": {"type": ["number", "null"]}}
         }
+      }
+    },
+    "hands": {
+      "type": "object",
+      "description": "optional: what each hand does, to draw it (titere_motion.hands); it changes nothing of the motion. shape: per side, the hand's body and the geom it is drawn instead of, with the wrist at the body's origin, and in that body's frame the way the palm faces, the thumb's side and the fingers' direction, the length from the wrist to the knuckles and how far in front of the bones the palm's surface is (m). L and R: frame ranges that cover the motion. A fist closed around something names the part (on), its radius (m), the centre line at the palm (point, and axis toward the thumb, in the hand's frame), how it closes (style) and the styles that suit the part.",
+      "required": ["shape", "L", "R"],
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "type": "object",
+          "required": ["L", "R"],
+          "additionalProperties": false,
+          "properties": {"L": {"$ref": "#/$defs/hand_shape"}, "R": {"$ref": "#/$defs/hand_shape"}}
+        },
+        "L": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/hand_state"}},
+        "R": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/hand_state"}}
       }
     },
     "keyposes": {
@@ -435,6 +484,15 @@
                 "direction": {
                   "type": "string",
                   "pattern": "^[a-z_]+[+-]$"
+                },
+                "role": {
+                  "description": "main or assist in this joint torque at this position (table muscle_groups); absent where the table gives no order. The groups of one direction come in the order to show them",
+                  "enum": ["main", "assist"]
+                },
+                "position": {
+                  "description": "what the role follows from, <measure>:<case>, e.g. forearm_pro:neutral",
+                  "type": "string",
+                  "pattern": "^[a-z_]+:[a-z_]+$"
                 }
               }
             }
@@ -605,6 +663,10 @@
                   "tra",
                   null
                 ]
+              },
+              "at": {
+                "description": "the hinge at whose pivot this control is drawn, when that is not its own (the forearm's turn at the wrist)",
+                "type": "string"
               },
               "virtual": {
                 "const": true
