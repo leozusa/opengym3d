@@ -5,7 +5,9 @@ between two keyposes runs through the skull: the blend of their arms pushes the 
 kept out, jump. Each transition whose line does so passes via poses instead (run.frame_modes follows them
 through a cubic spline, as on a floor pull): the bar's centre on the shortest way over or behind the head
 in the sagittal plane, CLEAR_M clear of it, at the FRACTIONS of its length; the body at the blend of the
-keyposes and the arms fitted to the bar (bar_seeds). A transition whose line is already clear keeps its blend.
+keyposes and the arms fitted to the bar (bar_seeds). Where the
+straight line is already clear the bar keeps to it: a blend of the arms' joints alone swings a press that starts
+at the front of the shoulders some 10 cm farther forward half way up.
 
 The path is around the head as the keyposes hold it: it does not move the head out of the way."""
 
@@ -87,7 +89,7 @@ def vias(solver, Q: dict, measure, activate) -> dict:
         ring[:, 2] += room
         way = way_round(at[0], at[1], ring)
         if way is None:
-            continue
+            way = np.array(at)                               # clear of it: the straight line itself
         ends = [solver.measures(solver.kin.batch(Q[k], perturb=False)) for k in (a, b)]
         arms = [n for n in PULLED if not any(np.isnan(e[f"{n}.L"]).any() for e in ends)]
         ends = [{n: float(e[f"{n}.L"][0]) for n in arms} for e in ends]

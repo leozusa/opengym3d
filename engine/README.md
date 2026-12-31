@@ -143,6 +143,8 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
 * `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
   collision allow-list and the thresholds only they need (`hang_tolerance_H`,
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
+* `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
+  its postures move. A spec without them never reads it.
 
 Template muscle lists name only the prime movers of the archetype's
 concentric joint actions, from functional anatomy; secondary and stabilizer
@@ -212,6 +214,12 @@ git submodule update --init --checkout engine/private
   `example_cable_row`, `example_rope_pushdown`, `example_seated_cable_row` (a short bench, no backrest),
   `example_seated_cable_press` (the pull from behind held by a backrest); `example_band_curl`, `example_band_lateral_raise`,
   `example_band_one_arm_row`, `example_band_chest_press`; `example_guided_squat`.
+* Bar places and starts, each compiling qa_green for both profiles with its form measured (`tests/test_bar_places.py`,
+  section Bar places and starts): `example_front_squat`, `example_front_squat_no_hands`, `example_low_bar_squat`,
+  `example_zercher_squat`, `example_barbell_glute_bridge`, `example_barbell_hip_thrust`, `example_hack_squat`;
+  `example_seated_barbell_press`, `example_seated_good_morning`, `example_reverse_grip_incline_press`,
+  `example_drag_curl`, `example_sumo_deadlift`, `example_overhead_squat`; `example_behind_neck_press`,
+  `example_front_to_back_press`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -351,6 +359,56 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
   `relaxed` for the whole rep; one for both hands or `{"L": ..., "R": ...}`. It reaches the scene bundle through the
   compiled motion's optional `grip` and changes no joint, contact, mass or gate. It is part of the spec, so it is
   part of the motion key.
+
+## Bar places and starts
+
+Where a barbell rests and how the arms meet it (`solver/bar_props.py` reads it, table `bar_places`; dimensions
+are our own estimates from the model's proxies, to be checked against people). A word the table does not know, a
+bar on two places, one palm on a borne bar and the like are refused, by `validate` too; a word that does not
+apply to the spec's contacts is reported as a parameter not used.
+
+| Place | Spec | Hands |
+|---|---|---|
+| Upper back, a high bar | contact `upper_back` on `prop.bar.shaft`; `bar_position: high_bar` | both palms |
+| Back of the shoulders, a low bar | the same contact with `bar_position: low_bar` (it moves to `rear_shoulders`) | both palms |
+| Front of the shoulders | contact `front_shoulders`; `front_rack` | both palms, or none |
+| Crooks of the elbows | contacts `elbow_crook.L` and `elbow_crook.R`; `zercher` | none |
+| Crease of the hips | contact `hip_crease`; `hip_crease` | both palms, or none |
+| Behind the legs | no contact on the body; `behind_body` | both palms |
+
+```json
+"params": {"bar_position": "front_rack", "grip": {"half_width": {"v": 1.8, "unit": "shoulder_half"}},
+           "bar_path": {"kind": "vertical", "over": "midfoot", "forward_of_midfoot": {"v": 0.018, "unit": "H"}}},
+"contacts": [{"site": "front_shoulders", "on": "prop.bar.shaft", "lock": "full", "phase": "all"}]
+```
+
+* **A bar no hand holds** is placed by what bears it (`model/bar_places.py`): over both crooks, or fixed to the
+  trunk or the pelvis. Its weight enters the joint torques there. Every contact on a borne bar lasts the whole rep.
+* **The back across a bench** (`example_barbell_hip_thrust`): a contact of `mid_back` on the pad with lock
+  `position`. It bears on one line across the back, below the shoulder blades, so the trunk pivots on the pad's
+  edge; `upper_back` lies flat and does not. `params.mid_back_from_pad_end` (3 cm) is how far in from the edge. The
+  bench lies across the body: a short `pad_length` and a wide `pad_width`. Start the rep at the top.
+* **`bar_path.forward_of_midfoot`** (`H` or `m`, at most 0.06 H either way): a vertical path ahead of the midfoot
+  (negative, behind). A load carried in front balances with the bar a little ahead.
+* **`bar_path: {kind: around_head}`**: between keyposes a bar in both hands goes the shortest way over or behind the
+  head instead of through it (`solver/bar_head_path.py`: via poses 2.5 cm clear of the head, or as clear as the
+  nearer keypose), or in a straight line when nothing is in the way, instead of swinging forward as a blend of the
+  joints does. The keyposes say on which side it starts and ends.
+* **`params.elbows: behind_trunk`**: the arms may extend straight back past the trunk; `behind_body` implies it. A low
+  arm's `shoulder_plane` is then bounded at -110 deg instead of -45 (an arm straight back is at -90).
+* **`params.grip.oblique`** (deg, at most 25): how far from square a straight bar may lie across the palms. An
+  underhand bar brought to the body otherwise asks for more supination than a forearm has.
+* **`params.stance: sumo`**: a pull with the feet wide and turned out starts from open hips
+  (`solver/bar_body_seeds.py`), and `knee_valgus` is not read as a varus down to -75 deg (seen from the front, a bent
+  knee over a turned-out foot points outward).
+* **Starting arms.** The arms of the first keypose, and of each later one that sets them, are fitted to its own
+  arm targets with both palms on the bar (`solver/bar_seeds.py`): always sitting up with a bar, lying or reclined
+  with an underhand one, with a bar on one of the places above, with the arms behind the trunk or round the head;
+  on anything else with `params.arm_start: targets`. The fit reads the bounds of the targets first: give the
+  elbow, the arm and the wrist a `min` and `max`, not only a weighted value.
+* **Not covered.** Crossed arms on a front rack (the two forearms are solved as mirror images and would meet), a bar
+  between the legs one behind the other, and an underhand press on a flat bench that comes down to the chest: both
+  keyposes are found, but the arm turns through the pole of the shoulder's angles between them and the bar jumps.
 
 ## Scene bundle
 

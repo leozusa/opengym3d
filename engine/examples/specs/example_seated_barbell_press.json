@@ -3,7 +3,7 @@
   "slug": "example_seated_barbell_press",
   "rev": 1,
   "extends": "seat.upright_bench@1",
-  "$comment": "Public example: a barbell pressed overhead sitting against a steep backrest. The arms start from the first keypose's own arm targets, with both palms on the bar.",
+  "$comment": "Public example: a barbell pressed overhead sitting against a steep backrest. The arms start from the first keypose's own arm targets, with both palms on the bar, which rises close to the face (params.bar_path around_head).",
   "muscles": {
     "primary": [
       "deltoid_anterior",
@@ -22,6 +22,9 @@
         "v": 1.5,
         "unit": "shoulder_half"
       }
+    },
+    "bar_path": {
+      "kind": "around_head"
     }
   },
   "props": {
