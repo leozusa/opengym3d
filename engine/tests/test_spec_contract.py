@@ -82,6 +82,24 @@ def test_a_param_that_would_place_one_foot_and_not_the_other_is_refused():
         build("example_split_squat", edit)
 
 
+@pytest.mark.parametrize("slug,param", [("example_deadlift", "hand_half_width"), ("example_goblet_squat", "hand_half_width"),
+                                        ("example_pull_up", "hand_half_width"), ("example_deadlift", "hands_forward_of_origin")])
+def test_a_param_for_hands_on_a_support_is_not_used_by_hands_on_a_prop(slug, param):
+    q = {"v": 1.1, "unit": "shoulder_half"} if param == "hand_half_width" else {"v": 0.2, "unit": "H"}
+    assert param in build(slug, lambda d: d["params"].update({param: q})).unused_params
+
+
+@pytest.mark.parametrize("slug", ["example_pull_up", "example_goblet_squat", "example_rope_pushdown", "example_band_curl",
+                                  "example_deadlift", "example_dumbbell_curl"])
+def test_a_place_for_a_hand_whose_prop_or_grip_sets_it_is_refused(slug):
+    """Whatever the part of the prop is called: a rope, the horns of a goblet hold, a band's grip, a fixed bar."""
+    def edit(d):
+        c = next(c for c in d["contacts"] if "palm_center" in str(c["site"]))
+        c["at"] = {"lateral": {"v": 0.4, "unit": "m"}}
+    with pytest.raises(pm.ProblemError, match="at places a contact on the floor or a support pad"):
+        build(slug, edit)
+
+
 # ---- posture names and the contacts that define them
 
 @pytest.mark.parametrize("name", ["stanse", "Standing", ""])

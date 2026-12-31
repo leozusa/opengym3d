@@ -482,14 +482,17 @@ def build(resolved, profile: str) -> Problem:
     sites = {c.site for c in contacts}
     own_place = {c.anchor: at for c, at in own_at}
 
+    def on_support(c) -> bool:
+        return c.prop is None or bool(model.props[c.prop].data.get("pads"))
+
     def placed(param: str, bases: tuple, segments: tuple, axis: str) -> bool:
         """Whether a placement param places some contact (then it is used). A foot or hand on a support
         by a site the param does not place, and that does not place itself, is an error: half the spec's
-        stance would be silently left to the solver."""
-        limb = [c for c in contacts if model.site_segment(c.site).split(".")[0] in segments
-                and (c.prop is None or not model.props[c.prop].movable)]
+        stance would be silently left to the solver. Hands on a held prop or a fixed bar are where that
+        prop and params.grip put them."""
+        limb = [c for c in contacts if model.site_segment(c.site).split(".")[0] in segments and on_support(c)]
         left = [c for c in limb if c.site.split(".")[0] not in bases and axis not in own_place.get(c.anchor, {})]
-        mine = [c for c in contacts if c.site.split(".")[0] in bases and axis not in own_place.get(c.anchor, {})]
+        mine = [c for c in limb if c.site.split(".")[0] in bases and axis not in own_place.get(c.anchor, {})]
         if mine and left:
             raise ProblemError(f"params.{param} places {', '.join(bases)}; contact {left[0].site} needs its own at.{axis}")
         if mine:
@@ -645,6 +648,9 @@ def build(resolved, profile: str) -> Problem:
         if c.index > 1 and c.site in placement:
             placement[c.anchor] = dict(placement[c.site])
     for c, at in own_at:
+        if at and not on_support(c):
+            raise ProblemError(f"contact {c.site} on {c.on}: at places a contact on the floor or a support pad; a "
+                               f"{model.props[c.prop].kind} and params.grip say where the hands on it are")
         placement[c.anchor] = {**placement.get(c.anchor, {}), **contact_place(c, at, scale)}
     dp, dp_extra = dumbbell_path(params.get("path"), doc, contacts, props, scale)
     if dp is not None:
@@ -715,8 +721,6 @@ def contact_place(c: ContactSpec, at: dict, scale: dict) -> dict:
             raise ProblemError(f"contact {c.site}: at.turn_out {turn:g} deg is outside [-{semantic.TURN_OUT_MAX_DEG:g}, "
                                f"{semantic.TURN_OUT_MAX_DEG:g}] deg")
         out["yaw"] = side * turn
-    if c.prop is not None and c.site.startswith("palm_center.") and out and c.on.endswith((".shaft", ".handle")):
-        raise ProblemError(f"contact {c.site} on {c.on}: at places a contact on the floor or a static prop")
     return out
 
 
