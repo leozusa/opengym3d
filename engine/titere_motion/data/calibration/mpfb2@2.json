@@ -1,0 +1,38 @@
+{
+  "calibration": "mpfb2@2",
+  "description": "One-time calibration of the canonical skeleton against the MPFB2 athletes (design section 5.1), anatomical: the canonical joints are anatomical joint centres estimated on the measured MPFB2 skin and rig (titere_motion.calibration.anatomy), the rig's joints are corrected to them by per-joint offsets (anthropometry_mpfb@2 calibration.rig_offsets) and the residual left after the offsets is gated; the collision proxies are fitted to the measured skin (model_geometry_mpfb@1) and the collision allow-list is reviewed against them (collision_allowlist_mpfb@1). Measured from MPFB2 2.0.16's data files with numpy (python -m titere_motion.calibration measure). Opt-in: TITERE_CALIBRATION=mpfb2@2 makes the engine read the tables listed here instead of the defaults. Supersedes mpfb2@1, whose canonical joints copied the rig's.",
+  "joints": "anatomical",
+  "tables": {"anthropometry": "anthropometry_mpfb@2", "model_geometry": "model_geometry_mpfb@1", "collision_allowlist": "collision_allowlist_mpfb@1"},
+  "base_tables": {"anthropometry": "anthropometry@2", "model_geometry": "model_geometry@3", "collision_allowlist": "collision_allowlist@3"},
+  "measurements": {"male": "mpfb2_athlete.male.format2.json", "female": "mpfb2_athlete.female.format2.json"},
+  "gate": {
+    "joint_residual_max_m": {"value": 0.015, "basis": "policy", "note": "design sections 5.1 and 7: residual of every canonical joint against the MPFB2 rig's joint after the rig is corrected by the per-joint offsets, the canonical skeleton standing in the MPFB2 rest pose (titere_motion.calibration.residual), at the profile's stature"},
+    "anatomical_plausibility": {
+      "rel_tol": 0.10,
+      "absolute": {"thigh_to_shank": [0.92, 1.05]},
+      "basis": "policy",
+      "quantities": ["hip_joint_separation", "shoulder_joint_separation", "thigh", "shank", "upper_arm", "forearm", "hand", "upper_arm_to_forearm", "hand_to_forearm", "thigh_to_shank"],
+      "reference": "the engine's anatomical skeleton: the default tables (anthropometry@2: de Leva 1996 segment lengths, the model's own ISB estimates of the hip and glenohumeral joint centre widths), same profile and stature",
+      "note": "a hard check on the canonical side: each quantity of the calibrated skeleton (joint centre separations and segment lengths in fractions of stature, length ratios) within +-10 % of the anatomical reference, and the thigh-to-shank ratio within the engine's F1a bound [0.92, 1.05] (tests/test_model.py). Not population percentiles; a value outside is atypical for an average reference adult. The gate command exits 5 when it fails, and the set may not become the default while it fails"}
+  },
+  "blockers": [
+    {"id": "anatomical_plausibility_fails", "status": "open", "owner": "owner",
+     "blocks": ["default_on", "f3_muscle_mapping"],
+     "note": "The canonical joints are anatomical centres within the MPFB2 skin (titere_motion.calibration.anatomy), and the plausibility screen, a hard check, fails on the skin's build: male glenohumeral centres 43.2 cm apart (+21 %; the deltoid caps are centred there, as the rig's shoulder joints are), upper arm short for its forearm (ratio 0.89, -15 %) and hand 9.9 cm (+12 %); female thigh 3.8 cm shorter than the shank (ratio 0.911, outside the F1a bound 0.92-1.05; her knee is the rig's joint cube, the skin has no epicondylar relief to place it otherwise) and hand long for her forearm (+12 %). Owner's choice (the athletes' look): accept these builds as the athletes' anatomy, or change the MPFB2 bodies (macros or proportion targets) until the skin's proportions pass. Until then the set stays opt-in and F3 must not map MyoFullBody moment arms onto these joint centres"},
+    {"id": "proxy_coverage_gaps", "status": "open", "owner": "engine",
+     "blocks": ["default_on"],
+     "note": "The fitted capsules contain the measured skin of the legs, trunk, head and arms (model_geometry_mpfb@1 calibration.coverage). Not contained: the hands (male: 47 % of the hand's skin, up to 5.6 cm out: MPFB2's rest fingers; female up to 0.5 cm; the hand capsule keeps the base size because it grips props), the feet and toes (the instep, up to 3.7 cm out: their capsules rest on the sole). Contained conservatively: a capsule must hold the widest skin of its span, so the leg capsules stand up to 2.7 cm proud of the drawn knee (male; female 1.5 cm), and a bar is kept that far from it. The renderer's relief sculpt is not in the measurement (checked separately: its skin lies at most 4 mm outside the chest and abdomen capsules)"},
+    {"id": "arm_trunk_overlap_at_rest", "status": "open", "owner": "engine",
+     "blocks": ["default_on"],
+     "note": "Capsules that contain the skin overlap where the skins touch at rest. The canonical rest hangs the arms straight down from broad shoulders into the lats and chest: the upper arm and the chest capsules overlap by 14.6 cm. collision_allowlist_mpfb@1 keeps each pair's allowance relative to rest (rest overlap plus the base allowance: humerus-thorax 0.19 m instead of 0.04 m), so an arm driven into the trunk is caught only beyond that. Trunk proxies that follow the trunk's outline would tighten it"},
+    {"id": "examples_not_green_under_set", "status": "open", "owner": "engine", "blocks": ["default_on"], "note": "Engine 0.9.0, 11 public examples, both profiles: 16 of 22 compile green under this set; the back squat (female), the bench press and the deadlift (both) and the push-up (male) do not. Letting every body pair overlap turns none of the six green, and the default trunk capsules turn only the male bench press green: the cause is not one group of capsules. The example values (grip, stance, depth) are set for the default body, and this one has 21 % wider shoulders, short upper arms (male) and thigh capsules reaching about 12 cm ahead of the hip-knee line. It does not matter for a library compiled on the default body: there this set gives the rig offsets and the skin-containing capsules to check a retargeted athlete with."},
+    {"id": "posed_residual_not_measured", "status": "open", "owner": "engine",
+     "blocks": ["f2_render_acceptance"],
+     "note": "The residual is gated in the rest pose, after the per-joint offsets. Posed, the retarget copies rotations onto MPFB2's own hierarchy (five spine joints, clavicle and shoulder bones) where the canonical skeleton has two trunk joints and a scapulothoracic joint; that residual is measured in the retarget track, with the skin deformation around the moved pivots (hip joints 2.2 cm medial in the male, wrists 2.1-2.7 cm distal)"}
+  ],
+  "commands": {
+    "measure": "TITERE_MPFB2_DATA=<MPFB2 data directory> uv run python -m titere_motion.calibration measure --set mpfb2@2 [--check]",
+    "fit": "uv run python -m titere_motion.calibration fit --set mpfb2@2 [--check]",
+    "gate": "uv run python -m titere_motion.calibration gate --set mpfb2@2"
+  }
+}

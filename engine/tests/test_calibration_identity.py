@@ -11,7 +11,7 @@ from titere_motion.gates.context import Context
 from titere_motion.model import build_model
 from titere_motion.motion.format import CompiledMotion, MotionFormatError
 
-SET = "mpfb2@1"
+SET = "mpfb2@2"
 
 
 def frames(n=4):

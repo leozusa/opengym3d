@@ -31,13 +31,13 @@ rest is an A-pose): limbs are compared by length.
 Pure function of (measurement, base table): ``table_bytes`` is what ``fit --check`` compares
 with the committed table.
 
-Rig-following, not anatomical. The design keeps the anatomical ISB skeleton as the truth and
-MPFB2 as the calibrated skin (sections 2, 4 and 5.1); this fit does the opposite: the canonical
-joints are the rig's bone heads. The residual gate (``residual``) then passes by construction,
-and the calibrated skeleton inherits the rig's non-anatomical joints (male hip joint centres
-22.4 cm apart, shoulder joint centres 42.0 cm; long hands), which ``residual.plausibility``
-reports. Which of the two the canonical skeleton follows is an open decision of the owner (the
-set's blocker ``anatomical_or_rig_joints``); until then the set stays opt-in.
+Which joints. The design keeps the anatomical ISB skeleton as the truth and MPFB2 as the
+calibrated skin (sections 2, 4 and 5.1). An anatomical set (``"joints": "anatomical"`` in its
+manifest, mpfb2@2) gives every Subject the anatomical joint centres of ``anatomy.joints`` in place
+of the rig's (``Subject.from_doc(doc, override=...)``), and ``calibrated_table`` records each
+joint's method and the per-joint offset that corrects the rig (``calibration.rig_offsets``).
+Without them the fit follows the rig's bone heads (mpfb2@1, superseded: its residual gate passed
+by construction and its joints were not anatomical).
 """
 
 from __future__ import annotations
@@ -56,6 +56,8 @@ CAL_DIR = DATA / "calibration"
 SEXES = ("male", "female")
 ROUND_H = 1e-5
 MEASUREMENT_FORMAT = "titere.mpfb2-measurement/1"
+MEASUREMENT_FORMAT_2 = "titere.mpfb2-measurement/2"     # format 1 plus the anatomical facts and envelopes
+MEASUREMENT_FORMATS = (MEASUREMENT_FORMAT, MEASUREMENT_FORMAT_2)
 TRUNK_ROWS = ("lower_trunk", "middle_trunk", "upper_trunk")
 # patches of the contact sites, as in the model (fractions of H): half widths and half heights
 UPPER_BACK_PATCH = {"half_x_H": 0.05, "half_z_H": 0.04}
@@ -74,8 +76,8 @@ def rh(x: float) -> float:
 
 def load_measurement(path) -> dict:
     doc = json.loads(Path(path).read_text())
-    if doc.get("format") != MEASUREMENT_FORMAT:
-        raise ValueError(f"{path}: not a {MEASUREMENT_FORMAT} file")
+    if doc.get("format") not in MEASUREMENT_FORMATS:
+        raise ValueError(f"{path}: not a {' or '.join(MEASUREMENT_FORMATS)} file")
     if doc.get("subject") not in SEXES:
         raise ValueError(f"{path}: unknown subject {doc.get('subject')!r}")
     return doc
@@ -98,17 +100,26 @@ class Subject:
     midh_raw: np.ndarray     # mid-hip, raw frame, m
     phi: float               # rest rotation about +x through the mid-hip (rad); -phi > 0: turned backward
     meas: dict               # the measurement block
+    override: dict | None = None   # joint -> left-side point (m, raw frame) replacing the rig's joint
 
     @classmethod
-    def from_doc(cls, doc: dict) -> "Subject":
+    def from_doc(cls, doc: dict, override: dict | None = None) -> "Subject":
+        """The subject with the rig's joints, or with ``override`` (anatomical joint centres,
+        left side, mirrored for the right) in place of the rig's where it names a joint."""
         m = doc["measurement"]
-        j = m["joints"]
         floor = m["skin"]["z_min_m"]
         H = m["skin"]["z_max_m"] - floor
-        midh = 0.5 * (np.array(j["hjc.L"]) + np.array(j["hjc.R"]))
-        sh = 0.5 * (np.array(j["sjc.L"]) + np.array(j["sjc.R"])) - midh
+        ov = {k: np.asarray(v, float) for k, v in (override or {}).items()}
+
+        def pair(k):
+            if k in ov:
+                return ov[k], ov[k] * np.array([-1.0, 1.0, 1.0])
+            return np.array(m["joints"][f"{k}.L"]), np.array(m["joints"][f"{k}.R"])
+
+        midh = 0.5 * sum(pair("hjc"))
+        sh = 0.5 * sum(pair("sjc")) - midh
         phi = math.atan2(sh[1], sh[2])        # turning by phi about +x brings the shoulders over the hips
-        return cls(doc["subject"], float(H), float(floor), midh, phi, m)
+        return cls(doc["subject"], float(H), float(floor), midh, phi, m, ov or None)
 
     def canon(self, p) -> np.ndarray:
         """Raw point (m) -> canonical frame (H): turned about the mid-hip, then shifted."""
@@ -116,7 +127,16 @@ class Subject:
         return np.array([q[0], q[1], q[2] + self.midh_raw[2] - self.floor]) / self.H
 
     def joint(self, name: str) -> np.ndarray:
-        """A sided joint (left), averaged with the mirrored right side."""
+        """A sided joint (left), averaged with the mirrored right side; the override's point
+        when it names the joint."""
+        if self.override is not None and name in self.override:
+            return self.canon(self.override[name])
+        L = self.canon(self.meas["joints"][f"{name}.L"])
+        R = self.canon(self.meas["joints"][f"{name}.R"]) * np.array([-1.0, 1.0, 1.0])
+        return 0.5 * (L + R)
+
+    def rig_joint(self, name: str) -> np.ndarray:
+        """The rig's joint (left, averaged with the mirrored right), whatever the override."""
         L = self.canon(self.meas["joints"][f"{name}.L"])
         R = self.canon(self.meas["joints"][f"{name}.R"]) * np.array([-1.0, 1.0, 1.0])
         return 0.5 * (L + R)
@@ -263,8 +283,62 @@ def subject_fit(sub: Subject, base: dict) -> dict:
 
 
 def calibrated_table(base: dict, subjects: dict, measurement_sha: dict, name: str, version: int,
-                     calibration: str) -> dict:
-    """The calibrated anthropometry table from the base table and one Subject per sex."""
+                     calibration: str, anatomical: dict | None = None) -> dict:
+    """The calibrated anthropometry table from the base table and one Subject per sex.
+
+    ``anatomical`` (sex -> ``anatomy.joints``): the subjects carry those anatomical joint
+    centres (``Subject.from_doc(doc, override=...)``); the table records each joint's method and
+    the per-joint offset of the rig a retarget applies (``calibration.rig_offsets``). Without it
+    the table follows the rig's joints (calibration mpfb2@1)."""
+    t = _calibrated_table(base, subjects, measurement_sha, name, version, calibration)
+    if anatomical is not None:
+        _anatomical_blocks(t, base, subjects, anatomical, calibration)
+    return t
+
+
+def _anatomical_blocks(t: dict, base: dict, subjects: dict, anatomical: dict, calibration: str) -> None:
+    from titere_motion.calibration import anatomy, landmarks
+    t["description"] = t["description"].replace(
+        "segment lengths (length_mm at the rows' reference stature) measured on the MPFB2 rig and skin",
+        "segment lengths (length_mm at the rows' reference stature) between the anatomical joint centres "
+        "estimated on the MPFB2 skin and rig (calibration.joint_methods)")
+    geo = t["geometry"]
+    note = f"anatomical joint centres of the MPFB2 athletes, calibration {calibration}"
+    geo["hip_half_width_H"]["note"] = note + ": the base table's anatomical estimate (the skin has no pelvic landmarks), checked against the skin's lateral tissue (calibration.hip_check)"
+    geo["shoulder_half_width_H"]["note"] = note + ": centres of the deltoid caps"
+    geo["shoulder_below_cervicale_H"]["note"] = note + ": the deltoid caps' centres below the rig's lowest neck joint"
+    for row in t["segments"].values():
+        row["length_note"] = ("length between the anatomical joint centres estimated on the MPFB2 athletes "
+                              "(calibration), scaled to the reference stature; the other values are the source's")
+    bones = dict(landmarks.SIDED_JOINTS)
+    offs, methods, hip = {}, {}, {}
+    for sex, jts in sorted(anatomical.items()):
+        H = anatomy.skin_height(subjects[sex].meas)
+        o = anatomy.offsets(jts)
+        offs[sex] = {k: {"bone": f"{bones[k]}.L", "offset_m": landmarks.r(o[k]), "offset_H": [rh(x / H) for x in o[k]]}
+                     for k in sorted(o) if float(np.linalg.norm(o[k])) > 0.0}
+        methods[sex] = {k: jts[k]["method"] for k in sorted(jts)}
+        est, rig = anatomy.hip_check(subjects[sex].meas, jts["hjc"]["point"][0]), \
+            anatomy.hip_check(subjects[sex].meas, jts["hjc"]["rig"][0])
+        hip[sex] = {"anatomical": {k: (rh(v) if isinstance(v, float) else v) for k, v in est.items()},
+                    "rig": {k: (rh(v) if isinstance(v, float) else v) for k, v in rig.items()}}
+    cal = t["calibration"]
+    cal["joints"] = "anatomical"
+    cal["joint_methods"] = methods
+    cal["rig_offsets"] = offs
+    cal["hip_check"] = hip
+    cal["mpfb2_skin_height_m"] = {sex: landmarks.r(anatomy.skin_height(subjects[sex].meas)) for sex in sorted(subjects)}
+    cal["note"] = cal["note"] + (
+        "; joints: the canonical joints are anatomical joint centres estimated on the MPFB2 skin and rig "
+        "(joint_methods); rig_offsets: per joint, the anatomical centre minus the rig's bone head (left side, "
+        "MPFB2 rest frame, metres at the MPFB2 skin height mpfb2_skin_height_m, and in H; the right side is the "
+        "x-mirror); a retarget moves every rig bone end at that joint by it before copying rotations; "
+        "hip_check: soft tissue and bone lateral of the hip joint centre at its height (skin x minus joint x, "
+        f"in H), which must hold the greater trochanter (at least {anatomy.GT_LATERAL_MIN_H} H)")
+
+
+def _calibrated_table(base: dict, subjects: dict, measurement_sha: dict, name: str, version: int,
+                      calibration: str) -> dict:
     t = copy.deepcopy(base)
     fits = {sex: subject_fit(sub, base) for sex, sub in subjects.items()}
     t["table"] = name

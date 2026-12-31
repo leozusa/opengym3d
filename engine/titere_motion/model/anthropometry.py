@@ -97,7 +97,12 @@ def anthropometry(prof: Profile) -> Anthropometry:
 
 @lru_cache(maxsize=16)
 def _anthropometry(prof: Profile, calibration: str | None) -> Anthropometry:
-    t = tables.load("anthropometry")
+    return anthropometry_from_table(tables.load("anthropometry"), prof)
+
+
+def anthropometry_from_table(t: dict, prof: Profile) -> Anthropometry:
+    """The profile's anthropometry from an explicit anthropometry table (the calibration fit
+    builds the calibrated skeleton before its table is committed)."""
     seg, geo = t["segments"], t["geometry"]
     sex, H, M = prof.sex, prof.stature_m, prof.mass_kg
     ref = t["reference_subjects"][sex]["stature_m"]

@@ -272,83 +272,102 @@ same bytes; `model.key` is its sha256.
 ## Calibration against MPFB2 (F2, opt-in)
 
 Design section 5.1: the canonical skeleton is calibrated once per sex against the MPFB2 humans
-the renderer skins, and every canonical joint must lie within 1.5 cm of the MPFB2 rig's joint.
-The calibration is a table set, off by default:
+the renderer skins; the residual per joint is measured and corrected with offsets, and every
+canonical joint must lie within 1.5 cm of the corrected MPFB2 rig's joint. The canonical skeleton
+stays the anatomical (ISB) one (sections 2 and 4, option C); MPFB2 is the calibrated skin. The
+calibration is a table set, off by default; `mpfb2@2` is the current set (`mpfb2` names it):
 
 ```sh
-TITERE_CALIBRATION=mpfb2@1 uv run python -m titere_motion compile example_bench_press --profile male --out /tmp/out
-uv run python -m titere_motion.calibration gate          # residuals before / after, plausibility; exit 3 / 5
-uv run python -m titere_motion.calibration fit --check   # the committed table from the committed measurements
+cd engine && export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4
+TITERE_MPFB2_DATA=<MPFB2 data dir> uv run python -m titere_motion.calibration measure --check   # no Blender
+uv run python -m titere_motion.calibration fit --check     # the committed tables from the committed measurements
+uv run python -m titere_motion.calibration gate            # residuals, offsets, plausibility; exit 3 / 5
+TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_press --profile male --out /tmp/out
 ```
 
 * **Switch** (`calibration/switch.py`): `TITERE_CALIBRATION` unset, empty or `none` reads the
-  default tables, byte for byte (the compiled motions and QA reports of the private specs
-  recompile identically). `mpfb2@1` (or `mpfb2`, its latest version) makes every
-  `tables.load("anthropometry")` return `anthropometry_mpfb@1`; an unknown value is an error. The
-  table's identity (`anthropometry_mpfb@1:<sha256>`) enters the compiler identity, so every motion
-  key changes with the switch, and the QA report's model block names the table. The model caches
-  are keyed by the switch. A compiled motion records the set it was compiled under
-  (`"calibration": "mpfb2@1"`, written only when the switch is on, so default outputs keep their
-  bytes), and the gates refuse to judge it on a model built under another set
-  (`CalibrationMismatch`; `check` prints the error and exits 1): a calibrated motion checked with
-  the switch off would otherwise get a verdict on the wrong skeleton (the palm 5 cm off the bar, the
-  sacrum off the pad). A calibrated QA report carries a `calibration` block with the set and its
-  open blockers, and its summary prints them.
-* **Measurement** (`tools/mpfb2_measure.py`, run inside Blender with the MPFB2 add-on; not a
-  test):
-
-  ```sh
-  Blender --background --factory-startup --threads 6 --python engine/tools/mpfb2_measure.py -- \
-      --subject male --out engine/titere_motion/data/calibration/mpfb2_athlete.male.json
-  ```
-
-  builds the athlete (MPFB2 2.0.16 base mesh, the subject's macros, default rig, helper geometry
-  removed, one level of subdivision as rendered) and writes `titere.mpfb2-measurement/1` JSON: the
-  rig joints (bone heads), the spine and neck joints, the skin's posterior height map, the foot's
-  footprint and the palm's depth (`calibration/landmarks.py`, numpy only). Same Blender, MPFB2 and
-  macros, same bytes. Own measurement data of CC0 assets.
-* **Fit** (`calibration/fit.py`): the trunk of the MPFB2 rest is turned about the mid-hip until its
-  shoulder joints are over its hip joints (the canonical rest; male 3.1 deg, female 0.6 deg, recorded
-  as `calibration.trunk_rest_deg` for the retarget); limbs are compared by length (MPFB2's rest is an
-  A-pose). Segment lengths, the trunk's mid-hip to cervical distance, hip and shoulder widths, the
-  shoulder below the neck, the ankle height, the sternoclavicular joint, the foot's support points
-  and the palm's depth come from the rig and skin; de Leva's masses, centres of mass and radii of
-  gyration stay, on the new lengths. Two blocks only a calibrated table has: `joint_pivots` (the
-  lumbar, thoracic and cervical joints turn where the rig's spine is, behind the trunk axis; the
-  geometry gate measures bone lengths between joint centres, which equal the body origins without
-  them) and `sites` (sacrum, upper back, occiput and the bar patch on the upper back, at the skin).
+  default tables, byte for byte. `mpfb2@2` makes `tables.load` return the set's tables:
+  `anthropometry_mpfb@2`, `model_geometry_mpfb@1` (fitted collision proxies) and
+  `collision_allowlist_mpfb@1` (allow-list reviewed against them); an unknown value is an error.
+  The tables' identities enter the compiler identity, so every motion key changes with the
+  switch. A compiled motion records the set it was compiled under (`"calibration": "mpfb2@2"`,
+  only when the switch is on), and the gates refuse to judge it on a model of another set
+  (`CalibrationMismatch`; `check` exits 1). A calibrated QA report lists the set's open blockers.
+* **Measurement without Blender** (`calibration/mpfb2_mesh.py`, `calibration/landmarks.py`):
+  MPFB2's CC0 data files (base mesh, macro targets, vertex groups, default rig and its weights)
+  are read with numpy: the subject's macro targets, the rig's bone ends (joint cubes, vertices),
+  helper geometry removed, one Catmull-Clark level on the limit surface as rendered. The rebuild
+  equals the Blender measurement of `mpfb2@1` (`tools/mpfb2_measure.py`, run in Blender 5.3 with
+  MPFB2 2.0.16) to 0.01 mm: rig joints, spine, posterior height map, foot and palm, and Blender's
+  vertex count (`tests/test_calibration_mesh.py`). Two runs give the same bytes (tested where the
+  data files are). Format 2 adds the anatomical facts below and, per body (arm, forearm, hand,
+  thigh, shank, foot, trunk, neck, head), plane sections every centimetre along its axis with the
+  cross-section radii (median, 90th percentile, largest) and the radial envelope per 22.5 degree
+  sector. The renderer adds a relief sculpt on top (up to 8.2 mm male, 5.5 mm female); it is not in
+  this measurement.
+* **Anatomical joint centres** (`calibration/anatomy.py`): the MPFB2 skin is smooth, without
+  epicondylar, malleolar or pelvic bony relief (its width narrows steadily through the knee, the
+  ankle and the elbow: no maximum of 2 mm, recorded per joint), so landmark methods that need
+  those cannot run. Per joint:
+  glenohumeral: across, the centre of the deltoid cap (a sphere fit, rms 3 mm); height, 0.026 H
+  below the skin over the acromion (skin, acromion, acromiohumeral interval, humeral head radius);
+  wrist: the head of the capitate, proximal to the rig's third metacarpal base by 0.34 of that
+  bone's length (the rig's wrist bone starts at the forearm's end, proximal to the carpus);
+  hip: the anatomical width of the reference skeleton (`hip_half_width_H`; pelvic regressions need
+  the iliac spines the skin does not show), the rig's height and depth, checked against the skin:
+  the tissue lateral of the joint at its height must hold the greater trochanter (0.034 H). The
+  male rig's hip joint leaves 0.029 H and fails that check; the anatomical estimate leaves 0.042 H.
+  Knee, ankle, elbow, knuckle, sternoclavicular, toes and spine: the rig's (no bony relief to do
+  better; MakeHuman's joint cubes sit in the joints).
+* **Fit and offsets** (`calibration/fit.py`): segment lengths, widths and heights between the
+  anatomical joint centres; de Leva's masses, centres of mass and radii of gyration on the new
+  lengths; `joint_pivots` (the spine turns where the rig's spine is) and `sites` (sacrum, upper
+  back, occiput, the bar patch, at the skin). The table records each joint's method and the
+  per-joint rig offsets (`calibration.rig_offsets`: anatomical centre minus rig bone head, MPFB2
+  rest frame, left side): male hip 2.2 cm medial, shoulder 1.2 cm, wrist 2.7 cm distal; female hip
+  0.7 cm, shoulder 1.3 cm, wrist 2.1 cm. A retarget moves those bone ends before copying rotations.
 * **Residual gate** (`calibration/residual.py`): the canonical skeleton stands in the MPFB2 rest
-  pose (shared mid-hip, rigid trunk, limbs along MPFB2's segments, the foot turned to its heading,
-  the lumbar and thoracic pivots against the rig's spine polyline); limit 1.5 cm at the profile's
-  stature. Default tables: worst 6.1 cm (male, thoracic pivot) and 8.0 cm (female,
-  sternoclavicular joint), FAIL; `mpfb2@1`: worst 1.4 cm (male) and 0.5 cm (female, both the MTP
-  joint, which the canonical foot keeps on its midline), PASS.
-* **What that PASS shows, and what it does not.** `mpfb2@1` takes the canonical joint positions,
-  segment lengths and widths from the rig's bone heads, so the residual is zero by construction at
-  every joint but the MTP line and the bound equals the residual. The PASS shows that the table
-  copies the rig, not that the rig matches an anatomical skeleton. With anatomical joints the gate
-  fails: by 6.1 / 8.0 cm with the default tables, and by an estimated 2-3 cm after re-rigging
-  MPFB2's bones. The design (sections 2, 4 and 5.1) keeps the anatomical ISB skeleton as the truth,
-  so which of the two the canonical skeleton follows is an open decision (set blocker
-  `anatomical_or_rig_joints`).
-* **Anatomical plausibility** (`residual.plausibility`, `anatomical_plausibility` in the set's
-  manifest): the calibrated skeleton's hip and glenohumeral joint centre separations, thigh,
-  shank, upper arm, forearm and hand lengths (fractions of stature) and the upper-arm-to-forearm
-  and hand-to-forearm ratios, each within +-10 % (policy, a coarse screen, not population
-  percentiles) of the engine's anatomical skeleton (the default tables). `mpfb2@1` fails it. Male:
-  hip joint centres 22.4 cm apart (+25 %), shoulder joint centres 42.0 cm (+17 %), hand +31 %
-  (upper arm -9 %). Female: forearm -12 %, hand +24 %, hand to forearm +40 %. The `gate` command
-  prints both checks and exits 5 when the residual gate passes but the plausibility screen fails.
-* **Open blockers** (`blockers` in the set's manifest, `switch.open_blockers`): the switch stays
-  opt-in, and the listed phases wait, until each is resolved.
-  `anatomical_or_rig_joints` (owner: rig-following joints as now, or anatomical joints with an
-  MPFB2 re-rig or offsets) blocks turning the default on and the F3 muscle mapping (MyoFullBody
-  moment arms must not be mapped onto non-anatomical joint centres).
-  `collision_proxies_not_fitted_to_skin` (T4) blocks the default and the F2 render acceptance:
-  the capsules are not refitted, and the rendered skin lies well outside them (male thigh: median
-  skin distance 0.055 H from the axis against a 0.038 H capsule, about 3 cm), so the collision gate
-  can pass while the rendered bar or leg interpenetrates. Next track: a per-capsule fit against the
-  measured skin with an allow-list review. `example_deadlift_male_dynamics` blocks the default.
+  pose; limit 1.5 cm at the profile's stature. Default skeleton against the rig: worst 6.1 cm
+  (male) / 8.0 cm (female), FAIL. `mpfb2@2` against the rig as it is: worst 2.8 / 1.9 cm, FAIL (the
+  correction the offsets make). Against the rig corrected by the offsets: worst 1.1 / 0.4 cm (the
+  MTP line, which the canonical foot keeps on its midline), PASS. The rest residual is gated; the
+  posed residual of the retarget is not measured yet (blocker).
+* **Anatomical plausibility, a hard check** (`residual.plausibility`): hip and glenohumeral joint
+  centre separations, thigh, shank, upper arm, forearm and hand, the upper-arm-to-forearm and
+  hand-to-forearm ratios within +-10 % of the engine's anatomical skeleton (the default tables),
+  and the thigh-to-shank ratio within the F1a bound [0.92, 1.05]. `mpfb2@2` fails it on the
+  athletes' build, not on joint placement: male glenohumeral centres 43.2 cm apart (+21 %; the
+  deltoid caps are centred there), upper arm short for its forearm (-15 %), hand +12 %; female
+  thigh-to-shank 0.911 (the knee is the rig's joint cube; the hip at the rig's height) and hand
+  long for her forearm (+12 %). `gate` exits 5.
+* **Collision proxies** (`calibration/proxies.py`, `model_geometry_mpfb@1`): the measured skin is
+  carried into the canonical rest body by body; each capsule's radius and the offsets of its ends
+  are those of the smallest capsule containing the skin it covers (limb capsules split in two or
+  three along the limb, the upper arm's reaching over the deltoid, the forearm's and shin's to the
+  joints; the trunk capsules replaced by three medio-lateral capsules per body; the skull a sphere
+  on the midline). Legs, trunk, head and arms are contained (to 1 mm); the default capsules left
+  the thigh skin 4-5 cm outside, so a bar 7-14 mm deep in the drawn knee passed the gate. The
+  leg capsules stand up to 2.7 cm proud of the drawn knee. Hands, feet and toes keep the base
+  capsules (they grip props, rest on the sole) and their skin is not contained (reported per body).
+  Several thorax capsules: the chest measures (`chest_clearance`, the bench bar's gap and seed)
+  take the nearest of them.
+* **Allow-list review** (`collision_allowlist_mpfb@1`): capsules that contain the skin overlap
+  where the skins touch at rest (thighs, arms against the trunk). A pair whose capsules overlap
+  at rest by more than the gate's 1 cm keeps its allowance relative to rest: the rest overlap of
+  the larger sex plus the base allowance (humerus-thorax 0.19 m instead of 0.04 m).
+* **Open blockers** (`blockers` in the set's manifest, `switch.open_blockers`):
+  `anatomical_plausibility_fails` (the owner: accept the athletes' build or change the MPFB2
+  bodies; blocks the default and F3), `proxy_coverage_gaps` (hands, feet; blocks the default),
+  `arm_trunk_overlap_at_rest` (blocks the default), `posed_residual_not_measured` (blocks the F2
+  render acceptance), and `examples_not_green_under_set` (blocks the default).
+* **What the set is for.** Motions are compiled on the default body, so a library does not depend on any
+  athlete's build. The set gives a retarget the per-joint rig offsets and, to check the result, capsules that
+  contain the athlete's skin. Compiling directly on it is possible but not expected to pass with values chosen for
+  the default body (16 of 22 example compiles are green on engine 0.9.0).
+* **`mpfb2@1`** (superseded): its canonical joints copied the rig's bone heads, so its residual
+  gate passed by construction and its skeleton failed the plausibility screen on joint
+  placement (male hip joints 22.4 cm apart). Kept so that a motion compiled under it can still be
+  checked and its table rebuilt (`fit --set mpfb2@1 --check`).
 
 ## Compiled motion (`titere.compiled/1`)
 
@@ -368,7 +387,7 @@ The solver's output and the gates' input: one rep for one profile.
  "phases": [{"name": "hold", "keypose": "top", "frames": [0, 0]},
             {"name": "to", "keypose": "bottom", "frames": [1, 45]}],
  "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}},
- "calibration": "mpfb2@1"}
+ "calibration": "mpfb2@2"}
 ```
 
 The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
