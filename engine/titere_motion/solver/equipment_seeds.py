@@ -89,6 +89,36 @@ def seed(solver, targets: dict) -> np.ndarray | None:
     return _lean_over_midfoot(solver, {**j, **best[0]})
 
 
+def on_the_rail(solver, q: np.ndarray) -> np.ndarray:
+    """A standing seed with a guided bar brought to its rail: the legs lean at the ankles (tenths of a
+    degree, 25 at most) and the hips turn as much the other way, so the trunk, the arms and the bar on them
+    keep their attitude. Started over its feet with the rail 13 cm behind them, the body reached it by
+    leaning the trunk back 12 deg. Any other seed comes back as it is."""
+    guide = solver.model.props[solver.bar].data.get("guide") if solver.bar else None
+    if guide is None:
+        return q
+    model = solver.model
+    j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
+
+    def pose(lean):
+        jj = {**j, **{f"ankle_dorsi.{s}": j[f"ankle_dorsi.{s}"] - lean for s in SIDES},
+              **{f"hip_flex.{s}": j[f"hip_flex.{s}"] + lean for s in SIDES}}
+        return model.qpos(*compose.feet_anchor(model, jj), jj)
+
+    def off(lean):
+        centre = solver.grip_frame(solver.kin.batch(pose(lean), perturb=False))[0][0]
+        return float((centre - guide[0]) @ guide[1])
+
+    a, b = -25.0, 25.0
+    fa = off(a)
+    if fa * off(b) > 0:
+        return pose(a if abs(fa) < abs(off(b)) else b)
+    while b - a > 0.1:
+        m = 0.5 * (a + b)
+        a, b = (m, b) if off(m) * fa > 0 else (a, m)
+    return pose(round(0.5 * (a + b), 1))
+
+
 def _on_bars(solver, targets: dict) -> np.ndarray:
     model = solver.model
     c = next(iter(solver.active_holds()), solver.holds[0])

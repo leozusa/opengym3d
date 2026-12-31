@@ -116,7 +116,7 @@ def seed(solver: Solver) -> np.ndarray:
         return model.qpos(model.anth.landmarks["midh"], np.array([1.0, 0.0, 0.0, 0.0]), j)
     if not solver.bar and not solver.dumbbells:
         return model.qpos(model.anth.landmarks["midh"], np.array([1.0, 0.0, 0.0, 0.0]), j)
-    return _standing_seed(solver, targets)
+    return equipment_seeds.on_the_rail(solver, _standing_seed(solver, targets))
 
 
 def _value(targets: dict, name: str, default: float) -> float:

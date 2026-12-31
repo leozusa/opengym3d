@@ -15,6 +15,8 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
 static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
                         place on the bar, angle and slip (along the bar, and the hand's roll about it as
                         an arc on the bar's surface)
+guide.<prop>            a guided bar (Smith machine): its centre on the plane of its rail, within the
+                        contact slip
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
@@ -292,8 +294,21 @@ def _nmax(a):
     return None if np.all(np.isnan(a)) else round(float(np.nanmax(a)), 6)
 
 
+def _guide(ctx, name: str) -> dict:
+    """The centre of a guided bar on its rail on every frame."""
+    p = ctx.model.props[name]
+    point, normal = p.data["guide"]
+    off = np.abs((ctx.xpos[:, p.body] - point) @ normal)
+    slip = th("contact", "slip_max_m")
+    bad = off > slip
+    k = int(np.argmax(off))
+    return check(FAIL if bad.any() else PASS, threshold={"rail_distance_max_m": slip}, values=off, worst_value=off[k],
+                 worst_frame=k, fail_mask=bad, unit="m", target=f"contact:guide@prop.{name}", priority="P0",
+                 residual=off[k] - slip)
+
+
 def run(ctx) -> dict:
-    checks = {}
+    checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
         if ctx.is_static_grip(c):

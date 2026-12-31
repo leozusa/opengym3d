@@ -28,7 +28,7 @@
   },
   "fixed_bar": {
     "basis": "own",
-    "note": "a static bar the hands grip while it carries the body: one bar across the body (layout single: a pull-up bar) or two bars along it, one per hand, spacing_m between their axes (layout parallel: dip bars, neutral pull-up handles). grip_half_m: half the width of a closed hand along the bar; the bar pushes the hand up through friction points that far either side of the palm centre, so it passes no moment about its own axis",
+    "note": "a static bar the hands grip while it carries the body: one bar across the body (layout single: a pull-up bar) or two bars along it, one per hand, spacing_m between their axes (layout parallel: dip bars, neutral pull-up handles). grip_half_m: half the width of a closed hand along the bar; the bar pushes the hand up through friction points that far either side of the palm centre, so it passes a moment about its own axis only by friction",
     "height_m": 2.3,
     "length_m": 1.3,
     "radius_m": 0.016,
@@ -106,7 +106,7 @@
     "hang_tolerance_H": {
       "value": 0.03,
       "basis": "own",
-      "note": "a body hanging from one bar has no support polygon: the horizontal distance of its centre of mass from the bar between the hands stays within this fraction of stature (the bar path's own tolerance). The dynamics gate is stricter: a bar passes no moment about its axis"
+      "note": "a body hanging from one bar has no support polygon: the horizontal distance of its centre of mass from the bar between the hands stays within this fraction of stature (the bar path's own tolerance). The dynamics gate is stricter: a bar passes little moment about its axis"
     },
     "guide_reaction_max_fraction": {
       "value": 0.2,
