@@ -1,0 +1,199 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_seated_trunk_rotation",
+  "rev": 1,
+  "$comment": "Public example: sitting on the floor leaning back, the trunk turned to one side and the other. Shows the axial rotation measures of the lumbar and thoracic spine.",
+  "muscles": {
+    "primary": [
+      "obliques"
+    ],
+    "secondary": [
+      "rectus_abdominis"
+    ],
+    "stabilizer": [
+      "iliopsoas"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 8.0,
+      "unit": "s"
+    },
+    "posture": "floor_seated"
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "heel.L",
+        "heel.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "centre": {
+      "targets": {
+        "knee_flex": {
+          "v": 80,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": -30,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.4
+        },
+        "lumbar_axial_rot": {
+          "v": 0,
+          "w": 0.8
+        },
+        "thoracic_axial_rot": {
+          "v": 0,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 60,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.5
+        }
+      }
+    },
+    "left": {
+      "targets": {
+        "knee_flex": {
+          "v": 80,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": -30,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.4
+        },
+        "lumbar_axial_rot": {
+          "v": 8,
+          "w": 0.8
+        },
+        "thoracic_axial_rot": {
+          "v": 25,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 60,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.5
+        }
+      }
+    },
+    "right": {
+      "targets": {
+        "knee_flex": {
+          "v": 80,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": -30,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.4
+        },
+        "lumbar_axial_rot": {
+          "v": -8,
+          "w": 0.8
+        },
+        "thoracic_axial_rot": {
+          "v": -25,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 60,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "centre",
+      "dur": 0.03
+    },
+    {
+      "to": "left",
+      "dur": 0.18,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "left",
+      "dur": 0.03
+    },
+    {
+      "to": "centre",
+      "dur": 0.25,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "centre",
+      "dur": 0.03
+    },
+    {
+      "to": "right",
+      "dur": 0.18,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "right",
+      "dur": 0.03
+    },
+    {
+      "to": "centre",
+      "dur": 0.24,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "centre",
+      "dur": 0.03
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

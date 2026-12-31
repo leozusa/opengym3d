@@ -33,6 +33,8 @@ LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
 PLACED_FIELDS = ("anchor", "rail")       # prop fields that hold a place: where a pulley or a rail stands
+PLACE_NAMES = ("forward", "lateral")
+TURN_OUT_MAX_DEG = 90.0         # a foot or a hand from pointing inward to pointing outward
 
 
 @dataclass
@@ -86,6 +88,17 @@ def _check_contacts(doc, rep):
             for k in phase if isinstance(phase, list) else [phase]:
                 if k not in keyposes:
                     rep.errors.append(f"contact {i}: phase refers to unknown keypose {k!r}")
+            named = set(phase if isinstance(phase, list) else [phase])
+            if named <= set(keyposes) and not named & {p.get("hold", p.get("to")) for p in doc.get("phases", [])}:
+                rep.errors.append(f"contact {i}: active only in {', '.join(sorted(named))}, which no phase holds or "
+                                  "reaches: it would never touch")
+        for k, q in sorted(c.get("at", {}).items()):
+            if (q["unit"] == "deg") != (k == "turn_out") or q["unit"] not in LENGTH_UNITS + ("deg",):
+                rep.errors.append(f"contact {i}: at.{k} is in {'deg' if k == 'turn_out' else ', '.join(LENGTH_UNITS)}, "
+                                  f"not {q['unit']}")
+            elif k == "turn_out" and abs(q["v"]) > TURN_OUT_MAX_DEG:
+                rep.errors.append(f"contact {i}: at.turn_out {q['v']!r} deg is outside "
+                                  f"[-{TURN_OUT_MAX_DEG:g}, {TURN_OUT_MAX_DEG:g}] deg")
 
 
 def _check_phases(doc, rep):
@@ -349,6 +362,8 @@ def _check_quantity(path, q, in_props, rep):
     if in_props and unit not in PROP_UNITS:
         rep.errors.append(f"{path}: prop dimensions are in m, not {unit}")
         return
+    if in_props and name in PLACE_NAMES:
+        return                       # where a static prop stands: either side of the origin
     if (is_length or unit in ("hip_width", "shoulder_half") or (in_props and unit == "m")) and v <= 0:
         rep.errors.append(f"{path}: {v!r} {unit} must be positive")
 
@@ -393,6 +408,20 @@ def _check_equipment(doc, rep):
     rep.errors += equipment_props.problems(doc)
 
 
+def posture_problems(doc: dict) -> list:
+    """Why params.posture does not fit the spec: a name the postures table does not know (its bands and
+    its start would be dropped in silence), or without the contacts that define it."""
+    name = doc.get("params", {}).get("posture")
+    if name is None:
+        return []
+    known = tables.load("postures")["defining_contacts"]["postures"]
+    if name not in known:
+        return [f"params.posture: unknown posture {name!r} (known: {', '.join(sorted(known))})"]
+    have = {s.split(".")[0] for c in doc.get("contacts", []) for s in _sites(c)}
+    return [f"params.posture: {name} needs a contact of {' or '.join(any_of)}" for any_of in known[name]
+            if not have & set(any_of)]
+
+
 def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
@@ -403,6 +432,7 @@ def check(doc: dict, family=None) -> Report:
     _check_keyposes(doc, families, rep)
     _check_params(doc, rep)
     _check_grip(doc, rep)
+    rep.errors += posture_problems(doc)
     _check_review(doc, rep)
     _check_residuals(doc, rep)
     if not rep.errors:

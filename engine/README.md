@@ -68,6 +68,150 @@ Overlay rules:
   blocks, review freshness), so a pre-commit or CI hook that validates only
   the changed overlay still catches a correction that breaks them.
 
+## Postures and contacts of bodyweight work
+
+`params.posture` says what the body does; a posture with a `start` in the `postures` table (version 4)
+is solved by one general rule (`solver/poses.py`): the table's start with the keypose's joint targets,
+put down on the keypose's contacts, then fitted to every solver row at once, then the strict solve.
+No spec needs a seed of its own.
+
+| `posture` | For |
+|---|---|
+| `stance` | one foot or two, anywhere: split stance, lunges, single leg, step-ups, heels raised, a squat to a box; with or without a barbell or dumbbells |
+| `kneeling` | both knees, or one knee and the other foot |
+| `quadruped` | hands (or forearms) and knees |
+| `plank` | straight body on palms or forearms and feet or knees, either end raised |
+| `side_plank` | one forearm or palm and the side of the foot or the knee; the side is the one whose arm has the contact |
+| `prone` | face down on the floor, a bench or a raised backrest |
+| `supine_free` | on the back with trunk and legs free: crunch, sit-up, leg raise, alternating limbs |
+| `side_lying`, `floor_seated`, `rear_support` | on the side; sitting on the floor; hands behind the body (dips, reverse planks) |
+
+`standing`, `seated`, `supine`, `supine_bench` and `prone_plank` keep their own seeds, unchanged.
+
+A name the table does not know is refused, and so is a posture without the contacts that make it one
+(`postures@4` `defining_contacts`: `kneeling` needs a `knee`, `side_plank` an arm and a foot or a knee).
+
+In the postures above a keypose's own target wins over the posture's band for that joint (a stretch that
+rounds the back says so): a hard target or a bound lifts the band, a weighted one widens it just to its
+value, because the solver may miss it. The bands hold the joints the keypose does not name.
+The pelvis stays level and facing forward within `square` (5 deg) as a preference; where it does not, the QA
+report lists `posture:<posture>.square.turned` or `.tipped` without blocking.
+
+A contact may say where it goes, and a site may have several contacts as long as they are never active in
+the same keypose. A foot that steps is two contacts:
+
+```json
+"contacts": [
+  {"site": "sole.L", "on": "floor", "lock": "full", "phase": "all", "at": {"lateral": {"v": 0.25, "unit": "hip_width"}}},
+  {"site": "sole.R", "on": "floor", "lock": "full", "phase": ["stand"], "at": {"lateral": {"v": 0.55, "unit": "hip_width"}}},
+  {"site": "forefoot.R", "on": "floor", "lock": "full", "phase": ["reach", "bottom"],
+   "at": {"forward": {"v": -0.36, "unit": "H"}, "lateral": {"v": 0.6, "unit": "hip_width"}}}]
+```
+
+`at.forward` is ahead of the world origin, `at.lateral` from the midline toward the site's own side,
+`at.turn_out` in deg, from -90 to 90. The placement params (`stance_width`, `toe_out`, `foot_half_width`,
+`hand_half_width`, `hands_forward_of_origin`) place whatever contact the limb has, soles or forefeet, palms or
+forearms, and `at` wins over them. One that places nothing is reported as not used, which blocks `qa_green`;
+one that would place one foot and leave the other to the solver is refused.
+
+A contact has to touch: one listed only for keyposes no phase holds or reaches is an error, and one with no
+active frame fails the contact gate (`never_active.<site>`). Between two keyposes that both put a limb down, but by different contacts, the limb
+swings: along an arch (`params.step_height`, default 0.04 H), up before over when it climbs. On those
+frames the other contacts carry the body, so the keyposes either side of the step are balanced over them:
+a step is quasi-static, and the body shifts its weight before the foot leaves (`balance.com_support`).
+A foot, a hand or a knee without an active contact keeps clear: the contact gate (`free.<limb>.<side>`) fails
+it under the floor or a pad, and within 1 cm of one while it moves along it, 3 frames around its release and
+touch-down excepted. A limb that rests on a surface or slides over it on purpose is a contact with lock `none`.
+On a narrow support (one foot, the balls of the feet) the solver keeps the centre of mass near its middle
+and leans against the centre of pressure of the full inverse dynamics.
+
+A spec whose sides differ (contacts, times, places, targets, or a turned or side-bent spine) is
+asymmetric; nothing has to be declared. Give unequal legs `.L`/`.R` targets.
+
+Every contact site is also an opt-in measure in H: `<site>_height`, `<site>_forward`, `<site>_lateral`
+(`"knee_height.R": {"min": 0.025}`), and so are the spine's side bends and rotations
+(`lumbar_`, `thoracic_`, `cervical_` with `lat_bend`, `axial_rot`).
+
+**Heels raised.** `forefoot.L`/`.R` is the ball of the foot and the toes, on the toes segment: it stays
+flat while the rest of the foot turns about the toe joints. A calf raise keeps `forefoot` in every phase
+and lists `sole` only in the keypose with the heels down; on the edge of a step the contact is
+`{"site": ["forefoot.L", "forefoot.R"], "on": "prop.step.top", "lock": "full", "phase": "all"}` alone.
+
+**A box and placed benches.** `box` is a solid support with one pad, `top`: `height`, `width`, `length` in m
+(0.45, 0.60 and 0.50 by default). Any static prop (box, bench, adjustable bench, mat) may stand off the
+origin: `forward` and `lateral` in m, `turn` in deg about the vertical (a bench across the body: 90; a
+raised backrest the body leans its chest on: 180). A spec may have several, one mat at most. A field a
+prop does not have is refused. In the older lying and sitting postures the lifter goes with a bench moved
+`forward`; `lateral` and `turn` are refused there, because those postures lie along the midline.
+
+```json
+"props": {"box": {"kind": "box", "height": {"v": 0.3, "unit": "m"}, "length": {"v": 0.4, "unit": "m"}, "forward": {"v": 0.4, "unit": "m"}}},
+"contacts": [{"site": "sole.L", "on": "prop.box.top", "lock": "full", "phase": "all", "at": {"forward": {"v": 0.36, "unit": "m"}}}]
+```
+
+A seat is `ischia` on `prop.box.top`, a back foot raised `instep` or `forefoot` on it, hands `palm_center`.
+
+**Contact sites** besides the palms, soles, sacrum, upper back, occiput and sitting bones
+(`model_geometry@4` `contact_sites`, each with a patch on or just outside its collision proxy):
+
+| Site | Where | For |
+|---|---|---|
+| `knee` | front of the knee (tibial tuberosity) | kneeling, hands and knees |
+| `forearm`, `elbow` | underside of the forearm; point of the elbow | forearm and side planks |
+| `chest`, `abdomen`, `pelvis_front`, `thigh_front`, `forehead` | front of the body | prone, chest on a bench |
+| `hip_side`, `thigh_side`, `knee_side`, `foot_side`, `upper_arm` | outer side | side plank, side lying |
+| `forefoot`, `instep`, `heel_back` | ball and toes; top of the foot; back of the heel | heels raised; feet pointed; lying with straight legs |
+| `lower_back`, `thigh_back`, `calf` | back of the body | crunch, floor sitting, legs on a box |
+| `head_back` | back of the head, on the skull | lying with a neck that lifts (`occiput` lies lower and lets the skull sink in) |
+| `tailbone` | lower edge of the sacrum | the edge the pelvis rolls over between lying and sitting |
+
+Lock `full` holds a patch flat and in place (a forearm, a pelvis on the floor), `position` lets it pivot
+on its site (a knee, the edge of a foot) while the site's own side of the body faces the surface within 60
+deg, `none` only touches and may slide (thighs and toes of a prone
+body). On knees with the toes tucked under use `forefoot`, with the feet pointed `instep` (the top of the foot: the
+allow-list lets the foot and the toes 1.5 cm in, so they bend flat with it). Toes tucked under a shin on the
+floor are at their 70 deg end; a low pad under the knee (a `box` 5 cm high) takes them off it. A palm that
+leaves the floor in the next phase keeps its wrist within the free hand's 70 deg already.
+
+**The trunk on the floor.** Under a trunk that curls, list the patches with lock `none`, each in the
+keyposes where it still lies on the floor; the pelvis carries the lock:
+
+```json
+"contacts": [
+  {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+  {"site": "sacrum", "on": "floor", "lock": "full", "phase": "all"},
+  {"site": "lower_back", "on": "floor", "lock": "none", "phase": "all"},
+  {"site": "upper_back", "on": "floor", "lock": "none", "phase": ["down"]},
+  {"site": "head_back", "on": "floor", "lock": "none", "phase": ["down"]}]
+```
+
+A sit-up peels off in steps (`example_sit_up`): shoulders, lower back, then the pelvis over `tailbone` onto
+`ischia`, with a keypose where both touch. Every step is balanced over the contacts that stay, so with free
+feet the legs (long, or a light load held in front) have to outweigh the trunk; a contact cannot pull, so
+feet held down by a strap or a partner are not modelled. Turn the trunk with `lumbar_axial_rot` and
+`thoracic_axial_rot` (positive to the left), bend it to a side with `lumbar_lat_bend`.
+
+**Static holds and stretches** need no field of their own: one keypose held for 3 to 60 s, entered and left
+with `smooth` phases of 1.5 to 4 s (`tempo.py`; no phase is `eccentric_ctl` or `concentric_drive`). The held
+keypose is not the one the repetition starts and ends on (a repetition with a 3 s rest is still a repetition),
+and any other hold lasts at most 1 s. `compile` reports what breaks the tempo (`tempo` in the QA report and a
+line of the summary) without failing the motion. All gates
+judge every frame of the hold as any other: contacts that do not drift, balance, joint ranges, and joint
+torques against peak strength, which says that the position can be taken, not for how long.
+
+```json
+"phases": [{"hold": "knees", "dur": 0.05}, {"to": "plank", "dur": 0.2, "ease": "smooth"},
+           {"hold": "plank", "dur": 0.5}, {"to": "knees", "dur": 0.2, "ease": "smooth"}, {"hold": "knees", "dur": 0.05}]
+```
+
+Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
+`example_calf_raise`, `example_calf_raise_step`, `example_step_up`,
+`example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`, `example_kneeling_sit_back`,
+`example_half_kneeling_press`, `example_bird_dog`, `example_side_plank_dip`, `example_prone_back_extension`,
+`example_chest_supported_row`, `example_crunch`, `example_sit_up`, `example_leg_raise`, `example_dead_bug`,
+`example_seated_trunk_rotation`, `example_forearm_plank`, `example_half_kneeling_stretch`,
+`example_seated_forward_fold`.
+
 ## Units
 
 Anatomical degrees (`deg`); widths in `hip_width` (distance between hip joint
@@ -134,6 +278,18 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
   * `rules`: knee valgus over 10° fails in the archetypes that load the knees
     through their range (`squat.barbell_back`, `hinge.barbell_floor`) and is
     a warning elsewhere.
+  * Two limits of `anatomical_limits@3` are **pending confirmation by the project physiotherapist**
+    (`status` in the table):
+    * `shoulder_plane`, lower side: none up to 60° of elevation, where an arm drawn straight back is
+      extension and `shoulder_ext` judges it (at most 60°); from there the plane at which `shoulder_ext`
+      reaches those 60°, back to -45° (45° behind the frontal plane) at 68°. The upper side, 135°, stays.
+      With it, `rom.shoulder_load`: a warning when an arm that bears or holds a load is behind the trunk
+      by more than 30° while its shoulder blade is raised more than 10°.
+    * the knee going outward: `knee_over_foot`, the shank's angle out of the vertical plane through the
+      foot's own direction (+ medial), within -20° and 30° while the sole or the forefoot bears weight, at
+      any depth. `knee_valgus`, the frontal projection, keeps its upper side and the 10° rule (it is what
+      catches a dropped pelvis or an adducted hip) and is undefined when the shin points up; there and in
+      a deep knee the 10° rule reads `knee_over_foot`.
 * `technique_windows` — corridors per template family and keypose; outside is
   a warning for the physiotherapist, not a failure.
 * `couplings` — scapulohumeral rhythm (~2:1), lumbopelvic rhythm in hinges,
@@ -471,6 +627,11 @@ TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_
   capsules (they grip props, rest on the sole) and their skin is not contained (reported per body).
   Several thorax capsules: the chest measures (`chest_clearance`, the bench bar's gap and seed)
   take the nearest of them.
+  The contact sites (`contact_sites`) go with the proxies: each patch is moved flat along its outward
+  side until it lies on the fitted capsules as it lies on the default ones, and the lower back and the
+  tailbone stay level with the sacrum and the upper back. **A new version of `model_geometry` or
+  `collision_allowlist` needs the set rebuilt**: name it in the manifest's `base_tables` and run
+  `calibration fit --set mpfb2@2` (a test fails until then).
 * **Allow-list review** (`collision_allowlist_mpfb@1`): capsules that contain the skin overlap
   where the skins touch at rest (thighs, arms against the trunk). A pair whose capsules overlap
   at rest by more than the gate's 1 cm keeps its allowance relative to rest: the rest overlap of
@@ -852,9 +1013,9 @@ barbell grip (P0: the knuckle line, each hand's grip axis, along the bar), and
 `palm: forward|down` on a grip, realized through the declared grip type's
 pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
-Not supported yet (the compile stops with a clear error): two contacts on one site, a
+Not supported yet (the compile stops with a clear error): two contacts on one site in the same keypose, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
-more than one static support prop, props other than barbell, dumbbell, mat, bench, adjustable bench and those of
+more than one mat, props other than barbell, dumbbell, mat, bench, adjustable bench, box and those of
 the section Equipment. A bar path
 other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
 are listed as params the solver does not use.

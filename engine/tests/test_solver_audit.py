@@ -113,6 +113,29 @@ def test_com_away_from_the_midfoot_is_an_unmet_p2_row():
     assert not [it for it in run.audit(s, sol) if it["target"].startswith("balance:")]
 
 
+def test_a_pelvis_out_of_square_is_listed_and_does_not_block():
+    """A posture that faces one way keeps the pelvis level and forward within 5 deg when the spec does
+    not say otherwise: 20 deg of turn are listed with their residual (beyond the band and the targets
+    gate's 2 deg), not blocking; 4 deg are not."""
+    s = Solver(solved.problem("example_split_squat", "male"))
+    square = s.p.posture_entry()["square"]
+    for turn, tip in ((4.0, 0.0), (20.0, 0.0), (0.0, 12.0)):
+        q = s.kin.default_q().copy() if hasattr(s.kin, "default_q") else np.array(s.model.mj.qpos0, float)
+        axis, deg = ([0.0, 0.0, 1.0], turn) if turn else ([0.0, 1.0, 0.0], tip)
+        rot = np.zeros(4)
+        mujoco.mju_axisAngle2Quat(rot, np.array(axis), np.radians(deg))
+        q0 = q[3:7].copy()
+        mujoco.mju_mulQuat(q[3:7], rot, q0)
+        items = {it["target"]: it for it in run.audit(s, frames_of(s, q)) if ".square." in it["target"]}
+        if deg == 4.0:
+            assert items == {}
+            continue
+        name = "turned" if turn else "tipped"
+        assert set(items) == {f"posture:{s.p.posture}.square.{name}"}
+        it = items[f"posture:{s.p.posture}.square.{name}"]
+        assert not it["blocking"] and abs(it["residual"] - (deg - square - 2.0)) < 1e-4
+
+
 def test_a_knee_bent_out_of_the_plank_band_is_an_unmet_posture_row():
     """prone_plank keeps the knees within +-5 deg (postures@1, P3): knees bent 9 deg are a
     blocking P3 posture item (beyond the band by more than the targets gate's 2 deg)."""

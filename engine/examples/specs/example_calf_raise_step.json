@@ -1,0 +1,134 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_calf_raise_step",
+  "rev": 1,
+  "$comment": "Public example: a calf raise with the balls of the feet on the edge of a low step, the heels dropping below it.",
+  "muscles": {
+    "primary": [
+      "gastrocnemius",
+      "soleus"
+    ],
+    "stabilizer": [
+      "gluteus_medius",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "stance"
+  },
+  "props": {
+    "step": {
+      "kind": "box",
+      "height": {
+        "v": 0.15,
+        "unit": "m"
+      },
+      "width": {
+        "v": 0.7,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "forward": {
+        "v": 0.15,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "prop.step.top",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0.028,
+          "unit": "H"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "heel_height": {
+          "max": 0.065
+        },
+        "knee_flex": {
+          "min": -3,
+          "max": 6
+        },
+        "hip_flex": {
+          "v": 1,
+          "w": 0.8
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "ankle_dorsi": {
+          "v": -32,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "min": -3,
+          "max": 6
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_prone_back_extension",
+  "rev": 1,
+  "$comment": "Public example: the chest lifted off the floor lying face down, the arms by the sides.",
+  "muscles": {
+    "primary": [
+      "erector_spinae"
+    ],
+    "stabilizer": [
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "prone"
+  },
+  "contacts": [
+    {
+      "site": "pelvis_front",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "thigh_front.L",
+        "thigh_front.R"
+      ],
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "instep.L",
+        "instep.R"
+      ],
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "abdomen",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "chest",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "knee_flex": {
+          "v": 8,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": -12,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 8,
+          "w": 0.6
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "knee_flex": {
+          "v": 8,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": -18,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": -14,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.05
+    },
+    {
+      "to": "up",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.075
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

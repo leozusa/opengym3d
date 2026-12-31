@@ -233,6 +233,17 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "seat",
                 "pad_height_m": p["seat_height_m"], "back_angle_deg": p["back_angle_deg"],
                 "geom_quat": {part: pd["quat"] for part, pd in pads.items()}, "pads": pads}
+    if kind == "box":
+        p = dict(g["box"])
+        for k in ("height_m", "width_m", "length_m"):
+            if k in cfg:
+                p[k] = float(cfg[k])
+            if not p[k] > 0:
+                raise ValueError(f"prop {name}: {k[:-2]} must be positive, got {p[k]}")
+        h, w, ln = p["height_m"], p["width_m"], p["length_m"]
+        return {"kind": kind, "mass_kg": 0.0, "geoms": [("top", "box", (0.0, 0.0, -h / 2), (w / 2, ln / 2, h / 2))],
+                "movable": False, "support_part": "top", "normal": (0.0, 0.0, 1.0), "pad_height_m": h,
+                "pad_width_m": w, "pad_length_m": ln, "pads": {"top": _pad((0.0, 0.0, 0.0), 0.0, w, ln, h)}}
     if kind == "mat":
         missing = [k for k in ("thickness_m", "length_m", "width_m") if k not in cfg]
         if missing:
@@ -426,4 +437,19 @@ def site_table(a: Anthropometry) -> dict:
         for k in ("sole", "heel", "mt1_head", "mt5_head", "heel_med", "heel_lat", "midfoot"):
             out[f"{k}.{side}"] = (f"calcaneus.{side}", m(f[k]), None)
         out[f"toe_tip.{side}"] = (f"toes.{side}", m(f["toe_tip"]), None)
+    for name, e in tables.load("model_geometry")["contact_sites"]["sites"].items():
+        for side in ("L", "R") if e["sided"] else (None,):
+            sfx = f".{side}" if side else ""
+            out[name + sfx] = (e["segment"] + sfx, contact_site_point(a, e["site"], side), None)
     return out
+
+
+def contact_site_point(a: Anthropometry, spec: dict, side: str | None) -> np.ndarray:
+    """World rest position of a point of a data-defined contact site (model_geometry contact_sites):
+    P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up], lateral mirrored on the right.
+    A calibrated table may give d per sex ({male, female})."""
+    p = landmark(a, spec["from"], side)
+    if spec.get("to"):
+        p = p + spec["t"] * (landmark(a, spec["to"], side) - p)
+    d = np.asarray(_sx(spec["d"], a.profile.sex), float) * a.H
+    return p + (mirror(d) if side == "R" else d)

@@ -87,6 +87,7 @@ class Model:
                                          int(m.body_mocapid[b]), geoms, pg)
 
         self._patches = self._build_patches()
+        self._outward = self._build_outward()
         self.standing_com_height = float(self.com(self.rest_qpos())[2])
 
     # ------------------------------------------------------------ poses
@@ -160,6 +161,13 @@ class Model:
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]
+        # the sites model_geometry defines by landmarks (contact_sites), with their own patches
+        for name, e in tables.load("model_geometry")["contact_sites"]["sites"].items():
+            for side in ("L", "R") if e["sided"] else (None,):
+                body = e["segment"] + (f".{side}" if side else "")
+                origin = mjcf.body_origin(self.anth, e["segment"], side)
+                out[name + (f".{side}" if side else "")] = [
+                    (self.segments[body], mjcf.contact_site_point(self.anth, p, side) - origin) for p in e["points"]]
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:
@@ -179,6 +187,31 @@ class Model:
                 pts.append((int(m.site_bodyid[sid]), m.site_pos[sid] + (w - site_world)))
             out["upper_back:bearing"] = pts
         return out
+
+    def _build_outward(self) -> dict:
+        """site -> (body id, unit direction in its frame): the side of the body a contact site is on
+        (model_geometry contact_outward and contact_sites ``outward``; the palm's anatomical normal)."""
+        g = tables.load("model_geometry")
+        table = {**g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
+        rest = self.forward(self.rest_qpos())
+        out = {}
+        for name in self.sites:
+            base, _, side = name.partition(".")
+            if base == "palm_center":
+                d = np.asarray(self.anth.hand["palm_normal"], float)
+            elif base in table:
+                d = np.asarray(table[base], float)
+            else:
+                continue
+            if side == "R":
+                d = mirror(d)
+            body = int(self.mj.site_bodyid[self.sites[name]])
+            out[name] = (body, rest.xmat[body].reshape(3, 3).T @ (d / np.linalg.norm(d)))
+        return out
+
+    def outward(self, site: str):
+        """(body id, unit direction in the body's frame) out of the body at a contact site."""
+        return self._outward[site]
 
     def patch(self, site: str, bearing: bool = False) -> list:
         """[(body id, local point)] of a site's contact patch. ``bearing``: the patch on which a

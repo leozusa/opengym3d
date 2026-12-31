@@ -8,7 +8,8 @@ writes, in --out (default: the current directory):
     <slug>.<profile>.qa.json           titere.qa/1 report of every gate, plus the solver's own
                                        audit ("solver": unmet rows, unused params, params marked
                                        descriptive, the measured keypose values, the anchors of
-                                       the contacts); qa_green
+                                       the contacts) and what breaks the didactic tempo
+                                       ("tempo", reported, not a gate); qa_green
                                        only when every gate passes and no solver item blocks
     <slug>.<profile>.infeasible.json   titere.infeasible/1, only when something is unmet: the
                                        solver's items (what it could not satisfy, gate "solver")
@@ -39,7 +40,7 @@ import json
 import math
 from pathlib import Path
 
-from titere_motion import paths, report, resolve
+from titere_motion import paths, report, resolve, tempo
 from titere_motion.hashing import canonical_json
 from titere_motion.motion import format as motion_format
 
@@ -123,6 +124,8 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
         "anchors": {k: [[round(float(x), 6) for x in row] for row in (v.reshape(-1, 3))]
                     for k, v in sorted(sol.anchors.items())},
     }
+    # the didactic tempo of the spec (tempo.py): reported, not a gate
+    rep["tempo"] = {"problems": tempo.tempo_problems(res.doc)}
     inf = merge_infeasible(rep, sol.items)
     blocking = [it for it in sol.items if it["blocking"]]
     # a blocking solver item (a row it could not meet, a param it does not apply) keeps the motion
@@ -170,6 +173,7 @@ def summary(res: CompileResult) -> str:
     if res.qa["solver"].get("descriptive_params"):
         lines.append("  params marked descriptive (not applied, not blocking): "
                      f"{', '.join(res.qa['solver']['descriptive_params'])}")
+    lines += [f"  tempo: {p}" for p in res.qa.get("tempo", {}).get("problems", [])]
     lines.append(f"  exit {res.exit_code}: " + {0: "qa_green", 2: "not green", 4: "INFEASIBLE"}[res.exit_code])
     for k, p in sorted(res.files.items()):
         lines.append(f"  wrote {p}")

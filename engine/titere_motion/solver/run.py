@@ -21,10 +21,11 @@ from titere_motion import grip as grip_mod
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
+from titere_motion.gates import free_limbs
 from titere_motion.gates.common import runs, th
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import equipment_seeds, geometry, mixed_grip, settings
+from titere_motion.solver import equipment_seeds, geometry, mixed_grip, poses, settings
 from titere_motion.solver.problem import Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
@@ -321,7 +322,7 @@ def _fit_arm(solver: Solver, joints: dict, pos, quat, palm_target, targets: dict
         g = b.site_xmat[0, model.sites["grip_axis.L"]][[2, 5, 8]]
         lim = []
         for nm, a, b_ in arm_measures:
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             lim.append(0.0 if np.isnan(v) else 0.05 * (max(0.0, v - b_ + 1.0) + max(0.0, a + 1.0 - v)))
         for nm, a, b_ in hard:
             v = float(meas[nm][0])
@@ -444,8 +445,9 @@ def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
         return np.concatenate([np.atleast_1d(np.asarray(o, float)) for o in out])
 
     h = solver.support_frame(seat)[1][2]
-    lo = [-1.0, h, -30.0, -10.0, -15.0, 40.0, -30.0]
-    hi = [1.0, h + 0.3, 30.0, 20.0, 20.0, 115.0, 30.0]
+    y0 = float(solver.p.static_poses[seat.prop][0][1])           # wherever the seat stands
+    lo = [y0 - 1.0, h, -30.0, -10.0, -15.0, 40.0, -30.0]
+    hi = [y0 + 1.0, h + 0.3, 30.0, 20.0, 20.0, 115.0, 30.0]
     x0 = [0.0, h + 0.045 * solver.H, 0.0, 0.0, 0.0, 90.0, 0.0]
     x0[0] = float(solver.support_frame(seat)[1][1])
     x = np.round(least_squares(residual, x0, bounds=(lo, hi), max_nfev=400).x, 6)
@@ -570,7 +572,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
                 continue
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             # undefined at the pose (a plane of elevation with the arm down): not judged
             pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
         for name, a, b_ in bounds:
@@ -682,7 +684,7 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
                 continue
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
         for name, a, b_ in bounds:
             for _, v in solver.target_values(b, meas, name)[:1]:
@@ -835,21 +837,25 @@ def solve_keyposes(solver: Solver) -> dict:
     order = problem.timing.keypose_order()
     neighbours = blend_neighbours(problem.timing, blend_points(problem))
     Q = {}
-    q = seed(solver)
+    fitted = poses.fitted(problem)            # a posture with a start of its own: poses.py
+    q = None if fitted else seed(solver)
     for k, kp in enumerate(order):
         if kp in neighbours:
             continue
-        solver.set_active(keypose_active(problem, kp))
+        solver.set_active(keypose_active(problem, kp), problem.transition_supports(kp))
         targets = problem.keyposes.get(kp, {})
-        prior_weight = settings.SEED_PRIOR_WEIGHT if k == 0 else settings.PRIOR_WEIGHT
-        z_bar = _bar_height_target(solver, targets) if k > 0 else None
+        if fitted:
+            rows = [(n, t, t.v, t.hard) for n, t in targets.items()]
+            q = poses.start(solver, kp, targets, rows, q)
+        prior_weight = settings.SEED_PRIOR_WEIGHT if k == 0 or fitted else settings.PRIOR_WEIGHT
+        z_bar = _bar_height_target(solver, targets) if k > 0 and not fitted else None
         if z_bar is not None:
             # a floor pull: the keypose starts from its own seed and stays near it
             q, prior_weight = _hinge_seed(solver, targets, z_bar), settings.SEED_PRIOR_WEIGHT
-        elif k > 0 and equipment_seeds.reseeds(solver):
+        elif k > 0 and not fitted and equipment_seeds.reseeds(solver):
             # hanging from a bar or on dip bars: from its own fit
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
-        elif k > 0 and _deep_squat(solver, targets, q):
+        elif k > 0 and not fitted and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
             q, prior_weight = _squat_seed(solver, targets, q), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and kp == "bottom" and (problem.bar_path or {}).get("kind") == "j_curve":
@@ -1144,6 +1150,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         solver.set_active(keypose_active(problem, kp))
         com[kp] = solver.balance_com(solver.kin.batch(q, perturb=False))[0]
     vias = getattr(solver, "vias", {})
+    swings = poses.swing_paths(solver, Q)
+    fitted = poses.fitted(problem)
     j_curve = solver.bar and (problem.bar_path or {}).get("kind") == "j_curve"
     bar_at = {}
     if j_curve:
@@ -1239,14 +1247,23 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         else:
             prior = _blend(Q[a], via[1], Q[bkp], via[0], alpha)
             path = _through(com[a], com_via[(a, bkp)], com[bkp], via[0], alpha)
-        if problem.posture == "seated":
+        if problem.posture == "seated" or problem.posture_entry().get("com_path") is False:
             # sitting with the trunk held by the seat and the backrest the body does not balance its
             # centre of mass over the feet: no centre-of-mass path (it is what a standing body leans
             # with). Kept, the head was the cheapest DOF left to follow it: a seated press swung the
             # neck from 25 deg of flexion to 20 of extension while the arms rose
             path = None
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
-                  "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path}
+                  "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path,
+                  "named": [*ta.items(), *tb.items()]}
+        if fitted:
+            out[i]["clear"] = poses.clearance(problem, frame=i)
+        if (a, bkp) in swings:
+            out[i]["swing"] = swings[(a, bkp)](alpha)
+            out[i]["swing_dofs"] = poses.swing_dofs(problem, a, bkp)
+            # a preference for a joint of that limb belongs to its keyposes: between them, on the
+            # straight line, it held the leg too straight to clear the floor
+            out[i]["targets"] = [r for r in rows if r[3] or not poses.of_limb(r[0], out[i]["swing_dofs"])]
         if skeleton.sets_blades(ta) and skeleton.sets_blades(tb):
             # both keyposes set the shoulder blades: between them each scapulothoracic DOF stays
             # within its two keyposes' values (Solver._target_rows, rows "scapula:set")
@@ -1279,7 +1296,12 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep
             solver.set_active(frame_active(problem, i))
             # a frame that retraces another (retrace_priors) starts from it, else from the frame before
             start = modes[i].get("start", prev)
-            q = solver.solve_pose(start.copy(), mode, settings.FRAME_ITERS)
+            iters = settings.FRAME_ITERS
+            if poses.fitted(problem):
+                # from its own place on the (looked-ahead) blend, not from the frame before: a frame a
+                # constraint stopped held every frame after it, until the last one jumped to the keypose
+                start, iters = mode["prior"], settings.FIT_FRAME_ITERS
+            q = solver.solve_pose(start.copy(), mode, iters)
         frames.append(q)
         prev2, prev = prev, q
     return frames
@@ -1482,7 +1504,10 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     priors = look_ahead_priors(solver, first, modes)
     # balance looked ahead over the phase: the centre-of-mass path of the second pass leans
     # against the dynamic centre of pressure the first pass would have put outside the feet
-    shift = com_shift(solver, modes, *zmp_shifts(solver, first, modes))
+    fitted = poses.fitted(solver.p)
+    margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
+    shift = poses.balance_shifts(solver, first, modes, margin) if fitted else \
+        com_shift(solver, modes, *zmp_shifts(solver, first, modes))
     for i, md in modes.items():
         if md["com"] is None or (md["span"].source, md["span"].keypose) in getattr(solver, "carried", {}):
             continue                    # a body on its hands: its path already leans as its motion needs
@@ -1492,6 +1517,12 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     for _ in range(settings.LOOK_AHEAD_EXTRA_PASSES):
         # look further ahead: the departures of the pass before, fitted again
         priors = look_ahead_priors(solver, frames, modes)
+        if fitted:
+            # on small supports the centre of pressure is corrected again, from this pass's motion
+            more = poses.balance_shifts(solver, frames, modes, margin)
+            for i, md in modes.items():
+                if md["com"] is not None:
+                    md["com"][:2] += more[i]
         frames = _pass(solver, Q, modes, priors)
     return frames, frame_targets, {i: {"prior": p, "com": modes[i]["com"]} for i, p in priors.items()}
 
@@ -1539,6 +1570,8 @@ ROW_AUDIT = {
     "collision:floor": "collision:<floor|prop.<mat>>|<segment>: a proxy without a contact into the surface",
     "collision:bench": "collision:prop.<bench>|<segment>: a proxy without a contact on the bench into its pad",
     "collision:self": "collision:<segment>|<segment>: a proxy pair deeper than the collision gate allows",
+    "clear": "clear:<limb>.<side>: a foot, hand or knee without a contact under the floor or a pad "
+             "(dragging along it: the contact gate's free.<limb>.<side>)",
     "rom:end_stops": "rom:end_stop.<dof>: a hinge past the model's end stop",
     "rom:limits": "rom:<measure>: past its anatomical limit",
     "trajectory:joint_speed": "trajectory:joint_speed.<dof>",
@@ -1569,9 +1602,13 @@ ROW_AUDIT = {
 NOT_BLOCKING = {
     "technique": "P4 style: technique windows warn (design 7); the ROM gate judges them on every frame",
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
+    "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
+             "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",
+    "balance:middle": "objective: on a keypose with a narrow support, the centre of mass toward its middle",
+    "swing": "objective: a foot or hand in the air follows its swing; where it lands is a contact (P0)",
     "balance:com_path": "objective: on a transition frame the centre of mass follows its look-ahead path; the "
                         "support polygon (P2) and the dynamics gate judge the balance",
 }
@@ -1594,6 +1631,8 @@ def row_family(name: str, level: str | None = None) -> str:
         return "target:transition" if name.startswith("target:frame.") else "target"
     if name.startswith("technique:"):
         return "technique"
+    if name.startswith(("swing:", "style:", "clear:")):
+        return name.split(":", 1)[0]
     if name.startswith("posture:"):
         return "posture"
     if name.startswith("prop.") and name.endswith(".path"):
@@ -1613,7 +1652,8 @@ def audit(solver: Solver, sol: Solution) -> list:
     family and target, at its priority (ROW_AUDIT lists them). Every item blocks except a
     weighted keypose target (w < 1) beyond the targets gate's tolerance on a frame of its
     keypose: a P3 target like any other (design 5.2) whose weight declares it negotiable, listed
-    with its residual and weighted true, never dropped and never blocking."""
+    with its residual and weighted true, never dropped and never blocking; and a pelvis out of
+    square in a posture that faces one way, listed the same way."""
     p, model = solver.p, solver.model
     n = len(sol.frames)
     items = {}
@@ -1666,7 +1706,7 @@ def audit(solver: Solver, sol: Solution) -> list:
     for kp in p.timing.keypose_order():
         for c in p.contacts:
             if c.active_in(kp):
-                first_active.setdefault(c.site, kp)
+                first_active.setdefault(c.anchor, kp)
         if solver.bar:
             first_active.setdefault(f"grip@prop.{solver.bar}", kp)
 
@@ -1675,7 +1715,6 @@ def audit(solver: Solver, sol: Solution) -> list:
         solve recorded, else the first keypose the contact is active in."""
         return anchored_at.get(key, first_active.get(key)) in kf.get(i, ())
 
-    bands = (tables.load("postures")["postures"].get(p.posture) or {}).get("bands", {})
     bal = p.balance or {}
     mat = next((pn for pn in p.static_poses if model.props[pn].kind == "mat"), None)
     hi_band = th("contact", "support_height_max_m")
@@ -1711,7 +1750,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                 if h.min() > hi_band:
                     add(key, "P0", "m", i, h.min() - hi_band)          # touching only: it must touch
             else:
-                a = sol.anchors[c.site]
+                a = sol.anchors[c.anchor]
                 dev = float(np.max(np.linalg.norm(pts - a, axis=-1))) if c.lock == "full" else \
                     float(np.linalg.norm(site - a))
                 if dev > slip:
@@ -1724,8 +1763,8 @@ def audit(solver: Solver, sol: Solution) -> list:
                 out = float(np.max(solver.pad_excess(c, pts)))
                 if out > pad_tol:
                     add(key + ":on_pad", "P0", "m", i, out - pad_tol)
-            if placing(c.site, i):
-                pl = p.placement.get(c.site, {})
+            if placing(c.anchor, i):
+                pl = p.placement.get(c.anchor, {})
                 off = max([abs(float(site[ax]) - pl[k]) for k, ax in (("x", 0), ("y", 1)) if k in pl] or [0.0])
                 if off > slip:
                     add(key + ":placement", "P0", "m", i, off - slip)
@@ -1738,6 +1777,12 @@ def audit(solver: Solver, sol: Solution) -> list:
                     ang = _orient_angle(d[0])
                     if ang > settings.ORIENT_TOLERANCE_DEG + ORIENT_AUDIT_TOLERANCE_DEG:
                         add(key + ":orient", "P0", "deg", i, ang - settings.ORIENT_TOLERANCE_DEG)
+        if poses.fitted(p):
+            for limb, s in poses.clearance(p, frame=i):
+                low = min(float((x - o) @ nrm) for x in (b.points(bd, lc)[0] for bd, lc in free_limbs.patch(model, limb, s))
+                          for o, nrm in [free_limbs.surface_under(solver.static_pads(), x)])
+                if low < -th("contact", "free_limb_depth_max_m"):
+                    add(f"clear:{limb}.{s}", "P0", "m", i, -low - th("contact", "free_limb_depth_max_m"))
         for c in solver.active_bearing():
             # bar on the upper back: the closest patch point within the band of the shaft's
             # surface, every patch point within the slip of its anchor in the bar's frame, and on
@@ -1877,11 +1922,11 @@ def audit(solver: Solver, sol: Solution) -> list:
             rw = float(np.degrees(np.linalg.norm(root_turn[i] - root_turn[i - 1]))) * fps ** 2
             if rw > rwmax:
                 add("trajectory:root_angular_acceleration", "P1", "deg/s^2", i, rw - rwmax)
-        for nm, lo, hi in solver.limits:
+        for nm, lo, hi in solver.limits + solver.foot_limits:
             v = float(meas[nm][0])
             if np.isnan(v):
                 continue
-            ex = max(lo - v, v - hi)
+            ex = max(float(np.squeeze(solver.limit_low(nm, lo, meas))) - v, v - hi)
             if ex > tol_rom:
                 add(f"rom:{nm}", "P1", "deg", i, ex - tol_rom)
         # P2 torque (every frame, though the rows are keypose rows) and balance
@@ -1944,12 +1989,23 @@ def audit(solver: Solver, sol: Solution) -> list:
                 ex = float(np.degrees(max(lo[k] - q[k], q[k] - hi[k])))
                 if ex > ang_tol:
                     add(f"scapula:set.{nm}", "P3", "deg", i, ex - ang_tol)
+        sp_i = next(s for s in p.timing.spans if s.start <= i <= s.end)
+        kps = {sp_i.keypose} if i in kf else {sp_i.source, sp_i.keypose}
+        bands = p.posture_bands([nt for kp in sorted(kps) for nt in p.keyposes.get(kp, {}).items()])
         for dof, bd in sorted(bands.items()):
             for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in model.dadr else [dof]):
                 v = float(np.degrees(q[model.qadr[nm]]))
                 ex = max(bd["min"] - v, v - bd["max"])
                 if ex > ang_tol:
                     add(f"posture:{p.posture}.{nm}", "P3", "deg", i, ex - ang_tol)
+        square = p.posture_entry().get("square")
+        if square and not p.symmetric:
+            ml = b.xmat[0, model.segments["pelvis"]].reshape(3, 3)[:, 0]
+            for name, x in (("turned", ml[1]), ("tipped", ml[2])):
+                off = float(np.degrees(np.arcsin(min(1.0, abs(float(x))))))
+                if off > square + ang_tol:
+                    # a preference the spec may override (P4 row): listed, never blocking
+                    add(f"posture:{p.posture}.square.{name}", "P3", "deg", i, off - square - ang_tol, weighted=True)
         for row, unit, val, lo, hi in frame_targets.get(i, ()):
             v = float(solver.target_values(b, meas, row)[0][1][0])
             tol = solver.target_tolerance(row, Target(row, unit, v=val))

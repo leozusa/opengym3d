@@ -284,6 +284,58 @@ def capsules_world(fitted: dict, caps: dict, lm: dict) -> list:
     return out
 
 
+def _surface_distance(p: np.ndarray, caps: list) -> float:
+    """Signed distance (H, negative inside) of a point to the union of capsules (body, name, a, b, r)."""
+    return min(float(np.linalg.norm(p - a) if b is None else _seg_dist(p[None], a, b)[0]) - r
+               for _, _, a, b, r in caps)
+
+
+def _site_point(spec: dict, lm: dict) -> np.ndarray:
+    p = lm[spec["from"]].copy()
+    if spec.get("to"):
+        p = p + spec["t"] * (lm[spec["to"]] - p)
+    return p + np.asarray(spec["d"], float)
+
+
+def fit_sites(base_geo: dict, base_caps: list, base_lm: dict, caps: list, lm: dict, lying: dict) -> dict:
+    """site -> how far (H) along its outward side the calibrated table moves each data-defined contact
+    site with its whole patch (which stays flat), so that it lies on the fitted proxies as it lay on
+    the base table's: the largest move any of its points needs to be as far from its segment's fitted
+    capsules (``caps``, on the landmarks ``lm``) as it was from the base ones (``base_caps``, ``base_lm``: the
+    default skeleton's). A site ``level_with`` the patches a body lies on beside it
+    follows them instead: ``lying`` is (their height, posterior offset in the base and in the calibrated
+    skeleton) by name."""
+    out = {}
+    for name, e in base_geo["contact_sites"]["sites"].items():
+        o = np.asarray(e["outward"], float)
+        o = o / np.linalg.norm(o)
+        own0 = [c for c in base_caps if c[0] == e["segment"]]
+        own1 = [c for c in caps if c[0] == e["segment"]]
+        if "level_with" in e:
+            ref = [lying[k] for k in e["level_with"]]
+            z = float(_site_point(e["site"], lm)[2])
+            line = [np.interp(z, *zip(*sorted((r[0], r[k]) for r in ref))) if len(ref) > 1 else ref[0][k] for k in (1, 2)]
+            out[name] = {"move": float(line[1] - line[0]), "along": [0.0, 1.0, 0.0]}
+            continue
+        moves = []
+        for pt in e["points"]:
+            p = _site_point(pt, lm)
+            want = _surface_distance(_site_point(pt, base_lm), own0)
+            # outermost place on the outward line at that distance: far out it is farther, step in, then halve
+            lo, hi = -0.15, 0.15
+            ts = np.linspace(hi, lo, 601)
+            inside = next((k for k, t in enumerate(ts) if _surface_distance(p + t * o, own1) <= want), None)
+            if inside is None or inside == 0:
+                continue                              # the line passes beside the fitted capsules
+            a, b = ts[inside], ts[inside - 1]
+            for _ in range(40):
+                m = 0.5 * (a + b)
+                a, b = (m, b) if _surface_distance(p + m * o, own1) <= want else (a, m)
+            moves.append(0.5 * (a + b))
+        out[name] = {"move": float(max(moves)) if moves else 0.0, "along": [float(x) for x in o]}
+    return out
+
+
 def outside_depth(pts: np.ndarray, caps: list) -> np.ndarray:
     """Per point, how far it lies outside the union of the capsules (<= 0: inside one)."""
     best = np.full(len(pts), np.inf)
@@ -306,7 +358,7 @@ def coverage(skin: dict, caps: list) -> dict:
 
 
 def calibrated_table(base_geo: dict, fits: dict, cover: dict, measurement_sha: dict, name: str, version: int,
-                     calibration: str) -> dict:
+                     calibration: str, sites: dict | None = None) -> dict:
     """The calibrated model_geometry table: the base table with per-sex fitted radii (and trunk
     offsets) and a ``calibration`` block with the fit and the skin coverage per sex."""
     t = copy.deepcopy(base_geo)
@@ -339,10 +391,20 @@ def calibrated_table(base_geo: dict, fits: dict, cover: dict, measurement_sha: d
     t["proxies"]["basis"] = "own"
     t["proxies"]["note"] = (t["proxies"]["note"] + " Calibrated: radius and d may be per sex ({male, female}); the "
                             "values are fitted to the measured MPFB2 skin (calibration block).")
+    if sites:
+        t["description"] = t["description"].replace(
+            "contact patches and props are the base table's.",
+            "contact patches and props are the base table's; every site of contact_sites is moved with its patch along "
+            "its outward side (d per sex) to lie on the fitted capsules as it lay on the base ones (calibration.sites).")
+        for key, e in t["contact_sites"]["sites"].items():
+            for spec in [e["site"], *e["points"]]:
+                spec["d"] = {s: [rh(x + sites[s][key]["move"] * a) for x, a in zip(spec["d"], sites[s][key]["along"])]
+                             for s in sexes}
     t["calibration"] = {
         "name": calibration,
         "base_table": f"{base_geo['table']}@{base_geo['version']}",
         "measurements": measurement_sha,
+        **({"sites": {s: {k: rh(v["move"]) for k, v in sites[s].items()} for s in sexes}} if sites else {}),
         "fit": {s: {body: [{k: (rh(v) if isinstance(v, float) else v) for k, v in r.items() if k not in ("d_a", "d_b")}
                            for r in rows] for body, rows in fits[s].items()} for s in sexes},
         "coverage": {s: {b: {k: (rh(v) if isinstance(v, float) else v) for k, v in c.items()} for b, c in cover[s].items()}

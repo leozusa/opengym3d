@@ -17,7 +17,7 @@ from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
-SUPPORT_KINDS = ("bench", "mat", "adjustable_bench")
+SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box")
 GRIP_KINDS = ("barbell", "dumbbell") + equipment.HELD_KINDS
 VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6
@@ -321,6 +321,11 @@ class Context:
                     c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS)):
                 return True
         return False
+
+    def foot_support(self, side: str, i: int) -> bool:
+        """Whether a foot stands on its sole or its forefoot on frame i."""
+        return any(c.site in (f"sole.{side}", f"forefoot.{side}") and self.is_support(c)
+                   for c in self.motion.active_contacts(i))
 
     # ------------------------------------------------------------ measures
 

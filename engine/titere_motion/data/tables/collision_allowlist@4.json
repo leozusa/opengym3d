@@ -1,0 +1,670 @@
+{
+  "table": "collision_allowlist",
+  "version": 4,
+  "description": "Explicit list of proxy pairs that may overlap by more than the collision gate's threshold. Nothing is allowed implicitly: joint neighbours are listed too. A self pair names two model segments (sides written without suffix; same_side true means only the pair on one side, e.g. femur.L with tibia.L) and a max_overlap_m beyond which the overlap still fails (null means any overlap). A prop pair allows a body segment to enter a prop proxy only on frames where a contact between a site of that segment and that prop is scheduled; no prop pair is allowed without a contact. Version 2 (F1b): an exercise mat is a support like the floor, with the same entries. Version 3: the adjustable bench (seat and backrest) with the entries of a seated body; a prop pair may carry max_overlap_m, the depth beyond which the overlap still fails while the contact is scheduled (absent: any depth, as before). Version 4: the knees, forearms, thighs and upper arms on the floor, a mat, a bench or a box when that segment's own contact is scheduled, feet and hands on a bench, and the box; a prop entry may carry contact_site, the sites whose contact lets the segment in (absent: any site of the segment, or of contact_of); for a contact on such a site it decides instead of the entries that name no site. Every entry version 4 adds has a max_overlap_m.",
+  "self": [
+    {
+      "pair": [
+        "pelvis",
+        "lumbar"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: lumbar joint"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "thorax"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: thoracic joint"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "thorax"
+      ],
+      "max_overlap_m": 0.08,
+      "basis": "own",
+      "reason": "abdomen folds between them in trunk flexion"
+    },
+    {
+      "pair": [
+        "thorax",
+        "head"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: cervical joint"
+    },
+    {
+      "pair": [
+        "thorax",
+        "humerus"
+      ],
+      "max_overlap_m": 0.04,
+      "basis": "own",
+      "reason": "shoulder girdle: the upper arm rests against the chest wall; a humerus driven deeper into the trunk still fails"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "humerus"
+      ],
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "arm resting against the flank"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "ulna"
+      ],
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging forearm resting against the hip"
+    },
+    {
+      "pair": [
+        "femur",
+        "ulna"
+      ],
+      "same_side": true,
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging forearm resting against the thigh"
+    },
+    {
+      "pair": [
+        "femur",
+        "hand"
+      ],
+      "same_side": true,
+      "max_overlap_m": 0.03,
+      "basis": "own",
+      "reason": "hanging hand resting against the thigh"
+    },
+    {
+      "pair": [
+        "humerus",
+        "ulna"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: elbow; forearm against upper arm in deep elbow flexion"
+    },
+    {
+      "pair": [
+        "ulna",
+        "hand"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours through the radius: wrist"
+    },
+    {
+      "pair": [
+        "pelvis",
+        "femur"
+      ],
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: hip"
+    },
+    {
+      "pair": [
+        "lumbar",
+        "femur"
+      ],
+      "max_overlap_m": 0.06,
+      "basis": "own",
+      "reason": "thigh against the abdomen in deep hip flexion (deep squat, knees to chest)"
+    },
+    {
+      "pair": [
+        "femur",
+        "tibia"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: knee; thigh against calf in deep squat"
+    },
+    {
+      "pair": [
+        "tibia",
+        "calcaneus"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours through the talus: ankle"
+    },
+    {
+      "pair": [
+        "calcaneus",
+        "toes"
+      ],
+      "same_side": true,
+      "max_overlap_m": null,
+      "basis": "own",
+      "reason": "joint neighbours: metatarsophalangeal joints"
+    }
+  ],
+  "prop": [
+    {
+      "prop": "barbell",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the shaft sits inside the closed hand during a grip"
+    },
+    {
+      "prop": "barbell",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "bar resting on the upper back or the chest while that contact is scheduled"
+    },
+    {
+      "prop": "dumbbell",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the handle sits inside the closed hand during a grip"
+    },
+    {
+      "prop": "bench",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "bench",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the pad",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "bench",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "bench",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the pad"
+    },
+    {
+      "prop": "floor",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "standing; the sole gate judges the foot's height"
+    },
+    {
+      "prop": "floor",
+      "segment": "toes",
+      "basis": "own",
+      "reason": "standing or a plank on the toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ]
+    },
+    {
+      "prop": "floor",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the floor",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "floor",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "floor",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the floor"
+    },
+    {
+      "prop": "mat",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "standing; the sole gate judges the foot's height"
+    },
+    {
+      "prop": "mat",
+      "segment": "toes",
+      "basis": "own",
+      "reason": "standing or a plank on the toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ]
+    },
+    {
+      "prop": "mat",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "lying on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "lumbar",
+      "basis": "own",
+      "reason": "lying on the mat",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ]
+    },
+    {
+      "prop": "mat",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the mat"
+    },
+    {
+      "prop": "mat",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the mat"
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "sitting on the seat, the buttocks against the foot of the backrest"
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "femur",
+      "basis": "own",
+      "contact_of": [
+        "pelvis"
+      ],
+      "max_overlap_m": 0.03,
+      "reason": "the backs of the thighs resting on the seat while sitting on it: the thigh's soft tissue and the seat's foam compress (about 3 cm together); a thigh driven deeper still fails"
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "lumbar",
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "reason": "the lower back against the backrest while sitting with the back on it"
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "the back on the backrest"
+    },
+    {
+      "prop": "floor",
+      "segment": "tibia",
+      "basis": "own",
+      "reason": "kneeling, or the lower leg resting on the floor; the knee's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "floor",
+      "segment": "femur",
+      "basis": "own",
+      "reason": "the thigh or the side of the hip on the floor; soft tissue of the thigh",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "floor",
+      "segment": "ulna",
+      "basis": "own",
+      "reason": "forearm or elbow on the floor; the forearm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "floor",
+      "segment": "humerus",
+      "basis": "own",
+      "reason": "upper arm on the floor, lying on the side; the arm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "mat",
+      "segment": "tibia",
+      "basis": "own",
+      "reason": "kneeling, or the lower leg resting on the mat; the knee's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "mat",
+      "segment": "femur",
+      "basis": "own",
+      "reason": "the thigh or the side of the hip on the mat; soft tissue of the thigh",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "mat",
+      "segment": "ulna",
+      "basis": "own",
+      "reason": "forearm or elbow on the mat; the forearm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "mat",
+      "segment": "humerus",
+      "basis": "own",
+      "reason": "upper arm on the mat, lying on the side; the arm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "bench",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "foot on the bench; the contact gate judges its height; the heel's pad and the shoe: a heel proxy tipped back on its patch reaches 1.7 cm",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "bench",
+      "segment": "toes",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "reason": "foot on the bench; flat toes lie on the surface",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "bench",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the bench; the palm's patch lies 1.6 cm inside the hand proxy",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "bench",
+      "segment": "tibia",
+      "basis": "own",
+      "reason": "knee or lower leg on the bench; the knee's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "bench",
+      "segment": "ulna",
+      "basis": "own",
+      "reason": "forearm or elbow on the bench; the forearm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "bench",
+      "segment": "humerus",
+      "basis": "own",
+      "reason": "upper arm on the bench; the arm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "bench",
+      "segment": "femur",
+      "basis": "own",
+      "reason": "the thigh's own contact on the bench; soft tissue of the thigh",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "bench",
+      "segment": "femur",
+      "basis": "own",
+      "contact_of": [
+        "pelvis"
+      ],
+      "contact_site": [
+        "ischia"
+      ],
+      "max_overlap_m": 0.03,
+      "reason": "the backs of the thighs resting on the bench while sitting on it, as on an adjustable bench's seat"
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the bench; occiput lies up to 1.5 cm inside the skull proxy",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "foot on the bench; the contact gate judges its height; the heel's pad and the shoe: a heel proxy tipped back on its patch reaches 1.7 cm",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "toes",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "reason": "foot on the bench; flat toes lie on the surface",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the bench; the palm's patch lies 1.6 cm inside the hand proxy",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "tibia",
+      "basis": "own",
+      "reason": "knee or lower leg on the bench; the knee's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "ulna",
+      "basis": "own",
+      "reason": "forearm or elbow on the bench; the forearm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "humerus",
+      "basis": "own",
+      "reason": "upper arm on the bench; the arm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "adjustable_bench",
+      "segment": "femur",
+      "basis": "own",
+      "reason": "the thigh's own contact on the bench; soft tissue of the thigh",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "pelvis",
+      "basis": "own",
+      "reason": "sitting or lying on the box; the buttocks' soft tissue under body weight, as the thighs'",
+      "max_overlap_m": 0.03
+    },
+    {
+      "prop": "box",
+      "segment": "lumbar",
+      "basis": "own",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "reason": "lying on the box; soft tissue of the back",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "thorax",
+      "basis": "own",
+      "reason": "lying on the box; soft tissue of the back",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "head",
+      "basis": "own",
+      "reason": "lying on the box; occiput lies up to 1.5 cm inside the skull proxy",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "calcaneus",
+      "basis": "own",
+      "reason": "foot on the box; the contact gate judges its height; the heel's pad and the shoe: a heel proxy tipped back on its patch reaches 1.7 cm",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "toes",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "reason": "foot on the box; flat toes lie on the surface",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "box",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "palm on the box; the palm's patch lies 1.6 cm inside the hand proxy",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "tibia",
+      "basis": "own",
+      "reason": "knee or lower leg on the box; the knee's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "box",
+      "segment": "ulna",
+      "basis": "own",
+      "reason": "forearm or elbow on the box; the forearm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "box",
+      "segment": "humerus",
+      "basis": "own",
+      "reason": "upper arm on the box; the arm's patch lies on its proxy",
+      "max_overlap_m": 0.015
+    },
+    {
+      "prop": "box",
+      "segment": "femur",
+      "basis": "own",
+      "reason": "the thigh's own contact on the box; soft tissue of the thigh",
+      "max_overlap_m": 0.02
+    },
+    {
+      "prop": "box",
+      "segment": "femur",
+      "basis": "own",
+      "contact_of": [
+        "pelvis"
+      ],
+      "contact_site": [
+        "ischia"
+      ],
+      "max_overlap_m": 0.03,
+      "reason": "the backs of the thighs resting on the box while sitting on it, as on an adjustable bench's seat"
+    },
+    {
+      "prop": "floor",
+      "segment": "calcaneus",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.015,
+      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it"
+    },
+    {
+      "prop": "floor",
+      "segment": "toes",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.015,
+      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it"
+    },
+    {
+      "prop": "mat",
+      "segment": "calcaneus",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.015,
+      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it"
+    },
+    {
+      "prop": "mat",
+      "segment": "toes",
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.015,
+      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it"
+    }
+  ]
+}
