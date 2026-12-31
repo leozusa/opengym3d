@@ -125,6 +125,7 @@ def _sites():
     out = [
         Site("sacrum", "pelvis", "posterior sacrum; contact on a bench or the floor"),
         Site("upper_back", "thorax", "posterior thorax at the scapular spines; bench / floor contact"),
+        Site("mid_back", "thorax", "posterior thorax below the shoulder blades, one line across; the edge of a bench it pivots on"),
         Site("occiput", "head", "back of the head; floor contact when supine"),
         Site("ischia", "pelvis", "sitting bones (both ischial tuberosities); contact on a seat"),
         # where a barbell rests (table bar_places); on the upper back it is the high bar

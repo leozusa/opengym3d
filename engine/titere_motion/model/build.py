@@ -14,7 +14,7 @@ from titere_motion.model import bar_places, equipment, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
-SUPPORT_SITES = ("sole", "heel", "mt1_head", "mt5_head", "palm_center", "toe_tip", "sacrum", "upper_back",
+SUPPORT_SITES = ("sole", "heel", "mt1_head", "mt5_head", "palm_center", "toe_tip", "sacrum", "upper_back", "mid_back",
                  "occiput", "ischia")
 
 
@@ -160,6 +160,9 @@ class Model:
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]
+        # below the shoulder blades the back bears on a pad's edge along one line: the trunk pivots on it both ways
+        sid, half = self.sites["mid_back"], max(abs(float(o[0])) for o in cp["upper_back"]["points"]) * H
+        out["mid_back"] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.array([x, 0.0, 0.0])) for x in (-half, half)]
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:

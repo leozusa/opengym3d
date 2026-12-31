@@ -391,12 +391,14 @@ def _supine_seed(solver: Solver, targets: dict) -> np.ndarray:
         j.update(_fit_arms(solver, j, np.zeros(3), quat, palm))
     q = model.qpos(np.zeros(3), quat, j)
     d = model.forward(q)
-    lying = [c for c in solver.supports if c.site.split(".")[0] in ("upper_back", "sacrum")]
+    lying = [c for c in solver.supports if c.site.split(".")[0] in ("upper_back", "mid_back", "sacrum")]
     pts = np.array([model.world(d, bd, x) for c in lying for bd, x in model.patch(c.site)])
     surf = max([solver.surface_z(c) for c in lying] + [0.0])
     shift = np.array([0.0, 0.0, surf - (pts[:, 2].min() if len(pts) else 0.0)])
     if "sacrum" in p.placement and "y" in p.placement["sacrum"]:
         shift[1] = p.placement["sacrum"]["y"] - d.site_xpos[model.sites["sacrum"]][1]
+    elif "mid_back" in p.placement and "y" in p.placement["mid_back"]:
+        shift[1] = p.placement["mid_back"]["y"] - d.site_xpos[model.sites["mid_back"]][1]
     else:
         head = d.xpos[model.segments["head"]][1] + 0.12 * solver.H
         heel = min(d.site_xpos[model.sites[f"heel_med.{s}"]][1] for s in SIDES)

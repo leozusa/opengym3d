@@ -13,6 +13,7 @@ metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params
     foot_half_width         H           toe tip (or sole centre) to the midline
     grip.half_width         shoulder_half  palm centre to the bar centre along the bar
     sacrum_from_pad_end     H or m      on a bench: the sacrum this far from the pad's foot end
+    mid_back_from_pad_end   H or m      the back across a bench's edge (a hip thrust): its place, the same way
                                         (default settings.BENCH_SACRUM_FROM_END_M)
 
 Props the solver places: an exercise mat and a flat bench are static pads centred on the world
@@ -446,13 +447,20 @@ def build(resolved, profile: str) -> Problem:
                                    "hands are; drop it")
             grip_hw = own
     bench = next((n for n, cfg in props.items() if cfg["kind"] == "bench"), None)
+    from titere_motion.solver import settings
     if bench is not None and "sacrum" in sites:
-        from titere_motion.solver import settings
         d = settings.BENCH_SACRUM_FROM_END_M
         if "sacrum_from_pad_end" in params:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
             used.add("sacrum_from_pad_end")
         place("sacrum", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
+    if bench is not None and "mid_back" in sites:
+        # the back across the pad's edge (a hip thrust): how far in from the edge the hips hang off
+        d = settings.BENCH_BACK_FROM_END_M
+        if "mid_back_from_pad_end" in params:
+            d = _q(params["mid_back_from_pad_end"], scale, "params.mid_back_from_pad_end")
+            used.add("mid_back_from_pad_end")
+        place("mid_back", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
     seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
