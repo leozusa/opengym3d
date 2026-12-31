@@ -159,7 +159,8 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
     # hanging, the arms lie near the ends of the shoulder's range (and its flexion wraps at 180 deg): a seed on
     # an end leaves the frames no way to swing past it, and they snapped onto the next keypose
     room = {"shoulder": HOLD_ROOM_DEG, "scap": HOLD_ROOM_DEG} if pitch else {}
-    limits = [(nm, a + room.get(nm.split("_")[0], 1.0), b_ - room.get(nm.split("_")[0], 1.0)) for nm, a, b_ in solver.limits if nm.endswith(f".{side}") and nm.split(".")[0] in ARM_MEASURES]
+    limits = [(nm, a + room.get(nm.split("_")[0], 1.0), b_ - room.get(nm.split("_")[0], 1.0))
+              for nm, a, b_ in solver.limits if nm.endswith(f".{side}") and nm.split(".")[0] in ARM_MEASURES]
     wanted = [(name if name[-2:] in (".L", ".R") else f"{name}.{side}", t) for name, t in sorted(targets.items())
               if skeleton.measure_of(name) in ARM_MEASURES and not name.endswith(".R" if side == "L" else ".L")]
     central = [(name, t) for name, t in sorted(targets.items()) if name in ("trunk_incl", "pelvis_tilt")] if pitch else []
@@ -261,9 +262,10 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
 def hang_shifts(solver, frames: list, modes: dict, active) -> tuple[dict, dict]:
     """zmp_shifts of a body carried by its hands alone, on a bar it hangs from or on dip bars: how far each
     transition frame of a pass should move across the line through its hands, about which they pass next
-    to no moment, so that they explain the motion. The moment about that line the frame needs comes from its inverse dynamics (gravity, linear and angular
-    inertia, by central differences) and a shift s of the body changes it by s times the bar's
-    vertical force. Heights are the centre of mass's from the hands (negative in a hang)."""
+    to no moment, so that they explain the motion. The moment about that line the frame needs comes from
+    its inverse dynamics (gravity, linear and angular inertia, by central differences) and a shift s of
+    the body changes it by s times the bar's vertical force. Heights are the centre of mass's from the
+    hands (negative in a hang)."""
     import mujoco
 
     from titere_motion.physics import contacts, dynamics
@@ -301,8 +303,6 @@ CARRY_FIT = (0.12, 0.25, 0.4, 0.55, 0.7, 0.85)       # where along the path the 
 CARRY_LIMIT_ROOM_DEG = 1.5
 CARRY_LIMIT_WEIGHT = 0.15                             # per deg into that room
 CARRY_TORQUE_SHARE = 0.8                              # of the dynamics gate's fail line, held still
-
-
 CARRY_BUMPS = 3
 CARRY_LEAN_M = 0.015                                  # how far the moving body may lean from its hands on dip
                                                       # bars; hanging, as far as the solver's own rows allow
@@ -316,15 +316,17 @@ def _bumps(s: float) -> np.ndarray:
 
 
 class CarryPath:
-    """The way of a body carried by its hands alone (a pull-up, a dip, a leg raise in a hang) between keyposes ``qa`` and ``qb``.
+    """The way of a body carried by its hands alone (a pull-up, a dip, a leg raise in a hang) between
+    keyposes ``qa`` and ``qb``.
 
     Such a body must keep its centre of mass at its hands all the way. A blend of the keyposes' joints
     swings it 11 cm (a pull-up) to 19 cm (a dip) away half way and raises it in very unequal steps:
     the frames spent the phase fighting their own reference and jerked onto the keypose; intermediate
-    poses solved one by one did not agree with each other. The path is that blend plus CARRY_BUMPS smooth bumps
-    per arm joint and of the trunk's pitch and the hips, fitted by least squares at CARRY_FIT so that all along it the
-    hands stay on the bar at their width and along it, the body balances on them, the limits hold, no
-    body part enters the bar and the joint torques stay within capacity; smooth by construction. A second
+    poses solved one by one did not agree with each other. The path is that blend plus CARRY_BUMPS smooth
+    bumps per arm joint and of the trunk's pitch and the hips, fitted by least squares at CARRY_FIT so
+    that all along it the hands stay on the bar at their width and along it, the body balances on them,
+    the limits hold, no body part enters the bar and the joint torques stay within capacity; smooth by
+    construction. A second
     fit adds the motion: on the phase's own frames (``alphas``, its eased progress) the body's inertia,
     linear and angular, needs no more moment about the line through the hands than their friction on
     the bar can pass. The

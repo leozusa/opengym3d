@@ -140,6 +140,10 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
   pronation by grip type, neutral wrist under a loaded grip, wrist extension
   for a flat palm bearing weight.
 
+* `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
+  collision allow-list and the thresholds only they need (`hang_tolerance_H`,
+  `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
+
 Template muscle lists name only the prime movers of the archetype's
 concentric joint actions, from functional anatomy; secondary and stabilizer
 roles belong to each spec.
@@ -199,6 +203,12 @@ git submodule update --init --checkout engine/private
   `example_seated_dumbbell_press` (seated on an adjustable bench with the backrest at 85 deg: sitting
   bones on the seat, upper back on the backrest, feet on the floor; dumbbells from beside the head over
   vertical forearms to over the shoulders, `tests/test_seated.py`), all with per-profile loads.
+* Equipment examples, each compiling qa_green for both profiles (`tests/test_equipment_*.py`, section Equipment):
+  `example_ez_bar_curl`; `example_goblet_squat`, `example_kettlebell_one_arm_press`,
+  `example_kettlebell_suitcase_deadlift`; `example_dead_hang`, `example_pull_up`,
+  `example_hanging_leg_raise`, `example_dip`; `example_cable_pushdown`, `example_cable_one_arm_curl`,
+  `example_cable_row`, `example_rope_pushdown`; `example_band_curl`, `example_band_lateral_raise`,
+  `example_band_one_arm_row`, `example_band_chest_press`; `example_guided_squat`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -264,10 +274,52 @@ git submodule update --init --checkout engine/private
   gates, the dynamics and the solver measure heights along that pad's normal and the overhang in its
   plane. A barbell takes `plate_radius` and a dumbbell `head_radius` and `head_width` (each head's width
   along the handle; else from the mass at cast-iron density) from the spec; any other field of a held
-  prop is refused (the model would drop it silently).
+  prop is refused (the model would drop it silently). The rest of the props are in the section Equipment.
 
 The MJCF is a pure function of (profile, props, table versions): same inputs,
 same bytes; `model.key` is its sha256.
+
+## Equipment
+
+Props of `model/equipment.py` (dimensions and thresholds in the table `equipment`; the spec fields are read
+in `solver/equipment_props.py`). Lengths are in m unless a field also takes `H`. Which hands hold a prop
+follows from the contacts: name one palm for a one-hand hold.
+
+| Prop | Fields | Contacts |
+|---|---|---|
+| `barbell`, another bar | `bar_mass` (kg, without plates; `mass` stays the total), `length`, `sleeve_length`; `grip_angle` (deg, 0 to 90: the hands' sections turned toward a neutral grip, an EZ bar; needs `params.grip.half_width` and `grip.type`) | as any barbell |
+| `barbell`, guided (Smith machine) | `rail {forward, tilt}`: where the rail meets the floor, toward the front of the world origin (signed, `H` or m), and its lean from the vertical (deg, + the top forward) | as any barbell; leave out `bar_path` over the midfoot |
+| `kettlebell` | `mass`; `hold`: `hang` (default), `goblet` (by the horns, both hands) or `rack` (one hand, the ball on the back of the forearm); `ball_radius`, `window` | `prop.<name>.handle` or `.horns`; lock `full` turns it with the hand, lock `position` lets it hang plumb |
+| `fixed_bar` | `layout`: `single` (across the body) or `parallel` (one bar per hand, along it); `height`, `length`, `radius`, `spacing` | palms on `prop.<name>.bar`, posture `hanging` or `arm_support`, feet without a contact |
+| `cable` | `load` (kg: the constant tension over g); `anchor {height, forward, left}`: the pulley, from the world origin (`forward` and `left` signed, `H` or m); `attachment`: `bar` (default with both hands), `handle` (one hand) or `rope` (both); `mass`, `length` and `grip_angle` of the attachment | `prop.<name>.shaft`, `.handle` or `.rope` |
+| `band` | `rest_length`, `stiffness` (`N/m`); `anchor`: as a cable's, or `feet`; `attachment`: `loop` (default, the band in the hand), `handle` or `bar` | `prop.<name>.grip`, `.handle` or `.shaft` |
+
+```json
+"props": {"cable": {"kind": "cable", "attachment": "handle", "load": {"v": 9, "unit": "kg"},
+                    "anchor": {"height": {"v": 0.12, "unit": "m"}, "forward": {"v": 0.6, "unit": "m"}}}},
+"contacts": [{"site": "palm_center.L", "on": "prop.cable.handle", "lock": "full", "phase": "all"}]
+```
+
+* **Pull.** A cable pulls its attachment with the same force at any length; a band with
+  `stiffness x (length - rest_length)` and never pushes. The hands supply the rest of what the attachment
+  needs, so the pull reaches every joint torque. A rope's strands pull each hand only along themselves. A
+  loop held in both hands, or any band from both hands to both feet, runs as two strands, one per hand,
+  each of the declared rest length and stiffness.
+* **Balance.** An outside pull shifts the point where the floor must push: with one, `com_support` and
+  `com_midfoot` judge the static centre of pressure (`equipment.balance_point`) instead of the point under
+  the centre of mass; without one they are the same point. A band under the feet is inside the system and
+  shifts nothing. A guided bar's rail holds the lifter fore and aft, and the balance may count on at most
+  0.2 of the weight on the feet; the dynamics gate judges the actual reaction.
+* **Hanging.** A static bar pushes the closed hand out from its own axis (four points per hand, friction
+  included), so it passes a moment about itself only by friction. From one bar there is no support polygon:
+  `com_hang` keeps the centre of mass within 0.03 H of the bar, and the pelvis residuals of the dynamics gate
+  are the strict judge. Transitions on the hands alone follow one fitted path (`equipment_seeds.CarryPath`).
+* **Rail.** The rail pushes the bar only across itself; `guide.<bar>` (contact gate) keeps the bar on it.
+* **Lines.** `line.<prop>` (collision gate) keeps cables, bands and strands off the body, 1 cm at most, the
+  hands that hold them and the feet that stand on a band aside. They are straight: they do not wrap around it.
+* **Not covered.** A mixed grip on a fixed bar and a band stretched between the two hands without an anchor
+  are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
+  modelled.
 
 ## Calibration against MPFB2 (F2, opt-in)
 
@@ -715,7 +767,8 @@ pronation window (P4 coupling). Any other orientation is refused, never dropped.
 
 Not supported yet (the compile stops with a clear error): two contacts on one site, a
 movable prop borne without a grip (a barbell on the back is held in both hands too),
-more than one static support prop, props other than barbell, dumbbell, mat, bench and adjustable bench. A bar path
+more than one static support prop, props other than barbell, dumbbell, mat, bench, adjustable bench and those of
+the section Equipment. A bar path
 other than vertical over the midfoot or a bench J, and fields of it the solver does not apply,
 are listed as params the solver does not use.
 

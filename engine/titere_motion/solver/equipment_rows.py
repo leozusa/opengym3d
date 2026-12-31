@@ -39,9 +39,9 @@ SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
 # a body hanging still from one bar: its centre of mass this near the vertical plane of the bar (m)
 HANG_KEYPOSE_M = 0.001
-# on a transition frame, the centre of mass of a body on dip bars inside its hands' support by the balance gate's margin plus this:
-# that support is only the width of a hand deep, and the feet's buffer (settings.BALANCE_BUFFER_M) left 5 mm for
-# the lean the motion needs
+# on a transition frame, the centre of mass of a body on dip bars stays inside its hands' support by the
+# balance gate's margin plus this: that support is only the width of a hand deep, and the feet's buffer
+# (settings.BALANCE_BUFFER_M) left 5 mm for the lean the motion needs
 HANDS_BUFFER_M = 0.002
 # fraction of the contact gate's slip the hand's roll about a static bar may use
 ROLL_SHARE = 0.8
