@@ -116,7 +116,13 @@ Every contact site is also an opt-in measure in H: `<site>_height`, `<site>_forw
 (`"knee_height.R": {"min": 0.025}`), and so are the spine's side bends and rotations
 (`lumbar_`, `thoracic_`, `cervical_` with `lat_bend`, `axial_rot`).
 
-Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`.
+**Heels raised.** `forefoot.L`/`.R` is the ball of the foot and the toes, on the toes segment: it stays
+flat while the rest of the foot turns about the toe joints. A calf raise keeps `forefoot` in every phase
+and lists `sole` only in the keypose with the heels down; on the edge of a step the contact is
+`{"site": ["forefoot.L", "forefoot.R"], "on": "prop.step.top", "lock": "full", "phase": "all"}` alone.
+
+Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
+`example_calf_raise`, `example_calf_raise_step`.
 
 ## Units
 

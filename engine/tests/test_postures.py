@@ -187,6 +187,29 @@ def test_the_units_of_a_contact_place_are_checked():
     assert semantic.check(doc).errors == []
 
 
+# ------------------------------------------------------------------ 2. heels raised
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", ("example_calf_raise", "example_calf_raise_step"))
+def test_a_calf_raise_turns_the_foot_about_its_ball_with_the_knees_and_hips_straight(slug, profile):
+    res = assert_green(slug, profile)
+    assert res.motion.symmetric
+    ctx, top = at(res, "top")
+    bottom = res.motion.keypose_frames()["bottom"][0]
+    heel = ctx.site("heel.L")[:, 2]
+    assert heel[top] - heel[bottom] > 0.05
+    fore = ctx.patch_points("forefoot.L", top)[:, 2] - ctx.support_surface_z()[top]
+    assert np.abs(fore).max() < 0.005                                # the ball and the toes flat
+    m = ctx.measures()
+    assert m["knee_flex.L"].max() < 9 and np.abs(m["hip_flex.L"]).max() < 10
+    step = ctx.support_surface_z()[bottom]
+    if slug.endswith("_step"):
+        assert step == pytest.approx(0.15) and heel[bottom] < step - 0.01      # the heel drops below the step
+    else:
+        assert heel[bottom] == pytest.approx(0.0, abs=0.003)
+
+
 # ------------------------------------------------------------------ tables and vocabulary
 
 
