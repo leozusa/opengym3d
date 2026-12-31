@@ -1,0 +1,51 @@
+"""What a support carries of an arm that rests on it (an arm pad, a bench, the lifter's own thigh).
+
+The rest of the body does not settle it: the feet and a seat hold the body with or without the pad, and an arm on
+the thigh pushes both with a pair of forces the root never feels. The lifter does: an arm laid on a support relaxes
+on it. So the forces of each support, inside its friction pyramids, are the ones that leave the least torque (least
+squares, N m) at the joints between the trunk and the resting segment; a small cost per newton shares them over the
+points. They then join the known loads, the opposite ones on what the arm rests on, and the feet, the seat and the
+trunk supports carry what remains (physics.contacts.distribute). Forces at the upper arm leave the elbow's
+torque as it is.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy.optimize import nnls
+
+from titere_motion.physics import contacts
+
+FORCE_COST_M = 0.02          # a newton of support weighs like this many N m of joint torque
+CHAIN = {"humerus": ("scap_", "gh_"), "ulna": ("scap_", "gh_", "elbow_"),
+         "hand": ("scap_", "gh_", "elbow_", "forearm_", "wrist_")}
+
+
+def relax(model, d, points: list, mu: float, b: np.ndarray) -> dict:
+    """``points``: [(key, arm body id, world point, normal toward the arm, body id it rests on or None)];
+    ``b``: generalized force the joints and all supports must supply (kinematics in ``d``). Returns
+    ``generalized`` (nv,), what the rests supply, and ``forces`` key -> force (3,) on the arm."""
+    m = model.mj
+    out = {"generalized": np.zeros(m.nv), "forces": {}}
+    by_side: dict = {}
+    for p in points:
+        seg, side = m.body(p[1]).name.split(".")
+        by_side.setdefault(side, []).append((seg, p))
+    for side, items in sorted(by_side.items()):
+        names = {n for seg, _ in items for n in model.dof_names if n.endswith(f".{side}") and n.startswith(CHAIN[seg])}
+        dofs = np.array(sorted(model.dadr[n] for n in names))
+        cols, own = [], []
+        for _, (key, body, w, normal, other) in items:
+            J = contacts.point_jacobian(m, d, body, w)
+            if other is not None:
+                J = J - contacts.point_jacobian(m, d, other, w)
+            for e in contacts.pyramid(mu, normal):
+                cols.append(J.T @ e)
+                own.append((key, e))
+        A = np.array(cols).T
+        k = A.shape[1]
+        x, _ = nnls(np.vstack([A[dofs], FORCE_COST_M * np.eye(k)]), np.concatenate([b[dofs], np.zeros(k)]), maxiter=50 * k)
+        out["generalized"] += A @ x
+        for (key, e), v in zip(own, x):
+            out["forces"][key] = out["forces"].get(key, np.zeros(3)) + v * e
+    return out

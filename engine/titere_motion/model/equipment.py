@@ -61,8 +61,8 @@ def threshold(key: str) -> float:
 
 
 def allow_entries() -> list:
-    """Every prop entry of the collision allow-list: the published table's, then this equipment's."""
-    return tables.load("collision_allowlist")["prop"] + table()["allow"]
+    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports'."""
+    return tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"]
 
 
 # ------------------------------------------------------------------ geometry

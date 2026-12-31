@@ -1,0 +1,185 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_concentration_curl",
+  "rev": 1,
+  "$comment": "Public example: a one-arm dumbbell curl sitting bent forward, the back of the left upper arm still against the inside of the left thigh and the right hand on the right thigh, at the controlled tempo of every spec. Shows an arm and a hand resting on the lifter's own body.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "stance_width": {
+      "v": 3.8,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 25,
+      "unit": "deg"
+    },
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "bench",
+      "pad_length": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "pad_width": {
+        "v": 0.36,
+        "unit": "m"
+      },
+      "pad_height": {
+        "v": 0.45,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.45,
+          "female": 0.42
+        }
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_arm_back.L",
+      "on": "body.thigh.L",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "body.thigh.R",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 20,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.3
+        },
+        "hip_abd": {
+          "v": 26,
+          "w": 0.4
+        },
+        "shoulder_rot.L": {
+          "v": -36,
+          "w": 0.4
+        },
+        "cervical_flex": {
+          "v": 10,
+          "w": 0.4
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 125,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.3
+        },
+        "hip_abd": {
+          "v": 26,
+          "w": 0.4
+        },
+        "shoulder_rot.L": {
+          "v": -36,
+          "w": 0.4
+        },
+        "cervical_flex": {
+          "v": 10,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Morrey et al. 1981",
+      "Neumann 2017"
+    ]
+  }
+}

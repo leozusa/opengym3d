@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -149,6 +149,8 @@ def prop_geometry(name: str, cfg: dict) -> dict:
     g = tables.load("model_geometry")["props"]
     if kind in equipment.KINDS:
         return equipment.geometry(name, cfg)
+    if kind == arm_supports.KIND:
+        return arm_supports.bench_geometry(name, cfg)
     if kind == "barbell":
         p = equipment.barbell_params(name, cfg, g["barbell"])
         total = float(cfg.get("mass_kg", p["bar_mass_kg"]))
@@ -427,4 +429,15 @@ def site_table(a: Anthropometry) -> dict:
         for k in ("sole", "heel", "mt1_head", "mt5_head", "heel_med", "heel_lat", "midfoot"):
             out[f"{k}.{side}"] = (f"calcaneus.{side}", m(f[k]), None)
         out[f"toe_tip.{side}"] = (f"toes.{side}", m(f["toe_tip"]), None)
+        for name, e in arm_supports.contact_sites().items():
+            out[f"{name}.{side}"] = (f"{e['segment']}.{side}", contact_site_point(a, e["site"], side), None)
     return out
+
+
+def contact_site_point(a: Anthropometry, spec: dict, side: str | None) -> np.ndarray:
+    """World rest position of a point of a contact site defined by landmarks (table arm_supports)."""
+    p = landmark(a, spec["from"], side)
+    if spec.get("to"):
+        p = p + spec["t"] * (landmark(a, spec["to"], side) - p)
+    d = np.asarray(_sx(spec["d"], a.profile.sex), float) * a.H
+    return p + (mirror(d) if side == "R" else d)

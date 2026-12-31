@@ -28,8 +28,8 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
-from titere_motion.model import equipment
-from titere_motion.physics import contacts
+from titere_motion.model import arm_supports, equipment
+from titere_motion.physics import arm_rest, contacts
 
 SIDES = ("L", "R")
 
@@ -123,6 +123,7 @@ class QuasiStatic:
                 rail.append(contacts.guide_column(m, d, prop.data["guide"][1], [(b_, w) for _, b_, w, _ in bear] or
                                                   [(body, p) for (_, body), p in zip(grips, pts)]))
         points = []
+        resting = s.rest_bearing(d)
         for c in s.active_supports():
             # the load-bearing patch points: within the contact band of their surface (as the
             # dynamics gate), so a lifted heel or shoulder carries nothing
@@ -130,12 +131,17 @@ class QuasiStatic:
             for body, local in patch:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
+                    if arm_supports.rests(c):
+                        resting.append((c.site, body, w, normal, None))
+                        continue
                     points.append((body, w, normal, contacts.support_cost(c)))
         for c in s.active_holds():
             data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
             points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
                 d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
+        if resting:
+            b = b - arm_rest.relax(self.model, d, resting, self.mu, b)["generalized"]
         tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
         t = tau[self.dofs]

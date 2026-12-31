@@ -57,7 +57,7 @@
     "bottom": {
       "targets": {
         "elbow_flex": {
-          "v": 100,
+          "v": 106,
           "w": 0.9
         },
         "shoulder_abd": {

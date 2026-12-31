@@ -24,7 +24,7 @@ from titere_motion.gates.balance import signed_distance
 from titere_motion.gates.common import runs, th
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import equipment_seeds, geometry, mixed_grip, settings
+from titere_motion.solver import arm_rest_seeds, equipment_seeds, geometry, mixed_grip, settings
 from titere_motion.solver.problem import Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
 from titere_motion.solver.solve import Solution, Solver
@@ -106,6 +106,9 @@ def seed(solver: Solver) -> np.ndarray:
     j = compose.zero_joints()
     first = p.timing.keypose_order()[0]
     targets = p.keyposes.get(first, {})
+    own = arm_rest_seeds.seed(solver, first, targets)
+    if own is not None:
+        return own
     if p.posture == "prone_plank":
         t = targets.get("body_incl")
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
@@ -1517,6 +1520,8 @@ ROW_AUDIT = {
     "contact": "contact:<site>@<on>: a locked point beyond the slip from its anchor, a patch point "
                "below the height band, a full lock's patch not flat",
     "contact:above": "contact:<site>@<on>: a patch point below the height band",
+    "contact:along": "contact:<site>@body.<part>: a forearm leaning too steeply off what it lies along",
+    "contact:upper_side": "contact:<site>@body.<part>:upper_side: a forearm or a hand not on top of what it rests on",
     "contact:x": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:y": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:orient": "contact:<site>@<on>:orient: fingers or toes turned beyond 30 deg on the first keypose",
@@ -1840,6 +1845,7 @@ def audit(solver: Solver, sol: Solution) -> list:
             if seg not in floor_allowed and ex > 0:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
+        solver.audit_rests(b, i, add)
         for box in solver.pad_boxes:
             # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
             allow = solver.pad_allowance(model.props[box[0]].kind)

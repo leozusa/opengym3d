@@ -138,6 +138,10 @@ def _sites():
             Site(f"mt5_head.{side}", f"calcaneus.{side}", "plantar point under the 5th metatarsal head"),
             Site(f"toe_tip.{side}", f"toes.{side}", "tip of the toes; pivot in a plank"),
         ]
+    # the sites an arm rests on (table arm_supports)
+    from titere_motion import tables
+    for name, e in tables.load("arm_supports")["contact_sites"]["sites"].items():
+        out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES]
     return {s.name: s for s in out}
 
 

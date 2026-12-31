@@ -31,6 +31,7 @@ support.<site>@<surf>  lowest support point of the patch (sole: heel medial and 
                         point drifts <= 5 mm in any direction from where the contact
                         started. Lock 'position' lets the patch pivot: the contact site
                         drifts <= 5 mm along the surface
+rest.<site>@body.<part>.<side>  an arm or a hand resting on the lifter's own body (gates.arm_rest)
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
@@ -42,8 +43,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion.gates import arm_rest
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 
 def _grip(ctx, c) -> dict:
@@ -365,7 +367,9 @@ def run(ctx) -> dict:
         checks["hang_clearance"] = clear
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
-        if ctx.is_static_grip(c):
+        if arm_supports.on_body(c.on):
+            checks[f"rest.{key}"] = arm_rest.run(ctx, c)
+        elif ctx.is_static_grip(c):
             checks[f"static_grip.{key}"] = _static_grip(ctx, c)
         elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)

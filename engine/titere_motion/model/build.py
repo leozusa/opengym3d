@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import equipment, mjcf
+from titere_motion.model import arm_supports, equipment, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
@@ -160,6 +160,15 @@ class Model:
             sid = self.sites[site]
             out[site] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.asarray(o, float) * H)
                          for o in cp[site]["points"]]
+        # the sites an arm rests on, and their points against the lifter's own body (arm_supports.body_points)
+        self.body_rest = {s: ([(int(m.site_bodyid[self.sites[s]]), local(s))], None) for s in ("palm_center.L", "palm_center.R")}
+        for name, e in arm_supports.contact_sites().items():
+            for side in ("L", "R"):
+                origin, body = mjcf.body_origin(self.anth, e["segment"], side), self.segments[f"{e['segment']}.{side}"]
+                out[f"{name}.{side}"], own = (
+                    [(body, mjcf.contact_site_point(self.anth, p, side) - origin) for p in pts]
+                    for pts in (e["points"], e["on_body"]["points"]))
+                self.body_rest[f"{name}.{side}"] = (own, e["on_body"].get("others_within_m"))
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:

@@ -1,0 +1,226 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_wrist_curl",
+  "rev": 1,
+  "$comment": "Public example: a barbell wrist curl sitting with the forearms lying along the thighs, palms up, the hands past the knees and only the wrists moving, at the controlled tempo of every spec. Shows forearms resting on the lifter's own thighs and the wrist as the joint that moves the load.",
+  "muscles": {
+    "primary": [
+      "forearm_flexors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "moving_joint": "wrist",
+    "stance_width": {
+      "v": 1.9,
+      "unit": "hip_width"
+    },
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 0.95,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "bench",
+      "pad_length": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "pad_width": {
+        "v": 0.36,
+        "unit": "m"
+      },
+      "pad_height": {
+        "v": 0.42,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.42,
+          "female": 0.37
+        }
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 10
+        }
+      },
+      "bar_mass": {
+        "v": 10,
+        "unit": "kg"
+      },
+      "length": {
+        "v": 1.5,
+        "unit": "m"
+      },
+      "plate_radius": {
+        "v": 0.11,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "forearm.L",
+      "on": "body.thigh.L",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "forearm.R",
+      "on": "body.thigh.R",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "wrist_flex": {
+          "v": -45
+        },
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.4
+        },
+        "pelvis_tilt": {
+          "v": 18,
+          "w": 0.4
+        },
+        "scap_retract": {
+          "v": -6,
+          "w": 0.5,
+          "min": -20
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4
+        },
+        "cervical_flex": {
+          "v": 10,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.3,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 10,
+          "w": 0.3,
+          "max": 18
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "wrist_flex": {
+          "v": 40
+        },
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.4
+        },
+        "pelvis_tilt": {
+          "v": 18,
+          "w": 0.4
+        },
+        "scap_retract": {
+          "v": -6,
+          "w": 0.5,
+          "min": -20
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4
+        },
+        "cervical_flex": {
+          "v": 10,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.3,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 10,
+          "w": 0.3,
+          "max": 18
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

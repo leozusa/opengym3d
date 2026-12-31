@@ -117,7 +117,11 @@ class EquipmentRows:
 
     def wrist_windows(self) -> dict:
         """The wrist's windows of a loaded grip (measure -> {min, max}): neutral, except under a dumbbell's
-        head."""
+        head, and none for what the keyposes move the load with (params.moving_joint)."""
+        out = self._grip_wrist()
+        return {m: out[m] for m in ("wrist_flex", "wrist_ulnar_dev") if m not in self.p.wrist_moves}
+
+    def _grip_wrist(self) -> dict:
         if any("palms_face" in self.model.props[n].data for n in self.held_general()):
             return equipment.table()["dumbbell_hold"]["end_wrist"]
         return tables.load("couplings")["couplings"]["neutral_wrist_under_load"]

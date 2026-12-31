@@ -15,6 +15,9 @@ metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params
     sacrum_from_pad_end     H or m      on a bench: the sacrum this far from the pad's foot end
                                         (default settings.BENCH_SACRUM_FROM_END_M)
 
+    moving_joint            wrist       the wrist moves the load (a wrist curl): what the keyposes say of it
+                                        replaces the neutral wrist of a loaded grip
+
 Props the solver places: an exercise mat and a flat bench are static pads centred on the world
 origin, their long axis along Y (a bench's pad top at its declared pad_height); a body lying on a
 bench has its head toward +Y and its feet toward -Y, the sacrum near the foot end of the pad.
@@ -62,8 +65,9 @@ from titere_motion import grip as grip_mod
 from titere_motion import skeleton
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import build_model, equipment
+from titere_motion.model import arm_supports, build_model, equipment
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
+from titere_motion.model.mjcf import site_table
 from titere_motion.quantities import for_profile
 from titere_motion.solver import equipment_props
 from titere_motion.solver import timing as timing_mod
@@ -98,6 +102,35 @@ ORIENT_SUPPORTED = {
     "band_grip": {"palm": {"forward", "down"}},
     "fixed_bar_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
 }
+
+
+# measures of the wrist a keypose may move the load with -> the coupling (neutral_wrist_under_load) each replaces
+WRIST_DOF_OF = {"wrist_flex": "wrist_flex", "wrist_ext": "wrist_flex", "wrist_ulnar_dev": "wrist_ulnar_dev"}
+
+
+def wrist_moves(params: dict, keyposes: dict) -> frozenset:
+    """The wrist's measures ``params.moving_joint`` hands over to the keyposes; empty without the param. Refused
+    when nothing would come of it: another joint, or no wrist target that changes from one keypose to another."""
+    joint = params.get("moving_joint")
+    if joint is None or is_descriptive(joint):
+        return frozenset()
+    if joint != "wrist":
+        raise ProblemError(f"params.moving_joint: only wrist needs saying (the other joints follow their targets), got {joint!r}")
+    said: dict = {}
+    for kp, targets in keyposes.items():
+        for name, t in targets.items():
+            m = skeleton.measure_of(name)
+            if m in WRIST_DOF_OF:
+                if t.v is not None and not t.hard:
+                    raise ProblemError(f"params.moving_joint: wrist, so {name} is what the exercise does; in keypose {kp!r} give it "
+                                       "without a weight (a weighted value may be traded away and the wrist left still)")
+                sign = -1.0 if m == "wrist_ext" else 1.0
+                said.setdefault((WRIST_DOF_OF[m], name[len(m):]), {})[kp] = tuple(None if v is None else sign * v for v in (t.v, t.lo, t.hi))
+    out = frozenset(m for (m, _), by in said.items() if len(set(by.values())) > 1 or 0 < len(by) < len(keyposes))
+    if not out:
+        raise ProblemError("params.moving_joint: wrist, but no keypose moves it; give wrist_flex, wrist_ext or wrist_ulnar_dev "
+                           "a different target in each keypose")
+    return out
 
 
 @dataclasses.dataclass
@@ -168,6 +201,7 @@ class Problem:
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
+    wrist_moves: frozenset = frozenset()   # params.moving_joint: the wrist DOFs the keyposes move (WRIST_DOF_OF)
 
     @property
     def arms_differ(self) -> bool:
@@ -215,7 +249,10 @@ def _q(x, unit_scale: dict, what: str) -> float:
 def length_scale(anth) -> dict:
     """Metres per unit of length of a subject's anthropometry."""
     lm = anth.landmarks
-    return {"H": anth.H, "m": 1.0, "hip_width": 2.0 * abs(float(lm["hjc"][0])), "shoulder_half": abs(float(lm["sjc"][0]))}
+    ischia = site_table(anth)["ischia"][1]
+    # the last two are no units a spec can name: they set a preacher bench to the lifter (arm_supports.bench_config)
+    return {"H": anth.H, "m": 1.0, "hip_width": 2.0 * abs(float(lm["hjc"][0])), "shoulder_half": abs(float(lm["sjc"][0])),
+            "shoulder_over_seat": float(lm["sjc"][2] - ischia[2]), "shoulder_over_floor": float(lm["sjc"][2])}
 
 
 def model_props(doc: dict, scale: dict | None = None) -> dict:
@@ -259,6 +296,8 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
                 raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of an adjustable bench are not "
                                    f"applied by the solver (it takes {', '.join(ADJUSTABLE_BENCH_FIELDS)}, back_angle)")
             out[name] = cfg
+        elif kind == arm_supports.KIND:
+            out[name] = arm_supports.bench_config(doc, name, p, _q, scale, ProblemError)
         elif kind in equipment_props.FIELDS:
             out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
         else:
@@ -272,7 +311,7 @@ MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius",
 # an adjustable bench's dimensions (m) a spec may set (model_geometry props.adjustable_bench), with
 # back_angle (deg from the horizontal)
 ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "preacher_bench")
 
 
 def _sites(c) -> list:
@@ -324,6 +363,8 @@ def build(resolved, profile: str) -> Problem:
                                "supported by the solver yet")
         seen[c.site] = c.on
         prop = c.prop
+        if arm_supports.on_body(c.on) and arm_supports.contact_problem(c.site, c.on):
+            raise ProblemError(f"contact {c.site}: {arm_supports.contact_problem(c.site, c.on)}")
         if prop is not None and model.props[prop].movable:
             kind = model.props[prop].kind
             grip = c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell") + equipment.HELD_KINDS
@@ -445,7 +486,9 @@ def build(resolved, profile: str) -> Problem:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
             used.add("sacrum_from_pad_end")
         place("sacrum", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
-    seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
+    seat = next((n for n, cfg in props.items() if cfg["kind"] in ("adjustable_bench", arm_supports.KIND)), None)
+    if seat is None and any(arm_supports.rests(c) for c in contacts):
+        seat = next((c.prop for c in contacts if c.site == "ischia"), None)     # one arm on the thigh pulls the body sideways
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
         for c in contacts:
@@ -500,6 +543,10 @@ def build(resolved, profile: str) -> Problem:
     for kp, pose in doc.get("keyposes", {}).items():
         keyposes[kp] = {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
 
+    moves = wrist_moves(params, keyposes)
+    if moves:
+        unused = [k for k in unused if k != "moving_joint"]
+
     if doc.get("residuals"):
         raise ProblemError("residuals (overlay last-resort offsets) are not applied by the solver yet; "
                            "the spec cannot be compiled without losing them")
@@ -521,7 +568,7 @@ def build(resolved, profile: str) -> Problem:
                   descriptive_params=sorted(descriptive), params=dict(params),
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
                   interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
-                                        if pose.get("interpolate")))
+                                        if pose.get("interpolate")), wrist_moves=moves)
     if out.arms_differ and sym:
         from titere_motion.solver import mixed_grip
         if not mixed_grip.applies(out):
