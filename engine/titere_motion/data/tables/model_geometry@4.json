@@ -1,7 +1,7 @@
 {
   "table": "model_geometry",
   "version": 4,
-  "description": "Collision proxies, joint ranges and prop geometry of the generated MuJoCo model. Proxies are capsules (and one sphere) per segment, in fractions of stature H, placed in the standing anatomical pose; they are own estimates of the body's outline (basis 'own'), checked only to be free of unexpected overlaps at rest, and will be calibrated against the MPFB2 meshes in F2. Joint ranges are the model's end stops: where a degree DOF equals an anatomical_limits measure the table limit is used (widest condition), the rest are own or cited ranges, pending physiotherapist review. Version 2 (F1c): contact_patches.upper_back_bar, where a barbell rests on the upper back. Version 3: props.adjustable_bench (a seat and a backrest as two finite pads) and contact_patches.ischia (sitting on the ischial tuberosities); everything else as version 2. Version 4: contact_sites (the knees, forearms, front, sides and back of the body, the forefoot), each site and its patch defined by landmarks, and props.box; everything else as version 3.",
+  "description": "Collision proxies, joint ranges and prop geometry of the generated MuJoCo model. Proxies are capsules (and one sphere) per segment, in fractions of stature H, placed in the standing anatomical pose; they are own estimates of the body's outline (basis 'own'), checked only to be free of unexpected overlaps at rest, and will be calibrated against the MPFB2 meshes in F2. Joint ranges are the model's end stops: where a degree DOF equals an anatomical_limits measure the table limit is used (widest condition), the rest are own or cited ranges, pending physiotherapist review. Version 2 (F1c): contact_patches.upper_back_bar, where a barbell rests on the upper back. Version 3: props.adjustable_bench (a seat and a backrest as two finite pads) and contact_patches.ischia (sitting on the ischial tuberosities); everything else as version 2. Version 4: contact_sites (the knees, forearms, front, sides and back of the body, the forefoot), each site and its patch defined by landmarks, and props.box; everything else as version 3. Every site says which way it faces (outward).",
   "proxies": {
     "basis": "own",
     "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H.",
@@ -576,7 +576,7 @@
   },
   "contact_sites": {
     "basis": "own",
-    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4",
+    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4. outward: the side of the body the site is on, [lateral, posterior, up] in the standing pose; it faces the surface the site touches (gate_thresholds contact.support_facing_max_deg)",
     "sites": {
       "forefoot": {
         "segment": "toes",
@@ -627,7 +627,12 @@
         ],
         "description": "ball of the foot and toes flat; what stays on the ground when the heel rises",
         "basis": "own",
-        "note": "from the line of the metatarsal heads to the toe tips, on the toes segment: it stays flat while the rest of the foot turns about the metatarsophalangeal joints"
+        "note": "from the line of the metatarsal heads to the toe tips, on the toes segment: it stays flat while the rest of the foot turns about the metatarsophalangeal joints",
+        "outward": [
+          0.0,
+          0.0,
+          -1.0
+        ]
       },
       "instep": {
         "segment": "calcaneus",
@@ -637,22 +642,55 @@
           "d": [
             0.0,
             0.0,
-            0.027
+            0.026
           ]
         },
         "points": [
           {
             "from": "mtp",
             "d": [
+              -0.008,
               0.0,
+              0.026
+            ]
+          },
+          {
+            "from": "mtp",
+            "d": [
+              0.008,
               0.0,
-              0.027
+              0.026
+            ]
+          },
+          {
+            "from": "mtp",
+            "to": "heel",
+            "t": 0.35,
+            "d": [
+              -0.008,
+              0.0,
+              0.026
+            ]
+          },
+          {
+            "from": "mtp",
+            "to": "heel",
+            "t": 0.35,
+            "d": [
+              0.008,
+              0.0,
+              0.026
             ]
           }
         ],
         "description": "top of the foot near the toes; floor contact when kneeling or prone with the foot pointed",
         "basis": "own",
-        "note": "one point on top of the metatarsal heads (a foot 0.026 H thick there, the foot proxy)"
+        "note": "four points on the top of the foot, side by side over the metatarsal heads and a third of the way back to the heel, on or a few mm outside the foot proxy; the site is at the front pair, so with lock 'position' the foot may roll onto its toes but its back never goes through the surface",
+        "outward": [
+          0.0,
+          0.0,
+          1.0
+        ]
       },
       "heel_back": {
         "segment": "calcaneus",
@@ -677,7 +715,12 @@
         ],
         "description": "back of the heel; contact when lying on the back with the leg straight",
         "basis": "own",
-        "note": "one point at the back of the foot proxy"
+        "note": "one point at the back of the foot proxy",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "knee": {
         "segment": "tibia",
@@ -710,7 +753,12 @@
         ],
         "description": "front of the knee at the tibial tuberosity; what bears weight when kneeling",
         "basis": "own",
-        "note": "two points side by side about 2 cm below the knee joint centre and 4.8 cm in front of it (male reference): the shank may pivot on them"
+        "note": "two points side by side about 2 cm below the knee joint centre and 4.8 cm in front of it (male reference): the shank may pivot on them",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       },
       "calf": {
         "segment": "tibia",
@@ -749,7 +797,12 @@
         ],
         "description": "back of the lower leg; contact when lying on the back with the leg straight or up on a box",
         "basis": "own",
-        "note": "on the calf proxy's posterior surface"
+        "note": "on the calf proxy's posterior surface",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "thigh_front": {
         "segment": "femur",
@@ -788,7 +841,12 @@
         ],
         "description": "front of the lower thigh; contact when prone",
         "basis": "own",
-        "note": "on the distal thigh proxy's anterior surface"
+        "note": "on the distal thigh proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       },
       "thigh_back": {
         "segment": "femur",
@@ -827,7 +885,12 @@
         ],
         "description": "back of the thigh; contact when sitting on the floor with the legs straight",
         "basis": "own",
-        "note": "on the thigh proxies' posterior surface"
+        "note": "on the thigh proxies' posterior surface",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "hip_side": {
         "segment": "femur",
@@ -860,7 +923,12 @@
         ],
         "description": "side of the hip at the greater trochanter; contact when lying on the side",
         "basis": "own",
-        "note": "lateral of the hip joint centre by 0.045 H, outside the pelvis and thigh proxies: the body may roll on it"
+        "note": "lateral of the hip joint centre by 0.045 H, outside the pelvis and thigh proxies: the body may roll on it",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ]
       },
       "thigh_side": {
         "segment": "femur",
@@ -899,7 +967,12 @@
         ],
         "description": "outer side of the thigh; contact when lying on the side",
         "basis": "own",
-        "note": "on the thigh proxies' lateral surface"
+        "note": "on the thigh proxies' lateral surface",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ]
       },
       "knee_side": {
         "segment": "femur",
@@ -924,7 +997,12 @@
         ],
         "description": "outer side of the knee; contact in a side plank on the knees",
         "basis": "own",
-        "note": "one point lateral of the knee joint centre"
+        "note": "one point lateral of the knee joint centre",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ]
       },
       "foot_side": {
         "segment": "calcaneus",
@@ -957,7 +1035,12 @@
         ],
         "description": "outer edge of the foot; contact in a side plank",
         "basis": "own",
-        "note": "the fifth metatarsal head and the outer heel, the site at the former: the foot may roll on its edge"
+        "note": "the fifth metatarsal head and the outer heel, the site at the former: the foot may roll on its edge",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ]
       },
       "forearm": {
         "segment": "ulna",
@@ -1016,7 +1099,12 @@
         ],
         "description": "underside of the forearm from the elbow to the wrist; what bears weight in a forearm plank",
         "basis": "own",
-        "note": "on the ulna's posterior side, which faces the floor with the elbow bent and the upper arm over it, whatever the pronation; just outside the forearm proxy"
+        "note": "on the ulna's posterior side, which faces the floor with the elbow bent and the upper arm over it, whatever the pronation; just outside the forearm proxy",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "elbow": {
         "segment": "ulna",
@@ -1041,7 +1129,12 @@
         ],
         "description": "point of the elbow (olecranon); contact of a bent elbow on the floor or a pad",
         "basis": "own",
-        "note": "one point: the forearm may turn on it"
+        "note": "one point: the forearm may turn on it",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "upper_arm": {
         "segment": "humerus",
@@ -1080,7 +1173,12 @@
         ],
         "description": "outer side of the upper arm near the shoulder; contact when lying on the side",
         "basis": "own",
-        "note": "on the upper arm proxy's lateral surface"
+        "note": "on the upper arm proxy's lateral surface",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ]
       },
       "chest": {
         "segment": "thorax",
@@ -1139,7 +1237,12 @@
         ],
         "description": "front of the rib cage; contact when prone on the floor or a bench",
         "basis": "own",
-        "note": "on the chest proxy's anterior surface"
+        "note": "on the chest proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       },
       "abdomen": {
         "segment": "lumbar",
@@ -1198,7 +1301,12 @@
         ],
         "description": "front of the abdomen; contact when prone",
         "basis": "own",
-        "note": "on the abdomen proxy's anterior surface, short along the body: the belly is round"
+        "note": "on the abdomen proxy's anterior surface, short along the body: the belly is round",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       },
       "pelvis_front": {
         "segment": "pelvis",
@@ -1247,7 +1355,12 @@
         ],
         "description": "front of the pelvis; contact when prone",
         "basis": "own",
-        "note": "on the pelvis proxy's anterior surface"
+        "note": "on the pelvis proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       },
       "tailbone": {
         "segment": "pelvis",
@@ -1280,7 +1393,12 @@
         ],
         "description": "lower edge of the sacrum; the pelvis rolls over it between lying and sitting",
         "basis": "own",
-        "note": "the caudal edge of the sacrum patch, alone"
+        "note": "the caudal edge of the sacrum patch, alone",
+        "outward": [
+          0.0,
+          1.0,
+          -1.0
+        ]
       },
       "lower_back": {
         "segment": "lumbar",
@@ -1339,7 +1457,12 @@
         ],
         "description": "lumbar region and lower ribs; what stays on the floor in a crunch",
         "basis": "own",
-        "note": "level with the sacrum's patch, from just above the navel to the xiphoid"
+        "note": "level with the sacrum's patch, from just above the navel to the xiphoid",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "head_back": {
         "segment": "head",
@@ -1368,7 +1491,12 @@
         ],
         "description": "back of the head; contact when lying on the back with the neck free to move",
         "basis": "own",
-        "note": "one point 2 mm outside the skull proxy at the height of its centre, so the head neither sinks in while it rests nor jumps when it lifts (occiput lies lower, near the neck)"
+        "note": "one point 2 mm outside the skull proxy at the height of its centre, so the head neither sinks in while it rests nor jumps when it lifts (occiput lies lower, near the neck)",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ]
       },
       "forehead": {
         "segment": "head",
@@ -1397,8 +1525,64 @@
         ],
         "description": "forehead; contact when prone",
         "basis": "own",
-        "note": "one point on the skull proxy's anterior surface"
+        "note": "one point on the skull proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ]
       }
+    }
+  },
+  "contact_outward": {
+    "basis": "own",
+    "note": "the same for the sites with patches of their own (contact_patches and the foot): the side of the body each is on, [lateral, posterior, up] in the standing pose. The toe tip and the heel are edges a foot rolls over, so theirs points out of the edge. The palm's is its anatomical normal (anthropometry)",
+    "sites": {
+      "sole": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "heel": [
+        0.0,
+        1.0,
+        -1.0
+      ],
+      "mt1_head": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mt5_head": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "toe_tip": [
+        0.0,
+        -1.0,
+        -1.0
+      ],
+      "sacrum": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "upper_back": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "occiput": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "ischia": [
+        0.0,
+        0.0,
+        -1.0
+      ]
     }
   }
 }

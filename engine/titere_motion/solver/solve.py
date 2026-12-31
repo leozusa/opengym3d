@@ -267,30 +267,14 @@ class Solver:
         return c.on == "floor" or not self.model.props[c.prop].movable
 
     def _allowed_segments(self, kind: str, depth: bool = False):
-        out = set()
-        mx = {}
-        for e in tables.load("collision_allowlist")["prop"]:
-            if e["prop"] != kind:
-                continue
-            for c in self.active_supports():
-                ck = "floor" if c.on == "floor" else self.model.props[c.prop].kind
-                if ck != kind:
-                    continue
-                if e.get("contact_site") and c.site.split(".")[0] not in e["contact_site"]:
-                    continue
-                cseg = self.model.site_segment(c.site)
-                cb, cside = (cseg.split(".") + [None])[:2]
-                of = e.get("contact_of")
-                for side in (None,) + SIDES:
-                    seg = e["segment"] if side is None else f"{e['segment']}.{side}"
-                    if seg not in self.model.segments:
-                        continue
-                    if (of is None and cseg == seg) or \
-                            (of is not None and cb in of and (side is None or cside is None or cside == side)):
-                        out.add(seg)
-                        if e.get("max_overlap_m") is not None:
-                            mx[seg] = float(e["max_overlap_m"])
-        return mx if depth else out
+        """The segments an active support on a surface of this kind lets in (gates.collision.
+        contact_allowance), or with ``depth`` how deep, for those with a limit."""
+        on = [c for c in self.active_supports()
+              if ("floor" if c.on == "floor" else self.model.props[c.prop].kind) == kind]
+        deep = {seg: collision_gate.contact_allowance(self.model, kind, on, seg) for seg in self.model.segments}
+        if depth:
+            return {seg: d for seg, d in deep.items() if d is not None and np.isfinite(d)}
+        return {seg for seg, d in deep.items() if d is not None}
 
     def _limit_table(self) -> list:
         """(measure name, lo, hi, palm side or None) of every degree measure the ROM gate bounds."""
@@ -613,6 +597,11 @@ class Solver:
                     out.append(self._eq("P0", b, site - a[None], key))
             if c.lock != "full":
                 out.append(self._le("P0", b, -hgt, key + ":above"))
+                if c.lock == "position" and self.p.posture_entry().get("start"):
+                    # the side of the body the site is on faces the surface (the contact gate's facing)
+                    out.append(self._le("P0", b, ANG * (np.cos(np.radians(
+                        th("contact", "support_facing_max_deg") - settings.FACING_MARGIN_DEG))
+                        - self.facing(b, c))[:, None], key + ":facing"))
             if c.prop is not None:
                 out.append(self._le("P0", b, self.pad_excess(c, pts), key + ":on_pad"))
         grips = self.active_grips()
@@ -686,6 +675,13 @@ class Solver:
         z = np.array([local[2] for _, local in self.model.patch(c.site, bearing=True)])
         return np.flatnonzero(z >= z.max() - 1e-9)
 
+    def facing(self, b, c) -> np.ndarray:
+        """(B,) cosine of the angle between a support contact's outward side and its surface: 1 flat on it."""
+        body, out = self.model.outward(c.site)
+        f = self.support_frame(c)
+        n = np.array([0.0, 0.0, 1.0]) if f is None else f[2][:, 2]
+        return -(b.xmat[:, body].reshape(-1, 3, 3) @ out) @ n
+
     def _direction(self, site, pts):
         """Unit long direction of a patch (toward the fingers or the toes), (B, 3)."""
         if site.startswith("palm_center."):
@@ -745,6 +741,14 @@ class Solver:
             sel = np.array(sel, int)
             allow = th("collision", "prop_overlap_max_m") - margin
             out.append(self._le("P0", b, surf[sel][None] - low[:, sel] - allow, "collision:floor"))
+        capped = {**(self.allowed_depth["mat"] if mat else {}), **self.allowed_depth["floor"]}
+        sel = self._pick("floor:capped", lambda: [k for k, (_, seg) in enumerate(self.geoms)
+                                                  if seg in capped and low[0, k] - surf[k] < 0.08])
+        if sel:
+            # a segment let in only so far (the foot on its top, a knee, a forearm)
+            deep = np.array([capped[self.geoms[k][1]] for k in sel])
+            sel = np.array(sel, int)
+            out.append(self._le("P0", b, surf[sel][None] - low[:, sel] - (deep - margin)[None], "collision:floor"))
         out += self._bench_rows(b, P1, P2, margin)
         # self overlap within the allow-list
         if len(self.self_pairs_arr):

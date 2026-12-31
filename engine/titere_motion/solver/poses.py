@@ -129,6 +129,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
             j.update({f"elbow_flex.{s}": 90.0, f"wrist_flex.{s}": 0.0, f"forearm_pro.{s}": 30.0})
             if p.posture != "side_plank":
                 j[f"gh_axial_rot.{s}"] = -90.0
+        if f"instep.{s}" in sites:                  # the foot pointed, on its top
+            j.update({f"ankle_dorsi.{s}": -48.0, f"mtp_ext.{s}": -15.0})
     if p.posture == "kneeling":
         for s in SIDES:
             if f"sole.{s}" in sites:                # half kneeling: the front leg

@@ -29,7 +29,7 @@
       "phase": "all",
       "at": {
         "forward": {
-          "v": 0.26,
+          "v": 0.36,
           "unit": "H"
         },
         "lateral": {
@@ -68,12 +68,12 @@
           "v": 0,
           "w": 0.6
         },
-        "knee_flex.R": {
-          "v": 97,
-          "w": 0.5
-        },
         "trunk_incl": {
           "v": 2,
+          "w": 0.6
+        },
+        "pelvis_tilt": {
+          "v": 0,
           "w": 0.6
         }
       }
@@ -81,16 +81,16 @@
     "stretch": {
       "targets": {
         "hip_flex.R": {
-          "v": -20,
+          "v": -26,
           "w": 0.8
         },
         "trunk_incl": {
-          "v": 2,
+          "v": 0,
           "w": 0.6
         },
-        "lumbar_flex": {
-          "v": 3,
-          "w": 0.5
+        "pelvis_tilt": {
+          "v": 0,
+          "w": 0.8
         }
       }
     }

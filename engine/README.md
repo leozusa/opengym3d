@@ -151,8 +151,10 @@ A seat is `ischia` on `prop.box.top`, a back foot raised `instep` or `forefoot` 
 | `tailbone` | lower edge of the sacrum | the edge the pelvis rolls over between lying and sitting |
 
 Lock `full` holds a patch flat and in place (a forearm, a pelvis on the floor), `position` lets it pivot
-on its site (a knee, the edge of a foot), `none` only touches and may slide (thighs and toes of a prone
-body). On knees with the toes tucked under use `forefoot`, with the feet pointed `instep`. A palm that
+on its site (a knee, the edge of a foot) while the site's own side of the body faces the surface within 60
+deg, `none` only touches and may slide (thighs and toes of a prone
+body). On knees with the toes tucked under use `forefoot`, with the feet pointed `instep` (the top of the foot: the
+allow-list lets the foot and the toes 1.5 cm in, so they bend flat with it). A palm that
 leaves the floor in the next phase keeps its wrist within the free hand's 70 deg already.
 
 **The trunk on the floor.** Under a trunk that curls, list the patches with lock `none`, each in the

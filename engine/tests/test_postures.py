@@ -491,6 +491,66 @@ def test_stretches_are_held_at_their_joint_angles(profile):
     assert meas(ctx, "trunk_incl", i) > 40 and meas(ctx, "knee_flex.L", i) < 12
 
 
+# ------------------------------------------------------------------ what a contact lets in, and which side it is on
+
+
+class _On:
+    def __init__(self, site, on="floor"):
+        self.site, self.on = site, on
+
+
+def test_the_foot_on_its_top_may_not_go_through_what_it_lies_on():
+    from titere_motion.gates.collision import contact_allowance
+    m = build_model("male", {})
+    assert contact_allowance(m, "floor", [_On("sole.R")], "toes.R") == np.inf          # as before version 4
+    for kind in ("floor", "mat", "box", "bench"):
+        for seg in ("toes.R", "calcaneus.R"):
+            assert contact_allowance(m, kind, [_On("instep.R")], seg) <= 0.02, (kind, seg)
+    assert contact_allowance(m, "floor", [_On("instep.R")], "toes.L") is None
+    assert contact_allowance(m, "floor", [_On("instep.R"), _On("toe_tip.R")], "toes.R") == np.inf
+    # every entry version 4 added says how deep
+    old = tables.load("collision_allowlist", 3)["prop"]
+    assert all(e["max_overlap_m"] <= 0.03 for e in tables.load("collision_allowlist")["prop"] if e not in old)
+    assert len(m.patch("instep.R")) == 4
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_every_support_site_faces_out_of_the_body(profile):
+    m = build_model(profile, {})
+    d = m.forward(m.rest_qpos())
+    for name in m.sites:
+        base = name.partition(".")[0]
+        if base in ("grip_axis", "heel_med", "heel_lat", "midfoot"):
+            continue
+        body, out = m.outward(name)
+        assert np.isclose(np.linalg.norm(out), 1.0)
+        w = d.xmat[body].reshape(3, 3) @ out
+        inner = d.xipos[body]                       # out of the body: away from the segment's own middle
+        if base not in ("ischia", "palm_center"):
+            assert (np.mean([m.world(d, b, p) for b, p in m.patch(name)], axis=0) - inner) @ w > 0.0, name
+
+
+def test_a_pivoting_contact_with_its_back_to_the_surface_fails():
+    """A kneeling body with its toes tucked under, declared as lying on the top of its feet."""
+    from titere_motion import report
+    from titere_motion.motion.format import Contact
+    mo = copy.deepcopy(compiled("example_kneeling_sit_back", "male").motion)
+    mo.contacts = [c for c in mo.contacts if c.site.startswith("knee")] + \
+        [Contact(f"instep.{s}", "floor", "position", [(0, mo.n - 1)]) for s in "LR"]
+    c = report.evaluate(mo, ["contact"])["gates"]["contact"]["checks"]["support.instep.L@floor"]
+    assert c["status"] == "FAIL" and c["detail"]["facing_frames"] == mo.n and c["detail"]["facing_max_deg"] > 90
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", ["example_half_kneeling_stretch", "example_bird_dog"])
+def test_a_pointed_foot_lies_on_its_top(slug, profile):
+    res = assert_green(slug, profile)
+    pairs = res.qa["gates"]["collision"]["checks"]["allowance"]["detail"]["pairs"]
+    assert all(v["worst_m"] <= 0.015 for k, v in pairs.items() if "toes" in k or "calcaneus" in k)
+    c = res.qa["gates"]["contact"]["checks"]["support.instep.R@floor"]
+    assert c["status"] == "PASS" and c["detail"]["facing_max_deg"] < 58
+
+
 # ------------------------------------------------------------------ tables and vocabulary
 
 
