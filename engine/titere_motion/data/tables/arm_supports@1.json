@@ -75,7 +75,6 @@
   "allow": [
     {"prop": "preacher_bench", "segment": "humerus", "basis": "own", "max_overlap_m": 0.015, "reason": "upper arm on the arm pad; its patch lies on its proxy"},
     {"prop": "preacher_bench", "segment": "ulna", "basis": "own", "max_overlap_m": 0.015, "reason": "forearm on the arm pad; its patch lies on its proxy"},
-    {"prop": "preacher_bench", "segment": "thorax", "basis": "own", "contact_of": ["humerus"], "max_overlap_m": 0.03, "reason": "the chest against the pad's upper edge while the arms lie over it: soft tissue and foam compress"},
     {"prop": "preacher_bench", "segment": "pelvis", "basis": "own", "reason": "sitting on the seat"},
     {"prop": "preacher_bench", "segment": "femur", "basis": "own", "contact_of": ["pelvis"], "max_overlap_m": 0.03, "reason": "the backs of the thighs resting on the seat while sitting on it, as on any seat"},
     {"prop": "bench", "segment": "ulna", "basis": "own", "max_overlap_m": 0.015, "reason": "forearm on the bench; its patch lies on its proxy"},
