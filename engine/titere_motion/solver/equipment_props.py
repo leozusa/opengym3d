@@ -19,7 +19,8 @@
                 as two strands, one per hand, each of that rest length and stiffness
 
 Whether one hand or both hold a prop follows from the spec's contacts. Every other field is refused:
-the model would drop it silently.
+the model would drop it silently. So is a field that this prop's attachment or layout does not use (NOT_USED)
+and a missing one it cannot do without (NEEDS). ``problems`` says the same to ``validate``.
 """
 
 from __future__ import annotations
@@ -33,6 +34,14 @@ FIELDS = {
     "fixed_bar": ("layout", "height", "length", "radius", "spacing"),
     "cable": ("load", "anchor", "attachment", "mass", "length", "grip_angle"),
     "band": ("rest_length", "stiffness", "anchor", "attachment", "mass", "length", "grip_angle"),
+}
+# what a kind cannot be built without
+NEEDS = {"kettlebell": ("mass",), "cable": ("load", "anchor"), "band": ("rest_length", "stiffness", "anchor")}
+# (kind, field that decides, its value) -> {field: why the model does not use it}
+_BAR_ONLY = {"length": "only a bar has a length to set", "grip_angle": "only a bar has hand sections to turn"}
+NOT_USED = {
+    **{(kind, "attachment", att): _BAR_ONLY for kind, atts in equipment.ATTACHMENTS.items() for att in atts if att != "bar"},
+    ("fixed_bar", "layout", "single"): {"spacing": "one bar has nothing to be spaced from; layout parallel has two"},
 }
 
 
@@ -54,6 +63,9 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
     if extra:
         raise error(f"{where}: field(s) {', '.join(extra)} of a {kind} are not applied by the model "
                     f"(it takes {', '.join(FIELDS[kind])})")
+    missing = [k for k in NEEDS.get(kind, ()) if k not in p]
+    if missing:
+        raise error(f"{where}: a {kind} needs its {' and its '.join(missing)}")
     cfg = {"kind": kind}
     for k in ("ball_radius", "window", "height", "length", "radius", "spacing", "rest_length"):
         if k in p:
@@ -67,6 +79,12 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
                 raise error(f"{where}.{k}: expected a name, got {p[k]!r}")
             cfg[k] = p[k]
     if kind == "fixed_bar":
+        layout = cfg.get("layout", "single")
+        _refuse_unused(kind, "layout", layout, p, where, error)
+        grip = doc.get("params", {}).get("grip")
+        if layout == "parallel" and isinstance(grip, dict) and "half_width" in grip:
+            raise error(f"params.grip.half_width: each hand holds its own bar of {where}, whose spacing says how far apart "
+                        "they are; set spacing and drop it")
         return cfg
     hands = hands_on(doc, name)
     if not hands:
@@ -77,10 +95,41 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
         cfg["swings"] = True
     if kind in equipment.PULLED_KINDS:
         cfg.setdefault("attachment", equipment.ATTACHMENTS[kind][0] if hands == "LR" or kind == "band" else "handle")
+        _refuse_unused(kind, "attachment", cfg["attachment"], p, where, error)
         cfg.update(_anchor(p.get("anchor"), f"{where}.anchor", kind, q, scale, error))
         if "grip_angle" in p:
             cfg.update(grip_angle(doc, p, where, q, scale, error))
     return cfg
+
+
+def _refuse_unused(kind: str, by: str, value: str, p: dict, where: str, error) -> None:
+    for k, why in NOT_USED.get((kind, by, value), {}).items():
+        if k in p:
+            raise error(f"{where}.{k}: not applied to a {kind} with {by} {value}: {why}")
+
+
+def problems(doc: dict) -> list:
+    """Why the solver would refuse this equipment, without solving anything: the fields it reads (config,
+    bar_config) and the geometry they give, for each profile. Other props are left to the compile."""
+    from titere_motion.model.anthropometry import anthropometry, profile
+    from titere_motion.model.mjcf import prop_geometry
+    from titere_motion.quantities import for_profile
+    from titere_motion.solver.problem import ProblemError, length_scale, model_props
+
+    own = {n: p for n, p in (doc.get("props") or {}).items()
+           if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))}
+    out = []
+    for prof in ("male", "female") if own else ():
+        d = for_profile({**doc, "props": own}, prof)
+        scale = length_scale(anthropometry(profile(prof)))
+        for name in sorted(own):
+            try:
+                for n, cfg in model_props({**d, "props": {name: d["props"][name]}}, scale).items():
+                    prop_geometry(n, cfg)
+            except (ProblemError, ValueError) as err:
+                if str(err) not in out:
+                    out.append(str(err))
+    return out
 
 
 def bar_config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:

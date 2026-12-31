@@ -284,7 +284,10 @@ same bytes; `model.key` is its sha256.
 
 Props of `model/equipment.py` (dimensions and thresholds in the table `equipment`; the spec fields are read
 in `solver/equipment_props.py`). Lengths are in m unless a field also takes `H`. Which hands hold a prop
-follows from the contacts: name one palm for a one-hand hold.
+follows from the contacts: name one palm for a one-hand hold. A field the attachment or the layout does not use
+(`length` or `grip_angle` on anything but a bar, `spacing` on a single bar, `params.grip.half_width` on parallel
+bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's `rest_length`, `stiffness` and
+`anchor`, a kettlebell's `mass`) are refused, by `validate` too.
 
 | Prop | Fields | Contacts |
 |---|---|---|

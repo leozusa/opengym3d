@@ -9,7 +9,8 @@ bounds, unresolved string references, references from a skeleton measure to
 something that is not a quantity in its unit, a missing rep duration, quantities with
 the wrong sign or unit (negative mass, non-positive widths and prop
 dimensions, a width in kg), residuals beyond the bound or not increasing in
-time (whichever layer wrote them), non-draft review recorded for all profiles
+time (whichever layer wrote them), equipment the solver would refuse
+(solver.equipment_props.problems), non-draft review recorded for all profiles
 at once.
 
 Warnings: technique-window breaches and knee valgus over the threshold
@@ -380,6 +381,13 @@ def _check_residuals(doc, rep):
         rep.errors += [f"residuals.{dof}: {m}" for m in residual_problems(track)]
 
 
+def _check_equipment(doc, rep):
+    """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
+    does not use."""
+    from titere_motion.solver import equipment_props
+    rep.errors += equipment_props.problems(doc)
+
+
 def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
@@ -391,4 +399,6 @@ def check(doc: dict, family=None) -> Report:
     _check_params(doc, rep)
     _check_review(doc, rep)
     _check_residuals(doc, rep)
+    if not rep.errors:
+        _check_equipment(doc, rep)
     return rep

@@ -206,6 +206,12 @@ def _q(x, unit_scale: dict, what: str) -> float:
     return float(x["v"]) * unit_scale[x["unit"]]
 
 
+def length_scale(anth) -> dict:
+    """Metres per unit of length of a subject's anthropometry."""
+    lm = anth.landmarks
+    return {"H": anth.H, "m": 1.0, "hip_width": 2.0 * abs(float(lm["hjc"][0])), "shoulder_half": abs(float(lm["sjc"][0]))}
+
+
 def model_props(doc: dict, scale: dict | None = None) -> dict:
     """Model prop configs from the spec's props. ``scale``: metres per unit of the profile (H,
     shoulder_half, ...), for the equipment placed by the body's size (equipment_props)."""
@@ -271,10 +277,7 @@ def build(resolved, profile: str) -> Problem:
     params = doc.get("params", {})
     anth = anthropometry(make_profile(profile))
     H = anth.H
-    lm = anth.landmarks
-    hip_width = 2.0 * abs(float(lm["hjc"][0]))
-    shoulder_half = abs(float(lm["sjc"][0]))
-    scale = {"H": H, "m": 1.0, "hip_width": hip_width, "shoulder_half": shoulder_half}
+    scale = length_scale(anth)
     props = model_props(doc, scale)
     try:
         model = build_model(profile, props)
