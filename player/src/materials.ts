@@ -77,6 +77,8 @@ export type Materials = {
   muscle: THREE.MeshStandardMaterial;
   /** Segments of groups that only assist. */
   muscleAssist: THREE.MeshStandardMaterial;
+  /** Segments of groups the engine gives no role: they work, and nothing says how much they matter. */
+  muscleOther: THREE.MeshStandardMaterial;
   fail: THREE.MeshStandardMaterial;
   warn: THREE.MeshStandardMaterial;
   /** Approximate preview: translucent violet body. */
@@ -95,7 +97,8 @@ const derived = (t: Tokens): [keyof Materials, THREE.Color][] => [
   ["finger", mix(t.clay, "#ffffff", 0.14)],
   ["thumb", mix(t.clay, "#ffffff", 0.42)],
   ["strap", new THREE.Color("#456585")], // no hue of the body, a finding or a muscle, on either stage
-  ["muscleAssist", mix(t.muscle, t.clay, 0.58)],
+  ["muscleAssist", mix(t.muscle, t.clay, 0.45)],
+  ["muscleOther", mix(t.muscle, t.clay, 0.78)],
 ];
 
 export function makeMaterials(t: Tokens): Materials {
@@ -106,6 +109,7 @@ export function makeMaterials(t: Tokens): Materials {
     thumb: own.thumb,
     strap: own.strap,
     muscleAssist: own.muscleAssist,
+    muscleOther: own.muscleOther,
     prop: std(t.clayDark, 0.7),
     line: std(t.clayDark, 0.5),
     muscle: std(t.muscle, 0.6),

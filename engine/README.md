@@ -387,7 +387,7 @@ skeleton, the series and the issues:
   The brachioradialis only assists in all three, because the two studies cited disagree on where it works most; the
   evidence for the biceps is for raising the load, not for lowering it (the table's `note` says which study each rule
   follows). A role is no percentage of activation. `setMuscles(true)` tints the
-  segments of the leaders in full and those of the groups that only assist lighter.
+  segments of the leaders in full, those of the groups that only assist lighter, and lightest those of groups without a role.
 
 ## Calibration against MPFB2 (F2, opt-in)
 
