@@ -5,15 +5,18 @@ units, the timing.
 Units: degree measures stay in degrees here (the tasks use radians), measures in H become
 metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params:
 
-    stance_width            hip_width   distance between the sole centres
+    stance_width            hip_width   distance between the feet's centres (soles or forefeet)
     toe_out                 deg         each foot turned out from forward by this angle (feet
                                         parallel without it, within 30 deg of forward)
-    hand_half_width         shoulder_half  palm centre to the midline, palms on a support
-    hands_forward_of_origin H           palm centres ahead (-Y) of the world origin
-    foot_half_width         H           toe tip (or sole centre) to the midline
+    hand_half_width         shoulder_half  palm centre (or forearm) to the midline, on a support
+    hands_forward_of_origin H           palm centres (or forearms) ahead (-Y) of the world origin
+    foot_half_width         H           foot (whatever part of it is the contact) to the midline
     grip.half_width         shoulder_half  palm centre to the bar centre along the bar
     sacrum_from_pad_end     H or m      on a bench: the sacrum this far from the pad's foot end
                                         (default settings.BENCH_SACRUM_FROM_END_M)
+
+A param that places no contact, because each of them says its own place or the limb has none, is not
+used (below); one that would leave a foot or a hand out is refused.
 
 A contact may place itself with ``at`` (world axes; it wins over the params above for that contact):
 
@@ -375,7 +378,7 @@ def build(resolved, profile: str) -> Problem:
     seen = {}
     for c in contacts:
         for o in seen.get(c.site, []):
-            if c.keyposes is None or o.keyposes is None or c.keyposes & o.keyposes:
+            if _together(c, o):
                 raise ProblemError(f"contact {c.site}: two contacts on one site ({o.on}, {c.on}) active in the same "
                                    "keypose; a site touches one place at a time")
         seen.setdefault(c.site, []).append(c)
@@ -411,42 +414,60 @@ def build(resolved, profile: str) -> Problem:
         placement.setdefault(site, {}).update(kw)
 
     sites = {c.site for c in contacts}
+    own_place = {c.anchor: at for c, at in own_at}
+
+    def placed(param: str, bases: tuple, segments: tuple, axis: str) -> bool:
+        """Whether a placement param places some contact (then it is used). A foot or hand on a support
+        by a site the param does not place, and that does not place itself, is an error: half the spec's
+        stance would be silently left to the solver."""
+        limb = [c for c in contacts if model.site_segment(c.site).split(".")[0] in segments
+                and (c.prop is None or not model.props[c.prop].movable)]
+        left = [c for c in limb if c.site.split(".")[0] not in bases and axis not in own_place.get(c.anchor, {})]
+        mine = [c for c in contacts if c.site.split(".")[0] in bases and axis not in own_place.get(c.anchor, {})]
+        if mine and left:
+            raise ProblemError(f"params.{param} places {', '.join(bases)}; contact {left[0].site} needs its own at.{axis}")
+        if mine:
+            used.add(param)
+        return bool(mine)
+
     # lying or sitting, the feet's fore-aft place comes from the body's length (the seed), not the origin
     lying = params.get("posture") in ("supine", "supine_bench", "seated", "supine_free", "floor_seated",
                                       "side_lying", "prone", "rear_support")
-    if "stance_width" in params and {"sole.L", "sole.R"} & sites:
+    if "stance_width" in params and placed("stance_width", STANCE_SITES, FOOT_SEGMENTS, "lateral"):
         half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):
             # standing, the feet are at the world origin fore and aft; lying, the body's length
             # places them (the seed centres the body on its pad)
             place(f"sole.{s}", x=sg * half, **({} if lying else {"y": 0.0}))
-        used.add("stance_width")
-    if "toe_out" in params and {"sole.L", "sole.R"} & sites:
+            # a forefoot under a heel that lifts is where its sole puts it
+            if not any(a.site == f"sole.{s}" and b.site == f"forefoot.{s}" and _together(a, b)
+                       for a in contacts for b in contacts):
+                place(f"forefoot.{s}", x=sg * half)
+    if "toe_out" in params and placed("toe_out", STANCE_SITES, FOOT_SEGMENTS, "turn_out"):
         # each foot turned out by this angle from forward (-Y), toward its own side
         yaw = _q(params["toe_out"], {"deg": 1.0}, "params.toe_out")
         for s, sg in (("L", 1.0), ("R", -1.0)):
-            if f"sole.{s}" in sites:
-                place(f"sole.{s}", yaw=sg * yaw)
-        used.add("toe_out")
-    if "hand_half_width" in params:
+            for site in (f"sole.{s}", f"forefoot.{s}"):
+                if site in sites:
+                    place(site, yaw=sg * yaw)
+    if "hand_half_width" in params and placed("hand_half_width", HAND_SITES, HAND_SEGMENTS, "lateral"):
         half = _q(params["hand_half_width"], scale, "params.hand_half_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):
-            if f"palm_center.{s}" in sites:
-                place(f"palm_center.{s}", x=sg * half)
-        used.add("hand_half_width")
-    if "hands_forward_of_origin" in params:
-        y = -_q(params["hands_forward_of_origin"], scale, "params.hands_forward_of_origin")
-        for s in ("L", "R"):
-            if f"palm_center.{s}" in sites:
-                place(f"palm_center.{s}", y=y)
-        used.add("hands_forward_of_origin")
-    if "foot_half_width" in params:
-        half = _q(params["foot_half_width"], scale, "params.foot_half_width")
-        for s, sg in (("L", 1.0), ("R", -1.0)):
-            for site in (f"toe_tip.{s}", f"sole.{s}"):
+            for site in (f"{b}.{s}" for b in HAND_SITES):
                 if site in sites:
                     place(site, x=sg * half)
-        used.add("foot_half_width")
+    if "hands_forward_of_origin" in params and placed("hands_forward_of_origin", HAND_SITES, HAND_SEGMENTS, "forward"):
+        y = -_q(params["hands_forward_of_origin"], scale, "params.hands_forward_of_origin")
+        for s in ("L", "R"):
+            for site in (f"{b}.{s}" for b in HAND_SITES):
+                if site in sites:
+                    place(site, y=y)
+    if "foot_half_width" in params and placed("foot_half_width", FOOT_SITES, FOOT_SEGMENTS, "lateral"):
+        half = _q(params["foot_half_width"], scale, "params.foot_half_width")
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            for site in (f"{b}.{s}" for b in FOOT_SITES):
+                if site in sites:
+                    place(site, x=sg * half)
     grip_hw = None
     extra = []
     grip = params.get("grip")
@@ -593,6 +614,11 @@ def contact_place(c: ContactSpec, at: dict, scale: dict) -> dict:
     return out
 
 
+# the contacts each placement param places, by site, and the segments of the limb it is about
+STANCE_SITES = ("sole", "forefoot")
+FOOT_SITES = ("sole", "forefoot", "toe_tip", "heel", "instep", "heel_back", "foot_side")
+HAND_SITES = ("palm_center", "forearm", "elbow")
+FOOT_SEGMENTS, HAND_SEGMENTS = ("calcaneus", "toes"), ("hand", "ulna")
 # sites whose patch has a long direction the solver keeps forward (Solver._direction)
 DIRECTED_SITES = ("sole", "forefoot", "palm_center", "forearm")
 

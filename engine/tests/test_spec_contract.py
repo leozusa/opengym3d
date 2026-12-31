@@ -30,6 +30,58 @@ def contacts(*specs):
             for s, lock, at in specs]
 
 
+# ---- placement params: applied to every contact of the limb, or not used, or refused
+
+def test_stance_width_places_a_sole_and_a_forefoot():
+    def edit(d):
+        d["contacts"] = contacts(("sole.L", "full", None), ("forefoot.R", "full", None))
+        d["params"].update(stance_width={"v": 1.4, "unit": "hip_width"}, posture="stance")
+    p = build("example_split_squat", edit)
+    half = 0.7 * 2 * abs(p.model.anth.landmarks["hjc"][0])
+    assert p.placement["sole.L"]["x"] == pytest.approx(half)
+    assert p.placement["forefoot.R"]["x"] == pytest.approx(-half)
+    assert "stance_width" not in p.unused_params
+
+
+def test_hand_half_width_places_forearms():
+    def edit(d):
+        for c in d["contacts"]:
+            c.pop("at", None)
+        d["params"]["hand_half_width"] = {"v": 1.1, "unit": "shoulder_half"}
+    p = build("example_forearm_plank", edit)
+    x = {k: v["x"] for k, v in p.placement.items() if k.startswith(("forearm", "elbow")) and "x" in v}
+    half = 1.1 * abs(p.model.anth.landmarks["sjc"][0])
+    assert x and all(abs(v) == pytest.approx(half) for v in x.values())
+    assert "hand_half_width" not in p.unused_params
+
+
+def test_foot_half_width_places_forefeet():
+    def edit(d):
+        d["contacts"] = contacts(("forefoot.L", "full", None), ("forefoot.R", "full", None))
+        d["params"].pop("stance_width", None)
+        d["params"].update(foot_half_width={"v": 0.08, "unit": "H"}, posture="stance")
+    p = build("example_split_squat", edit)
+    assert p.placement["forefoot.L"]["x"] == pytest.approx(0.08 * p.model.profile.stature_m)
+    assert "foot_half_width" not in p.unused_params
+
+
+def test_a_param_every_contact_overrides_is_reported_as_not_used():
+    side = {"lateral": {"v": 0.07, "unit": "H"}}
+
+    def edit(d):
+        d["contacts"] = contacts(("sole.L", "full", side), ("sole.R", "full", side))
+        d["params"].update(stance_width={"v": 1.4, "unit": "hip_width"}, posture="stance")
+    assert "stance_width" in build("example_split_squat", edit).unused_params
+
+
+def test_a_param_that_would_place_one_foot_and_not_the_other_is_refused():
+    def edit(d):
+        d["contacts"] = contacts(("sole.L", "full", None), ("toe_tip.R", "position", None))
+        d["params"].update(stance_width={"v": 1.4, "unit": "hip_width"}, posture="stance")
+    with pytest.raises(pm.ProblemError, match="stance_width.*toe_tip.R needs its own at.lateral"):
+        build("example_split_squat", edit)
+
+
 # ---- posture names and the contacts that define them
 
 @pytest.mark.parametrize("name", ["stanse", "Standing", ""])

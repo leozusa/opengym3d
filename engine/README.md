@@ -109,7 +109,13 @@ the same keypose. A foot that steps is two contacts:
 ```
 
 `at.forward` is ahead of the world origin, `at.lateral` from the midline toward the site's own side,
-`at.turn_out` in deg. Between two keyposes that both put a limb down, but by different contacts, the limb
+`at.turn_out` in deg, from -90 to 90. The placement params (`stance_width`, `toe_out`, `foot_half_width`,
+`hand_half_width`, `hands_forward_of_origin`) place whatever contact the limb has, soles or forefeet, palms or
+forearms, and `at` wins over them. One that places nothing is reported as not used, which blocks `qa_green`;
+one that would place one foot and leave the other to the solver is refused.
+
+A contact has to touch: one listed only for keyposes no phase holds or reaches is an error, and one with no
+active frame fails the contact gate (`never_active.<site>`). Between two keyposes that both put a limb down, but by different contacts, the limb
 swings: along an arch (`params.step_height`, default 0.04 H), up before over when it climbs. On those
 frames the other contacts carry the body, so the keyposes either side of the step are balanced over them:
 a step is quasi-static, and the body shifts its weight before the foot leaves (`balance.com_support`).
