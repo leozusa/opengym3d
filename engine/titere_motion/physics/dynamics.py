@@ -140,7 +140,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             if normal is None:
                 continue
             for body, _, w in ctx.support_points(c, i):
-                points.append((body, w, normal))
+                points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
         sol = contacts.distribute(m, d, points, mu, b)
         tau = b - sol["generalized"]

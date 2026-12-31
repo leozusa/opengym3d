@@ -1,0 +1,92 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_dumbbells_through_each_other",
+  "rev": 1,
+  "extends": "press.seated.dumbbell@1",
+  "$comment": "Designed to fail: the seated dumbbell press with large heads (radius 9 cm) and its lockout 0.1 shoulder half-widths from the midline: the dumbbells' centres would be about 3.6 cm (male) and 3.2 cm (female) apart, far closer than one head's diameter (18 cm), so the heads would pass through each other whichever way the dumbbells turn, and even side by side each dumbbell sits more than the path's tolerance (0.03 H) outside its lockout. Two props never pass through each other (P0), so the dumbbells stop apart and the lockout path (P3) is reported INFEASIBLE. The dumbbells never touch.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "path": {
+      "lockout_half_width": {
+        "v": 0.1,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      },
+      "head_radius": {
+        "v": 0.09,
+        "unit": "m"
+      },
+      "head_width": {
+        "v": 0.05,
+        "unit": "m"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      },
+      "head_radius": {
+        "v": 0.09,
+        "unit": "m"
+      },
+      "head_width": {
+        "v": 0.05,
+        "unit": "m"
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.05
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.075
+    },
+    {
+      "to": "rack",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "designed to fail (F1c review: props against each other)"
+    ]
+  }
+}

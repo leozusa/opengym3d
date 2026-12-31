@@ -151,6 +151,10 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         total = float(cfg.get("mass_kg", p["bar_mass_kg"]))
         if total < p["bar_mass_kg"]:
             raise ValueError(f"prop {name}: a barbell weighs at least {p['bar_mass_kg']} kg, got {total}")
+        if "plate_radius_m" in cfg:
+            p = {**p, "plate_radius_m": float(cfg["plate_radius_m"])}
+            if not p["plate_radius_m"] > 0:
+                raise ValueError(f"prop {name}: plate radius must be positive")
         side_plates = (total - p["bar_mass_kg"]) / 2.0
         half = p["length_m"] / 2.0
         inner = p["grip_half_length_m"]
@@ -172,8 +176,12 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         total = float(cfg["mass_kg"])
         if total <= 0:
             raise ValueError(f"prop {name}: dumbbell mass must be positive")
-        hl, r = p["handle_half_length_m"], p["head_radius_m"]
-        t = max(p["min_head_thickness_m"], (total / 2.0) / (p["head_density_kg_m3"] * math.pi * r * r))
+        hl, r = p["handle_half_length_m"], float(cfg.get("head_radius_m", p["head_radius_m"]))
+        # each head's width along the handle: the spec's, else from the mass at cast-iron density
+        t = float(cfg["head_width_m"]) if "head_width_m" in cfg else \
+            max(p["min_head_thickness_m"], (total / 2.0) / (p["head_density_kg_m3"] * math.pi * r * r))
+        if not (r > 0 and t > 0):
+            raise ValueError(f"prop {name}: dumbbell head radius and width must be positive")
         geoms = [("handle", "capsule", ((-hl, 0, 0), (hl, 0, 0)), p["handle_radius_m"]),
                  ("head.a", "cylinder", ((hl, 0, 0), (hl + t, 0, 0)), r),
                  ("head.b", "cylinder", ((-hl, 0, 0), (-hl - t, 0, 0)), r)]
@@ -188,7 +196,32 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         geoms = [("pad", "box", (0.0, 0.0, -half[2]), half)]
         return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "pad",
                 "normal": (0.0, 0.0, 1.0), "pad_height_m": p["pad_height_m"], "pad_width_m": p["pad_width_m"],
-                "pad_length_m": p["pad_length_m"]}
+                "pad_length_m": p["pad_length_m"],
+                "pads": {"pad": _pad((0.0, 0.0, 0.0), 0.0, p["pad_width_m"], p["pad_length_m"], p["pad_thickness_m"])}}
+    if kind == "adjustable_bench":
+        p = dict(g["adjustable_bench"])
+        for k in ("seat_height_m", "seat_length_m", "seat_width_m", "back_length_m", "back_width_m", "back_angle_deg"):
+            if k in cfg:
+                p[k] = float(cfg[k])
+        if not 0.0 < p["back_angle_deg"] <= 90.0:
+            raise ValueError(f"prop {name}: back_angle must be in (0, 90] deg from the horizontal, got {p['back_angle_deg']}")
+        for k in ("seat_height_m", "seat_length_m", "seat_width_m", "back_length_m", "back_width_m"):
+            if not p[k] > 0:
+                raise ValueError(f"prop {name}: {k[:-2]} must be positive, got {p[k]}")
+        t = p["pad_thickness_m"]
+        a = math.radians(p["back_angle_deg"])
+        seat = _pad((0.0, 0.0, 0.0), 0.0, p["seat_width_m"], p["seat_length_m"], t)
+        # the backrest's front surface: from the seat's rear edge, level with the seat top, rising
+        # toward +y at the back angle; its frame is the seat's turned about x by that angle
+        up = np.array([0.0, math.cos(a), math.sin(a)])
+        origin = np.array([0.0, 0.5 * p["seat_length_m"], 0.0]) + 0.5 * p["back_length_m"] * up
+        back = _pad(tuple(float(v) for v in origin), p["back_angle_deg"], p["back_width_m"], p["back_length_m"], t)
+        pads = {"seat": seat, "back": back}
+        geoms = [(part, "box", tuple(float(v) for v in np.asarray(pd["origin"]) - 0.5 * t * np.asarray(pd["R"])[:, 2]),
+                  (0.5 * pd["width_m"], 0.5 * pd["length_m"], 0.5 * t)) for part, pd in pads.items()]
+        return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "seat",
+                "pad_height_m": p["seat_height_m"], "back_angle_deg": p["back_angle_deg"],
+                "geom_quat": {part: pd["quat"] for part, pd in pads.items()}, "pads": pads}
     if kind == "mat":
         missing = [k for k in ("thickness_m", "length_m", "width_m") if k not in cfg]
         if missing:
@@ -198,8 +231,22 @@ def prop_geometry(name: str, cfg: dict) -> dict:
             raise ValueError(f"prop {name}: mat dimensions must be positive")
         geoms = [("surface", "box", (0.0, 0.0, -t / 2), (w / 2, ln / 2, t / 2))]
         return {"kind": kind, "mass_kg": 0.0, "geoms": geoms, "movable": False, "support_part": "surface",
-                "normal": (0.0, 0.0, 1.0), "pad_height_m": t, "pad_width_m": w, "pad_length_m": ln}
+                "normal": (0.0, 0.0, 1.0), "pad_height_m": t, "pad_width_m": w, "pad_length_m": ln,
+                "pads": {"surface": _pad((0.0, 0.0, 0.0), 0.0, w, ln, t)}}
     raise ValueError(f"prop {name}: unknown kind {kind!r}")
+
+
+def _pad(origin, tilt_deg: float, width: float, length: float, thickness: float) -> dict:
+    """A static support pad in its prop's frame: ``origin`` the centre of its top (front)
+    surface, ``R`` its axes as columns (x across the pad, y along it, z the surface normal: the
+    prop frame turned about x by ``tilt_deg``), the rectangle's width (x) and length (y), and the
+    thickness below the surface; ``quat`` (w, x, y, z) of R for the MJCF box."""
+    a = math.radians(tilt_deg)
+    R = [[1.0, 0.0, 0.0], [0.0, math.cos(a), -math.sin(a)], [0.0, math.sin(a), math.cos(a)]]
+    if tilt_deg == 0.0:
+        R = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    return {"origin": tuple(float(v) for v in origin), "R": R, "width_m": float(width), "length_m": float(length),
+            "thickness_m": float(thickness), "quat": (math.cos(a / 2), math.sin(a / 2), 0.0, 0.0)}
 
 
 # ------------------------------------------------------------------ xml
@@ -296,7 +343,9 @@ def build_xml(a: Anthropometry, props: dict) -> str:
                 lines.append(f'      <geom name="{gname}" type="{gtype}" fromto="{vec(where[0])} {vec(where[1])}" '
                              f'size="{fmt(size)}" contype="0" conaffinity="0" group="2"/>')
             else:
-                lines.append(f'      <geom name="{gname}" type="box" pos="{vec(where)}" size="{vec(size)}" '
+                quat = pg.get("geom_quat", {}).get(part)
+                rot = f' quat="{vec(quat)}"' if quat is not None and tuple(quat) != (1.0, 0.0, 0.0, 0.0) else ""
+                lines.append(f'      <geom name="{gname}" type="box" pos="{vec(where)}" size="{vec(size)}"{rot} '
                              f'contype="0" conaffinity="0" group="2"/>')
         lines.append("    </body>")
     lines += ["  </worldbody>", "</mujoco>", ""]
@@ -351,6 +400,9 @@ def site_table(a: Anthropometry) -> dict:
                        None),
         "occiput": ("head", lm["cerv"] + oc["from_cervicale"] * (lm["vert"] - lm["cerv"]) + np.array([0.0, oc["posterior_H"] * H, 0.0]),
                     None),
+        # sitting bones: between the ischial tuberosities, below and a little behind the mid-hip
+        # (model_geometry contact_patches.ischia)
+        "ischia": ("pelvis", lm["midh"] + np.array([0.0, 0.01 * H, -0.045 * H]), None),
     }
     for side in ("L", "R"):
         m = (lambda v: v) if side == "L" else mirror

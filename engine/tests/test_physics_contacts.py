@@ -61,6 +61,31 @@ def test_balanced_box_needs_no_residual_and_shares_the_load(box):
     assert np.allclose(sol["forces"][:, 2], 10 * G / 4, rtol=1e-4)
 
 
+def test_a_resting_point_carries_only_what_balance_needs(box):
+    m, d = box
+    pts = corners(m, d)
+    # a hand resting beside the body: the other points can balance the box, so it stays almost unloaded
+    b = m.body("box").id
+    hand = (b, d.xpos[b] + np.array([0.0, 0.3, -0.1]), UP, contacts.REST_COST)
+    sol = solve(m, d, pts + [hand])
+    assert sol["residual_force"] < 1e-6 and sol["residual_moment"] < 1e-6
+    assert sol["forces"][4, 2] < 0.01 * 10 * G
+    # but it is still there when the body cannot stand without it
+    left = [p for p in pts if p[1][1] < d.xpos[b][1]]
+    sol = solve(m, d, left + [hand])
+    assert sol["residual_force"] < 1e-4 and sol["residual_moment"] < 1e-4
+    assert sol["forces"][2, 2] == pytest.approx(10 * G * 0.1 / 0.4, rel=1e-3)
+
+
+def test_only_an_unlocked_palm_rests():
+    class C:
+        def __init__(self, site, lock):
+            self.site, self.lock = site, lock
+    assert contacts.support_cost(C("palm_center.L", "none")) == contacts.REST_COST
+    for site, lock in (("palm_center.L", "full"), ("upper_back", "none"), ("occiput", "none"), ("sole.L", "full")):
+        assert contacts.support_cost(C(site, lock)) == 1.0
+
+
 def test_com_outside_the_support_leaves_a_moment_residual(box):
     m, d = box
     sol = solve(m, d, corners(m, d, xs=(0.15, 0.2)))

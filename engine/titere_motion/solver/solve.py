@@ -9,7 +9,8 @@ can never undo them; hqp.solve):
        offsets, fingers or toes forward within 30 deg), grips (the bar through both palm
        centres at the declared grip width, each hand's grip axis along it; a dumbbell on its
        palm), held props never into a body proxy (the barbell not into a thigh or shank at
-       all: a hard inequality with a 2 mm margin), proxies of segments without a contact no
+       all: a hard inequality with a 2 mm margin) nor into each other (two dumbbells, with the
+       same margin), proxies of segments without a contact no
        deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
        collision gate allows (less a 2 mm margin), plates not into the floor
   P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
@@ -81,8 +82,11 @@ import dataclasses
 
 import numpy as np
 
+from mujoco import mju_quat2Mat as mujoco_quat2mat
+
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
+from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
 from titere_motion.solver import geometry, hqp, settings
@@ -124,6 +128,8 @@ class Solver:
         self.nv = self.kin.nv
         m = self.model.mj
         self.H = self.model.profile.stature_m
+        # opt-in measures (skeleton.OPT_IN_MEASURES) the keypose targets name; measured and bounded
+        self.extra_measures = skeleton.targeted_opt_in(problem.keyposes)
         self.anchors: dict = {}
         self._sel: dict = {}
         # proxies
@@ -150,7 +156,21 @@ class Solver:
         self.bearing = [c for c in problem.contacts if not self._is_support(c) and not c.site.startswith("palm_center.")]
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"), None)
         self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell")
-        self.pad = next((pn for pn in problem.static_poses if self.model.props[pn].kind in ("mat", "bench")), None)
+        self.pad = next((pn for pn in problem.static_poses
+                         if self.model.props[pn].kind in ("mat", "bench", "adjustable_bench")), None)
+        # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
+        # backrest): (prop, part, pad, world origin, world axes); a mat is a floor for the proxies
+        self.pad_boxes = []
+        for pn in sorted(problem.static_poses):
+            pi = self.model.props[pn]
+            if pi.kind not in ("bench", "adjustable_bench"):
+                continue
+            pos, quat = problem.static_poses[pn]
+            R = np.zeros(9)
+            mujoco_quat2mat(R, np.asarray(quat, float))
+            for part, pad in sorted(pi.data["pads"].items()):
+                o, Rw = pads_mod.frame(pad, pos, R.reshape(3, 3))
+                self.pad_boxes.append((pn, part, pad, o, Rw))
         self.surface_kinds = {c.on if c.on == "floor" else self.model.props[c.prop].kind for c in self.supports}
         self.anchored_at: dict = {}            # contact site -> keypose whose solve fixed its anchor
         self.act = frozenset(c.key for c in problem.contacts)     # contacts active on the pose being solved
@@ -222,7 +242,15 @@ class Solver:
 
     @property
     def allowed(self) -> dict:
-        return self._cached("allowed", lambda: {k: self._allowed_segments(k) for k in ("floor", "mat", "bench")})
+        return self._cached("allowed", lambda: {k: self._allowed_segments(k)
+                                                for k in ("floor", "mat", "bench", "adjustable_bench")})
+
+    @property
+    def allowed_depth(self) -> dict:
+        """kind -> {segment: how deep it may enter (m)} for allowed segments whose allow-list entry
+        has a max_overlap_m (the others enter freely while their contact is scheduled)."""
+        return self._cached("allowed_depth", lambda: {k: self._allowed_segments(k, depth=True)
+                                                      for k in ("floor", "mat", "bench", "adjustable_bench")})
 
     @property
     def limits(self) -> list:
@@ -233,8 +261,9 @@ class Solver:
     def _is_support(self, c) -> bool:
         return c.on == "floor" or not self.model.props[c.prop].movable
 
-    def _allowed_segments(self, kind: str) -> set:
+    def _allowed_segments(self, kind: str, depth: bool = False):
         out = set()
+        mx = {}
         for e in tables.load("collision_allowlist")["prop"]:
             if e["prop"] != kind:
                 continue
@@ -249,19 +278,20 @@ class Solver:
                     seg = e["segment"] if side is None else f"{e['segment']}.{side}"
                     if seg not in self.model.segments:
                         continue
-                    if of is None and cseg == seg:
+                    if (of is None and cseg == seg) or \
+                            (of is not None and cb in of and (side is None or cside is None or cside == side)):
                         out.add(seg)
-                    elif of is not None and cb in of and (side is None or cside is None or cside == side):
-                        out.add(seg)
-        return out
+                        if e.get("max_overlap_m") is not None:
+                            mx[seg] = float(e["max_overlap_m"])
+        return mx if depth else out
 
     def _limit_table(self) -> list:
         """(measure name, lo, hi, palm side or None) of every degree measure the ROM gate bounds."""
         out = []
         for base, spec in skeleton.MEASURES.items():
-            if spec["unit"] != "deg":
+            if spec["unit"] != "deg" or (base in skeleton.OPT_IN_MEASURES and base not in self.extra_measures):
                 continue
-            names = [base] if base in ("trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl") \
+            names = [base] if base in skeleton.UNSIDED_MEASURES \
                 else [f"{base}.{s}" for s in SIDES]
             for nm in names:
                 side = nm.split(".")[1] if "." in nm else None
@@ -269,17 +299,63 @@ class Solver:
                     else None
                 lim = tables.limit(base, cond)
                 if lim is None:
+                    lim = tables.own_range(base)
+                if lim is None:
                     hit = tables.orientation_range(base, self.p.posture)
                     if hit is None:
                         continue
                     lim = hit[1]
+                rng = spec.get("range")
+                if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
+                    # a sanity range spanning everything the measure can take cannot bind: no row
+                    continue
                 out.append((nm, float(lim["min"]), float(lim["max"])))
         return out
 
     def surface_z(self, c) -> float:
+        """Height of the prop a support contact is on (its origin: a pad's top, an adjustable
+        bench's seat top), 0 on the floor: the support surface the measures use."""
         if c.on == "floor":
             return 0.0
         return float(self.p.static_poses[c.prop][0][2])
+
+    def support_frame(self, c):
+        """(pad, world origin, world axes) of the static pad a support contact is on; None on the
+        floor."""
+        if c.on == "floor":
+            return None
+        key = ("frame", c.on)
+        if key not in self._per_act:
+            pi = self.model.props[c.prop]
+            _, pad = pads_mod.pad_of(pi.data, c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None)
+            pos, quat = self.p.static_poses[c.prop]
+            R = np.zeros(9)
+            mujoco_quat2mat(R, np.asarray(quat, float))
+            o, Rw = pads_mod.frame(pad, pos, R.reshape(3, 3))
+            self._per_act[key] = (pad, o, Rw)
+        return self._per_act[key]
+
+    def support_heights(self, c, pts) -> np.ndarray:
+        """Height (m) of world points (..., 3) above a support contact's surface, along its normal."""
+        f = self.support_frame(c)
+        if f is None:
+            return pts[..., 2]
+        pad, o, R = f
+        if pads_mod.is_identity(pad) and np.array_equal(R, np.eye(3)):
+            return pts[..., 2] - self.surface_z(c)
+        return (pts - o) @ R[:, 2]
+
+    def pad_excess(self, c, pts) -> np.ndarray:
+        """(..., 2k) how far world points (..., k, 3) lie outside the rectangle of the pad a
+        support contact is on, across and along it (<= 0 on the pad)."""
+        pad, o, R = self.support_frame(c)
+        if pads_mod.is_identity(pad) and np.array_equal(R, np.eye(3)):
+            cx, cy = o[:2]
+            return np.concatenate([np.abs(pts[..., 0] - cx) - 0.5 * pad["width_m"],
+                                   np.abs(pts[..., 1] - cy) - 0.5 * pad["length_m"]], axis=-1)
+        loc = (pts - o) @ R
+        return np.concatenate([np.abs(loc[..., 0]) - 0.5 * pad["width_m"],
+                               np.abs(loc[..., 1]) - 0.5 * pad["length_m"]], axis=-1)
 
     # ------------------------------------------------------------ batch quantities
 
@@ -315,10 +391,18 @@ class Solver:
             if axis == "tilt":
                 return np.degrees(np.arcsin(np.clip(np.abs(a[:, 2]), 0.0, 1.0)))
             return c[:, "xyz".index(axis)]
+        if prop in self.dumbbells and axis != "tilt":
+            side = self.dumbbell_side(prop)
+            if side is not None:
+                return b.site_xpos[:, self.model.sites[f"palm_center.{side}"], "xyz".index(axis)]
         if prop in self.p.static_poses:
             pos = self.p.static_poses[prop][0]
             return np.full(b.size, 0.0 if axis == "tilt" else float(pos["xyz".index(axis)]))
         raise ValueError(f"target {name}: prop {prop} is not placed by the solver")
+
+    def dumbbell_side(self, prop: str) -> str | None:
+        """The side whose palm holds this dumbbell on the pose being solved (None: not held)."""
+        return next((c.site.split(".")[1] for c in self.active_grips() if c.prop == prop), None)
 
     def target_values(self, b, meas: dict, name: str) -> list:
         """[(row name, (B,) value in target units)] for a target (both sides when unsided)."""
@@ -339,10 +423,10 @@ class Solver:
         return out
 
     def held_parts(self, b) -> list:
-        """[(name, end a (B, 3), end b (B, 3), radius, prop kind, gripping side or None)] of the
-        parts of every held movable prop as capsules; a cylinder (dumbbell head) is the capsule
-        on its whole axis with its radius, which contains it. Barbell plates lie beyond the
-        hands and are left to the collision gate."""
+        """[(name, end a (B, 3), end b (B, 3), radius, prop kind, gripping side or None, shape)] of
+        the parts of every held movable prop: a capsule, or a cylinder (a dumbbell head: its axis
+        from a to b and its radius; see held_distances). Barbell plates lie beyond the hands and
+        are left to the collision gate."""
         out = []
         if self.bar_held():
             c, a, _ = self.grip_frame(b)
@@ -350,7 +434,7 @@ class Solver:
                 if kind != "capsule":
                     continue
                 (x0, _, _), (x1, _, _) = geom
-                out.append((f"prop.{self.bar}.{part}", c + x0 * a, c + x1 * a, size, "barbell", None))
+                out.append((f"prop.{self.bar}.{part}", c + x0 * a, c + x1 * a, size, "barbell", None, "capsule"))
         for dn in self.dumbbells:
             side = next((c.site.split(".")[1] for c in self.active_grips() if c.prop == dn), None)
             if side is None:
@@ -359,8 +443,57 @@ class Solver:
             a = b.site_xmat[:, self.model.sites[f"grip_axis.{side}"]][:, [2, 5, 8]]
             for part, kind, geom, size in self.model.props[dn].data["geoms"]:
                 x0, x1 = geom[0][0], geom[1][0]
-                out.append((f"prop.{dn}.{part}", c + x0 * a, c + x1 * a, size, "dumbbell", side))
+                out.append((f"prop.{dn}.{part}", c + x0 * a, c + x1 * a, size, "dumbbell", side, kind))
         return out
+
+    def held_distances(self, parts, P1, P2) -> np.ndarray:
+        """(B, k, g) signed distance (m, negative: overlap) of each held part to each body proxy,
+        capsule to capsule: a cylinder (a dumbbell head) as the capsule on its whole axis with its
+        radius, which contains it (a conservative distance, kept so a dumbbell passing the thighs
+        keeps its room), except against the gripping side's forearm, where it is the solid
+        cylinder's: the least of the cylinder's signed distance field at 33 points along the
+        forearm proxy's axis, less its radius (convex along a segment, so the sampled least is
+        within a fraction of a millimetre). The capsule reaches the head's radius beyond each flat
+        face, back over the hand onto that forearm: heads of a radius about the handle's
+        half-length held the wrist on its row on every frame, and the frames chattered, where the
+        collision gate measured several centimetres of clearance."""
+        pa = np.stack([p[1] for p in parts], axis=1)          # (B, k, 3)
+        pb = np.stack([p[2] for p in parts], axis=1)
+        pr = np.array([p[3] for p in parts])
+        d = geometry.seg_dist(pa[:, :, None], pb[:, :, None], P1[:, None], P2[:, None]) \
+            - pr[None, :, None] - self.geom_r[None, None]           # (B, k, g)
+        t = np.linspace(0.0, 1.0, 33)
+        for k, p in enumerate(parts):
+            if p[6] != "cylinder" or p[5] is None:
+                continue
+            fore = [j for j, (_, seg) in enumerate(self.geoms) if seg in (f"ulna.{p[5]}", f"radius.{p[5]}")]
+            if not fore:
+                continue
+            S = P1[:, fore, None] + (P2 - P1)[:, fore, None] * t[None, None, :, None]   # (B, f, 33, 3)
+            a, b_, r = pa[:, k], pb[:, k], pr[k]
+            axis = b_ - a
+            h = 0.5 * np.linalg.norm(axis, axis=1)                                     # (B,)
+            u = axis / (2.0 * h[:, None])
+            q = S - (0.5 * (a + b_))[:, None, None]
+            x = np.einsum("bgtj,bj->bgt", q, u)
+            radial = np.linalg.norm(q - x[..., None] * u[:, None, None], axis=-1)
+            dd = np.stack([radial - r, np.abs(x) - h[:, None, None]], axis=-1)
+            sdf = np.minimum(dd.max(axis=-1), 0.0) + np.linalg.norm(np.maximum(dd, 0.0), axis=-1)
+            d[:, k, fore] = sdf.min(axis=2) - self.geom_r[fore][None]
+        return d
+
+    def prop_pairs(self, parts) -> list:
+        """[(i, j)] of the held parts on two different props (one dumbbell's head against the
+        other's): solids that may never pass through each other."""
+        prop = [p[0].split(".")[1] for p in parts]
+        return [(i, j) for i in range(len(parts)) for j in range(i + 1, len(parts)) if prop[i] != prop[j]]
+
+    def prop_pair_distances(self, parts, pairs) -> np.ndarray:
+        """(B, len(pairs)) signed distance (m, negative: overlap) of each pair of held parts on two
+        different props, solid to solid (geometry.part_distance: the heads as the cylinders they are)."""
+        return np.stack([geometry.part_distance((parts[i][1], parts[i][2], parts[i][3], parts[i][6]),
+                                                (parts[j][1], parts[j][2], parts[j][3], parts[j][6]))
+                         for i, j in pairs], axis=1)
 
     def prop_limits(self, parts) -> np.ndarray:
         """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh or shank,
@@ -368,7 +501,7 @@ class Solver:
         lim = np.full((len(parts), len(self.geoms)), th("collision", "prop_overlap_max_m"))
         # the segment a load-bearing contact rests the bar on (the thorax under the upper back)
         borne = {self.model.site_segment(c.site) for c in self.active_bearing()}
-        for i, (_, _, _, _, kind, side) in enumerate(parts):
+        for i, (_, _, _, _, kind, side, _) in enumerate(parts):
             for k, (_, seg) in enumerate(self.geoms):
                 base, sside = (seg.split(".") + [None])[:2]
                 if kind == "barbell" and collision_gate.leg_segment(seg):
@@ -386,7 +519,8 @@ class Solver:
         # the shoulder plane is bounded from half the elevation at which the ROM gate starts
         # judging it, so an arm rising through that elevation is already inside its range
         return measures_mod.compute(self.model, b.xpos, b.xmat, b.joints, surf,
-                                    plane_min_elevation_deg=0.5 * th("rom", "shoulder_plane_min_elevation_deg"))
+                                    plane_min_elevation_deg=0.5 * th("rom", "shoulder_plane_min_elevation_deg"),
+                                    extra=self.extra_measures)
 
     # ------------------------------------------------------------ rows
 
@@ -427,17 +561,17 @@ class Solver:
         out = []
         for c in self.active_supports():
             key = f"contact:{c.site}@{c.on}"
-            s = self.surface_z(c)
             patch = self.model.patch(c.site)
             pts = np.stack([b.points(body, local) for body, local in patch], axis=1)     # (B, k, 3)
+            hgt = self.support_heights(c, pts)                                           # (B, k)
             site = b.site_xpos[:, self.model.sites[c.site]]
             if c.lock == "none":
                 # touching only: no point below the surface, the lowest one on it (no anchor)
-                low = self._pick(f"lowest:{c.site}", lambda: int(np.argmin(pts[0, :, 2])))
-                out.append(self._eq("P0", b, pts[:, low:low + 1, 2] - s, key))
+                low = self._pick(f"lowest:{c.site}", lambda: int(np.argmin(hgt[0])))
+                out.append(self._eq("P0", b, hgt[:, low:low + 1], key))
             elif self.is_placing(c):
                 if c.lock == "full":
-                    out.append(self._eq("P0", b, pts[:, :, 2] - s, key))
+                    out.append(self._eq("P0", b, hgt, key))
                     d = self._direction(c.site, pts)
                     if d is not None:
                         # fingers (or toes) forward, -Y, within the orientation tolerance
@@ -445,7 +579,7 @@ class Solver:
                         out.append(self._le("P0", b, np.stack([d[:, 0] - band, -d[:, 0] - band, d[:, 1]], axis=1),
                                             key + ":orient"))
                 else:
-                    out.append(self._eq("P0", b, site[:, 2:3] - s, key))
+                    out.append(self._eq("P0", b, self.support_heights(c, site[:, None])[:, 0:1], key))
                 pl = self.p.placement.get(c.site, {})
                 for k, ax in (("x", 0), ("y", 1)):
                     if k in pl:
@@ -461,14 +595,9 @@ class Solver:
                 else:
                     out.append(self._eq("P0", b, site - a[None], key))
             if c.lock != "full":
-                out.append(self._le("P0", b, s - pts[:, :, 2], key + ":above"))
+                out.append(self._le("P0", b, -hgt, key + ":above"))
             if c.prop is not None:
-                p = self.model.props[c.prop].data
-                cx, cy = self.p.static_poses[c.prop][0][:2]
-                tol = 0.0
-                out.append(self._le("P0", b, np.concatenate([np.abs(pts[:, :, 0] - cx) - (0.5 * p["pad_width_m"] - tol),
-                                                            np.abs(pts[:, :, 1] - cy) - (0.5 * p["pad_length_m"] - tol)],
-                                                           axis=1), key + ":on_pad"))
+                out.append(self._le("P0", b, self.pad_excess(c, pts), key + ":on_pad"))
         grips = self.active_grips()
         if self.bar and any(c.prop == self.bar for c in grips):
             key = f"contact:grip@prop.{self.bar}"
@@ -558,15 +687,19 @@ class Solver:
         # held part no deeper than the collision gate allows elsewhere (the gripping hand excepted)
         parts = self.held_parts(b)
         if parts:
-            pa = np.stack([p[1] for p in parts], axis=1)          # (B, k, 3)
-            pb = np.stack([p[2] for p in parts], axis=1)
-            pr = np.array([p[3] for p in parts])
-            d = geometry.seg_dist(pa[:, :, None], pb[:, :, None], P1[:, None], P2[:, None]) \
-                - pr[None, :, None] - self.geom_r[None, None]           # (B, k, g)
+            d = self.held_distances(parts, P1, P2)                    # (B, k, g)
             lim = self._pick("prop_limits", lambda: self.prop_limits(parts))
             near = self._pick("prop_body", lambda: (d[0] < 0.15) & np.isfinite(lim))
             if near.any():
                 out.append(self._le("P0", b, (-d[:, near]) - (lim[near] - margin)[None], "collision:props"))
+            # two held props never into each other (the dumbbells converging over the head)
+            pairs = self.prop_pairs(parts)
+            if pairs:
+                dd = self.prop_pair_distances(parts, pairs)              # (B, pairs)
+                near = self._pick("prop_pair", lambda: dd[0] < 0.15)
+                if near.any():
+                    allow = th("collision", "prop_pair_overlap_max_m") - margin
+                    out.append(self._le("P0", b, -dd[:, near] - allow, "collision:prop_pair"))
         if self.bar_held():
             c = self.grip_frame(b)[0]
             pr = self.model.props[self.bar].data.get("plate_radius_m")
@@ -603,37 +736,56 @@ class Solver:
                 out.append(self._le("P0", b, -d - (lim - margin)[None], "collision:self"))
         return out
 
-    def bench_depths(self, P1, P2) -> np.ndarray:
-        """(B, g) how deep each body proxy reaches into the bench pad: the capsule's radius minus the
-        signed distance of its axis to the pad's box (the pad's size, its top at the pad height;
-        nothing is modelled under it), the penetration the collision gate measures; <= 0 when
-        clear. The axis's distance is the least of the box's signed distance field at 33 points along
-        it (convex along a segment, so the sampled least is within a fraction of a millimetre)."""
-        pos = self.p.static_poses[self.pad][0]
-        dat = self.model.props[self.pad].data
-        th_ = tables.load("model_geometry")["props"]["bench"]["pad_thickness_m"]
-        centre = np.array([pos[0], pos[1], pos[2] - 0.5 * th_])
-        half = np.array([0.5 * dat["pad_width_m"], 0.5 * dat["pad_length_m"], 0.5 * th_])
+    def pad_depths(self, P1, P2, box) -> np.ndarray:
+        """(B, g) how deep each body proxy reaches into one pad of a bench-like prop (an entry of
+        pad_boxes: a flat bench's pad, an adjustable bench's seat or backrest): the capsule's radius
+        minus the signed distance of its axis to the pad's box (the pad's rectangle with its
+        thickness below the surface; nothing is modelled under it), the penetration the collision
+        gate measures; <= 0 when clear. The axis's distance is the least of the box's signed
+        distance field at 33 points along it (convex along a segment, so the sampled least is within
+        a fraction of a millimetre)."""
+        pn, part, pad, o, R = box
         t = np.linspace(0.0, 1.0, 33)
         S = P1[:, :, None] + (P2 - P1)[:, :, None] * t[None, None, :, None]          # (B, g, 33, 3)
-        qd = np.abs(S - centre) - half
-        sdf = np.linalg.norm(np.maximum(qd, 0.0), axis=-1) + np.minimum(qd.max(axis=-1), 0.0)
-        return self.geom_r[None, :] - sdf.min(axis=2)
+        if pads_mod.is_identity(pad) and np.array_equal(R, np.eye(3)):
+            # a pad on its prop's unrotated frame (a flat bench, a seat): axis-aligned
+            th_ = pad["thickness_m"]
+            centre = np.array([o[0], o[1], o[2] - 0.5 * th_])
+            half = np.array([0.5 * pad["width_m"], 0.5 * pad["length_m"], 0.5 * th_])
+            qd = np.abs(S - centre) - half
+            sdf = np.linalg.norm(np.maximum(qd, 0.0), axis=-1) + np.minimum(qd.max(axis=-1), 0.0)
+            return self.geom_r[None, :] - sdf.min(axis=2)
+        return self.geom_r[None, :] - pads_mod.box_sdf(S, o, R, pad).min(axis=2)
+
+    def pad_allowance(self, kind: str) -> np.ndarray:
+        """(g,) how deep each body proxy may enter a pad of a bench-like prop of this kind on the
+        pose being solved: the collision gate's overlap, or the allow-list's max_overlap_m for a
+        segment it allows with one, inf for a segment it allows freely (no row)."""
+        allowed, depth = self.allowed[kind], self.allowed_depth[kind]
+        out = np.full(len(self.geoms), float(th("collision", "prop_overlap_max_m")))
+        for k, (_, seg) in enumerate(self.geoms):
+            if seg in allowed:
+                out[k] = depth.get(seg, np.inf)
+        return out
 
     def _bench_rows(self, b, P1, P2, margin) -> list:
-        """P0: proxies of segments without a contact on the bench no deeper into its pad than the
-        collision gate allows (the head beside a back on the pad, the thighs leaving its end)."""
-        if self.pad is None or self.model.props[self.pad].kind != "bench":
-            return []
-        allowed = self.allowed["bench"]
-        depth = self.bench_depths(P1, P2)
-        sel = self._pick("bench", lambda: [k for k, (_, seg) in enumerate(self.geoms)
-                                           if seg not in allowed and depth[0, k] > -0.08])
-        if not sel:
-            return []
-        sel = np.array(sel, int)
-        allow = th("collision", "prop_overlap_max_m") - margin
-        return [self._le("P0", b, np.maximum(depth[:, sel], -1.0) - allow, "collision:bench")]
+        """P0: proxies of segments without a contact on a bench-like prop no deeper into its pads
+        than the collision gate allows (the head beside a back on the pad, the thighs leaving its
+        end), and segments the allow-list lets in with a max_overlap_m (the thighs on a seat) no
+        deeper than that."""
+        out = []
+        for box in self.pad_boxes:
+            pn, part = box[0], box[1]
+            allow = self.pad_allowance(self.model.props[pn].kind)
+            depth = self.pad_depths(P1, P2, box)
+            sel = self._pick(f"bench:{pn}.{part}", lambda: [k for k in range(len(self.geoms))
+                                                            if np.isfinite(allow[k]) and depth[0, k] > -0.08])
+            if not sel:
+                continue
+            sel = np.array(sel, int)
+            out.append(self._le("P0", b, np.maximum(depth[:, sel], -1.0) - (allow[sel] - margin)[None],
+                                "collision:bench"))
+        return out
 
     def _limit_rows(self, q, b, meas, mode) -> list:
         out = []
@@ -885,7 +1037,30 @@ class Solver:
             out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1])[:, None], f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
+        dp = self.p.dumbbell_path or {}
+        if dp and mode.get("kp") in (dp["rack"], dp["lockout"]):
+            for dn in sorted(dp["sides"].values()):
+                off = self.dumbbell_path_offsets(b, mode["kp"], dn)
+                if off is not None and off.shape[1]:
+                    out.append(self._eq("P3", b, off, f"prop.{dn}.path"))
         return out
+
+    def dumbbell_path_offsets(self, b, kp: str, prop: str):
+        """(B, k) how far a dumbbell is from the end of its press path on keypose kp (m), one column
+        per field the path declares for that keypose (measures.DUMBBELL_PATH_FIELDS), measured from
+        the glenohumeral centre of the side holding it (measures.dumbbell_offsets); None when the
+        dumbbell is not held."""
+        dp = self.p.dumbbell_path or {}
+        side = self.dumbbell_side(prop)
+        if side is None:
+            return None
+        c = b.site_xpos[:, self.model.sites[f"palm_center.{side}"]]
+        at = measures_mod.dumbbell_offsets(self.model, b.xpos, c, side)
+        which = "rack" if kp == dp["rack"] else "lockout"
+        cols = [at[measure] - dp[f"{field}_m"]
+                for field, (end, _, measure) in measures_mod.DUMBBELL_PATH_FIELDS.items()
+                if end == which and f"{field}_m" in dp]
+        return np.stack(cols, axis=1) if cols else np.zeros((b.size, 0))
 
     def j_curve_offsets(self, b, kp: str) -> np.ndarray:
         """(B, k) how far the bar is from the end of its bench J on keypose kp (m): on 'bottom', its

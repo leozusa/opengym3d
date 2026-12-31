@@ -36,3 +36,14 @@ def test_a_fast_rep_breaks_the_controlled_tempo():
 def test_public_example_specs_move_at_the_controlled_tempo(slug):
     doc = resolve.resolve_slug(slug, ROOTS).doc
     assert tempo_problems(doc) == []
+
+
+def test_a_movement_split_by_an_added_point_counts_as_one():
+    phases = [{"hold": "top", "dur": 0.05}, {"to": "mid", "dur": 0.2, "ease": "eccentric_ctl"},
+              {"to": "bottom", "dur": 0.3, "ease": "eccentric_ctl"},
+              {"hold": "bottom", "dur": 0.075}, {"to": "top", "dur": 0.325, "ease": "concentric_drive"},
+              {"hold": "top", "dur": 0.05}]
+    doc = {"params": {"rep_duration": {"v": 4.0, "unit": "s"}}, "phases": phases}
+    out = phase_seconds(doc)
+    assert out["eccentric"] == pytest.approx([2.0])
+    assert tempo_problems(doc) == []

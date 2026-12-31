@@ -13,7 +13,7 @@ time (whichever layer wrote them), non-draft review recorded for all profiles
 at once.
 
 Warnings: technique-window breaches and knee valgus over the threshold
-elsewhere (the physiotherapist reviews them), unused keyposes.
+elsewhere (the physiotherapist reviews them), unused keyposes, phases shorter than 0.1 s.
 """
 
 from dataclasses import dataclass, field
@@ -22,10 +22,11 @@ from titere_motion import muscles as muscle_vocab
 from titere_motion import skeleton, tables
 
 PHASE_SUM_TOL = 1e-6
+MIN_PHASE_S = 0.1
 RESIDUAL_MAX_DEG = 10.0
 
 # Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
-SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "box"})
+SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box"})
 WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
@@ -93,6 +94,11 @@ def _check_phases(doc, rep):
     total = sum(p["dur"] for p in phases)
     if abs(total - 1.0) > PHASE_SUM_TOL:
         rep.errors.append(f"phase durations sum to {round(total, 6):g}, expected 1")
+    rep_s = (doc.get("params", {}).get("rep_duration") or {}).get("v")
+    if isinstance(rep_s, (int, float)) and rep_s > 0:
+        for i, p in enumerate(phases, start=1):
+            if p["dur"] * rep_s < MIN_PHASE_S - 1e-9:
+                rep.warnings.append(f"phase {i} lasts {p['dur'] * rep_s:.2f} s, under the {MIN_PHASE_S:g} s minimum")
     used = set()
     prev_end = None
     for i, p in enumerate(phases, start=1):
@@ -232,10 +238,26 @@ def _check_target(doc, kp, name, t, families, rep):
                 f"({fam}; {', '.join(w['source'])})")
 
 
+def where_kp(kp):
+    return f"keypose {kp!r}"
+
+
 def _check_keyposes(doc, families, rep):
     for kp, pose in doc.get("keyposes", {}).items():
         for name, t in pose["targets"].items():
-            _check_target(doc, kp, name, t, families, rep)
+            by_profile = t.get("by_profile") if isinstance(t, dict) else None
+            if by_profile:
+                t = {k: v for k, v in t.items() if k != "by_profile"}
+            if t:
+                _check_target(doc, kp, name, t, families, rep)
+            measure = skeleton.measure_of(name)
+            for profile, entry in sorted((by_profile or {}).items()):
+                # a hard target for one profile gets every check an inline value gets
+                if measure is not None and entry["unit"] != skeleton.MEASURES[measure]["unit"]:
+                    rep.errors.append(f"{where_kp(kp)}: {name} by_profile.{profile} unit {entry['unit']} "
+                                      f"does not fit: {name} is in {skeleton.MEASURES[measure]['unit']}")
+                    continue
+                _check_target(doc, kp, name, {"v": entry["v"]}, families, rep)
 
 
 def _quantities(node, path):

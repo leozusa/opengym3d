@@ -38,6 +38,18 @@ every frame), or on a bench the J from over the shoulders (keypose 'top') to the
 centre that far toward the feet of the midpoint of the shoulder joints, along the body) and
 ``horizontal_exponent`` (ratio: on the frames between the ends the bar's progress along the
 body is its progress in height to this power, a slight arc; 1 or absent, a straight line).
+``path`` of a dumbbell press, standing or seated (a dumbbell in each palm, keyposes 'rack' and 'lockout';
+its other fields are listed one by one, ``path.<field>``): each dumbbell's centre placed from the
+glenohumeral centre of its own side, in world axes (forward is -Y, lateral away from the
+midline, up +Z), P3 rows on those keyposes: ``rack_lateral_of_shoulder``, ``rack_forward``
+and ``rack_above_shoulder`` (H or m) on 'rack'; ``lockout_half_width`` (shoulder_half, H or m:
+from the midline, the midpoint of the shoulder joints) and ``lockout_forward`` (H or m) on
+'lockout', its height left to the locked-out arm. On the frames between them the height follows
+the eased progress h and the horizontal place ``horizontal_exponent`` (ratio: lateral and
+fore-aft progress h to this power, a straight line in the horizontal plane) or
+``lateral_exponent`` (ratio: lateral progress h to this power, fore-aft progress h); with
+neither, the fore-aft progress is h and the lateral place is left to the arms
+(measures.dumbbell_path_progress).
 """
 
 from __future__ import annotations
@@ -47,6 +59,7 @@ import dataclasses
 import numpy as np
 
 from titere_motion import skeleton
+from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
 from titere_motion.model import build_model
 from titere_motion.quantities import for_profile
@@ -144,6 +157,10 @@ class Problem:
     descriptive_params: list = dataclasses.field(default_factory=list)
     params: dict = dataclasses.field(default_factory=dict)
     motion_key: str = ""
+    dumbbell_path: dict | None = None     # see the module docstring (``path``) and dumbbell_path()
+    # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
+    # their neighbours in the phase sequence, their own targets as hard rows on top
+    interpolate: frozenset = frozenset()
 
     def contact_active(self, c: ContactSpec, i: int) -> bool:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
@@ -192,6 +209,14 @@ def model_props(doc: dict) -> dict:
             cfg = {"kind": kind}
             if "mass" in p:
                 cfg["mass_kg"] = _q(p["mass"], {"kg": 1.0}, f"props.{name}.mass")
+            for k in MOVABLE_PROP_FIELDS[kind]:
+                if k in p:
+                    cfg[f"{k}_m"] = _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
+            extra = sorted(k for k in p if k not in ("kind", "mass") + MOVABLE_PROP_FIELDS[kind])
+            if extra:
+                # a prop field the model does not build would be dropped silently: refused
+                raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of a {kind} are not applied by the "
+                                   f"model (it takes mass{''.join(', ' + k for k in MOVABLE_PROP_FIELDS[kind])})")
             out[name] = cfg
         elif kind == "mat":
             out[name] = {"kind": "mat", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
@@ -199,9 +224,28 @@ def model_props(doc: dict) -> dict:
         elif kind == "bench":
             out[name] = {"kind": "bench", **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
                                             for k in ("pad_height", "pad_length", "pad_width") if k in p}}
+        elif kind == "adjustable_bench":
+            cfg = {"kind": kind, **{f"{k}_m": _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
+                                    for k in ADJUSTABLE_BENCH_FIELDS if k in p}}
+            if "back_angle" in p:
+                cfg["back_angle_deg"] = _q(p["back_angle"], {"deg": 1.0}, f"props.{name}.back_angle")
+            extra = sorted(k for k in p if k not in ADJUSTABLE_BENCH_FIELDS + ("kind", "back_angle"))
+            if extra:
+                raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of an adjustable bench are not "
+                                   f"applied by the solver (it takes {', '.join(ADJUSTABLE_BENCH_FIELDS)}, back_angle)")
+            out[name] = cfg
         else:
             raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
     return out
+
+
+# the dimensions (m) of a movable prop a spec may set besides its mass (model_geometry props: a
+# barbell's plate radius; a dumbbell's head radius and the width of each head along the handle)
+MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius", "head_width")}
+# an adjustable bench's dimensions (m) a spec may set (model_geometry props.adjustable_bench), with
+# back_angle (deg from the horizontal)
+ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench")
 
 
 def _sites(c) -> list:
@@ -228,11 +272,13 @@ def build(resolved, profile: str) -> Problem:
     static = {}
     for name, cfg in props.items():
         p = model.props[name]
-        if cfg["kind"] in ("mat", "bench"):
-            # a static pad centred on the world origin, long axis along Y, top at its height
+        if cfg["kind"] in STATIC_PAD_KINDS:
+            # a static pad centred on the world origin, long axis along Y, top at its height (an
+            # adjustable bench: its seat's top, the backrest rising behind it toward +Y)
             static[name] = (np.array([0.0, 0.0, p.data["pad_height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
-    if sum(1 for cfg in props.values() if cfg["kind"] in ("mat", "bench")) > 1:
-        raise ProblemError("props: one static pad (mat or bench) per spec is supported by the solver yet")
+    if sum(1 for cfg in props.values() if cfg["kind"] in STATIC_PAD_KINDS) > 1:
+        raise ProblemError("props: one static support prop (mat, bench or adjustable bench) per spec is supported "
+                           "by the solver yet")
 
     contacts = []
     for c in doc.get("contacts", []):
@@ -260,6 +306,12 @@ def build(resolved, profile: str) -> Problem:
             if bearing and not any(o.prop == prop and o.site.startswith("palm_center.") for o in contacts):
                 raise ProblemError(f"contact {c.site} on {c.on}: the solver places a barbell between the palms; "
                                    "a bar borne without a grip is not supported yet")
+        if prop is not None and not model.props[prop].movable:
+            part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
+            pads = model.props[prop].data.get("pads") or {}
+            if part is not None and part not in pads:
+                raise ProblemError(f"contact {c.site} on {c.on}: {prop} has no support pad {part!r} "
+                                   f"(pads: {', '.join(sorted(pads))})")
         if c.lock not in ("full", "position", "none"):
             raise ProblemError(f"contact {c.site} on {c.on}: unknown lock {c.lock!r}")
         _check_orient(c, model, params)
@@ -271,7 +323,8 @@ def build(resolved, profile: str) -> Problem:
         placement.setdefault(site, {}).update(kw)
 
     sites = {c.site for c in contacts}
-    lying = params.get("posture") in ("supine", "supine_bench")
+    # lying or sitting, the feet's fore-aft place comes from the body's length (the seed), not the origin
+    lying = params.get("posture") in ("supine", "supine_bench", "seated")
     if "stance_width" in params and {"sole.L", "sole.R"} & sites:
         half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):
@@ -334,6 +387,12 @@ def build(resolved, profile: str) -> Problem:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
             used.add("sacrum_from_pad_end")
         place("sacrum", x=0.0, y=-0.5 * model.props[bench].data["pad_length_m"] + d)
+    seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
+    if seat is not None:
+        # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
+        for c in contacts:
+            if c.site == "ischia" and c.prop == seat:
+                place("ischia", x=0.0)
     bp = params.get("bar_path")
     if isinstance(bp, dict) and bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
         # only a vertical path over the midfoot is a solver row (P3) and a gate; extra fields of
@@ -366,6 +425,10 @@ def build(resolved, profile: str) -> Problem:
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None
+    dp, dp_extra = dumbbell_path(params.get("path"), doc, contacts, props, scale)
+    if dp is not None:
+        used.add("path")
+        extra += dp_extra
     extra = [k for k in extra if not k.endswith(".descriptive")]
     unused = sorted([k for k in params if k not in used] + extra)
     descriptive = descriptive_params(params)
@@ -398,7 +461,48 @@ def build(resolved, profile: str) -> Problem:
                    bar_path=bp, balance=doc.get("balance"),
                    residuals=dict(doc.get("residuals", {})), unused_params=unused,
                    descriptive_params=sorted(descriptive), params=dict(params),
-                   motion_key=resolved.motion_key(profile))
+                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
+                   interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
+                                         if pose.get("interpolate")))
+
+
+def dumbbell_path(path, doc: dict, contacts: list, props: dict, scale: dict):
+    """(path in metres or None, its fields the solver does not apply). A dumbbell press's
+    ``path`` (module docstring): only with a dumbbell held in each palm (palm_center.L and .R on
+    two dumbbells), the standing or seated posture and keyposes 'rack' and 'lockout'; anything else is not
+    applied (the whole param is then reported as not used)."""
+    if not isinstance(path, dict) or ("v" in path and "unit" in path) or is_descriptive(path):
+        return None, []
+    held = {c.site.split(".")[1]: c.prop for c in contacts
+            if c.site in ("palm_center.L", "palm_center.R") and c.prop is not None
+            and props.get(c.prop, {}).get("kind") == "dumbbell"}
+    params = doc.get("params", {})
+    if set(held) != {"L", "R"} or held["L"] == held["R"] or params.get("posture") not in ("standing", "seated") or \
+            not {"rack", "lockout"} <= set(doc.get("keyposes", {})):
+        return None, []
+    out = {"kind": "dumbbell_press", "rack": "rack", "lockout": "lockout", "sides": dict(sorted(held.items()))}
+    extra = []
+    for k, v in sorted(path.items()):
+        if k == "descriptive":
+            continue
+        if is_descriptive(v):
+            extra.append(f"path.{k}")          # not applied; build() lists it as descriptive
+        elif k in DUMBBELL_PATH_FIELDS:
+            units = DUMBBELL_PATH_FIELDS[k][1]
+            out[f"{k}_m"] = _q(v, {u: scale[u] for u in units}, f"params.path.{k}")
+        elif k in ("lateral_exponent", "horizontal_exponent"):
+            e = _q(v, {"ratio": 1.0}, f"params.path.{k}")
+            if not e > 0:
+                raise ProblemError(f"params.path.{k}: must be positive, got {e!r}")
+            out[k] = e
+        else:
+            extra.append(f"path.{k}")
+    if "lateral_exponent" in out and "horizontal_exponent" in out:
+        raise ProblemError("params.path: lateral_exponent and horizontal_exponent both shape the lateral place; "
+                           "declare one")
+    if "lockout_half_width_m" in out and not out["lockout_half_width_m"] > 0:
+        raise ProblemError("params.path.lockout_half_width: must be positive")
+    return out, extra
 
 
 def is_descriptive(value) -> bool:

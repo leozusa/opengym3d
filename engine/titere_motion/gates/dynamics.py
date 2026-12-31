@@ -44,12 +44,20 @@ def capacity(entry: dict, sex: str, posture_deg: float | None = None) -> tuple[f
     return float(np.interp(x, xs, [p[1] for p in pts])), float(np.interp(x, xs, [p[2] for p in pts]))
 
 
+def inverse(ctx) -> dict:
+    """Inverse dynamics of the motion (physics.dynamics.run with the gate's thresholds), once per
+    context: ``tau`` is the net joint torque per frame, ``active`` what is left after the end stops."""
+    res = getattr(ctx, "dynamics", None)
+    if res is None:
+        res = ctx.dynamics = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
+                                          th("dynamics", "end_stop_capacity_Nm"))
+    return res
+
+
 def run(ctx) -> dict:
     model, mo, n = ctx.model, ctx.motion, ctx.motion.n
     sex = model.profile.sex
-    res = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
-                       th("dynamics", "end_stop_capacity_Nm"))
-    ctx.dynamics = res
+    res = inverse(ctx)
     checks = {}
 
     fext = float(res["required_force"].max()) if n else 0.0

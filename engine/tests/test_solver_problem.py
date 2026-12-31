@@ -27,7 +27,7 @@ def test_deadlift_props_placements_and_targets_in_solver_units():
     p = build("example_deadlift")
     H = p.model.profile.stature_m
     lm = p.model.anth.landmarks
-    assert p.props == {"bar": {"kind": "barbell", "mass_kg": 60.0}}
+    assert p.props == {"bar": {"kind": "barbell", "mass_kg": 60.0, "plate_radius_m": 0.225}}
     hip_width = 2 * abs(lm["hjc"][0])
     assert p.placement["sole.L"]["x"] == pytest.approx(0.5 * 1.15 * hip_width)
     assert p.placement["sole.R"]["x"] == pytest.approx(-0.5 * 1.15 * hip_width)
@@ -286,7 +286,7 @@ def test_the_solver_measures_a_proxy_in_the_bench_pad_as_the_collision_gate_does
         q[3:7] /= np.linalg.norm(q[3:7])
         b = s.kin.batch(q, perturb=False)
         P1, P2 = geometry.capsule_ends(b.geom_xpos[:, s.geom_ids], b.geom_xmat[:, s.geom_ids], s.geom_half)
-        depth = float(s.bench_depths(P1, P2)[0, k])
+        depth = float(s.pad_depths(P1, P2, s.pad_boxes[0])[0, k])
         d = p.model.forward(q, prop_poses={"bench": p.static_poses["bench"]})
         dist = mujoco.mj_geomDistance(m, d, pad, g, 0.05, np.zeros(6))
         if -0.02 < dist < 0.04:          # near the surface, where the gate's 1 cm is judged

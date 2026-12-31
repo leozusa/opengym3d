@@ -11,7 +11,9 @@ non-negative least squares on a 4-edge linearized friction pyramid per point.
 Stage 1 (NNLS) finds the smallest residual, the distance from the required root
 wrench to the cone the contacts can supply; stage 2 keeps that supplied wrench
 and picks the minimum-norm pyramid coefficients, so the load is shared between
-symmetric contacts instead of landing on one foot. Whatever the contacts cannot
+symmetric contacts instead of landing on one foot. A palm that only rests on its
+surface (lock ``none``: a supine bridge's hands) weighs REST_COST times as much in that
+norm, so it carries what balance needs of it and no more. Whatever the contacts cannot
 supply is the residual, gated with Hicks et al. 2015:
 
     peak residual force  <= 5 % of the peak net external force
@@ -29,6 +31,7 @@ import numpy as np
 from scipy.optimize import nnls
 
 TIE_BREAK_WEIGHT = 1.0e4
+REST_COST = 10.0
 GRIP_MOMENT_ARM_M = 0.05      # a grip moment of 1 N m weighs like 20 N of grip force
 
 
@@ -54,6 +57,12 @@ def _pyramid(mu: float, nx: float, ny: float, nz: float) -> np.ndarray:
     t2 = cross(n, t1)
     E = np.array([n + mu * t1, n - mu * t1, n + mu * t2, n - mu * t2])
     return E / np.linalg.norm(E, axis=1, keepdims=True)
+
+
+def support_cost(contact) -> float:
+    """Weight of a support contact's points in the load-sharing norm of ``distribute``: a palm
+    without a lock rests, everything else bears."""
+    return REST_COST if contact.lock == "none" and contact.site.startswith("palm_center.") else 1.0
 
 
 def root_dofs(m: mujoco.MjModel) -> np.ndarray:
@@ -180,8 +189,9 @@ def distribute_prop(centre, grips, bearing, mu: float, wrench) -> dict:
 def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
     """Support forces in the friction pyramids that best supply the root rows of ``b``.
 
-    ``points``: [(body id, world point, normal)]. ``b``: generalized force the supports
-    must supply (inverse dynamics minus known loads). Kinematics in ``d`` match the pose.
+    ``points``: [(body id, world point, normal[, cost])], the cost 1 unless given (support_cost).
+    ``b``: generalized force the supports must supply (inverse dynamics minus known loads).
+    Kinematics in ``d`` match the pose.
     """
     rd = root_dofs(m)
     nv = m.nv
@@ -190,8 +200,9 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
         return {"forces": np.zeros((0, 3)), "generalized": np.zeros(nv), "residual": r,
                 "residual_force": float(np.linalg.norm(r[:3])), "residual_moment": float(np.linalg.norm(r[3:])),
                 "required_force": float(np.linalg.norm(b[rd][:3]))}
-    cols, edges = [], []
-    for body, p, normal in points:
+    cols, edges, cost = [], [], []
+    for body, p, normal, *w in points:
+        cost += [float(w[0]) if w else 1.0] * 4
         E = pyramid(mu, normal)
         jac = point_jacobian(m, d, body, p)
         for e in E:
@@ -202,7 +213,7 @@ def distribute(m, d, points, mu: float, b: np.ndarray) -> dict:
     k = A.shape[1]
     beta, _ = nnls(Ar, br, maxiter=50 * k)
     target = Ar @ beta
-    beta, _ = nnls(np.vstack([TIE_BREAK_WEIGHT * Ar, np.eye(k)]),
+    beta, _ = nnls(np.vstack([TIE_BREAK_WEIGHT * Ar, np.diag(cost)]),
                    np.concatenate([TIE_BREAK_WEIGHT * target, np.zeros(k)]), maxiter=50 * k)
     supplied = A @ beta
     r = br - supplied[rd]

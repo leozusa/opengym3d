@@ -126,6 +126,7 @@ def _sites():
         Site("sacrum", "pelvis", "posterior sacrum; contact on a bench or the floor"),
         Site("upper_back", "thorax", "posterior thorax at the scapular spines; bench / floor contact"),
         Site("occiput", "head", "back of the head; floor contact when supine"),
+        Site("ischia", "pelvis", "sitting bones (both ischial tuberosities); contact on a seat"),
     ]
     for side in SIDES:
         out += [
@@ -153,8 +154,11 @@ MEASURES = {
     "trunk_incl": {"unit": "deg", "description": "thorax long axis vs vertical, sagittal; + leaning forward"},
     "shin_incl": {"unit": "deg", "description": "tibia vs vertical, sagittal; + knee ahead of ankle"},
     "body_incl": {"unit": "deg", "description": "ankle-shoulder line vs horizontal (planks, bridges)"},
+    "forearm_incl": {"unit": "deg", "description": "forearm (elbow to wrist) vs the upward vertical, 3-D; 0 pointing up, 180 down",
+                     "range": [0, 180]},
     "pelvis_tilt": {"unit": "deg", "description": "pelvis anterior(+) tilt vs standing neutral"},
     "lumbar_flex": {"unit": "deg", "description": "lumbar flexion(+)/extension vs standing neutral"},
+    "thoracic_flex": {"unit": "deg", "description": "thoracic flexion(+)/extension vs standing neutral"},
     "cervical_flex": {"unit": "deg", "description": "cervical flexion(+)/extension vs neutral"},
     "hip_flex": {"unit": "deg", "description": "hip flexion(+)/extension"},
     "hip_ext": {"unit": "deg", "description": "hip extension(+)/flexion; the negation of hip_flex"},
@@ -175,9 +179,22 @@ MEASURES = {
     "wrist_flex": {"unit": "deg", "description": "wrist flexion(+)/extension(-)"},
     "wrist_ext": {"unit": "deg", "description": "wrist extension(+); the negation of wrist_flex"},
     "wrist_ulnar_dev": {"unit": "deg", "description": "ulnar(+)/radial(-) deviation"},
+    "hip_rot": {"unit": "deg", "description": "hip internal(+)/external rotation about the femoral axis"},
+    "lumbar_lat_bend": {"unit": "deg", "description": "lumbar lateral bending, + toward the subject's left"},
+    "lumbar_axial_rot": {"unit": "deg", "description": "lumbar axial rotation, + toward the subject's left"},
+    "subtalar_inv": {"unit": "deg", "description": "foot inversion(+)/eversion about the antero-posterior axis"},
     "hip_height": {"unit": "H", "description": "hip joint centre height above the support surface"},
     "chest_clearance": {"unit": "H", "description": "gap between sternum and floor"},
 }
+
+# Measures judged only when a spec's targets name them (the Estudio's editable joints that no
+# older target used, and the upper back). They equal the model's own DOFs, so the gates' range for them is the model's
+# end stop (model_geometry joint_ranges); the tables, and with them every motion_key, stay as they
+# were, and a motion that never targets them is measured, judged and exported exactly as before.
+OPT_IN_MEASURES = frozenset({"hip_rot", "lumbar_lat_bend", "lumbar_axial_rot", "subtalar_inv",
+                              "thoracic_flex"})
+UNSIDED_MEASURES = frozenset({"trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl",
+                              "lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex"})
 
 PROP_TARGET = re.compile(r"^prop\.([a-z][a-z0-9_]*)\.(x|y|z|tilt)$")
 _SIDED_MEASURE = re.compile(r"^([a-z][a-z0-9_]*)\.(L|R)$")
@@ -188,6 +205,17 @@ def measure_of(target: str):
     m = _SIDED_MEASURE.match(target)
     base = m.group(1) if m else target
     return base if base in MEASURES else None
+
+
+def targeted_opt_in(targets_by_keypose) -> frozenset:
+    """The opt-in measures named by keypose targets ({kp: {name: ...}})."""
+    out = set()
+    for tg in targets_by_keypose.values():
+        for name in tg:
+            base = measure_of(name)
+            if base in OPT_IN_MEASURES:
+                out.add(base)
+    return frozenset(out)
 
 
 # The shoulder-blade set: a transition whose two keyposes both bound one of these measures (a

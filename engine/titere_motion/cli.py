@@ -1,4 +1,4 @@
-"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet ..."""
+"""Command line: python -m titere_motion validate|resolve|model|check|compile|golden|sheet|scene|edit ..."""
 
 import argparse
 import json
@@ -97,7 +97,12 @@ def cmd_sheet(args) -> int:
     from titere_motion import sheet
     from titere_motion.motion import load
     frames = [int(f) for f in args.frames.split(",")] if args.frames else None
-    out = sheet.write(load(args.motion), args.out, frames)
+    views = [v for v in args.views.split(",") if v] if args.views else None
+    try:
+        out = sheet.write(load(args.motion), args.out, frames, views=views, panel=args.panel)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     print(f"wrote {out}")
     return 0
 
@@ -107,6 +112,29 @@ def cmd_compile(args) -> int:
     res = compile_mod.compile_target(args.target, args.profile, args.specs_dir, args.out or ".")
     sys.stdout.write(compile_mod.summary(res))
     return res.exit_code
+
+
+def cmd_scene(args) -> int:
+    from titere_motion import scene
+    from titere_motion.motion import load
+    motion = load(args.motion)
+    qa = None
+    if args.qa:
+        with open(args.qa, encoding="utf-8") as f:
+            qa = json.load(f)
+        if qa.get("motion_key") != motion.motion_key:
+            print(f"error: the QA file {args.qa} is for motion_key {qa.get('motion_key')!r}, but the motion "
+                  f"{args.motion} has motion_key {motion.motion_key!r}", file=sys.stderr)
+            return 2
+    with open(args.out, "w", encoding="utf-8") as f:
+        f.write(scene.dumps_scene(scene.export_scene(motion, qa, added=args.added)) + "\n")
+    print(f"wrote {args.out}")
+    return 0
+
+
+def cmd_edit(args) -> int:
+    from titere_motion import edit_cli
+    return edit_cli.run(args.specs_dir, sys.stdin.read(), sys.stdout)
 
 
 def main(argv=None) -> int:
@@ -152,7 +180,21 @@ def main(argv=None) -> int:
     sh.add_argument("motion", help="compiled motion (titere.compiled/1)")
     sh.add_argument("--out", required=True, help="PNG file to write")
     sh.add_argument("--frames", help="comma-separated frames instead of the default eight (e.g. 0,66)")
+    sh.add_argument("--views", help="comma-separated rows to draw, from front,side (default: both)")
+    sh.add_argument("--panel", type=int, help="side of each square panel in px (default 280)")
     sh.set_defaults(func=cmd_sheet)
+    sc = sub.add_parser("scene", help="export a compiled motion as a scene bundle for the player (exit 2 when the "
+                                      "QA file belongs to another motion)")
+    sc.add_argument("motion", help="compiled motion (titere.compiled/1)")
+    sc.add_argument("--qa", help="QA report of this motion (python -m titere_motion check --out): adds its issues")
+    sc.add_argument("--added", action="append", default=[], metavar="KEYPOSE",
+                    help="a keypose an overlay added (repeatable): marked added and freely removable")
+    sc.add_argument("--out", required=True, help="scene bundle (JSON) to write")
+    sc.set_defaults(func=cmd_scene)
+    ed = sub.add_parser("edit", help="build structural overlay ops from a JSON request on stdin "
+                                     "(actions: add, remove, retime, dependents); prints a JSON answer")
+    ed.add_argument("--specs-dir", help=f"private spec root (default: ${paths.ENV}, then engine/private)")
+    ed.set_defaults(func=cmd_edit)
     args = ap.parse_args(argv)
     try:
         return args.func(args)

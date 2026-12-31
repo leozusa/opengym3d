@@ -14,5 +14,7 @@
   "fail_hands_out_of_reach": {"case": "contact out of reach", "exit": 4, "target": "contact:palm_center.L@floor",
                               "priority": "P0", "gate": "solver"},
   "fail_heavy_curl": {"case": "load beyond joint capacity", "exit": 4, "target": "torque:elbow_flex.L:elbow flexion",
-                      "priority": "P2", "gate": "solver", "absent_prefixes": ["collision:", "contact:"]}
+                      "priority": "P2", "gate": "solver", "absent_prefixes": ["collision:", "contact:"]},
+  "fail_dumbbells_through_each_other": {"case": "props through each other", "exit": 4, "target": "prop.db_l.path",
+                                        "priority": "P3", "gate": "solver", "absent_prefixes": ["collision:"]}
 }

@@ -99,6 +99,7 @@ class CompiledMotion:
     bar_path: dict | None = None
     balance: dict | None = None
     targets: dict = dataclasses.field(default_factory=dict)   # keypose -> {target: {unit, v, w, min, max}}
+    dumbbell_path: dict | None = None     # optional: a dumbbell press path, metres (solver.problem)
     calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
 
     @property
@@ -146,6 +147,7 @@ class CompiledMotion:
                          for c in self.contacts],
             "phases": [{"name": p.name, "keypose": p.keypose, "frames": list(p.frames)} for p in self.phases],
             **({"targets": self.targets} if self.targets else {}),
+            **({"dumbbell_path": self.dumbbell_path} if self.dumbbell_path else {}),
             **({"calibration": self.calibration} if self.calibration is not None else {}),
         }
 
@@ -196,8 +198,27 @@ class CompiledMotion:
                    profile=doc.get("profile", "male"), families=list(doc.get("families", [])),
                    posture=doc.get("posture"), symmetric=bool(doc.get("symmetric", False)),
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
-                   targets=_targets(doc.get("targets") or {}, phases),
+                   targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
                    calibration=_calibration(doc.get("calibration")))
+
+
+def _dumbbell_path(doc: dict, props: dict):
+    """The dumbbell press path the solver kept (offsets in metres): keypose names for its
+    ends, the dumbbell held on each side, the offsets it declares and its lateral exponent."""
+    dp = doc.get("dumbbell_path")
+    if dp is None:
+        return None
+    if not isinstance(dp, dict) or dp.get("kind") != "dumbbell_press" or not isinstance(dp.get("sides"), dict) \
+            or not all(isinstance(dp.get(k), str) for k in ("rack", "lockout")):
+        raise MotionFormatError(f"dumbbell_path: expected {{kind: dumbbell_press, rack, lockout, sides, ...}}, got {dp!r}")
+    for side, prop in dp["sides"].items():
+        if side not in ("L", "R") or prop not in props:
+            raise MotionFormatError(f"dumbbell_path.sides: {side!r} -> {prop!r} is not a side holding a prop")
+    for k, v in dp.items():
+        if k.endswith("_m") or k == "lateral_exponent":
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                raise MotionFormatError(f"dumbbell_path.{k}: expected a number, got {v!r}")
+    return dict(dp)
 
 
 BALANCE_OVER = ("midfoot", "base_of_support")

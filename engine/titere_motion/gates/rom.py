@@ -31,6 +31,9 @@ def _bounds(ctx, name: str, i: int):
     lim = tables.limit(base, cond)
     if lim is not None:
         return lim["min"], lim["max"]
+    own = tables.own_range(base)
+    if own is not None:
+        return own["min"], own["max"]
     hit = tables.orientation_range(base, ctx.motion.posture)
     if hit is None:
         return None
