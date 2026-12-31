@@ -402,14 +402,17 @@ def line_segments(data: dict, palms: dict, lines: list) -> list:
     return out
 
 
-def balance_point(com_xyz, mass: float, forces: list):
-    """The static centre of pressure (..., 2) on the floor of a body of mass ``mass`` (kg) with its centre
-    of mass at ``com_xyz`` (..., 3) and outside forces [(point (..., 3), force (..., 3))] on it: where the
-    floor's resultant acts when nothing moves. Without outside forces it is the point under the centre
-    of mass."""
+def balance_point(com_xyz, mass: float, forces: list, height: float = 0.0, couple=(0.0, 0.0)):
+    """The static centre of pressure (..., 2) of a body of mass ``mass`` (kg) with its centre of mass at
+    ``com_xyz`` (..., 3) and outside forces [(point (..., 3), force (..., 3))] on it: where the supports'
+    vertical resultant acts when nothing moves. Moments are taken about the supports' ``height``, where
+    their horizontal reaction to the outside forces acts (0: the floor); ``couple`` (N m) is what that
+    reaction adds when it acts at other heights too, as a backrest's push does
+    (physics.contacts.support_level gives both). Without outside forces it is the point under the
+    centre of mass."""
     W = mass * G
-    num, den = W * com_xyz[..., :2], W
+    num, den = W * com_xyz[..., :2] + np.asarray(couple, float), W
     for p, f in forces:
-        num = num + p[..., 2:3] * f[..., :2] - p[..., :2] * f[..., 2:3]
+        num = num + (p[..., 2:3] - height) * f[..., :2] - p[..., :2] * f[..., 2:3]
         den = den - f[..., 2:3]
     return num / den

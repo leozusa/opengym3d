@@ -22,8 +22,8 @@ A guided bar (Smith machine):
 
 Balance with outside forces: the P2 rows, the centre-of-mass path and the audit use the static
 centre of pressure (equipment.balance_point) wherever a cable or a band anchored off the body pulls
-it; with a guided bar the rail holds the body fore and aft, up to guide_reaction_max_fraction of the
-weight on the feet.
+it, with moments about the height its supports answer at (support_level: a seat, a bench); with a
+guided bar the rail holds the body fore and aft, up to guide_reaction_max_fraction of the weight on them.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import numpy as np
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
 from titere_motion.model import equipment
+from titere_motion.physics import contacts
 from titere_motion.solver import geometry, settings
 
 SIDES = ("L", "R")
@@ -140,9 +141,31 @@ class EquipmentRows:
         forces = self.outside_forces(b)
         if not forces:
             return com
-        held = {c.prop for c in self.active_grips()}
-        mass = self.kin.total_mass + sum(self.model.props[n].mass_kg for n in held)
+        mass = self.held_mass()
+        height, couple = self.support_level(b, com, mass, forces)
+        if height or couple.any():
+            # the couple was found at the pose; what the pull's change over the batch adds acts at ``height``
+            return np.concatenate([equipment.balance_point(com, mass, forces, height, couple), com[:, 2:3]], axis=1)
         return np.concatenate([equipment.balance_point(com, mass, forces), com[:, 2:3]], axis=1)
+
+    def held_mass(self) -> float:
+        """Mass (kg) of the body and the props its hands hold on this pose."""
+        return self.kin.total_mass + sum(self.model.props[n].mass_kg for n in {c.prop for c in self.active_grips()})
+
+    def support_level(self, b, com, mass: float, forces: list):
+        """contacts.support_level of the first pose of the batch, as the balance gate's: (0, 0) on the floor alone.
+        A contact the pose has not reached yet counts with its whole patch."""
+        act = self.active_supports()
+        if all(c.on == "floor" for c in act):
+            return 0.0, np.zeros(2)
+        points = []
+        lo, hi = self.torque.band
+        for c in act:
+            patch, normal = self.torque.patches[c.key]
+            pts = np.stack([b.points(body, local)[0] for body, local in patch])
+            on = np.array([lo <= float(h) <= hi for h in self.support_heights(c, pts)])
+            points += [(0, w, normal, contacts.support_cost(c)) for w in (pts[on] if on.any() else pts)]
+        return contacts.support_level(points, self.torque.mu, com[0], mass * equipment.G, [(p[0], f[0]) for p, f in forces])
 
     def guide(self):
         """The rail (point, normal) of the guided bar held on this pose, or None."""
@@ -152,7 +175,8 @@ class EquipmentRows:
         """Balance point (B, 2) with the rail holding the body fore and aft toward ``reach`` (2,)."""
         if self.guide() is None:
             return com
-        most = equipment.threshold("guide_reaction_max_fraction") * self.grip_frame(b)[0][:, 2]
+        height, _ = self.support_level(b, self.system_com(b), self.held_mass(), self.outside_forces(b))
+        most = equipment.threshold("guide_reaction_max_fraction") * (self.grip_frame(b)[0][:, 2] - height)
         out = com.copy()
         out[:, 1] += np.clip(reach[1] - com[:, 1], -most, most)
         return out

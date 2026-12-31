@@ -264,6 +264,37 @@ def distribute(m, d, points, mu: float, b: np.ndarray, free: list | None = None)
     }
 
 
+def support_level(points, mu: float, com, weight: float, forces: list) -> tuple[float, np.ndarray]:
+    """(height, couple (2,)) of the supports' static reaction, for equipment.balance_point.
+
+    ``points`` as in ``distribute`` [(body, world point, normal[, cost])]; ``com`` (3,) the centre of mass
+    of the body and what it holds, ``weight`` (N) its weight, ``forces`` [(point, force)] the outside
+    forces on it. The support forces inside the friction pyramids that hold it still are found as
+    ``distribute`` finds them (smallest residual, then smallest norm); the height is where they carry the
+    weight, on average, and the couple the moment (N m) of their horizontal parts about that height: a foot on
+    the floor and a seat push at two heights, and a backrest pushes the back forward well above both."""
+    pts = np.array([p[1] for p in points], float)
+    if not len(pts):
+        return 0.0, np.zeros(2)
+    c = np.asarray(com, float)
+    need = np.array([0.0, 0.0, weight, 0.0, 0.0, 0.0])
+    for p, f in forces:
+        need -= np.concatenate([f, cross(np.asarray(p) - c, f)])
+    cols, cost = [], []
+    for (_, _, normal, *w), p in zip(points, pts):
+        cols += [np.concatenate([e, cross(p - c, e)]) for e in pyramid(mu, normal)]
+        cost += [float(w[0]) if w else 1.0] * 4
+    A = np.array(cols).T
+    k = A.shape[1]
+    beta, _ = nnls(A, need, maxiter=50 * k)
+    beta, _ = nnls(np.vstack([TIE_BREAK_WEIGHT * A, np.diag(cost)]),
+                   np.concatenate([TIE_BREAK_WEIGHT * (A @ beta), np.zeros(k)]), maxiter=50 * k)
+    F = (A[:3] * beta).T.reshape(-1, 4, 3).sum(axis=1)
+    up = float(F[:, 2].sum())
+    height = float(F[:, 2] @ pts[:, 2] / up) if up > 1e-6 * weight else float(pts[:, 2].mean())
+    return height, (pts[:, 2] - height) @ F[:, :2]
+
+
 def hicks_limits(peak_external_force: float, com_height: float, force_fraction: float,
                  moment_fraction: float) -> tuple[float, float]:
     return force_fraction * peak_external_force, moment_fraction * com_height * peak_external_force

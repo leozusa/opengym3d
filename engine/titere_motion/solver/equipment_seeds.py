@@ -3,6 +3,7 @@
     held props with their own frame    standing: the lower body and the trunk incline as run's standing
                                        seed, the arms by a least-squares fit of the first keypose's own
                                        arm targets with the hands where the prop puts them
+                                       (seated or lying, the same arm fit on that posture's body)
     posture hanging, arm_support       the hands on a static bar: the same arm fit, the trunk's pitch
                                        with it, the hips and knees at the keypose's targets, the body
                                        placed so that the hands are on the bar and its centre of mass is
@@ -64,8 +65,8 @@ def _mid(targets: dict, name: str, default: float) -> float:
 
 
 def seed(solver, targets: dict) -> np.ndarray | None:
-    """Seed of a keypose, or None when the spec uses none of this equipment (or lies or sits: the
-    arms are then left to those seeds)."""
+    """Seed of a keypose, or None when the spec uses none of this equipment (or lies or sits: those
+    seeds place the body and ``with_arms`` its arms)."""
     if not applies(solver):
         return None
     if solver.p.posture in HOLD_POSTURES:
@@ -87,6 +88,21 @@ def seed(solver, targets: dict) -> np.ndarray | None:
 
     best = _fit(solver, targets, j, place)
     return _lean_over_midfoot(solver, {**j, **best[0]})
+
+
+def with_arms(solver, targets: dict, q: np.ndarray) -> np.ndarray:
+    """A seated or lying seed with its arms fitted to a held prop that has its own frame (what a cable or a
+    band pulls, a kettlebell), the rest of the body as it is; any other seed comes back unchanged."""
+    if not solver.held_general():
+        return q
+    model = solver.model
+    j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
+
+    def place(jj, _x):
+        return model.qpos(q[:3], q[3:7], jj)
+
+    arms, _ = _fit(solver, targets, j, place)
+    return place({**j, **arms}, None)
 
 
 def on_the_rail(solver, q: np.ndarray) -> np.ndarray:

@@ -1,0 +1,213 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_seated_cable_row",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a row sitting on a short bench, feet on the floor, with a neutral-grip bar on a pulley in front at elbow height, at the controlled tempo of every spec. Shows a horizontal pull answered by a seat and the feet, at two heights, with no backrest.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "rhomboids",
+      "trapezius_middle"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "grip": {
+      "type": "neutral",
+      "half_width": {
+        "v": 0.95,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 1.8,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "cable": {
+      "kind": "cable",
+      "load": {
+        "v": 16,
+        "unit": "kg",
+        "by_profile": {
+          "male": 16,
+          "female": 9
+        }
+      },
+      "anchor": {
+        "height": {
+          "v": 0.75,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 1.4,
+          "unit": "m"
+        }
+      },
+      "attachment": "bar",
+      "grip_angle": {
+        "v": 90,
+        "unit": "deg"
+      }
+    },
+    "seat": {
+      "kind": "bench",
+      "pad_length": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "pad_width": {
+        "v": 0.36,
+        "unit": "m"
+      },
+      "pad_height": {
+        "v": 0.45,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.45,
+          "female": 0.41
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.cable.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "out": {
+      "targets": {
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 55,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": -8,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 80,
+          "w": 0.4
+        }
+      }
+    },
+    "in": {
+      "targets": {
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": -10,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": -5,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 80,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "out",
+      "dur": 0.05
+    },
+    {
+      "to": "in",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "in",
+      "dur": 0.075
+    },
+    {
+      "to": "out",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "out",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

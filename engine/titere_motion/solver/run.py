@@ -104,9 +104,9 @@ def seed(solver: Solver) -> np.ndarray:
         t = targets.get("body_incl")
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
     if p.posture in ("supine", "supine_bench"):
-        return _supine_seed(solver, targets)
+        return equipment_seeds.with_arms(solver, targets, _supine_seed(solver, targets))
     if p.posture == "seated":
-        return _seated_seed(solver, targets)
+        return equipment_seeds.with_arms(solver, targets, _seated_seed(solver, targets))
     own = equipment_seeds.seed(solver, targets)
     if own is not None:
         return own

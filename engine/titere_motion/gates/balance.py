@@ -8,8 +8,10 @@ com_support    the centre of mass of the body and the props it holds, projected 
                by less, or outside, is FAIL
                A cable, a band anchored to the ground or a machine, or a guided bar's rail also
                pushes the body: then the point judged is the static centre of pressure, where the
-               floor's resultant acts with nothing moving (balance_point: the centre of mass
-               shifted by the moment of those forces; exactly the centre of mass without them). A
+               supports' resultant acts with nothing moving (balance_point: the centre of mass
+               shifted by the moment of those forces about the height the supports answer at, a seat's
+               or a bench's as much as the floor's, and with a backrest's push; exactly the centre of
+               mass without them). A
                rail counts for at most guide_reaction_max_fraction of the weight on the feet
 com_hang       a body hanging from one static bar, its hands the only support, has no polygon:
                that point stays within hang_tolerance_H x stature of the bar between the hands,
@@ -36,6 +38,7 @@ import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.model import equipment
+from titere_motion.physics import contacts
 
 
 def hull(points: np.ndarray) -> np.ndarray:
@@ -96,11 +99,22 @@ def system_com(ctx, i: int) -> np.ndarray:
     return c / tot
 
 
+def support_level(ctx, i: int, com, mass: float, forces: list):
+    """contacts.support_level of frame i; the floor itself (0) when nothing else supports the body."""
+    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    if all(c.on == "floor" for c in act):
+        return 0.0, np.zeros(2)
+    points = [(body, w, ctx.support_normal(c, i), contacts.support_cost(c)) for c in act
+              for body, _, w in ctx.support_points(c, i)]
+    return contacts.support_level(points, th("dynamics", "friction_mu"), com, mass * equipment.G, forces)
+
+
 def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     """(x, y) of the static centre of pressure: the centre of mass of the body and its held props,
-    moved by the pull of every cable or band anchored off the body. With a guided bar the rail holds
-    the body fore and aft with whatever horizontal force it needs, up to guide_reaction_max_fraction
-    of the weight on the feet: the point nearest to ``reach`` (x, y) such a force allows."""
+    moved by the pull of every cable or band anchored off the body, with moments about the supports'
+    own height (support_level). With a guided bar the rail holds the body fore and aft with whatever
+    horizontal force it needs, up to guide_reaction_max_fraction of the weight on its supports: the
+    point nearest to ``reach`` (x, y) such a force allows."""
     com = system_com(ctx, i)
     held = [ctx.model.props[name] for name in held_props(ctx, i)]
     mass = ctx.model.body_mass + sum(p.mass_kg for p in held)
@@ -108,10 +122,11 @@ def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     for p in held:
         if "pull" in p.data and not equipment.on_feet(p.data):
             forces += [(q.attach, q.force) for q in ctx.held_pull(p.name, i)["pulls"]]
-    point = equipment.balance_point(com, mass, forces) if forces else com[:2].copy()
     guided = next((p for p in held if "guide" in p.data), None)
+    height, couple = support_level(ctx, i, com, mass, forces) if forces or guided is not None else (0.0, 0.0)
+    point = equipment.balance_point(com, mass, forces, height, couple) if forces else com[:2].copy()
     if guided is not None and reach is not None:
-        most = equipment.threshold("guide_reaction_max_fraction") * float(ctx.xpos[i, guided.body][2])
+        most = equipment.threshold("guide_reaction_max_fraction") * (float(ctx.xpos[i, guided.body][2]) - height)
         point[1] += float(np.clip(reach[1] - point[1], -most, most))
     return point
 

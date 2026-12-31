@@ -207,7 +207,8 @@ git submodule update --init --checkout engine/private
   `example_ez_bar_curl`; `example_goblet_squat`, `example_kettlebell_one_arm_press`,
   `example_kettlebell_suitcase_deadlift`; `example_dead_hang`, `example_pull_up`,
   `example_hanging_leg_raise`, `example_dip`; `example_cable_pushdown`, `example_cable_one_arm_curl`,
-  `example_cable_row`, `example_rope_pushdown`; `example_band_curl`, `example_band_lateral_raise`,
+  `example_cable_row`, `example_rope_pushdown`, `example_seated_cable_row` (a short bench, no backrest),
+  `example_seated_cable_press` (the pull from behind held by a backrest); `example_band_curl`, `example_band_lateral_raise`,
   `example_band_one_arm_row`, `example_band_chest_press`; `example_guided_squat`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
@@ -309,9 +310,12 @@ follows from the contacts: name one palm for a one-hand hold.
   where one is slack.
 * **Balance.** An outside pull shifts the point where the floor must push: with one, `com_support` and
   `com_midfoot` judge the static centre of pressure (`equipment.balance_point`) instead of the point under
-  the centre of mass; without one they are the same point. A band under the feet is inside the system and
+  the centre of mass; without one they are the same point. Its moments are taken where the supports answer the
+  pull (`physics.contacts.support_level`): at the floor for a standing body, at the seat's or the bench's height
+  for one it carries, with a backrest pushing the back forward; it agrees with the pressure point of the full
+  inverse dynamics. A band under the feet is inside the system and
   shifts nothing. A guided bar's rail holds the lifter fore and aft, and the balance may count on at most
-  0.2 of the weight on the feet; the dynamics gate holds the actual reaction to the same fraction of the
+  0.2 of the weight on the feet (of the weight on a bench, times the bar's height over it); the dynamics gate holds the actual reaction to the same fraction of the
   vertical force under them, frame by frame (`guide.<bar>.force`, its value in the report).
 * **Hanging.** A static bar pushes the closed hand out from its own axis (four points per hand, friction
   included), so it passes a moment about itself only by friction. From one bar there is no support polygon:
