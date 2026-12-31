@@ -64,3 +64,43 @@ def test_a_static_hold_is_one_long_hold_entered_and_left_slowly():
     assert not is_static_hold(held(1.0, 2.0)) and "no eccentric phase" in tempo_problems(held(1.0, 2.0))
     # a rep with a long pause is still a rep: the pause rule holds
     assert not is_static_hold(held(5.0, 2.0, "eccentric_ctl"))
+
+
+def test_a_normal_rep_that_rests_three_seconds_is_not_a_static_hold():
+    """The long hold is where the rep starts and ends: a movement of a quarter of a second between
+    rests is a rep, judged at the rep's tempo."""
+    phases = [{"hold": "top", "dur": 0.4}, {"to": "bottom", "dur": 0.2, "ease": "smooth"},
+              {"to": "top", "dur": 0.2, "ease": "smooth"}, {"hold": "top", "dur": 0.2}]
+    doc = {"params": {"rep_duration": {"v": 7.5, "unit": "s"}}, "phases": phases}
+    assert not is_static_hold(doc)
+    assert "no eccentric phase" in tempo_problems(doc)
+
+
+def test_the_other_holds_of_a_static_hold_are_judged():
+    doc = held(5.0, 2.0)
+    rep = doc["params"]["rep_duration"]["v"] + 2.0
+    secs = [ph["dur"] * (rep - 2.0) for ph in doc["phases"]]
+    secs[0] += 2.0                                           # 2.5 s at the start
+    for ph, v in zip(doc["phases"], secs):
+        ph["dur"] = v / rep
+    doc["params"]["rep_duration"]["v"] = rep
+    assert is_static_hold(doc)
+    assert [p for p in tempo_problems(doc) if p.startswith("rest in start lasts 2.50 s")]
+
+
+def test_compile_reports_the_tempo_problems(monkeypatch):
+    """In the QA report and in the summary, next to a motion that is otherwise judged as before."""
+    from types import SimpleNamespace
+
+    import handbuilt as hb
+    from titere_motion import compile as compile_mod
+    from titere_motion import solver
+    res = resolve.resolve_slug("example_deadlift", ROOTS)
+    for ph in res.doc["phases"]:
+        ph["ease"] = "smooth"
+    sol = SimpleNamespace(items=[], diagnostics={}, measured={}, anchors={})
+    monkeypatch.setattr(solver, "compile_resolved", lambda r, p: (hb.standing(p), sol))
+    out = compile_mod.compile_resolved(res, "male")
+    assert "no eccentric phase" in out.qa["tempo"]["problems"]
+    assert "  tempo: no eccentric phase" in compile_mod.summary(out)
+    assert all(it.get("gate") != "tempo" for it in out.infeasible["items"])

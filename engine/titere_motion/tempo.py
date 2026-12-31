@@ -8,7 +8,9 @@ are checked against it (the designed-to-fail specs are built to break it and are
 
 A static hold (a plank, a stretch) has no eccentric and no concentric phase: its rep is one keypose
 held for HELD_S seconds, entered and left slowly. A spec is one when no phase is eccentric or
-concentric; then every movement is judged as an entry or an exit instead.
+concentric and it holds that long a keypose other than the one the rep starts and ends on (a normal
+repetition that rests three seconds between reps is not a hold, and has to move at the tempo above); then
+every movement is judged as an entry or an exit, and every other hold as a rest.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ CONCENTRIC_S = (1.0, 1.5)       # about 1-1.5 s
 PAUSE_S = (0.1, 0.6)            # a short pause between the two
 HELD_S = (3.0, 60.0)            # the held keypose of a static hold
 ENTRY_S = (1.5, 4.0)            # each movement into and out of it
+REST_S = 1.0                    # the most any other hold of its rep lasts
 
 
 def phase_seconds(doc: dict) -> dict:
@@ -43,28 +46,34 @@ def phase_seconds(doc: dict) -> dict:
     return out
 
 
+def _held(doc: dict) -> list:
+    """(keypose, seconds) of the holds long enough for a static hold, the rep's own ends left out."""
+    rep = float(doc["params"]["rep_duration"]["v"])
+    ends = {doc["phases"][k].get("hold", doc["phases"][k].get("to")) for k in (0, -1)}
+    return [(ph["hold"], float(ph["dur"]) * rep) for ph in doc["phases"]
+            if "hold" in ph and ph["hold"] not in ends and float(ph["dur"]) * rep >= HELD_S[0] - 1e-6]
+
+
 def is_static_hold(doc: dict) -> bool:
     """Whether a rep holds one position: no eccentric and no concentric phase, and a hold of at least
-    the shortest static one."""
-    rep = float(doc["params"]["rep_duration"]["v"])
-    return not any(ph.get("ease") in ("eccentric_ctl", "concentric_drive") for ph in doc["phases"]) and \
-        any("hold" in ph and float(ph["dur"]) * rep >= HELD_S[0] - 1e-6 for ph in doc["phases"])
+    the shortest static one on a keypose other than where the rep starts and ends."""
+    return not any(ph.get("ease") in ("eccentric_ctl", "concentric_drive") for ph in doc["phases"]) and bool(_held(doc))
 
 
 def _static_problems(doc: dict) -> list[str]:
     rep = float(doc["params"]["rep_duration"]["v"])
     out = []
-    held = [ph for ph in doc["phases"] if "hold" in ph and float(ph["dur"]) * rep >= HELD_S[0] - 1e-6]
-    if len({ph["hold"] for ph in held}) > 1:
+    held = _held(doc)
+    if len({kp for kp, _ in held}) > 1:
         out.append("a static hold holds one keypose")
-    for ph in held:
-        v = float(ph["dur"]) * rep
-        if v > HELD_S[1] + 1e-6:
-            out.append(f"hold lasts {v:.2f} s, outside [{HELD_S[0]}, {HELD_S[1]}] s")
+    out += [f"hold of {kp} lasts {v:.2f} s, outside [{HELD_S[0]}, {HELD_S[1]}] s" for kp, v in held
+            if v > HELD_S[1] + 1e-6]
     for ph in doc["phases"]:
         v = float(ph["dur"]) * rep
         if "to" in ph and not ENTRY_S[0] - 1e-6 <= v <= ENTRY_S[1] + 1e-6:
             out.append(f"entry or exit to {ph['to']} lasts {v:.2f} s, outside [{ENTRY_S[0]}, {ENTRY_S[1]}] s")
+        if "hold" in ph and ph["hold"] not in {kp for kp, _ in held} and v > REST_S + 1e-6:
+            out.append(f"rest in {ph['hold']} lasts {v:.2f} s, over {REST_S} s")
     return out
 
 

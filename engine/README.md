@@ -191,7 +191,10 @@ feet held down by a strap or a partner are not modelled. Turn the trunk with `lu
 `thoracic_axial_rot` (positive to the left), bend it to a side with `lumbar_lat_bend`.
 
 **Static holds and stretches** need no field of their own: one keypose held for 3 to 60 s, entered and left
-with `smooth` phases of 1.5 to 4 s (`tempo.py`; no phase is `eccentric_ctl` or `concentric_drive`). All gates
+with `smooth` phases of 1.5 to 4 s (`tempo.py`; no phase is `eccentric_ctl` or `concentric_drive`). The held
+keypose is not the one the repetition starts and ends on (a repetition with a 3 s rest is still a repetition),
+and any other hold lasts at most 1 s. `compile` reports what breaks the tempo (`tempo` in the QA report and a
+line of the summary) without failing the motion. All gates
 judge every frame of the hold as any other: contacts that do not drift, balance, joint ranges, and joint
 torques against peak strength, which says that the position can be taken, not for how long.
 
