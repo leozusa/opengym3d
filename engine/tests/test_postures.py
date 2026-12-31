@@ -177,10 +177,13 @@ def test_a_spec_is_asymmetric_when_the_sides_differ_in_time_place_or_the_spine_t
 
 
 def test_a_target_wins_over_the_band_of_a_posture_with_a_start_only():
+    def hard(name):
+        return {name: pm.Target(name, "deg", v=30.0)}
     p = build("example_split_squat")
-    assert "lumbar_flex" in p.posture_bands(["knee_flex.L"]) and "lumbar_flex" not in p.posture_bands(["lumbar_flex"])
+    assert "lumbar_flex" in p.posture_bands(hard("knee_flex.L"))
+    assert "lumbar_flex" not in p.posture_bands(hard("lumbar_flex"))
     old = build("example_deadlift")
-    assert "lumbar_flex" in old.posture_bands(["lumbar_flex"])
+    assert "lumbar_flex" in old.posture_bands(hard("lumbar_flex"))
 
 
 def test_the_units_of_a_contact_place_are_checked():

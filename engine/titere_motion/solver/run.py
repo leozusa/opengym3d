@@ -1211,7 +1211,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
             path = None
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
                   "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path,
-                  "named": sorted(set(ta) | set(tb))}
+                  "named": [*ta.items(), *tb.items()]}
         if fitted:
             out[i]["clear"] = poses.clearance(problem, frame=i)
         if (a, bkp) in swings:
@@ -1901,7 +1901,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                     add(f"scapula:set.{nm}", "P3", "deg", i, ex - ang_tol)
         sp_i = next(s for s in p.timing.spans if s.start <= i <= s.end)
         kps = {sp_i.keypose} if i in kf else {sp_i.source, sp_i.keypose}
-        bands = p.posture_bands({n for kp in kps for n in p.keyposes.get(kp, {})})
+        bands = p.posture_bands([nt for kp in sorted(kps) for nt in p.keyposes.get(kp, {}).items()])
         for dof, bd in sorted(bands.items()):
             for nm in ([f"{dof}.{s}" for s in SIDES] if f"{dof}.L" in model.dadr else [dof]):
                 v = float(np.degrees(q[model.qadr[nm]]))

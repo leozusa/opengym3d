@@ -209,15 +209,26 @@ class Problem:
         return tables.load("postures")["postures"].get(self.posture) or {}
 
     def posture_bands(self, targets) -> dict:
-        """The posture's bands a pose keeps: all of them, or, in a posture whose targets win, those of
-        the DOFs its targets do not name. ``targets``: the names, or the solver's rows (name, ...)."""
+        """The posture's bands a pose keeps: all of them, or, in a posture whose targets win, without
+        those of the DOFs a hard target or a bound names, and widened to a weighted target's value where
+        it lies outside: a preference the solver may miss does not lift what the posture keeps.
+        ``targets``: {name: Target}, or the solver's rows (name, Target, ...)."""
         e = self.posture_entry()
         bands = e.get("bands", {})
         if not e.get("targets_win"):
             return bands
-        named = {(t if isinstance(t, str) else t[0]) for t in targets}
-        named = {BAND_OF_MEASURE.get(m, m) for m in map(skeleton.measure_of, named) if m is not None}
-        return {dof: bd for dof, bd in bands.items() if dof not in named}
+        out = {dof: bd for dof, bd in bands.items()}
+        for name, t in targets.items() if isinstance(targets, dict) else ((x[0], x[1]) for x in targets):
+            m = skeleton.measure_of(name)
+            dof = BAND_OF_MEASURE.get(m, m)
+            if dof not in out:
+                continue
+            if t.hard or t.lo is not None or t.hi is not None:
+                del out[dof]
+                continue
+            v = -t.v if m in BAND_OF_MEASURE else t.v
+            out[dof] = {**out[dof], "min": min(out[dof]["min"], v), "max": max(out[dof]["max"], v)}
+        return out
 
     def transition_supports(self, kp: str) -> list:
         """The sets of contacts (keys) that carry the body on the transitions into and out of a

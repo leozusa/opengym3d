@@ -159,3 +159,19 @@ def test_a_contact_with_no_active_frame_fails_its_gate(monkeypatch):
     assert g["status"] == "FAIL"
     assert g["checks"]["never_active.sole.L@floor"]["status"] == "FAIL"
     assert "support.sole.L@floor" not in g["checks"]
+
+
+# ---- bands under a target
+
+def bands(**targets):
+    return build("example_split_squat").posture_bands({k.replace("__", "."): t for k, t in targets.items()})
+
+
+def test_only_a_hard_target_or_a_bound_lifts_a_posture_band():
+    whole = bands()["lumbar_flex"]
+    assert "lumbar_flex" not in bands(lumbar_flex=Target("lumbar_flex", "deg", v=45.0))
+    assert "lumbar_flex" not in bands(lumbar_flex=Target("lumbar_flex", "deg", hi=30.0))
+    wide = bands(lumbar_flex=Target("lumbar_flex", "deg", v=45.0, w=0.3))["lumbar_flex"]
+    assert wide["max"] == 45.0 and wide["min"] == whole["min"]
+    inside = bands(lumbar_flex=Target("lumbar_flex", "deg", v=10.0, w=0.3))["lumbar_flex"]
+    assert (inside["min"], inside["max"]) == (whole["min"], whole["max"])
