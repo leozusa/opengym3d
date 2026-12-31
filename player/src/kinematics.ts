@@ -240,7 +240,7 @@ export function measureValue(b: SceneBundle, frame: number, overrides: Record<st
 /**
  * Where a DOF turns: the world pivot (shifted like `poseFrame`) and the world orientation of the
  * frame its axis is expressed in, just before this DOF turns. The ring of a DOF is drawn here, so
- * it does not turn with the DOF itself.
+ * it does not turn with the DOF itself. A joint drawn elsewhere (``at``) has its ring at that pivot.
  */
 export function jointFrameAt(b: SceneBundle, frame: number, overrides: Record<string, number>, dof: string): { pos: Vec3; quat: QuatWXYZ } {
   jointOf(b, dof);
@@ -261,5 +261,6 @@ export function jointFrameAt(b: SceneBundle, frame: number, overrides: Record<st
   walk(b, frame, hingeDeg, delta, rec);
   const { shift } = solve(b, frame, overrides);
   const r = rec.get(dof)!;
-  return { pos: add(r.pos, shift), quat: r.quat };
+  const at = rec.get(jointOf(b, dof).at ?? dof) ?? r; // the forearm's turn is drawn at the wrist
+  return { pos: add(at.pos, shift), quat: r.quat };
 }

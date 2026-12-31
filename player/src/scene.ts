@@ -44,7 +44,45 @@ export type Line = {
   anchor?: "pulley" | "point" | "feet";
   tension_N?: (number | null)[];
 };
-export type MuscleGroup = { group: string; direction: string; segments: string[] };
+/** How a hand closes on a bar. It is only drawn: the motion is the same with any of them. */
+export type GripStyle = "full" | "hook" | "thumbless" | "straps";
+export const GRIP_STYLES: readonly GripStyle[] = ["full", "hook", "thumbless", "straps"];
+/** Where a hand is and which way it faces, in the frame of its body (the wrist is the origin). */
+export type HandShape = {
+  body: string;
+  /** The geom the drawn hand stands for. */
+  geom: number;
+  palm: number[];
+  thumb: number[];
+  fingers: number[];
+  /** Wrist to knuckles, and how far in front of the bones the palm's surface is (m). */
+  length: number;
+  surface: number;
+};
+/** What a hand does on a range of frames; a fist round something says what, where and how. */
+export type HandState = {
+  frames: [number, number];
+  state: "fist" | "open" | "relaxed";
+  on?: string;
+  radius?: number;
+  point?: number[];
+  axis?: number[];
+  style?: GripStyle;
+  /** The styles that suit what it holds. */
+  styles?: GripStyle[];
+};
+export type Side = "L" | "R";
+export type Hands = { shape: Record<Side, HandShape> } & Record<Side, HandState[]>;
+export type MuscleRole = "main" | "assist";
+export type MuscleGroup = {
+  group: string;
+  direction: string;
+  segments: string[];
+  /** Whether the position favours the group for this torque; absent where no rule says. */
+  role?: MuscleRole;
+  /** What the role follows from, e.g. "forearm_pro:neutral". */
+  position?: string;
+};
 export type PhaseMuscles = { phase: number; groups: MuscleGroup[] };
 
 export type Body = { name: string; parent: string | null; pos: number[]; quat: number[] };
@@ -62,6 +100,8 @@ export type Joint = {
   plane: "sagittal" | "frontal" | "transverse" | null;
   virtual?: boolean;
   frame?: string;
+  /** The joint at whose pivot the control is drawn, when that is not its own. */
+  at?: string;
 };
 export type Skeleton = {
   bodies: Body[];
@@ -83,6 +123,8 @@ export type SceneBundle = {
   geoms: Geom[];
   /** Cables, bands, ropes and rails (absent when the motion has none). */
   lines?: Line[];
+  /** What each hand does (absent in older bundles: the hands are then drawn as the model has them). */
+  hands?: Hands;
   frames: {
     pos: number[][][];
     quat: number[][][];
@@ -136,6 +178,40 @@ function checkTable(table: unknown, path: string, nFrames: number, nGeoms: numbe
   }
 }
 
+function checkHands(v: unknown, geoms: unknown[], nFrames: number): void {
+  const hands = obj(v, "hands");
+  const shape = obj(hands.shape, "hands.shape");
+  const vec = (x: unknown, path: string): void => {
+    if (arr(x, path).length !== 3) fail(path, "expected 3 numbers");
+    (x as unknown[]).forEach((e, i) => num(e, `${path}[${i}]`));
+  };
+  for (const side of ["L", "R"]) {
+    const sh = obj(shape[side], `hands.shape.${side}`);
+    if (!geoms.some((g) => (g as Geom).id === sh.geom)) fail(`hands.shape.${side}.geom`, "names no geom");
+    for (const k of ["palm", "thumb", "fingers"]) vec(sh[k], `hands.shape.${side}.${k}`);
+    if (num(sh.length, `hands.shape.${side}.length`) <= 0) fail(`hands.shape.${side}.length`, "must be positive");
+    num(sh.surface, `hands.shape.${side}.surface`);
+    let next = 0;
+    arr(hands[side], `hands.${side}`).forEach((h, i) => {
+      const path = `hands.${side}[${i}]`;
+      const o = obj(h, path);
+      const [a, b] = arr(o.frames, `${path}.frames`) as number[];
+      if (a !== next || !Number.isInteger(b) || b < a) fail(`${path}.frames`, `expected a range from frame ${next}`);
+      next = b + 1;
+      if (!["fist", "open", "relaxed"].includes(o.state as string)) fail(`${path}.state`, `unknown state ${String(o.state)}`);
+      if (o.on !== undefined) {
+        if (num(o.radius, `${path}.radius`) <= 0) fail(`${path}.radius`, "must be positive");
+        vec(o.point, `${path}.point`);
+        vec(o.axis, `${path}.axis`);
+      }
+      for (const st of [...(o.style === undefined ? [] : [o.style]), ...(o.styles === undefined ? [] : arr(o.styles, `${path}.styles`))]) {
+        if (!GRIP_STYLES.includes(st as GripStyle)) fail(`${path}.style`, `unknown grip style ${String(st)}`);
+      }
+    });
+    if (next !== nFrames) fail(`hands.${side}`, `covers ${next} of ${nFrames} frames`);
+  }
+}
+
 /** Validates a scene bundle; throws SceneError naming the first bad key. */
 export function parseScene(json: unknown): SceneBundle {
   const s = obj(json, "scene");
@@ -164,6 +240,8 @@ export function parseScene(json: unknown): SceneBundle {
       checkTable(o.points, `lines[${i}].points`, n, 2, 3, "end");
     });
   }
+
+  if (s.hands !== undefined) checkHands(s.hands, geoms, n);
 
   const frames = obj(s.frames, "frames");
   checkTable(frames.pos, "frames.pos", n, geoms.length, 3);

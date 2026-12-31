@@ -67,9 +67,16 @@ export function readTokens(canvas: HTMLCanvasElement, theme: "light" | "dark" = 
 export type Materials = {
   clay: THREE.MeshStandardMaterial;
   prop: THREE.MeshStandardMaterial;
+  /** Fingers a little lighter than the palm and the thumb lighter still, so that the way it faces reads at a glance. */
+  finger: THREE.MeshStandardMaterial;
+  thumb: THREE.MeshStandardMaterial;
+  /** Lifting straps. */
+  strap: THREE.MeshStandardMaterial;
   /** Cables, bands, ropes, rails and what they are anchored to. */
   line: THREE.MeshStandardMaterial;
   muscle: THREE.MeshStandardMaterial;
+  /** Segments of groups that only assist. */
+  muscleAssist: THREE.MeshStandardMaterial;
   fail: THREE.MeshStandardMaterial;
   warn: THREE.MeshStandardMaterial;
   /** Approximate preview: translucent violet body. */
@@ -82,9 +89,23 @@ export type Materials = {
 const std = (color: string, roughness = 0.85): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness, metalness: 0 });
 
+const mix = (a: string, b: string, t: number): THREE.Color => new THREE.Color(a).lerp(new THREE.Color(b), t);
+/** Colours made from the tokens: [material, colour]. */
+const derived = (t: Tokens): [keyof Materials, THREE.Color][] => [
+  ["finger", mix(t.clay, "#ffffff", 0.14)],
+  ["thumb", mix(t.clay, "#ffffff", 0.42)],
+  ["strap", mix(t.clayDark, "#16191c", 0.72)],
+  ["muscleAssist", mix(t.muscle, t.clay, 0.58)],
+];
+
 export function makeMaterials(t: Tokens): Materials {
+  const own = Object.fromEntries(derived(t).map(([k, c]) => [k, std(`#${c.getHexString()}`, k === "strap" ? 0.95 : 0.8)]));
   return {
     clay: std(t.clay),
+    finger: own.finger,
+    thumb: own.thumb,
+    strap: own.strap,
+    muscleAssist: own.muscleAssist,
     prop: std(t.clayDark, 0.7),
     line: std(t.clayDark, 0.5),
     muscle: std(t.muscle, 0.6),
@@ -98,6 +119,7 @@ export function makeMaterials(t: Tokens): Materials {
 
 export function updateMaterials(m: Materials, t: Tokens): void {
   m.clay.color.set(t.clay);
+  for (const [k, c] of derived(t)) (m[k] as THREE.MeshStandardMaterial).color.copy(c);
   m.prop.color.set(t.clayDark);
   m.line.color.set(t.clayDark);
   m.muscle.color.set(t.muscle);

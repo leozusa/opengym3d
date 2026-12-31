@@ -197,6 +197,74 @@ try {
   assert.equal(prev.flagOff, false);
   console.log("preview smoke OK");
 
+  // ---- hands: drawn from the bundle, restyled without another bundle, tinted by role ----
+  const mixed = JSON.parse(readFileSync(path.join(root, "test/fixtures/example_mixed_grip_deadlift.male.scene.json"), "utf8"));
+  const handsSeen = await page.evaluate(async ([json, plain]) => {
+    const { createPlayer, parseScene } = window.api;
+    const player = createPlayer(document.getElementById("c"), { quality: "preview" });
+    const bundle = parseScene(json);
+    const hands = () => { const out = []; player.three.scene.traverse((o) => { if (o.isMesh && o.name.startsWith("hand:") && o.parent.visible) out.push(o); }); return out; };
+    const names = () => hands().map((m) => m.name).sort();
+    const capsules = () => { const out = []; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.geom && /^hand\./.test(o.userData.segment)) out.push(o.visible); }); return out; };
+    player.load(parseScene(plain));
+    const old = { hands: hands().length, capsules: capsules(), styles: player.gripStyles(), style: player.gripStyle };
+    player.setGripStyle("hook"); // nothing to restyle, nothing breaks
+    player.load(bundle);
+    player.setFrame(70);
+    const first = { names: names(), capsules: capsules(), style: player.gripStyle, styles: player.gripStyles() };
+    // the palms of a mixed grip face opposite ways
+    const palmZ = ["L", "R"].map((s) => {
+      const m = hands().find((x) => x.name === `hand:${s}:palm`);
+      m.updateWorldMatrix(true, false);
+      const n = bundle.hands.shape[s].palm;
+      return new m.position.constructor(n[0], n[2], -n[1]).transformDirection(m.matrixWorld).z;
+    });
+    const thumb = () => hands().find((m) => m.name === "hand:L:thumb").geometry.uuid;
+    const full = thumb();
+    player.setGripStyle("hook");
+    const hook = { style: player.gripStyle, other: thumb() !== full };
+    player.setGripStyle({ R: "straps" });
+    const one = { style: player.gripStyle, names: names(), back: thumb() === full };
+    let threw = "";
+    try { player.setGripStyle("fingertips"); } catch (e) { threw = String(e.message); }
+    player.setGripStyle(null);
+    const reset = player.gripStyle;
+    // the hands follow an approximate pose
+    const at = () => { const m = hands().find((x) => x.name === "hand:L:palm"); m.updateWorldMatrix(true, false); return m.matrixWorld.elements.slice(12, 15); };
+    const p0 = at();
+    player.setPreview({ "elbow_flex.L": 60 });
+    const moved = at(), outlined = hands().every((m) => m.children.some((c) => c.name === "preview-outline"));
+    player.setPreview(null);
+    const p1 = at(), clean = hands().every((m) => m.children.length === 0);
+    player.highlight({ segments: ["hand.L"], status: "FAIL" });
+    const lit = new Set(hands().filter((m) => m.name.startsWith("hand:L")).map((m) => m.material.uuid)).size;
+    player.highlight(null);
+    player.setMuscles(true);
+    const colour = (seg) => { let c; player.three.scene.traverse((o) => { if (o.isMesh && o.userData.segment === seg && o.userData.geom) c = o.material.color.getHex(); }); return c; };
+    player.setFrame(30);
+    const roles = { L: colour("ulna.L"), R: colour("ulna.R"), humerus: colour("humerus.L") };
+    player.clear();
+    return { old, first, palmZ, hook, one, threw, reset, p0, moved, p1, outlined, clean, lit, roles, left: hands().length };
+  }, [mixed, scene]);
+  assert.deepEqual(handsSeen.old, { hands: 0, capsules: [true, true], styles: [], style: { L: null, R: null } }, "a bundle without hands is drawn as before");
+  assert.deepEqual(handsSeen.first.names, ["L", "R"].flatMap((s) => [`hand:${s}:finger`, `hand:${s}:palm`, `hand:${s}:thumb`]));
+  assert.deepEqual(handsSeen.first.capsules, [false, false], "the drawn hand takes the capsule's place");
+  assert.deepEqual(handsSeen.first.style, { L: "full", R: "full" });
+  assert.deepEqual(handsSeen.first.styles, ["full", "hook", "thumbless", "straps"]);
+  assert.ok(handsSeen.palmZ[0] < -0.7 && handsSeen.palmZ[1] > 0.7, `one palm back, one palm forward ${handsSeen.palmZ}`);
+  assert.deepEqual(handsSeen.hook, { style: { L: "hook", R: "hook" }, other: true });
+  assert.deepEqual(handsSeen.one.style, { L: "full", R: "straps" });
+  assert.ok(handsSeen.one.back && handsSeen.one.names.includes("hand:R:strap") && !handsSeen.one.names.includes("hand:L:strap"), "one hand at a time");
+  assert.match(handsSeen.threw, /fingertips/);
+  assert.deepEqual(handsSeen.reset, { L: "full", R: "full" });
+  assert.notDeepEqual(handsSeen.moved, handsSeen.p0, "the hand follows a preview");
+  assert.deepEqual(handsSeen.p1, handsSeen.p0);
+  assert.ok(handsSeen.outlined && handsSeen.clean, "outlined only in a preview");
+  assert.equal(handsSeen.lit, 1, "a highlighted hand has one colour");
+  assert.ok(handsSeen.roles.L === handsSeen.roles.humerus && handsSeen.roles.R !== handsSeen.roles.L, `the brachioradialis leads on one side and assists on the other ${JSON.stringify(handsSeen.roles)}`);
+  assert.equal(handsSeen.left, 0, "clear() removes the hands");
+  console.log("hands smoke OK");
+
   // ---- joint editor: clicks on nodes, cycling, rings, drag ----
   await page.evaluate((json) => {
     const { createPlayer, parseScene, attachJointEditor } = window.api;
@@ -320,6 +388,30 @@ try {
     return { en, n, back: editor.enabled };
   });
   assert.deepEqual(vetoed, { en: false, n: 0, back: true }, "canEdit vetoes edits");
+  // the wrist: the forearm's turn, flexion and deviation, all three at the wrist
+  await page.evaluate((json) => {
+    const { player } = window.ed;
+    player.load(window.api.parseScene(json));
+    player.setFrame(70);
+    player.three.camera.position.set(0.9, 0.6, 1.2);
+    player.three.camera.lookAt(0.3, 0.3, 0.3);
+    player.three.camera.updateMatrixWorld(true);
+  }, mixed);
+  const wrist = [];
+  for (let i = 0; i < 4; i++) {
+    await click("wrist.L");
+    wrist.push(await page.evaluate(() => {
+      const { player, editor } = window.ed;
+      let node, ring; player.three.scene.traverse((o) => { if (o.name === "joint-node:wrist.L") node = o; if (o.name === "joint-ring") ring = o; });
+      editor.nudge(3);
+      return { dof: editor.dof, gap: ring.position.distanceTo(node.position), edits: Object.keys(editor.overrides).length, preview: player.preview };
+    }));
+  }
+  assert.deepEqual(wrist.map((w) => w.dof), ["forearm_pro.L", "wrist_flex.L", "wrist_dev.L", "forearm_pro.L"], "the wrist cycles through its three DOFs");
+  assert.ok(wrist.every((w) => w.gap < 1e-6 && w.preview), `the rings are drawn at the wrist ${JSON.stringify(wrist)}`);
+  assert.equal(wrist[2].edits, 3, "each of the three can be edited");
+  console.log("wrist smoke OK");
+
   // clearing the scene takes the joint nodes and the ring with it
   const clearedNodes = await page.evaluate(() => {
     const { player } = window.ed;
