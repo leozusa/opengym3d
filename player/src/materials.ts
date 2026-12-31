@@ -94,7 +94,7 @@ const mix = (a: string, b: string, t: number): THREE.Color => new THREE.Color(a)
 const derived = (t: Tokens): [keyof Materials, THREE.Color][] => [
   ["finger", mix(t.clay, "#ffffff", 0.14)],
   ["thumb", mix(t.clay, "#ffffff", 0.42)],
-  ["strap", mix(t.clayDark, "#16191c", 0.72)],
+  ["strap", new THREE.Color("#456585")], // no hue of the body, a finding or a muscle, on either stage
   ["muscleAssist", mix(t.muscle, t.clay, 0.58)],
 ];
 

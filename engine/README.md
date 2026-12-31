@@ -366,6 +366,8 @@ skeleton, the series and the issues:
 * **`hands`**: what each hand does per frame range (`hands.py`), from the contacts and `params.grip.style`: a `fist`
   round what it holds (its radius and centre line in the hand's frame, its style and the styles that suit it), `open`
   on a floor, a mat, a bench or a box, else `relaxed`. A viewer draws them; the model keeps one capsule per hand.
+  In the player, `setGripStyle("hook")`, `setGripStyle({R: "straps"})` and `setGripStyle(null)` (back to the bundle's)
+  redraw the closing without another bundle; `gripStyle` says what is drawn and `gripStyles(side?)` what suits the hold.
 
   ```json
   "hands": {"shape": {"L": {"body": "hand.L", "geom": 8, "palm": [-1, 0, 0], "thumb": [0, -1, 0], "fingers": [0, 0, -1],
@@ -377,7 +379,8 @@ skeleton, the series and the issues:
 * **`muscles`**: per phase, the groups behind each net joint torque. Where the table (`muscle_groups@2`) has a rule with
   a source, a group carries its `role`, `main` or `assist`, and the `position` it follows from: elbow flexion names the
   biceps and the brachialis as leaders with the forearm supinated, the brachialis with it neutral, the brachialis and
-  the brachioradialis with it pronated. A role is no percentage of activation.
+  the brachioradialis with it pronated. A role is no percentage of activation. `setMuscles(true)` tints the
+  segments of the leaders in full and those of the groups that only assist lighter.
 
 ## Calibration against MPFB2 (F2, opt-in)
 
