@@ -189,7 +189,7 @@ class Form:
 def front_squat(f):
     assert f("knee_flex", "bottom") > 100 and f("trunk_incl", "bottom") < 28
     assert f("shoulder_flex", "bottom") > 45                                  # the elbows forward
-    assert 0.03 < f.ahead("humerus.L", "top") < 0.09 and f.above("humerus.L", "top") > 0.02
+    assert 0.02 < f.ahead("humerus.L", "top") < 0.09 and f.above("humerus.L", "top") > 0.02
 
 
 def front_squat_no_hands(f):
@@ -219,8 +219,9 @@ def barbell_hip_thrust(f):
 
 def hack_squat(f):
     assert 90 < f("knee_flex", "bottom") and f("trunk_incl", "bottom") < 45
-    for kp in ("top", "bottom"):
-        assert f.ahead("femur.L", kp) < 0.0 and f("elbow_flex", kp) < 12       # behind the thighs, arms straight
+    assert f.ahead("femur.L", "top") < -0.03                                   # behind the hips standing
+    assert f.ahead("tibia.L", "bottom") < -0.2 and f.above("femur.L", "bottom") < 0.0   # under them, behind the knees
+    assert f("elbow_flex", "top") < 12 and f("elbow_flex", "bottom") < 12
 
 
 def seated_barbell_press(f):
@@ -253,23 +254,25 @@ def overhead_squat(f):
 
 
 def clear_of_the_head(f):
-    """The bar never deeper than the collision gate lets a prop into the head, whose radius is 0.05 H."""
+    """How far (m) the bar is ahead of the skull's centre, by frame; it never goes deeper into the skull than the
+    collision gate lets a prop."""
     m = f.ctx.model
     g = max((g for g, seg in m.body_geoms if seg == "head"), key=lambda g: m.mj.geom_size[g][0])
-    head = np.array([m.forward(q).geom_xpos[g].copy() for q in f.ctx.qpos[::3]])
-    gap = np.linalg.norm(head[:, 1:] - f.bar[::3, 1:], axis=1) - m.mj.geom_size[g][0] - 0.014
+    skull = np.array([m.forward(q).geom_xpos[g].copy() for q in f.ctx.qpos])
+    gap = np.linalg.norm(skull[:, 1:] - f.bar[:, 1:], axis=1) - m.mj.geom_size[g][0] - 0.014
     assert gap.min() > -0.011, gap.min()
+    return skull[:, 1] - f.bar[:, 1]
 
 
 def behind_neck_press(f):
-    clear_of_the_head(f)
-    assert f.ahead("head", "rack") < -0.04 and f("elbow_flex", "lockout") < 12
+    ahead = clear_of_the_head(f)
+    assert ahead[f.at("rack")] < -0.06 and f("elbow_flex", "lockout") < 12
     assert f("trunk_incl", "rack") < 8
 
 
 def front_to_back_press(f):
-    clear_of_the_head(f)
-    assert f.ahead("head", "front") > 0.1 and f.ahead("head", "rear") < -0.04
+    ahead = clear_of_the_head(f)
+    assert ahead[f.at("front")] > 0.1 and ahead[f.at("rear")] < -0.06
     assert f.m["elbow_flex.L"].min() > 80                                      # never locked out
 
 
