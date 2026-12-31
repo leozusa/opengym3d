@@ -341,7 +341,8 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 `params.grip` says how each hand holds a bar, in two independent parts (`titere_motion/grip.py`):
 
 * `type`, the way the palm faces, is motion: `pronated`, `supinated`, `neutral`, `mixed` (left pronated, right
-  supinated) or one per hand, `{"L": "supinated", "R": "pronated"}`. With a different type in each hand of a barbell
+  supinated) or one per hand, `{"L": "supinated", "R": "pronated"}`. When the two arms move as mirror images, a
+  different type in each hand is solved only for both hands on one barbell and refused on anything else. On a barbell
   the lift is solved as with an ordinary grip and then one arm is turned (`solver/mixed_grip.py`): from the shoulder
   joint to the wrist its joints are fitted so that its palm stays on the bar and faces the other way. The legs, the
   pelvis, the spine and the shoulder blades stay mirror images, which the symmetry gate keeps checking; it does not
@@ -378,8 +379,10 @@ skeleton, the series and the issues:
   ```
 * **`muscles`**: per phase, the groups behind each net joint torque. Where the table (`muscle_groups@2`) has a rule with
   a source, a group carries its `role`, `main` or `assist`, and the `position` it follows from: elbow flexion names the
-  biceps and the brachialis as leaders with the forearm supinated, the brachialis with it neutral, the brachialis and
-  the brachioradialis with it pronated. A role is no percentage of activation. `setMuscles(true)` tints the
+  biceps and the brachialis as leaders with the forearm supinated, and the brachialis alone with it neutral or pronated.
+  The brachioradialis only assists in all three, because the two studies cited disagree on where it works most; the
+  evidence for the biceps is for raising the load, not for lowering it (the table's `note` says which study each rule
+  follows). A role is no percentage of activation. `setMuscles(true)` tints the
   segments of the leaders in full and those of the groups that only assist lighter.
 
 ## Calibration against MPFB2 (F2, opt-in)
@@ -476,7 +479,7 @@ TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_
 * **What the set is for.** Motions are compiled on the default body, so a library does not depend on any
   athlete's build. The set gives a retarget the per-joint rig offsets and, to check the result, capsules that
   contain the athlete's skin. Compiling directly on it is possible but not expected to pass with values chosen for
-  the default body (16 of 22 example compiles are green on engine 0.9.0).
+  the default body (16 of 22 example compiles are green on engine 0.10.0).
 * **`mpfb2@1`** (superseded): its canonical joints copied the rig's bone heads, so its residual
   gate passed by construction and its skeleton failed the plausibility screen on joint
   placement (male hip joints 22.4 cm apart). Kept so that a motion compiled under it can still be

@@ -247,6 +247,10 @@ def _skeleton(ctx: Context) -> dict:
     geoms = [{"id": g, "body": seg, "pos": _round(m.geom_pos[g], POS_DECIMALS),
               "quat": _round(m.geom_quat[g], QUAT_DECIMALS)} for g, seg in model.body_geoms]
     joints = _skeleton_joints(model)
+    for j in joints:                    # the model's hinge reaches what a flat palm under the body needs; without one
+        if j["dof"].startswith("wrist_flex.") and not any(ctx.palm_support(j["dof"][-1], i) for i in range(ctx.motion.n)):
+            lim = tables.limit("wrist_flex")                    # no target may ask for more than the active range
+            j["range"] = [float(lim["min"]), float(lim["max"])]
     patches = {}
     for c in ctx.motion.contacts:
         if c.site in patches:

@@ -157,7 +157,7 @@ def test_the_wrist_is_one_handle_drawn_at_the_wrist(hang):
         pro, flex, dev = (joints[f"{d}.{s}"] for d in CYCLE["wrist"])
         assert pro["at"] == f"wrist_flex.{s}" and "at" not in flex and "at" not in dev
         assert (pro["plane"], flex["plane"], dev["plane"]) == ("tra", "sag", "fro")
-        assert (pro["range"], flex["range"], dev["range"]) == ([-80.0, 80.0], [-95.0, 80.0], [-20.0, 30.0])
+        assert (pro["range"], flex["range"], dev["range"]) == ([-80.0, 80.0], [-70.0, 80.0], [-20.0, 30.0])
         assert dev["measure"] == f"wrist_ulnar_dev.{s}" and dev["sign"] == 1
 
 
@@ -167,6 +167,8 @@ def test_the_wrists_have_windows_by_what_the_palm_does(hang, pushup_male):
         assert kp["wrist_flex.L"] == [-30, 5] and kp["wrist_ulnar_dev.R"] == [-10, 15] and kp["forearm_pro.L"] == [50, 80]
     flat = export_scene(pushup_male)["skeleton"]["windows"]["top"]
     assert flat["wrist_flex.L"] == [-95, -60] and "forearm_pro.L" not in flat
+    ring = {j["dof"]: j["range"] for j in export_scene(pushup_male)["skeleton"]["joints"]}
+    assert ring["wrist_flex.L"] == ring["wrist_flex.R"] == [-95.0, 80.0]           # a flat palm bends it further back
 
 
 def test_no_range_no_edit():

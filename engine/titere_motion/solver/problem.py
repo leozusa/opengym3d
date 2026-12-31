@@ -413,7 +413,9 @@ def build(resolved, profile: str) -> Problem:
         fields = set()
         if "half_width" in grip:
             grip_hw = _q(grip["half_width"], scale, "params.grip.half_width")
-            fields.add("half_width")
+            palms = {c.site: c.prop for c in contacts if c.site.startswith("palm_center.")}
+            if palms.get("palm_center.L") is not None and palms["palm_center.L"] == palms.get("palm_center.R"):
+                fields.add("half_width")                 # one prop in both hands: it says how far apart they are
         if "type" in grip and held:
             fields.add("type")
         if "style" in grip and any(c.site.startswith("palm_center.") for c in contacts):
@@ -509,15 +511,21 @@ def build(resolved, profile: str) -> Problem:
             raise ProblemError("balance: com_over 'midfoot' needs both soles on the floor (sole.L, sole.R)")
     families = list(resolved.families)
     sym = _symmetric(contacts, keyposes)
-    return Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
-                   posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
-                   contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
-                   bar_path=bp, balance=doc.get("balance"),
-                   residuals=dict(doc.get("residuals", {})), unused_params=unused,
-                   descriptive_params=sorted(descriptive), params=dict(params),
-                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
-                   interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
-                                         if pose.get("interpolate")))
+    out = Problem(slug=doc["slug"], profile=profile, model=model, timing=tm, families=families,
+                  posture=params.get("posture"), symmetric=sym, props=props, static_poses=static,
+                  contacts=contacts, placement=placement, grip_half_width_m=grip_hw, keyposes=keyposes,
+                  bar_path=bp, balance=doc.get("balance"),
+                  residuals=dict(doc.get("residuals", {})), unused_params=unused,
+                  descriptive_params=sorted(descriptive), params=dict(params),
+                  motion_key=resolved.motion_key(profile), dumbbell_path=dp,
+                  interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
+                                        if pose.get("interpolate")))
+    if out.arms_differ and sym:
+        from titere_motion.solver import mixed_grip
+        if not mixed_grip.applies(out):
+            raise ProblemError("params.grip.type: a different grip in each hand is solved for both hands on one barbell, "
+                               "held through the whole rep; here the two arms move as mirror images")
+    return out
 
 
 def dumbbell_path(path, doc: dict, contacts: list, props: dict, scale: dict):

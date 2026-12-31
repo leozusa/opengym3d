@@ -105,8 +105,8 @@ def flexors(motion):
 
 @pytest.mark.parametrize("kind, want", [
     ("supinated", [("biceps_brachii", "main"), ("brachialis", "main"), ("brachioradialis", "assist")]),
-    ("neutral", [("brachialis", "main"), ("brachioradialis", "assist"), ("biceps_brachii", "assist")]),
-    ("pronated", [("brachialis", "main"), ("brachioradialis", "main"), ("biceps_brachii", "assist")])])
+    ("neutral", [("brachialis", "main"), ("biceps_brachii", "assist"), ("brachioradialis", "assist")]),
+    ("pronated", [("brachialis", "main"), ("biceps_brachii", "assist"), ("brachioradialis", "assist")])])
 def test_the_same_curl_names_other_leaders_with_another_grip(kind, want):
     res = compiled(CURLS[kind])
     assert res.exit_code == 0 and res.qa["qa_green"]
@@ -133,6 +133,13 @@ def test_every_role_of_the_table_has_a_source_and_covers_its_groups():
         edges = sorted((c.get("min", -999), c.get("max", 999)) for c in cases)
         assert edges[0][0] == -999 and edges[-1][1] == 999 and all(a[1] == b[0] for a, b in zip(edges, edges[1:]))
     assert "%" not in json.dumps(tab)                                   # no percentages of activation
+
+
+def test_the_brachioradialis_leads_in_no_position_while_the_studies_disagree():
+    roles = tables.load("muscle_groups")["entries"]["elbow_flex+"]["roles"]
+    assert {r["role"] for c in roles["cases"] for r in c["groups"] if r["group"] == "brachioradialis"} == {"assist"}
+    assert all("disagree" in c["why"] for c in roles["cases"])
+    assert "Kleiber 2015 found no significant change of the biceps" in roles["note"] and "lowered" in roles["note"]
 
 
 def test_groups_without_a_rule_carry_no_role_and_the_first_table_stays():

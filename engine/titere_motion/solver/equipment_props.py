@@ -182,6 +182,9 @@ def _anchor(a, where: str, kind: str, q, scale: dict, error) -> dict:
     if not isinstance(a, dict) or not {"height", "forward"} <= set(a) or set(a) - {"height", "forward", "left"}:
         raise error(f"{where}: expected {{height, forward, left}} (left optional)"
                     f"{' or feet' if kind == 'band' else ''}, got {a!r}")
+    height = _length(a["height"], f"{where}.height", q, scale)
+    if not height > 0.0:
+        raise error(f"{where}.height: the {'pulley' if kind == 'cable' else 'anchor'} is above the floor, got {height:g} m")
     return {"anchor_x_m": _length(a["left"], f"{where}.left", q, scale) if "left" in a else 0.0,
             "anchor_y_m": -_length(a["forward"], f"{where}.forward", q, scale),
-            "anchor_z_m": _length(a["height"], f"{where}.height", q, scale)}
+            "anchor_z_m": height}

@@ -146,6 +146,17 @@ def test_a_fixed_bar_refuses_a_mixed_grip_and_says_why():
         pm.build(with_grip("example_dead_hang", type="mixed"), "male")
 
 
+def test_a_grip_per_hand_on_two_dumbbells_is_refused_and_says_why():
+    with pytest.raises(pm.ProblemError, match="both hands on one barbell"):
+        pm.build(with_grip("example_dumbbell_curl", type={"L": "supinated", "R": "pronated"}), "male")
+
+
+def test_the_width_of_a_grip_means_nothing_with_a_prop_in_each_hand():
+    wide = {"half_width": {"v": 0.3, "unit": "m"}}
+    assert "grip.half_width" in pm.build(with_grip("example_dumbbell_curl", **wide), "male").unused_params
+    assert "grip.half_width" not in pm.build(with_grip(MIXED, **wide), "male").unused_params
+
+
 def test_an_underhand_bar_hanging_in_front_is_held_underhand():
     """The bar's axis lies across the palm whichever way it faces: started from the overhand preset, the
     keypose stayed on that side, the shoulders turned in and the forearms near neutral."""
