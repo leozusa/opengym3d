@@ -34,7 +34,40 @@
         "styles": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/grip_style"}}
       }
     },
-    "grip_style": {"enum": ["full", "hook", "thumbless", "straps"]}
+    "grip_style": {"enum": ["full", "hook", "thumbless", "straps"]},
+    "drawn_part": {
+      "type": "object",
+      "required": ["body", "geom"],
+      "additionalProperties": false,
+      "properties": {"body": {"type": "string"}, "geom": {"type": "integer", "minimum": 0}}
+    },
+    "foot_shape": {
+      "type": "object",
+      "required": ["body", "geom", "toes", "shank", "forward", "medial", "up", "points", "length"],
+      "additionalProperties": false,
+      "properties": {
+        "body": {"type": "string"},
+        "geom": {"type": "integer", "minimum": 0},
+        "toes": {"$ref": "#/$defs/drawn_part"},
+        "shank": {"$ref": "#/$defs/drawn_part"},
+        "forward": {"$ref": "#/$defs/vec3"},
+        "medial": {"$ref": "#/$defs/vec3"},
+        "up": {"$ref": "#/$defs/vec3"},
+        "points": {
+          "type": "object",
+          "required": ["heel_med", "heel_lat", "mt1_head", "mt5_head", "toe_tip"],
+          "additionalProperties": false,
+          "properties": {
+            "heel_med": {"$ref": "#/$defs/vec3"},
+            "heel_lat": {"$ref": "#/$defs/vec3"},
+            "mt1_head": {"$ref": "#/$defs/vec3"},
+            "mt5_head": {"$ref": "#/$defs/vec3"},
+            "toe_tip": {"$ref": "#/$defs/vec3"}
+          }
+        },
+        "length": {"type": "number", "exclusiveMinimum": 0}
+      }
+    }
   },
   "type": "object",
   "required": [
@@ -256,6 +289,13 @@
         "L": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/hand_state"}},
         "R": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/hand_state"}}
       }
+    },
+    "feet": {
+      "type": "object",
+      "description": "optional: where each foot is and its size, to draw it (titere_motion.feet); it changes nothing of the motion. Per side, the hindfoot's body and geom (the ankle is the body's origin), those of the toes, which turn about their hinge of the skeleton, and those of the lower leg, whose geom is the one that ends nearest the ankle; in the hindfoot's frame, the directions toward the toes (forward), the big toe's side (medial) and the instep (up) and the plantar points of the model with the toes straight; the length from the heel to the toe tip (m).",
+      "required": ["L", "R"],
+      "additionalProperties": false,
+      "properties": {"L": {"$ref": "#/$defs/foot_shape"}, "R": {"$ref": "#/$defs/foot_shape"}}
     },
     "keyposes": {
       "type": "array",

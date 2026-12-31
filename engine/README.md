@@ -377,6 +377,10 @@ skeleton, the series and the issues:
                    "styles": ["full", "hook", "thumbless", "straps"], "point": [-0.0133, 0, -0.0487], "axis": [0, -1, 0]}],
             "R": [{"frames": [0, 120], "state": "relaxed"}]}
   ```
+* **`feet`** (optional): where each foot is and its size (`feet.py`), read from the model: the hindfoot's body and geom, those
+  of the toes and of the lower leg, the foot's directions, its length and the plantar points that give the sole's plane. A
+  viewer draws a bare foot from it; the model keeps its two capsules per foot. In the player (`feet.ts`) the toes turn about
+  the model's hinge, the sole lies within 2 mm of the plantar points (default tables), and a bundle without `feet` shows the capsules.
 * **`muscles`**: per phase, the groups behind each net joint torque. Where the table (`muscle_groups@2`) has a rule with
   a source, a group carries its `role`, `main` or `assist`, and the `position` it follows from: elbow flexion names the
   biceps and the brachialis as leaders with the forearm supinated, and the brachialis alone with it neutral or pronated.
