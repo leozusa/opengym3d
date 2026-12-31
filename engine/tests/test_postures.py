@@ -355,6 +355,8 @@ def test_a_bird_dog_lifts_a_hand_and_the_opposite_knee_and_puts_them_back(profil
     assert hand[i, 2] > 0.2 * ctx.H and knee[i, 2] > 0.05 * ctx.H
     assert np.allclose(hand[0], hand[-1], atol=0.005) and np.allclose(knee[0], knee[-1], atol=0.005)
     assert meas(ctx, "knee_flex.L", i) < 12
+    # in line, not out to the side: the spec's 3 deg bound with the targets gate's 2 deg of tolerance
+    assert abs(meas(ctx, "hip_abd.L", i)) < 5 and meas(ctx, "hip_flex.L", i) < 0
     for name in ("lumbar_flex", "trunk_incl"):
         v = ctx.measures()[name]
         assert np.ptp(v) < 15, name                                 # the trunk stays put

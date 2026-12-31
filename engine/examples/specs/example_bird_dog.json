@@ -17,7 +17,7 @@
   },
   "params": {
     "rep_duration": {
-      "v": 4.0,
+      "v": 4.5,
       "unit": "s"
     },
     "posture": "quadruped"
@@ -138,12 +138,12 @@
           "max": 12
         },
         "hip_flex.L": {
-          "v": 0,
-          "w": 0.7
+          "v": -8,
+          "w": 0.8
         },
         "hip_abd.L": {
-          "v": 0,
-          "w": 0.6
+          "min": -3,
+          "max": 3
         },
         "knee_flex.L": {
           "v": 5,
@@ -155,6 +155,14 @@
         },
         "elbow_flex.R": {
           "v": 5,
+          "w": 0.6
+        },
+        "lumbar_axial_rot": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_axial_rot": {
+          "v": 0,
           "w": 0.6
         }
       }
@@ -172,11 +180,11 @@
     },
     {
       "hold": "reach",
-      "dur": 0.075
+      "dur": 0.095
     },
     {
       "to": "all_fours",
-      "dur": 0.5,
+      "dur": 0.48,
       "ease": "eccentric_ctl"
     },
     {
