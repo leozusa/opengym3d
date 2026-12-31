@@ -175,3 +175,19 @@ def test_only_a_hard_target_or_a_bound_lifts_a_posture_band():
     assert wide["max"] == 45.0 and wide["min"] == whole["min"]
     inside = bands(lumbar_flex=Target("lumbar_flex", "deg", v=10.0, w=0.3))["lumbar_flex"]
     assert (inside["min"], inside["max"]) == (whole["min"], whole["max"])
+
+
+# ---- small ones
+
+def test_a_contact_on_a_prop_the_spec_does_not_declare_is_a_message():
+    with pytest.raises(pm.ProblemError, match="'nobox' is not declared"):
+        build("example_split_squat", lambda d: d["contacts"][0].update(on="prop.nobox.top"))
+
+
+def test_a_foot_turned_beyond_sideways_is_out_of_range():
+    def edit(d):
+        d["contacts"][0].setdefault("at", {})["turn_out"] = {"v": 120, "unit": "deg"}
+    assert any("at.turn_out" in e and "outside [-90, 90]" in e
+               for e in semantic.check(edited("example_split_squat", edit)).errors)
+    with pytest.raises(pm.ProblemError, match="turn_out"):
+        build("example_split_squat", edit)

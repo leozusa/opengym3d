@@ -1530,7 +1530,8 @@ ROW_AUDIT = {
 NOT_BLOCKING = {
     "technique": "P4 style: technique windows warn (design 7); the ROM gate judges them on every frame",
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
-    "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise",
+    "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
+             "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",
@@ -1577,7 +1578,8 @@ def audit(solver: Solver, sol: Solution) -> list:
     family and target, at its priority (ROW_AUDIT lists them). Every item blocks except a
     weighted keypose target (w < 1) beyond the targets gate's tolerance on a frame of its
     keypose: a P3 target like any other (design 5.2) whose weight declares it negotiable, listed
-    with its residual and weighted true, never dropped and never blocking."""
+    with its residual and weighted true, never dropped and never blocking; and a pelvis out of
+    square in a posture that faces one way, listed the same way."""
     p, model = solver.p, solver.model
     n = len(sol.frames)
     items = {}
@@ -1908,6 +1910,14 @@ def audit(solver: Solver, sol: Solution) -> list:
                 ex = max(bd["min"] - v, v - bd["max"])
                 if ex > ang_tol:
                     add(f"posture:{p.posture}.{nm}", "P3", "deg", i, ex - ang_tol)
+        square = p.posture_entry().get("square")
+        if square and not p.symmetric:
+            ml = b.xmat[0, model.segments["pelvis"]].reshape(3, 3)[:, 0]
+            for name, x in (("turned", ml[1]), ("tipped", ml[2])):
+                off = float(np.degrees(np.arcsin(min(1.0, abs(float(x))))))
+                if off > square + ang_tol:
+                    # a preference the spec may override (P4 row): listed, never blocking
+                    add(f"posture:{p.posture}.square.{name}", "P3", "deg", i, off - square - ang_tol, weighted=True)
         for row, unit, val, lo, hi in frame_targets.get(i, ()):
             v = float(solver.target_values(b, meas, row)[0][1][0])
             tol = solver.target_tolerance(row, Target(row, unit, v=val))

@@ -32,6 +32,7 @@ LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
 PLACE_NAMES = ("forward", "lateral")
+TURN_OUT_MAX_DEG = 90.0         # a foot or a hand from pointing inward to pointing outward
 
 
 @dataclass
@@ -93,6 +94,9 @@ def _check_contacts(doc, rep):
             if (q["unit"] == "deg") != (k == "turn_out") or q["unit"] not in LENGTH_UNITS + ("deg",):
                 rep.errors.append(f"contact {i}: at.{k} is in {'deg' if k == 'turn_out' else ', '.join(LENGTH_UNITS)}, "
                                   f"not {q['unit']}")
+            elif k == "turn_out" and abs(q["v"]) > TURN_OUT_MAX_DEG:
+                rep.errors.append(f"contact {i}: at.turn_out {q['v']!r} deg is outside "
+                                  f"[-{TURN_OUT_MAX_DEG:g}, {TURN_OUT_MAX_DEG:g}] deg")
 
 
 def _check_phases(doc, rep):

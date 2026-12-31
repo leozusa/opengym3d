@@ -649,7 +649,11 @@ def contact_place(c: ContactSpec, at: dict, scale: dict) -> dict:
     if "turn_out" in at:
         if c.site.split(".")[0] not in DIRECTED_SITES or c.lock != "full":
             raise ProblemError(f"contact {c.site}: at.turn_out needs a flat {', '.join(DIRECTED_SITES)} (lock full)")
-        out["yaw"] = side * _q(at["turn_out"], {"deg": 1.0}, f"contact {c.site}: at.turn_out")
+        turn = _q(at["turn_out"], {"deg": 1.0}, f"contact {c.site}: at.turn_out")
+        if abs(turn) > semantic.TURN_OUT_MAX_DEG:
+            raise ProblemError(f"contact {c.site}: at.turn_out {turn:g} deg is outside [-{semantic.TURN_OUT_MAX_DEG:g}, "
+                               f"{semantic.TURN_OUT_MAX_DEG:g}] deg")
+        out["yaw"] = side * turn
     if c.prop is not None and c.site.startswith("palm_center.") and out and c.on.endswith((".shaft", ".handle")):
         raise ProblemError(f"contact {c.site} on {c.on}: at places a contact on the floor or a static prop")
     return out
