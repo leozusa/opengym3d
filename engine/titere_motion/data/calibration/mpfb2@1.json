@@ -1,5 +1,8 @@
 {
   "calibration": "mpfb2@1",
+  "status": "superseded",
+  "superseded_by": "mpfb2@2",
+  "superseded_note": "kept so that a motion compiled under it can still be checked and its tables rebuilt; its canonical joints copy the MPFB2 rig, the opposite of the design (sections 2, 4 and 5.1). mpfb2@2 keeps anatomical joints and corrects the rig with per-joint offsets",
   "description": "One-time calibration of the canonical skeleton against the MPFB2 athletes (design section 5.1): the anthropometry fitted to the MPFB2 2.0.16 rig and skin of each subject, measured in Blender 5.3 by tools/mpfb2_measure.py. Opt-in: TITERE_CALIBRATION=mpfb2@1 makes the engine read the tables listed here instead of the defaults.",
   "tables": {"anthropometry": "anthropometry_mpfb@1"},
   "base_tables": {"anthropometry": "anthropometry@2"},

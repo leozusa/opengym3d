@@ -17,7 +17,7 @@ from titere_motion import compile as compile_mod
 from titere_motion.calibration import switch
 from titere_motion.motion import load
 
-SET = "mpfb2@1"
+SET = "mpfb2@2"
 SLUG = "example_lateral_raise"
 
 
@@ -31,7 +31,7 @@ def test_an_undefined_measure_is_left_out_of_the_reported_keypose_values():
 
 @pytest.fixture(scope="module")
 def calibrated_compile(tmp_path_factory):
-    """example_lateral_raise (male) compiled once with TITERE_CALIBRATION=mpfb2@1."""
+    """example_lateral_raise (male) compiled once with TITERE_CALIBRATION=mpfb2@2."""
     out = tmp_path_factory.mktemp("calibrated")
     saved = os.environ.get(switch.ENV)
     os.environ[switch.ENV] = SET
@@ -50,7 +50,7 @@ def test_calibrated_lateral_raise_compiles_with_the_arms_hanging_below_the_plane
     res, out, _ = calibrated_compile
     assert res.exit_code in (compile_mod.EXIT_GREEN, compile_mod.EXIT_NOT_GREEN, compile_mod.EXIT_INFEASIBLE)
     assert (out / f"{SLUG}.male.qa.json").exists()
-    assert res.qa["model"]["tables"]["anthropometry"].startswith("anthropometry_mpfb@1:")
+    assert res.qa["model"]["tables"]["anthropometry"].startswith("anthropometry_mpfb@2:")
 
 
 def test_the_compiled_motion_names_the_calibration_set_it_was_compiled_under(calibrated_compile):
@@ -61,14 +61,14 @@ def test_the_compiled_motion_names_the_calibration_set_it_was_compiled_under(cal
 
 
 def test_the_qa_report_names_the_set_and_its_open_blockers(calibrated_compile):
-    """The collision proxies are not fitted to the MPFB2 skin (T4): a calibrated QA report says
-    so, and the compile summary prints it, whatever the verdict."""
+    """The set's open blockers (the hands and feet outside their proxies, among others): a
+    calibrated QA report lists them, and the compile summary prints them, whatever the verdict."""
     res, out, text = calibrated_compile
     cal = json.loads((out / f"{SLUG}.male.qa.json").read_text())["calibration"]
     assert cal["set"] == SET
     ids = [b["id"] for b in cal["open_blockers"]]
-    assert "collision_proxies_not_fitted_to_skin" in ids
-    assert f"calibration {SET}" in text and "collision_proxies_not_fitted_to_skin" in text
+    assert "proxy_coverage_gaps" in ids and "anatomical_plausibility_fails" in ids
+    assert f"calibration {SET}" in text and "proxy_coverage_gaps" in text
 
 
 def _check(path, calibration):

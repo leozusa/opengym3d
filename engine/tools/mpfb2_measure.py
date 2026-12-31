@@ -13,7 +13,11 @@ renderer shows the skin. Then it measures the rest pose with
 MPFB2 and macros give the same bytes.
 
 Blender is not needed to rebuild the tables: ``python -m titere_motion.calibration fit``
-reads the JSON this writes.
+reads the JSON this writes. This tool writes format 1 (the superseded set mpfb2@1). The format-2
+measurement (anatomical facts, cross-section radii) is built without Blender from MPFB2's data
+files (``python -m titere_motion.calibration measure``), and reproduces this tool's format-1
+content to 0.01 mm (``tests/test_calibration_mesh.py``); ``SUBJECTS`` must stay the engine's
+``calibration.mpfb2_mesh.SUBJECTS`` (tested).
 """
 
 import argparse

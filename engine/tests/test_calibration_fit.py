@@ -204,9 +204,10 @@ def test_landmarks_rounding_and_mesh_hash_are_stable():
     assert landmarks.mesh_sha256(v) != landmarks.mesh_sha256(v + 1e-4)
 
 
-def test_committed_measurements_reproduce_the_committed_tables_byte_for_byte():
-    built = cli.build_tables("mpfb2@1")
+@pytest.mark.parametrize("set_id", ["mpfb2@1", "mpfb2@2"])
+def test_committed_measurements_reproduce_the_committed_tables_byte_for_byte(set_id):
+    built = cli.build_tables(set_id)
     assert built
     for fname, data in built.items():
         assert (tables.TABLE_DIR / fname).read_bytes() == data, fname
-    assert set(built) == {f"{v}.json" for v in switch.manifest("mpfb2@1")["tables"].values()}
+    assert set(built) == {f"{v}.json" for v in switch.manifest(set_id)["tables"].values()}

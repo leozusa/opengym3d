@@ -706,18 +706,22 @@ def _bench_bottom_seed(solver: Solver, q: np.ndarray) -> np.ndarray:
 
     model = solver.model
     d = model.forward(q)
-    body, a, _, r = measures_mod.chest_points(model)
+    caps = measures_mod.chest_capsules(model)
+    body = caps[0][0]
     rb = model.props[solver.bar].data["geoms"][0][3]
     R = d.xmat[body].reshape(3, 3)
     # on the chest capsule's surface at the xiphoid's level (thorax z = 0), its anterior side (-y);
     # with bottom_toward_feet_of_shoulder, at that distance toward the feet of the shoulder joints
-    # (lying on the bench the thorax axis is the body's long axis)
+    # (lying on the bench the thorax axis is the body's long axis). With several chest capsules
+    # (a calibrated model), the most anterior surface among those reaching that level.
     z = 0.0
     off = (solver.p.bar_path or {}).get("bottom_toward_feet_of_shoulder_m")
     if off is not None:
         sh = 0.5 * (d.xpos[model.segments["humerus.L"]] + d.xpos[model.segments["humerus.R"]])
         z = float((R.T @ (sh - d.xpos[body]))[2]) - off
-    y = float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - (float(a[2]) - z) ** 2, 0.0)))
+    ys = [float(a[1]) - float(np.sqrt(max((r + rb) ** 2 - (float(a[2]) - z) ** 2, 0.0)))
+          for _, a, _, r in caps if (r + rb) ** 2 >= (float(a[2]) - z) ** 2]
+    y = min(ys) if ys else float(caps[0][1][1])
     centre = d.xpos[body] + R @ np.array([0.0, y, z])
     hw = solver.p.grip_half_width_m or 1.6 * abs(float(model.anth.landmarks["sjc"][0]))
     joints = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
