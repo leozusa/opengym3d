@@ -1,7 +1,7 @@
 {
   "table": "gate_thresholds",
   "version": 6,
-  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases; a support patch under lock 'full' must be flat (height spread within 5 mm); joint acceleration is capped like joint speed. Version 3 (F1b review): the root (pelvis) gets acceleration caps like the joints, linear and angular, so a pelvis thrashing with the feet locked fails the geometry gate; the solver keeps both at 90 % on every transition frame. Version 4 (F1c-0 review): a held movable prop (barbell, dumbbell) gets an acceleration cap like the root, so a load jerked for a few frames where a constraint starts binding mid-transition fails the geometry gate; the solver keeps it at 90 % on every transition frame. Version 5 (F1c review): two props never pass through each other: any overlap of a movable prop with another prop (the two dumbbells converging over the head) fails the collision gate, contact or not; the solver keeps held props apart by a 2 mm margin. Version 6: a foot, hand or knee without a contact neither stands in the floor nor slides along it (contact.free_limb_*); contacts and motions as before. A support contact that pivots (lock 'position') faces its surface with its own side of the body (contact.support_facing_max_deg). A warning for a loaded arm behind the trunk with the shoulder blade raised (rom.loaded_*).",
+  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases; a support patch under lock 'full' must be flat (height spread within 5 mm); joint acceleration is capped like joint speed. Version 3 (F1b review): the root (pelvis) gets acceleration caps like the joints, linear and angular, so a pelvis thrashing with the feet locked fails the geometry gate; the solver keeps both at 90 % on every transition frame. Version 4 (F1c-0 review): a held movable prop (barbell, dumbbell) gets an acceleration cap like the root, so a load jerked for a few frames where a constraint starts binding mid-transition fails the geometry gate; the solver keeps it at 90 % on every transition frame. Version 5 (F1c review): two props never pass through each other: any overlap of a movable prop with another prop (the two dumbbells converging over the head) fails the collision gate, contact or not; the solver keeps held props apart by a 2 mm margin. Version 6: a foot, hand or knee without a contact neither stands in the floor nor slides along it (contact.free_limb_*); contacts and motions as before. A support contact that pivots (lock 'position') faces its surface with its own side of the body (contact.support_facing_max_deg). A warning for a loaded arm behind the trunk with the shoulder blade raised (rom.loaded_*). The upper arm's way between two keyposes against the direct arc (geometry arm_path, a warning).",
   "contact": {
     "grip_axis_distance_max_m": {
       "value": 0.01,
@@ -137,6 +137,16 @@
       "value": 0.005,
       "basis": "own",
       "note": "root and props, first and last frame; same tolerance as the golden effectors"
+    },
+    "arm_path_extra_max_fraction": {
+      "value": 0.08,
+      "basis": "own",
+      "note": "how much longer than the direct arc between its keyposes (thorax axes) the upper arm's way may be, as a fraction of that arc; the public examples stay under 0.045, an elbow swung out sideways on its way back gave 0.10 to 0.84. Over it warns: a path a spec wants can be longer, and says so with a keypose on it"
+    },
+    "arm_path_arc_min_deg": {
+      "value": 20.0,
+      "basis": "own",
+      "note": "arcs under this are not judged: an arm that stays where it is has no path to be compared with"
     }
   },
   "balance": {

@@ -192,6 +192,13 @@ class Solver(EquipmentRows):
         self.hinge_q = np.array([self.model.qadr[n] for n in self.model.dof_names], int)
         rng = np.array([self.model.range_deg[n] for n in self.model.dof_names], float)
         self.end_lo, self.end_hi = rng[:, 0], rng[:, 1]
+        # arms that swing from in front of the body to behind it: their elevation goes on below its end stop
+        from titere_motion.solver import poses
+        self.sagittal = poses.sagittal_arms(problem)
+        behind = tables.load("model_geometry").get("sagittal_extension")
+        for k, n in enumerate(self.model.dof_names):
+            if behind and n[-1] in self.sagittal and n[:-2] == behind["dof"]:
+                self.end_lo[k] = float(behind["min"])
         # hinges shaped by a support contact (the wrist under a flat palm, the ankle and toes
         # under a planted foot or toe): the contact and its coupling window place them, not the
         # comfort band
@@ -1322,7 +1329,8 @@ class Solver(EquipmentRows):
                     v = meas[f"forearm_pro.{s}"]
                     rows += [v - g["max"], g["min"] - v]
             sh = cpl["scapulohumeral_rhythm"]
-            if self._pick(f"rhythm.{s}", lambda s=s: bool(meas[f"shoulder_abd.{s}"][0] > sh["applies_above_deg"])):
+            if self._pick(f"rhythm.{s}", lambda s=s: bool(meas[f"shoulder_abd.{s}"][0] > sh["applies_above_deg"]) and
+                          not (s in self.sagittal and b.joints[f"gh_elevation.{s}"][0] < 0.0)):
                 ge, su = b.joints[f"gh_elevation.{s}"], b.joints[f"scap_upward_rot.{s}"]
                 rows += [ge - sh["band"][1] * su, sh["band"][0] * su - ge]
         if rows:

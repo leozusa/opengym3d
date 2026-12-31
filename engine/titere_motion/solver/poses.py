@@ -53,9 +53,33 @@ def value(t) -> float:
     return float(t.lo if t.lo is not None else t.hi)
 
 
-def with_targets(model, joints: dict, targets: dict) -> dict:
+def sagittal_arms(problem) -> frozenset:
+    """The sides ("L", "R") whose shoulder flexion targets go from in front of the body to behind it. Such an
+    arm keeps to the sagittal plane, its elevation negative behind the body (model_geometry
+    sagittal_extension); one that works behind it all the time (a dip) has its plane there."""
+    if not fitted(problem):
+        return frozenset()
+    out = set()
+    for s in SIDES:
+        v = []
+        own = {skeleton.measure_of(n) for kp in problem.keyposes.values() for n in kp if n[-2:] not in (".L", ".R")
+               or n[-1] == s}
+        if own & {"shoulder_abd", "shoulder_plane"}:
+            continue                                  # the spec says which plane it moves in
+        for targets in problem.keyposes.values():
+            for name, t in targets.items():
+                m = skeleton.measure_of(name)
+                if m in ("shoulder_flex", "shoulder_ext") and (name == m or name[-1] == s):
+                    v.append(value(t) if m == "shoulder_flex" else -value(t))
+        if v and min(v) < 0.0 < max(v):
+            out.add(s)
+    return frozenset(out)
+
+
+def with_targets(model, joints: dict, targets: dict, sagittal=frozenset()) -> dict:
     """The joints with every target that is one hinge at its value (a bound only moves a joint outside
-    it), and the arm raised to its shoulder targets with a 2:1 scapulohumeral share."""
+    it), and the arm raised to its shoulder targets with a 2:1 scapulohumeral share (behind the body the
+    shoulder blade adds nothing). ``sagittal``: the sides whose arm stays in the sagittal plane (sagittal_arms)."""
     out = dict(joints)
     arm: dict = {}
     for name, t in sorted(targets.items()):
@@ -86,9 +110,11 @@ def with_targets(model, joints: dict, targets: dict) -> dict:
         elev = a.get("shoulder_abd", abs(flex) if flex is not None else
                      1.5 * out[f"gh_elevation.{s}"])
         if flex is not None and flex < 0.0:
-            plane = -90.0
+            plane, elev = (plane, 1.5 * flex) if s in sagittal else (-90.0, elev)
         out[f"gh_plane_of_elevation.{s}"] = float(np.clip(plane, *model.range_deg[f"gh_plane_of_elevation.{s}"]))
-        out[f"gh_elevation.{s}"] = float(np.clip(elev / 1.5, *model.range_deg[f"gh_elevation.{s}"]))
+        lo, hi = model.range_deg[f"gh_elevation.{s}"]
+        out[f"gh_elevation.{s}"] = float(np.clip(elev / 1.5, lo if s not in sagittal else
+                                                 float(model.low_stop(f"gh_elevation.{s}", elev / 1.5, plane)), hi))
         out[f"scap_upward_rot.{s}"] = max(elev, 0.0) / 3.0 if plane > -45.0 else 0.0
         out[f"gh_axial_rot.{s}"] = float(np.clip(-a.get("shoulder_rot", 0.0) - out[f"gh_plane_of_elevation.{s}"],
                                                  *model.range_deg[f"gh_axial_rot.{s}"]))
@@ -159,7 +185,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
         if named & {"shoulder_flex", "shoulder_ext"} and not named & {"shoulder_abd", "shoulder_plane"} \
                 and not j[f"gh_elevation.{s}"]:
             j.update({f"gh_plane_of_elevation.{s}": 90.0, f"gh_axial_rot.{s}": -90.0})
-    j = lean(solver, with_targets(model, j, targets), targets)
+    j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     quat = compose.axis_angle_quat((0.0, 1.0, 0.0), roll) if roll else \
         compose.axis_angle_quat((1.0, 0.0, 0.0), pitch)
     return put_down(solver, model.qpos(model.anth.landmarks["midh"], quat, j))
@@ -188,7 +214,7 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     contacts already anchored stay where they are (a rigid fit of their patches), or put down."""
     model = solver.model
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
-    j = lean(solver, with_targets(model, j, targets), targets)
+    j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     out = model.qpos(q[0:3], q[3:7], j)
     b = solver.kin.batch(out, perturb=False)
     now, want = [], []

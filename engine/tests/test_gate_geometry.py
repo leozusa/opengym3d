@@ -16,7 +16,8 @@ def test_squat_passes_every_geometry_check(prof):
     g = run(hb.squat(prof))
     assert g["status"] == "PASS"
     assert set(g["checks"]) == {"bone_length", "joint_speed", "joint_acceleration", "root_speed", "root_turn",
-                                "root_acceleration", "root_angular_acceleration", "symmetry", "loop_closure"}
+                                "root_acceleration", "root_angular_acceleration", "symmetry", "loop_closure",
+                                "arm_path.L", "arm_path.R"}
     assert g["checks"]["root_acceleration"]["worst"] < 2.0           # far under the 30 m/s^2 cap
     assert g["checks"]["bone_length"]["worst"] < 1e-9
 

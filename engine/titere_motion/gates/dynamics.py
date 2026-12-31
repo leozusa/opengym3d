@@ -155,8 +155,9 @@ def run(ctx) -> dict:
     tol = tables.load("anatomical_limits")["tolerance_deg"]
     past = np.zeros(n)
     which = [None] * n
+    low = model.low_stops(lambda name: np.degrees(ctx.qpos[:, model.qadr[name]]))
     for name in model.dof_names:
-        lo, hi = model.range_deg[name]
+        lo, hi = low[name], model.range_deg[name][1]
         v = np.degrees(ctx.qpos[:, model.qadr[name]])
         ex = np.maximum(lo - v, v - hi)
         for i in range(n):

@@ -3630,6 +3630,16 @@
     "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)",
     "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H. Calibrated: radius and d may be per sex ({male, female}); the values are fitted to the measured MPFB2 skin (calibration block)."
   },
+  "sagittal_extension": {
+    "basis": "own",
+    "dof": "gh_elevation",
+    "min": -45,
+    "note": "an arm that swings from in front of the body to behind it stays in one plane: with the plane of elevation within this range (90: straight ahead) the glenohumeral elevation goes on below the end stop of joint_ranges, down to this one. The same place written with the plane behind the body (-90) needs the plane and the axial rotation to turn half a circle where the arm hangs, and a blend of the two swung the elbow out sideways. How far the arm extends is judged, as before, by the anatomical limit of shoulder_ext",
+    "plane": [
+      45,
+      135
+    ]
+  },
   "table": "model_geometry_mpfb",
   "version": 1
 }

@@ -291,6 +291,16 @@
     },
     "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)"
   },
+  "sagittal_extension": {
+    "dof": "gh_elevation",
+    "min": -45,
+    "plane": [
+      45,
+      135
+    ],
+    "basis": "own",
+    "note": "an arm that swings from in front of the body to behind it stays in one plane: with the plane of elevation within this range (90: straight ahead) the glenohumeral elevation goes on below the end stop of joint_ranges, down to this one. The same place written with the plane behind the body (-90) needs the plane and the axial rotation to turn half a circle where the arm hangs, and a blend of the two swung the elbow out sideways. How far the arm extends is judged, as before, by the anatomical limit of shoulder_ext"
+  },
   "joint_ranges": {
     "note": "degrees; DOF names of titere_motion.skeleton (left side; the right side uses the same range). from_limit names the anatomical_limits measure the range is copied from (sign -1 means the DOF is the negation of the measure).",
     "lumbar_flex": {

@@ -99,7 +99,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         "prop_support": {k: [None] * n for k, p in model.props.items() if p.movable},
     }
     dof_idx = {name: model.dadr[name] for name in model.dof_names}
-    lo = {name: model.range_deg[name][0] for name in model.dof_names}
+    low = model.low_stops(lambda name: np.degrees(ctx.qpos[:, model.qadr[name]]))
     hi = {name: model.range_deg[name][1] for name in model.dof_names}
     for i in range(n):
         model.forward(ctx.qpos[i], motion.prop_pose(i), d=d)
@@ -187,7 +187,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             ang = np.degrees(ctx.qpos[i][model.qadr[name]])
             if ang >= hi[name] - band_deg and tau[k] < 0:      # stop pushes back toward lower angles
                 stop[k] = max(tau[k], -stop_capacity)
-            elif ang <= lo[name] + band_deg and tau[k] > 0:
+            elif ang <= low[name][i] + band_deg and tau[k] > 0:
                 stop[k] = min(tau[k], stop_capacity)
         act = tau - stop
         act[rd] = 0.0

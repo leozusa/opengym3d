@@ -138,9 +138,13 @@ class QuasiStatic:
         b = qfrc - ext
         tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
+        lo = self.lo
+        if s.sagittal:
+            low = self.model.low_stops(lambda n: np.degrees(q[self.model.qadr[n]]))
+            lo = np.array([float(low[n]) for n in self.model.dof_names])
         t = tau[self.dofs]
         stop = np.where((ang >= self.hi - self.band_deg) & (t < 0), np.maximum(t, -self.stop_cap),
-                        np.where((ang <= self.lo + self.band_deg) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
+                        np.where((ang <= lo + self.band_deg) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
         act = tau.copy()
         act[self.dofs] = t - stop
         act[self.root] = 0.0

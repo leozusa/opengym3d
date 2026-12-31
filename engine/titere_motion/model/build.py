@@ -63,6 +63,7 @@ class Model:
         # end stops in degrees, exactly as the table gives them (the XML holds radians)
         self.range_deg = {n: mjcf.joint_range(n.rsplit(".", 1)[0] if n[-2:] in (".L", ".R") else n)
                           for n in self.dof_names}
+        self._behind = tables.load("model_geometry").get("sagittal_extension")
         self.root_dofs = np.arange(int(m.jnt_dofadr[m.joint(ROOT).id]), int(m.jnt_dofadr[m.joint(ROOT).id]) + 6)
 
         self.segments = {}
@@ -187,6 +188,21 @@ class Model:
                 pts.append((int(m.site_bodyid[sid]), m.site_pos[sid] + (w - site_world)))
             out["upper_back:bearing"] = pts
         return out
+
+    def low_stop(self, name: str, deg, plane_deg):
+        """Lower end stop (deg) of a DOF where it stands at ``deg``: range_deg's, or, for an arm already behind
+        the body in the sagittal plane (model_geometry sagittal_extension), how far back it goes."""
+        lo = self.range_deg[name][0]
+        e = self._behind
+        if e is None or not name.startswith(e["dof"] + "."):
+            return np.full(np.shape(deg), lo)
+        there = (np.asarray(deg) < lo) & (np.asarray(plane_deg) >= e["plane"][0]) & (np.asarray(plane_deg) <= e["plane"][1])
+        return np.where(there, float(e["min"]), lo)
+
+    def low_stops(self, deg_of) -> dict:
+        """low_stop of every DOF; ``deg_of(name)``: its angle (deg, or an array of them)."""
+        return {n: self.low_stop(n, deg_of(n), deg_of(f"gh_plane_of_elevation.{n[-1]}") if n.startswith("gh_") else 0.0)
+                for n in self.dof_names}
 
     def _build_outward(self) -> dict:
         """site -> (body id, unit direction in its frame): the side of the body a contact site is on
