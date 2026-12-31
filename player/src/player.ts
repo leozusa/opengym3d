@@ -3,6 +3,7 @@ import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
 import { anchorPoint, MIN_LINE_RADIUS, segmentPose } from "./lines.ts";
 import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
 import { poseFrame } from "./kinematics.ts";
+import { footModel, footParts, type FootBody, type FootPart, type FootTone } from "./feet.ts";
 import { handAt, handParts, toBody, type Part, type Tone } from "./hands.ts";
 import { GRIP_STYLES, type Geom, type GripStyle, type HandShape, type HandState, type Line, type MuscleRole, type SceneBundle, type Side } from "./scene.ts";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -148,6 +149,21 @@ function partGeometry(shape: HandShape, p: Part): THREE.BufferGeometry {
   return g;
 }
 
+/** The surfaces of a foot that move with one body as one geometry in that body's frame (three's axes). */
+function footGeometry(parts: FootPart[]): THREE.BufferGeometry {
+  const points: number[] = [], faces: number[] = [];
+  for (const p of parts) {
+    const first = points.length / 3;
+    for (const q of p.points) points.push(...toThreeAxes(q));
+    for (const f of p.faces) faces.push(...f.map((i) => first + i));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  g.setIndex(faces);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Normals and faces of a solid placed point by point, looking out (the right hand is a mirror image). */
 function outward(g: THREE.BufferGeometry): THREE.BufferGeometry {
   g.computeVertexNormals();
@@ -214,6 +230,9 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   /** The drawn hands: per side the pose of the geom each stands for in the hand's frame, and a group per state and style. */
   type Hand = { side: Side; shape: HandShape; k: number; local: THREE.Matrix4; made: Map<string, THREE.Group>; shown: THREE.Group | null };
   let drawnHands: Hand[] = [];
+  /** The drawn feet: a mesh per body, on the pose of the geom of that body. */
+  type OnBody = { k: number; local: THREE.Matrix4 };
+  let drawnFeet: { mesh: THREE.Mesh; at: OnBody }[] = [];
   let gripChoice: Partial<Record<Side, GripStyle>> = {};
   let frame = 0;
   let playing = false;
@@ -301,6 +320,10 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         mesh.material = tone === "strap" ? mats.strap : tint(h.shape.body, overrides ? mats.preview : tones[tone]);
       }
     }
+    const footTones: Record<FootTone, THREE.Material> = { foot: mats.clay, toe: mats.finger };
+    for (const { mesh } of drawnFeet) {
+      mesh.material = tint(mesh.userData.segment as string, overrides ? mats.preview : footTones[mesh.userData.tone as FootTone]);
+    }
   }
 
   function computeBounds(b: SceneBundle): THREE.Box3 {
@@ -337,6 +360,19 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     camera.updateProjectionMatrix();
   }
 
+  /** Where a body is, from the pose of one of its geoms: the geom's place in the bundle and the body in its frame. */
+  function onGeom(b: SceneBundle, geom: number): OnBody | null {
+    const k = b.geoms.findIndex((g) => g.id === geom);
+    const own = b.skeleton.geoms.find((g) => g.id === geom);
+    if (k < 0 || !own) return null;
+    const local = new THREE.Matrix4().compose(v3(toThreeAxes(own.pos)), new THREE.Quaternion(...quatToThree(own.quat)), new THREE.Vector3(1, 1, 1));
+    return { k, local: local.invert() };
+  }
+
+  function placeOn(o: THREE.Object3D, at: OnBody, pos: number[][], quat: number[][]): void {
+    o.matrix.compose(v3(toThreeAxes(pos[at.k])), new THREE.Quaternion(...quatToThree(quat[at.k])), new THREE.Vector3(1, 1, 1)).multiply(at.local);
+  }
+
   function clearHands(): void {
     for (const h of drawnHands) {
       for (const g of h.made.values()) {
@@ -351,12 +387,47 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     if (!b.hands) return;
     for (const side of SIDES) {
       const shape = b.hands.shape[side];
-      const k = b.geoms.findIndex((g) => g.id === shape.geom);
-      const own = b.skeleton.geoms.find((g) => g.id === shape.geom);
-      if (k < 0 || !own) continue;
-      const local = new THREE.Matrix4().compose(v3(toThreeAxes(own.pos)), new THREE.Quaternion(...quatToThree(own.quat)), new THREE.Vector3(1, 1, 1));
-      drawnHands.push({ side, shape, k, local: local.invert(), made: new Map(), shown: null });
-      meshes[k].visible = false;
+      const at = onGeom(b, shape.geom);
+      if (!at) continue;
+      drawnHands.push({ side, shape, ...at, made: new Map(), shown: null });
+      meshes[at.k].visible = false;
+    }
+  }
+
+  function clearFeet(): void {
+    for (const { mesh } of drawnFeet) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    drawnFeet = [];
+  }
+
+  function addFeet(b: SceneBundle): void {
+    for (const side of SIDES) {
+      const model = footModel(b, side);
+      if (!model) continue;
+      const { shape } = model;
+      const on: Record<FootBody, { body: string; at: OnBody | null }> = {
+        hindfoot: { body: shape.body, at: onGeom(b, shape.geom) },
+        toes: { body: shape.toes.body, at: onGeom(b, shape.toes.geom) },
+        shank: { body: shape.shank.body, at: onGeom(b, shape.shank.geom) },
+      };
+      if (!on.hindfoot.at || !on.toes.at || !on.shank.at) continue;
+      const byBody = new Map<FootBody, FootPart[]>();
+      for (const p of footParts(model)) byBody.set(p.on, [...(byBody.get(p.on) ?? []), p]);
+      for (const [name, parts] of byBody) {
+        const { body, at } = on[name];
+        const mesh = new THREE.Mesh(footGeometry(parts), mats.clay);
+        mesh.name = `foot:${side}:${name}`;
+        mesh.userData.tone = parts[0].tone;
+        mesh.userData.segment = body;
+        mesh.castShadow = true;
+        mesh.matrixAutoUpdate = false;
+        scene.add(mesh);
+        drawnFeet.push({ mesh, at: at! });
+      }
+      // the leg keeps its capsules: the drawn ankle continues them
+      b.geoms.forEach((g, k) => { if (g.segment === shape.body || g.segment === shape.toes.body) meshes[k].visible = false; });
     }
   }
 
@@ -405,7 +476,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         h.shown = group;
         changed = true;
       }
-      group?.matrix.compose(v3(toThreeAxes(pos[h.k])), new THREE.Quaternion(...quatToThree(quat[h.k])), new THREE.Vector3(1, 1, 1)).multiply(h.local);
+      if (group) placeOn(group, h, pos, quat);
     }
     return changed;
   }
@@ -413,6 +484,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   function clearMeshes(): void {
     clearOutlines();
     clearHands();
+    clearFeet();
     for (const m of meshes) scene.remove(m);
     for (const l of lines) {
       scene.remove(l.tube);
@@ -474,14 +546,13 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       mesh.add(line);
       outlines.push(line);
     }
-    for (const h of drawnHands) {
-      for (const mesh of [...(h.shown?.children ?? [])] as THREE.Mesh[]) {
-        const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 62), mats.previewLine);
-        line.computeLineDistances();
-        line.name = "preview-outline";
-        mesh.add(line);
-        outlines.push(line);
-      }
+    const drawn = [...drawnHands.flatMap((h) => [...(h.shown?.children ?? [])] as THREE.Mesh[]), ...drawnFeet.map((f) => f.mesh)];
+    for (const mesh of drawn) {
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 62), mats.previewLine);
+      line.computeLineDistances();
+      line.name = "preview-outline";
+      mesh.add(line);
+      outlines.push(line);
     }
   }
 
@@ -505,6 +576,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       meshes[k].quaternion.set(qx, qy, qz, qw);
     }
     poseLines(i);
+    for (const f of drawnFeet) placeOn(f.mesh, f.at, pos, quat);
     if (poseHands(i, pos, quat)) {
       if (overrides) {
         clearOutlines();
@@ -554,6 +626,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       addLines(s);
       gripChoice = {};
       addHands(s);
+      addFeet(s);
       frame = 0;
       applyMaterials();
       resize();

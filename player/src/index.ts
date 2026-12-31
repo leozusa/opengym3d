@@ -2,6 +2,7 @@ export * from "./scene.ts";
 export * from "./frames.ts";
 export * from "./lines.ts";
 export * from "./hands.ts";
+export * from "./feet.ts";
 export * from "./player.ts";
 export * from "./materials.ts";
 export * from "./navigation.ts";

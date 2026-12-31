@@ -73,6 +73,21 @@ export type HandState = {
 };
 export type Side = "L" | "R";
 export type Hands = { shape: Record<Side, HandShape> } & Record<Side, HandState[]>;
+/** A body and the geom of it that a drawn part stands for or continues. */
+export type DrawnPart = { body: string; geom: number };
+/** Where a foot is and its size, in the frame of the hindfoot's body (the ankle is the origin). */
+export type FootShape = DrawnPart & {
+  toes: DrawnPart;
+  shank: DrawnPart;
+  forward: number[];
+  medial: number[];
+  up: number[];
+  /** The model's plantar points with the toes straight: the plane of the sole. */
+  points: Record<"heel_med" | "heel_lat" | "mt1_head" | "mt5_head" | "toe_tip", number[]>;
+  /** Heel to toe tip (m). */
+  length: number;
+};
+export type Feet = Record<Side, FootShape>;
 export type MuscleRole = "main" | "assist";
 export type MuscleGroup = {
   group: string;
@@ -125,6 +140,8 @@ export type SceneBundle = {
   lines?: Line[];
   /** What each hand does (absent in older bundles: the hands are then drawn as the model has them). */
   hands?: Hands;
+  /** Where the feet are (absent in older bundles: they are then drawn as the model has them). */
+  feet?: Feet;
   frames: {
     pos: number[][][];
     quat: number[][][];
@@ -164,6 +181,11 @@ const obj = (v: unknown, path: string): Record<string, unknown> => {
   return v as Record<string, unknown>;
 };
 
+const vec3 = (v: unknown, path: string): void => {
+  if (arr(v, path).length !== 3) fail(path, "expected 3 numbers");
+  (v as unknown[]).forEach((e, i) => num(e, `${path}[${i}]`));
+};
+
 function checkTable(table: unknown, path: string, nFrames: number, nGeoms: number, width: number, what = "geom"): void {
   const rows = arr(table, path);
   if (rows.length !== nFrames) fail("n_frames", `is ${nFrames} but ${path} has ${rows.length} frames`);
@@ -181,14 +203,10 @@ function checkTable(table: unknown, path: string, nFrames: number, nGeoms: numbe
 function checkHands(v: unknown, geoms: unknown[], nFrames: number): void {
   const hands = obj(v, "hands");
   const shape = obj(hands.shape, "hands.shape");
-  const vec = (x: unknown, path: string): void => {
-    if (arr(x, path).length !== 3) fail(path, "expected 3 numbers");
-    (x as unknown[]).forEach((e, i) => num(e, `${path}[${i}]`));
-  };
   for (const side of ["L", "R"]) {
     const sh = obj(shape[side], `hands.shape.${side}`);
     if (!geoms.some((g) => (g as Geom).id === sh.geom)) fail(`hands.shape.${side}.geom`, "names no geom");
-    for (const k of ["palm", "thumb", "fingers"]) vec(sh[k], `hands.shape.${side}.${k}`);
+    for (const k of ["palm", "thumb", "fingers"]) vec3(sh[k], `hands.shape.${side}.${k}`);
     if (num(sh.length, `hands.shape.${side}.length`) <= 0) fail(`hands.shape.${side}.length`, "must be positive");
     num(sh.surface, `hands.shape.${side}.surface`);
     let next = 0;
@@ -201,14 +219,31 @@ function checkHands(v: unknown, geoms: unknown[], nFrames: number): void {
       if (!["fist", "open", "relaxed"].includes(o.state as string)) fail(`${path}.state`, `unknown state ${String(o.state)}`);
       if (o.on !== undefined) {
         if (num(o.radius, `${path}.radius`) <= 0) fail(`${path}.radius`, "must be positive");
-        vec(o.point, `${path}.point`);
-        vec(o.axis, `${path}.axis`);
+        vec3(o.point, `${path}.point`);
+        vec3(o.axis, `${path}.axis`);
       }
       for (const st of [...(o.style === undefined ? [] : [o.style]), ...(o.styles === undefined ? [] : arr(o.styles, `${path}.styles`))]) {
         if (!GRIP_STYLES.includes(st as GripStyle)) fail(`${path}.style`, `unknown grip style ${String(st)}`);
       }
     });
     if (next !== nFrames) fail(`hands.${side}`, `covers ${next} of ${nFrames} frames`);
+  }
+}
+
+function checkFeet(v: unknown, geoms: unknown[]): void {
+  const feet = obj(v, "feet");
+  for (const side of ["L", "R"]) {
+    const path = `feet.${side}`;
+    const f = obj(feet[side], path);
+    for (const [part, at] of [[f, path], [f.toes, `${path}.toes`], [f.shank, `${path}.shank`]] as const) {
+      const o = obj(part, at);
+      str(o.body, `${at}.body`);
+      if (!geoms.some((g) => (g as Geom).id === o.geom && (g as Geom).segment === o.body)) fail(`${at}.geom`, `names no geom of ${String(o.body)}`);
+    }
+    for (const k of ["forward", "medial", "up"]) vec3(f[k], `${path}.${k}`);
+    const points = obj(f.points, `${path}.points`);
+    for (const k of ["heel_med", "heel_lat", "mt1_head", "mt5_head", "toe_tip"]) vec3(points[k], `${path}.points.${k}`);
+    if (num(f.length, `${path}.length`) <= 0) fail(`${path}.length`, "must be positive");
   }
 }
 
@@ -242,6 +277,7 @@ export function parseScene(json: unknown): SceneBundle {
   }
 
   if (s.hands !== undefined) checkHands(s.hands, geoms, n);
+  if (s.feet !== undefined) checkFeet(s.feet, geoms);
 
   const frames = obj(s.frames, "frames");
   checkTable(frames.pos, "frames.pos", n, geoms.length, 3);

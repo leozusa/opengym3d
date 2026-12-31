@@ -14,7 +14,8 @@ Besides the geometry the bundle carries what the Estudio shows next to it: the m
 every skeleton measure and hinge DOF, the technique corridors of the ROM gate, the issues of a QA
 report (every non-PASS check and INFEASIBLE item, with frame ranges and segments) and, per phase,
 the muscle groups the net joint torques call for (table muscle_groups), and what each hand does
-(``hands``: closed around what it holds, flat on a support or relaxed; drawn only).
+(``hands``: closed around what it holds, flat on a support or relaxed; drawn only) and where each
+foot's sole, toes and lower leg are (``feet``; drawn only).
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import json
 import mujoco
 import numpy as np
 
-from titere_motion import hands, pointer, skeleton, tables
+from titere_motion import feet, hands, pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates.context import Context
@@ -514,6 +515,7 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
         "keyposes": _keyposes(motion, added),
         "contacts": doc["contacts"],
         "hands": hands.export(ctx),
+        "feet": feet.export(ctx),
         "series": _series(ctx),
         "corridors": _corridors(ctx),
         "issues": [] if qa is None else _issues(qa, ctx.model.segments),
