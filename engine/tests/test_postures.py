@@ -278,7 +278,7 @@ def test_a_step_up_lifts_the_other_foot_over_the_edge_onto_the_box(profile):
 def test_a_split_squat_with_the_back_foot_on_a_box_carries_its_dumbbells_at_the_sides(profile):
     res = assert_green("example_rear_foot_elevated_split_squat", profile)
     ctx, i = at(res, "bottom")
-    assert ctx.site("instep.R")[i, 2] == pytest.approx(0.3, abs=0.01)
+    assert ctx.site("instep.R")[i, 2] == pytest.approx(0.4, abs=0.01)
     # deep on the front leg, the back knee well below the front one
     assert 80 < meas(ctx, "knee_flex.L", i) < 105
     assert ctx.body_pos("tibia.R")[i, 2] < ctx.body_pos("tibia.L")[i, 2] - 0.05 * ctx.H
@@ -542,12 +542,13 @@ def test_a_pivoting_contact_with_its_back_to_the_surface_fails():
 
 
 @pytest.mark.parametrize("profile", PROFILES)
-@pytest.mark.parametrize("slug", ["example_half_kneeling_stretch", "example_bird_dog"])
+@pytest.mark.parametrize("slug", ["example_half_kneeling_stretch", "example_bird_dog",
+                                  "example_rear_foot_elevated_split_squat"])
 def test_a_pointed_foot_lies_on_its_top(slug, profile):
     res = assert_green(slug, profile)
     pairs = res.qa["gates"]["collision"]["checks"]["allowance"]["detail"]["pairs"]
     assert all(v["worst_m"] <= 0.015 for k, v in pairs.items() if "toes" in k or "calcaneus" in k)
-    c = res.qa["gates"]["contact"]["checks"]["support.instep.R@floor"]
+    c = next(v for k, v in res.qa["gates"]["contact"]["checks"].items() if k.startswith("support.instep.R@"))
     assert c["status"] == "PASS" and c["detail"]["facing_max_deg"] < 58
 
 

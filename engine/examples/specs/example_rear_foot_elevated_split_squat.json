@@ -31,7 +31,7 @@
     "box": {
       "kind": "box",
       "height": {
-        "v": 0.3,
+        "v": 0.4,
         "unit": "m"
       },
       "width": {
@@ -78,11 +78,11 @@
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.35,
+          "v": 0.5,
           "unit": "hip_width"
         },
         "forward": {
-          "v": 0.16,
+          "v": 0.1,
           "unit": "H"
         }
       }
@@ -94,11 +94,11 @@
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.55,
+          "v": 0.6,
           "unit": "hip_width"
         },
         "forward": {
-          "v": -0.27,
+          "v": -0.31,
           "unit": "H"
         }
       }
@@ -120,11 +120,11 @@
     "top": {
       "targets": {
         "knee_flex.L": {
-          "v": 15,
+          "v": 20,
           "w": 0.5
         },
         "trunk_incl": {
-          "v": 6,
+          "v": 8,
           "w": 0.5
         },
         "lumbar_flex": {
@@ -142,22 +142,30 @@
         "hip_rot.R": {
           "v": 0,
           "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 98,
+          "w": 0.3
+        },
+        "shoulder_flex": {
+          "v": 8,
+          "w": 0.4
         }
       }
     },
     "bottom": {
       "targets": {
         "knee_flex.L": {
-          "v": 92,
+          "v": 90,
           "w": 0.8
         },
         "knee_flex.R": {
-          "v": 105,
-          "w": 0.6
+          "v": 128,
+          "w": 0.3
         },
         "trunk_incl": {
-          "v": 12,
-          "w": 0.5
+          "v": 18,
+          "w": 0.6
         },
         "lumbar_flex": {
           "v": 0,
@@ -177,6 +185,10 @@
         },
         "knee_height.R": {
           "min": 0.03
+        },
+        "shoulder_flex": {
+          "v": 18,
+          "w": 0.4
         }
       }
     }
