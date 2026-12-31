@@ -176,6 +176,8 @@ MEASURES = {
     "hip_abd": {"unit": "deg", "description": "hip abduction(+)/adduction"},
     "knee_flex": {"unit": "deg", "description": "knee flexion(+); negative is hyperextension"},
     "knee_valgus": {"unit": "deg", "description": "frontal-plane knee valgus(+) angle"},
+    "knee_over_foot": {"unit": "deg", "description": "shank out of the vertical plane through the foot's direction; "
+                                                     "+ knee medial"},
     "ankle_dorsi": {"unit": "deg", "description": "ankle dorsiflexion(+)/plantarflexion"},
     "mtp_ext": {"unit": "deg", "description": "toe extension(+) at the MTP joints"},
     "shoulder_flex": {"unit": "deg", "description": "humerothoracic elevation in the sagittal plane(+)"},

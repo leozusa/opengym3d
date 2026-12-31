@@ -65,6 +65,9 @@ MIDDLE_WEIGHT = 5.0              # objective on a keypose with a narrow support:
 FRAME_TURN_WEIGHT = 3.0          # on a transition frame the pelvis's turn weighs this much of a hinge's prior
 NARROW_ROOM_M = 0.012            # on a narrow support the centre of mass keeps this much room about its middle
 STEP_ROOM_M = 0.004              # and this much on the keyposes either side of a step
+OPEN_ACTIVATION_DEG = 15.0       # a limit that opens with the pose is evaluated this close to where it was shut (more
+                                 # than MAX_STEP turns a joint)
+KNEE_ACTIVATION_DEG = 10.0       # the knee over its foot gets a row this close to its limits
 FACING_MARGIN_DEG = 3.0          # a contact that pivots faces its surface this far inside what the contact gate allows
 FREE_CLEAR_M = 0.012             # a foot, hand or knee without a contact keeps this height over the floor and the pads,
 FREE_CLEAR_FRAMES = 3            # reached over this many frames from a release and given back before a touch-down

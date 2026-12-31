@@ -11,7 +11,9 @@ technique.<kp>.<m>     technique_windows of the motion's template families (near
                        overshoot past both mid-phase), or, when the keypose it leaves has no
                        window for that measure, reaches kp's window on its last frame.
                        Outside is WARN
-knee_valgus.<side>     > 10 deg: FAIL in the archetypes the rule lists, else WARN
+knee_valgus.<side>     > 10 deg: FAIL in the archetypes the rule lists, else WARN (where the frontal
+                       projection is undefined, knee_over_foot instead)
+shoulder_load.<side>   the arm bears a load behind the trunk with the shoulder blade raised: WARN
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 from titere_motion.gates.context import measure_base
 
 
@@ -89,8 +91,13 @@ def run(ctx) -> dict:
         excess = np.zeros(n)
         badness = np.full(n, -np.inf)     # > 0 outside; the closest approach to a bound otherwise
         lo_hi = []
+        opens = (tables.limit(base) or {}).get("opens")
+        if base == "knee_over_foot":
+            judged &= np.array([ctx.foot_support(name[-1], i) for i in range(n)])
         for i in range(n):
             b = _bounds(ctx, name, i)
+            if opens:
+                b = float(tables.lower_bound(base, tables.limit(base), meas[f"{opens['below']}{name[-2:]}"][i])), b[1]
             if b is None:
                 raise ValueError(f"measure {name} has no anatomical limit or sanity range")
             lo_hi.append(b)
@@ -130,7 +137,10 @@ def run(ctx) -> dict:
 
     rule = tables.load("anatomical_limits")["rules"]["knee_valgus_over_threshold"]
     for s in ("L", "R"):
+        # a deep knee, where the projection is undefined, by the same rule on the foot's own direction
         v = np.asarray(meas[f"knee_valgus.{s}"], float)
+        stands = np.array([ctx.foot_support(s, i) for i in range(n)])
+        v = np.where(np.isnan(v) & stands, meas[f"{rule['deep_measure']}.{s}"], v)
         over = np.nan_to_num(v, nan=-np.inf) > rule["above_deg"]
         sev = tables.knee_valgus_severity(float(np.nanmax(v)), mo.families) if over.any() else None
         status = FAIL if sev == "error" else WARN if sev == "warning" else PASS
@@ -141,4 +151,24 @@ def run(ctx) -> dict:
             fail_mask=over if status == FAIL else None, warn_mask=over if status == WARN else None,
             unit="deg", target=f"rom:knee_valgus.{s}", priority="P1",
             residual=None if w is None else w - rule["above_deg"])
+    for s in ("L", "R"):
+        checks[f"shoulder_load.{s}"] = _shoulder_load(ctx, meas, s)
     return gate(checks, na)
+
+
+def _shoulder_load(ctx, meas, s: str) -> dict:
+    """An arm that carries something (a hand or forearm on a support, a load in the hand) drawn back past
+    loaded_extension_deg while the shoulder blade is raised past loaded_blade_elevation_deg: the front of
+    the shoulder takes the load with the blade out of place (a bench dip with shrugged shoulders)."""
+    n = ctx.motion.n
+    ext_max, up_max = th("rom", "loaded_extension_deg"), th("rom", "loaded_blade_elevation_deg")
+    loaded = np.array([any(ctx.model.site_segment(c.site) in (f"hand.{s}", f"ulna.{s}")
+                           for c in ctx.motion.active_contacts(i)) for i in range(n)])
+    ext, up = np.asarray(meas[f"shoulder_ext.{s}"], float), np.asarray(meas[f"scap_elev.{s}"], float)
+    warn = loaded & (ext > ext_max) & (up > up_max)
+    w, wi = argworst(np.where(loaded & (ext > ext_max), up, -np.inf))
+    return check(WARN if warn.any() else PASS, threshold={"extension_above_deg": ext_max, "blade_above_deg": up_max},
+                 values=up, worst_value=w if np.isfinite(w) else None, worst_frame=wi if warn.any() else None,
+                 warn_mask=warn if warn.any() else None, unit="deg",
+                 detail={"loaded_frames": int(loaded.sum()), "extension_max_deg": round(float(ext[loaded].max()), 6)
+                         if loaded.any() else None})

@@ -100,6 +100,9 @@ LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
 DEG = np.pi / 180.0
 SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
+# the lower bounds (deg) anatomical_limits version 3 opened: far above them a row keeps the old value, so a
+# motion they never held is solved to the same numbers
+LOW_BEFORE = {"shoulder_plane": -45.0, "knee_valgus": -20.0}
 SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box")
 
 
@@ -276,10 +279,31 @@ class Solver:
             return {seg: d for seg, d in deep.items() if d is not None and np.isfinite(d)}
         return {seg for seg, d in deep.items() if d is not None}
 
+    @property
+    def foot_limits(self) -> list:
+        """The knee over its foot, (measure name, lo, hi), for each foot that stands: kept apart from
+        ``limits`` so a pose nowhere near it is solved as before the limit existed."""
+        def rows():
+            lim = tables.limit("knee_over_foot")
+            on = {c.site for c in self.active_supports()}
+            return [(f"knee_over_foot.{s}", float(lim["min"]), float(lim["max"])) for s in SIDES
+                    if on & {f"sole.{s}", f"forefoot.{s}"}]
+        return self._cached("foot_limits", rows)
+
+    def limit_low(self, nm: str, lo: float, meas: dict):
+        """The lower bound of a measure on these poses: ``lo``, or where the limit opens with the pose
+        (tables.lower_bound: the plane of elevation of a low arm)."""
+        lim = tables.limit(nm[:-2]) if nm[-2:] in (".L", ".R") else None
+        if not lim or "opens" not in lim:
+            return lo
+        return tables.lower_bound(nm[:-2], lim, meas[f"{lim['opens']['below']}{nm[-2:]}"])
+
     def _limit_table(self) -> list:
         """(measure name, lo, hi, palm side or None) of every degree measure the ROM gate bounds."""
         out = []
         for base, spec in skeleton.MEASURES.items():
+            if base == "knee_over_foot":            # foot_limits
+                continue
             if spec["unit"] != "deg" or (base in skeleton.OPT_IN_MEASURES and base not in self.extra_measures):
                 continue
             names = [base] if base in skeleton.UNSIDED_MEASURES \
@@ -860,9 +884,16 @@ class Solver:
         # anatomical limits of every bounded degree measure
         vals = []
         names = self._pick("limits", lambda: [(nm, lo, hi) for nm, lo, hi in self.limits
-                                              if not np.isnan(meas[nm]).any()])
+                                              if not np.isnan(meas[nm]).any()] + [
+            (nm, lo, hi) for nm, lo, hi in self.foot_limits if not np.isnan(meas[nm]).any() and not
+            lo + settings.KNEE_ACTIVATION_DEG < meas[nm][0] < hi - settings.KNEE_ACTIVATION_DEG])
         for nm, lo, hi in names:
             v = np.nan_to_num(meas[nm], nan=0.5 * (lo + hi))     # undefined (arm down): not judged
+            shut = LOW_BEFORE.get(nm[:-2])
+            if shut is not None and v[0] > shut + settings.OPEN_ACTIVATION_DEG:
+                lo = shut        # out of one step's reach: the row, which cannot bind, stays as it was
+            else:
+                lo = self.limit_low(nm, lo, meas)
             vals += [v - (hi - mg), (lo + mg) - v]
         if vals:
             out.append(self._le("P1", b, ANG * DEG * np.stack(vals, axis=1), "rom:limits"))

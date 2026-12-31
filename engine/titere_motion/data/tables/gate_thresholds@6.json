@@ -1,7 +1,7 @@
 {
   "table": "gate_thresholds",
   "version": 6,
-  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases; a support patch under lock 'full' must be flat (height spread within 5 mm); joint acceleration is capped like joint speed. Version 3 (F1b review): the root (pelvis) gets acceleration caps like the joints, linear and angular, so a pelvis thrashing with the feet locked fails the geometry gate; the solver keeps both at 90 % on every transition frame. Version 4 (F1c-0 review): a held movable prop (barbell, dumbbell) gets an acceleration cap like the root, so a load jerked for a few frames where a constraint starts binding mid-transition fails the geometry gate; the solver keeps it at 90 % on every transition frame. Version 5 (F1c review): two props never pass through each other: any overlap of a movable prop with another prop (the two dumbbells converging over the head) fails the collision gate, contact or not; the solver keeps held props apart by a 2 mm margin. Version 6: a foot, hand or knee without a contact neither stands in the floor nor slides along it (contact.free_limb_*); contacts and motions as before. A support contact that pivots (lock 'position') faces its surface with its own side of the body (contact.support_facing_max_deg).",
+  "description": "Thresholds of the QA gates on a compiled motion. basis 'policy' marks a value fixed by the project's QA policy (the motion foundation design, section 7); 'own' marks an engine choice where the policy is silent. Every gate returns PASS, WARN or FAIL from these numbers; a threshold is never changed to make a motion pass. Version 2 (F1b): the barbell may not overlap a leg proxy at all; keypose targets are judged from the frames; technique windows are corridors over every frame of their phases; a support patch under lock 'full' must be flat (height spread within 5 mm); joint acceleration is capped like joint speed. Version 3 (F1b review): the root (pelvis) gets acceleration caps like the joints, linear and angular, so a pelvis thrashing with the feet locked fails the geometry gate; the solver keeps both at 90 % on every transition frame. Version 4 (F1c-0 review): a held movable prop (barbell, dumbbell) gets an acceleration cap like the root, so a load jerked for a few frames where a constraint starts binding mid-transition fails the geometry gate; the solver keeps it at 90 % on every transition frame. Version 5 (F1c review): two props never pass through each other: any overlap of a movable prop with another prop (the two dumbbells converging over the head) fails the collision gate, contact or not; the solver keeps held props apart by a 2 mm margin. Version 6: a foot, hand or knee without a contact neither stands in the floor nor slides along it (contact.free_limb_*); contacts and motions as before. A support contact that pivots (lock 'position') faces its surface with its own side of the body (contact.support_facing_max_deg). A warning for a loaded arm behind the trunk with the shoulder blade raised (rom.loaded_*).",
   "contact": {
     "grip_axis_distance_max_m": {
       "value": 0.01,
@@ -70,6 +70,18 @@
       "value": 20.0,
       "basis": "own",
       "note": "the plane of elevation is undefined with the arm hanging; it is judged only above this humerothoracic elevation"
+    },
+    "loaded_extension_deg": {
+      "value": 30.0,
+      "basis": "own",
+      "status": "pending confirmation by the project physiotherapist",
+      "note": "rom.shoulder_load: an arm that bears or holds a load, drawn back beyond this extension"
+    },
+    "loaded_blade_elevation_deg": {
+      "value": 10.0,
+      "basis": "own",
+      "status": "pending confirmation by the project physiotherapist",
+      "note": "rom.shoulder_load: while the shoulder blade is raised beyond this, a warning"
     }
   },
   "geometry": {

@@ -257,6 +257,11 @@ class Context:
                 return True
         return False
 
+    def foot_support(self, side: str, i: int) -> bool:
+        """Whether a foot stands on its sole or its forefoot on frame i."""
+        return any(c.site in (f"sole.{side}", f"forefoot.{side}") and self.is_support(c)
+                   for c in self.motion.active_contacts(i))
+
     # ------------------------------------------------------------ measures
 
     def measures(self) -> dict:

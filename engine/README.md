@@ -259,6 +259,18 @@ Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
   * `rules`: knee valgus over 10° fails in the archetypes that load the knees
     through their range (`squat.barbell_back`, `hinge.barbell_floor`) and is
     a warning elsewhere.
+  * Two limits of `anatomical_limits@3` are **pending confirmation by the project physiotherapist**
+    (`status` in the table):
+    * `shoulder_plane`, lower side: none up to 60° of elevation, where an arm drawn straight back is
+      extension and `shoulder_ext` judges it (at most 60°); from there the plane at which `shoulder_ext`
+      reaches those 60°, back to -45° (45° behind the frontal plane) at 68°. The upper side, 135°, stays.
+      With it, `rom.shoulder_load`: a warning when an arm that bears or holds a load is behind the trunk
+      by more than 30° while its shoulder blade is raised more than 10°.
+    * the knee going outward: `knee_over_foot`, the shank's angle out of the vertical plane through the
+      foot's own direction (+ medial), within -20° and 30° while the sole or the forefoot bears weight, at
+      any depth. `knee_valgus`, the frontal projection, keeps its upper side and the 10° rule (it is what
+      catches a dropped pelvis or an adducted hip) and is undefined when the shin points up; there and in
+      a deep knee the 10° rule reads `knee_over_foot`.
 * `technique_windows` — corridors per template family and keypose; outside is
   a warning for the physiotherapist, not a failure.
 * `couplings` — scapulohumeral rhythm (~2:1), lumbopelvic rhythm in hinges,

@@ -298,7 +298,7 @@ def _fit_arms(solver: Solver, joints: dict, pos, quat, palm_target, targets: dic
         g = b.site_xmat[0, model.sites["grip_axis.L"]][[2, 5, 8]]
         lim = []
         for nm, a, b_ in arm_measures:
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             lim.append(0.0 if np.isnan(v) else 0.05 * (max(0.0, v - b_ + 1.0) + max(0.0, a + 1.0 - v)))
         for nm, a, b_ in hard:
             v = float(meas[nm][0])
@@ -547,7 +547,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
                 continue
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             # undefined at the pose (a plane of elevation with the arm down): not judged
             pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
         for name, a, b_ in bounds:
@@ -658,7 +658,7 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
                 continue
-            v = float(meas[nm][0])
+            v, a = float(meas[nm][0]), float(np.squeeze(solver.limit_low(nm, a, meas)))
             pen += [0.0, 0.0] if np.isnan(v) else [a + HINGE_MARGIN_DEG - v, v - b_ + HINGE_MARGIN_DEG]
         for name, a, b_ in bounds:
             for _, v in solver.target_values(b, meas, name)[:1]:
@@ -1844,11 +1844,11 @@ def audit(solver: Solver, sol: Solution) -> list:
             rw = float(np.degrees(np.linalg.norm(root_turn[i] - root_turn[i - 1]))) * fps ** 2
             if rw > rwmax:
                 add("trajectory:root_angular_acceleration", "P1", "deg/s^2", i, rw - rwmax)
-        for nm, lo, hi in solver.limits:
+        for nm, lo, hi in solver.limits + solver.foot_limits:
             v = float(meas[nm][0])
             if np.isnan(v):
                 continue
-            ex = max(lo - v, v - hi)
+            ex = max(float(np.squeeze(solver.limit_low(nm, lo, meas))) - v, v - hi)
             if ex > tol_rom:
                 add(f"rom:{nm}", "P1", "deg", i, ex - tol_rom)
         # P2 torque (every frame, though the rows are keypose rows) and balance

@@ -214,7 +214,7 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
             # frontal-plane projection angle (hip-knee-ankle) in the frontal plane of the pelvis
             # (its medio-lateral axis and the vertical). Undefined (NaN, not judged) when the
             # thigh or shank projection is shorter than VALGUS_MIN_PROJECTION of its length or
-            # the thigh does not point down: a 2-D projection angle has no meaning when the
+            # the thigh or the shin does not point down: a 2-D projection angle has no meaning when the
             # thigh points at the viewer (deep hip flexion).
             hip, knee, ank = pos(f"femur.{s}"), pos(f"tibia.{s}"), pos(f"talus.{s}")
             ml = pelvis_R[:, :, 0].copy()
@@ -227,10 +227,24 @@ def compute(model, xpos, xmat, joints: dict, surface_z=None, names=None, plane_m
             sh = np.stack([np.sum(s3 * ml, axis=1), s3[:, 2]], axis=1)
             ok &= np.linalg.norm(th, axis=1) >= VALGUS_MIN_PROJECTION * np.linalg.norm(t3, axis=1)
             ok &= np.linalg.norm(sh, axis=1) >= VALGUS_MIN_PROJECTION * np.linalg.norm(s3, axis=1)
-            ok &= th[:, 1] < 0
+            ok &= (th[:, 1] < 0) & (sh[:, 1] < 0)          # a shin pointing up reads about 180 deg
             ang = np.degrees(np.arctan2(th[:, 0] * sh[:, 1] - th[:, 1] * sh[:, 0], np.sum(th * sh, axis=1)))
             # thigh then shank turning toward lateral = knee medial = valgus
             out[f"knee_valgus.{s}"] = np.where(ok, ang * lat, np.nan)
+        if want(f"knee_over_foot.{s}"):
+            # the shank's angle out of the vertical plane through the foot's own direction. Undefined
+            # with the foot steeper than 60 deg: it points nowhere on the floor
+            def foot(name):
+                sid = model.sites[f"{name}.{s}"]
+                b = int(model.mj.site_bodyid[sid])
+                return xpos[:, b] + xmat[:, b].reshape(B, 3, 3) @ model.mj.site_pos[sid]
+            d = 0.5 * (foot("mt1_head") + foot("mt5_head")) - foot("heel")
+            flat = np.linalg.norm(d[:, :2], axis=1)
+            side = np.stack([-d[:, 1], d[:, 0]], axis=1) / np.maximum(flat, 1e-9)[:, None] * lat    # to its lateral side
+            shank = pos(f"tibia.{s}") - pos(f"talus.{s}")
+            off = np.sum(shank[:, :2] * side, axis=1) / np.linalg.norm(shank, axis=1)
+            out[f"knee_over_foot.{s}"] = np.where(flat >= 0.5 * np.linalg.norm(d, axis=1),
+                                                  -np.degrees(np.arcsin(np.clip(off, -1.0, 1.0))), np.nan)
         sh_names = [f"shoulder_{k}.{s}" for k in ("flex", "ext", "abd", "plane")]
         if any(want(k) for k in sh_names):
             # humerothoracic angles, humerus = elbow - glenohumeral centre in the thorax frame

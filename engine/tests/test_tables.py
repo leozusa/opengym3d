@@ -195,3 +195,16 @@ def test_flat_palm_push_up_wrist_range_is_compatible_with_the_tables():
     assert lim["wrist_ext"]["min"] == lim_all["wrist_ext"]["min"]
     assert lim["wrist_flex"]["max"] == lim_all["wrist_flex"]["max"]
     assert lim["wrist_flex"]["min"] == -lim["wrist_ext"]["max"]
+
+
+def test_the_two_limits_of_version_3_say_they_await_the_physiotherapist():
+    new, old = tables.load("anatomical_limits"), tables.load("anatomical_limits", 2)
+    changed = {k for k in new["limits"] if new["limits"][k] != old["limits"].get(k)}
+    assert changed == {"shoulder_plane", "knee_valgus", "knee_over_foot"}
+    assert all("pending" in new["limits"][k]["status"] for k in changed)
+    e = tables.limit("shoulder_plane")
+    got = tables.lower_bound("shoulder_plane", e, [0.0, 60.0, 62.0, 68.0, 120.0])
+    assert got == pytest.approx([-180.0, -180.0, -67.06, -45.0, -45.0], abs=0.1)
+    assert tables.lower_bound("elbow_flex", tables.limit("elbow_flex"), [10.0]) == pytest.approx([-5.0])
+    # a target behind the frontal plane is a spec's to ask; past the back it is not
+    assert tables.rom_violation("shoulder_plane", -80) is None and tables.rom_violation("shoulder_plane", 170)

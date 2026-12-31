@@ -95,3 +95,72 @@ def test_technique_windows_are_corridors_over_every_frame_of_a_transition():
     c = run(mo)["checks"]["technique.bottom.knee_flex"]
     assert c["status"] == "WARN" and c["worst"] == pytest.approx(146.0, abs=0.01)
     assert c["warn_frames"] == [[5, 5]] and c["threshold"]["corridor"] == "phase"
+
+
+# ------------------------------------------------------------------ limits that depend on the pose (version 3)
+
+
+def _arms(elev, plane, blade=0.0):
+    """Both arms raised ``elev`` deg in the plane ``plane``, without the scapula's share."""
+    return hb.both(gh_plane_of_elevation=plane, gh_elevation=elev, gh_axial_rot=-plane, scap_elevation=blade)
+
+
+@pytest.mark.parametrize("elev,plane,ok", [
+    (30.0, -85.0, True), (55.0, -85.0, True),            # extension, whatever the plane
+    (62.0, -60.0, True), (62.0, -75.0, False),           # along shoulder_ext at 60 deg: -67 deg here
+    (80.0, -44.0, True), (80.0, -55.0, False),           # a raised arm: 45 deg behind the frontal plane, as before
+])
+def test_the_plane_of_elevation_opens_behind_the_body_while_the_arm_is_low(elev, plane, ok):
+    c = run(hb.custom("male", [_arms(elev, plane)] * 2))["checks"]["anatomical.shoulder_plane.L"]
+    assert c["worst"] == pytest.approx(plane, abs=0.5)
+    assert (c["status"] == "PASS") == ok, c
+
+
+def test_extension_itself_still_ends_at_sixty_degrees():
+    c = run(hb.custom("male", [_arms(e, -90.0) for e in (50.0, 59.0, 66.0)]))["checks"]
+    assert c["anatomical.shoulder_ext.L"]["fail_frames"] == [[2, 2]] == c["anatomical.shoulder_flex.L"]["fail_frames"]
+
+
+def test_a_shin_that_points_up_has_no_frontal_plane_angle():
+    pose = hb.both(hip_flex=20.0, knee_flex=140.0)         # the feet up behind a standing thigh
+    g = run(hb.custom("male", [pose] * 2, contacts=[]))
+    assert set(g["checks"]["anatomical.knee_valgus.L"]["per_frame"]) == {None}
+    assert g["checks"]["knee_valgus.L"]["status"] == "PASS"
+
+
+def test_the_knee_is_judged_against_the_direction_of_its_foot():
+    """Feet and thighs turned out together: the frontal projection reads far outward, the knee is over
+    its foot. Turned out alone, the knee leaves the foot's plane."""
+    from titere_motion.motion.format import Contact
+    feet = [Contact(f"sole.{s}", "floor", "none", [(0, 1)]) for s in "LR"]
+
+    def squat(turn, splay=0.0):
+        return hb.both(hip_flex=55.0, knee_flex=70.0, ankle_dorsi=15.0, hip_rot=-turn, hip_add=-splay)
+
+    along = run(hb.custom("male", [squat(40.0)] * 2, contacts=feet))["checks"]
+    assert abs(along["anatomical.knee_over_foot.L"]["worst"]) < 6.0
+    assert min(along["anatomical.knee_valgus.L"]["per_frame"]) < -20.0
+    assert along["anatomical.knee_valgus.L"]["status"] == "PASS"
+    out = run(hb.custom("male", [{**squat(0.0), **hb.both(subtalar_inv=-24.0)}] * 2, contacts=feet))["checks"]
+    assert out["anatomical.knee_over_foot.L"]["status"] == "FAIL"
+    assert out["anatomical.knee_over_foot.L"]["worst"] < -22.0
+    # a foot in the air points where it likes
+    free = run(hb.custom("male", [{**squat(0.0), **hb.both(subtalar_inv=-24.0)}] * 2, contacts=[]))["checks"]
+    assert free["anatomical.knee_over_foot.L"]["status"] == "PASS"
+
+
+def test_a_deep_knee_falling_in_is_caught_where_the_projection_ends():
+    from titere_motion.motion.format import Contact
+    feet = [Contact(f"sole.{s}", "floor", "none", [(0, 1)]) for s in "LR"]
+    deep = hb.both(hip_flex=100.0, knee_flex=110.0, ankle_dorsi=25.0, subtalar_inv=14.0)
+    g = run(hb.custom("male", [deep] * 2, contacts=feet, families=["squat.barbell_back"]))["checks"]
+    assert set(g["anatomical.knee_valgus.L"]["per_frame"]) == {None}
+    assert g["knee_valgus.L"]["status"] == "FAIL" and g["knee_valgus.L"]["worst"] > 10.0
+
+
+def test_a_loaded_arm_behind_the_trunk_with_a_shrugged_shoulder_warns():
+    from titere_motion.motion.format import Contact
+    hands = [Contact(f"palm_center.{s}", "floor", "none", [(0, 1)]) for s in "LR"]
+    for blade, contacts, want in ((20.0, hands, "WARN"), (5.0, hands, "PASS"), (20.0, [], "PASS")):
+        g = run(hb.custom("male", [_arms(45.0, -90.0, blade)] * 2, contacts=contacts))
+        assert g["checks"]["shoulder_load.L"]["status"] == want, (blade, len(contacts))
