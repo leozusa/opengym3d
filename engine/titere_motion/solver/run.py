@@ -252,7 +252,7 @@ def _lean_over_midfoot(solver: Solver, j: dict) -> np.ndarray:
         b = solver.kin.batch(pose(lean), perturb=False)
         mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
         y = solver.grip_frame(b)[0][0, 1] if over_bar else solver.balance_com(b)[0, 1]
-        return abs(float(y - mid[1]))
+        return abs(float(y - mid[1] + (solver.bar_ahead() if over_bar else 0.0)))
 
     return pose(float(min(range(-10, 21), key=off)))
 
@@ -585,7 +585,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
         meas = solver.measures(b)
         mid = midfoot(b)
         pc = b.site_xpos[0, model.sites["palm_center.L"]]
-        out = [10.0 * (pc - np.array([hw, mid[1], z_bar]))]
+        out = [10.0 * (pc - np.array([hw, mid[1] - solver.bar_ahead(), z_bar]))]
         pen = []
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
@@ -639,7 +639,7 @@ def _hinge_seed(solver: Solver, targets: dict, z_bar: float, clearance: float = 
     j = joints(np.round(best.x, 6))
     q = pose(j)
     mid = midfoot(solver.kin.batch(q, perturb=False))
-    j.update(_fit_arms(solver, j, q[0:3].copy(), q[3:7].copy(), np.array([hw, mid[1], z_bar])))
+    j.update(_fit_arms(solver, j, q[0:3].copy(), q[3:7].copy(), np.array([hw, mid[1] - solver.bar_ahead(), z_bar])))
     return pose(j)
 
 
@@ -697,7 +697,8 @@ def _squat_seed(solver: Solver, targets: dict, q0: np.ndarray) -> np.ndarray:
         meas = solver.measures(b)
         mid = 0.5 * sum(b.site_xpos[0, model.sites[f"midfoot.{s}"]] for s in SIDES)
         now, want = sole_points(b)
-        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1]) if solver.bearing else 0.0]]
+        out = [10.0 * (now - want), [10.0 * (solver.grip_frame(b)[0][0, 1] - mid[1] + solver.bar_ahead())
+                                      if solver.bearing else 0.0]]
         pen = []
         for nm, a, b_ in solver.limits:
             if nm.endswith(".R"):
@@ -1820,7 +1821,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev)
             if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
                 mid = 0.5 * (b.site_xpos[0, model.sites["midfoot.L"]] + b.site_xpos[0, model.sites["midfoot.R"]])
-                dev = float(np.linalg.norm((c[0] - mid)[:2]))
+                dev = float(np.linalg.norm((c[0] - mid)[:2] + np.array([0.0, solver.bar_ahead()])))
                 tol = th("balance", "bar_path_tolerance_H") * solver.H
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)

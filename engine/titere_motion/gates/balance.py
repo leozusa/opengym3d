@@ -22,7 +22,8 @@ com_midfoot    when the motion carries the spec's balance {com_over: midfoot, to
                frame (the solver keeps it as a P2 row); beyond it is FAIL, P2
 bar_tilt.<p>   barbell axis within 3 deg of horizontal, every frame
 bar_path.<p>   with bar_path {kind: vertical, over: midfoot}, the bar centre stays within
-               0.03 H (horizontally) of the midfoot (half the heel-to-toe length) while held;
+               0.03 H (horizontally) of the midfoot (half the heel-to-toe length), or of the line
+               forward_of_midfoot ahead of it, while held;
                with a bench J (kind j_curve, keyposes top and bottom), its place along the body
                at the ends and its arc between them within 0.03 H (see _j_curve)
 bar_chest.<p>  with a bench J, the bar rests on the chest on the bottom keypose: its gap to the
@@ -220,16 +221,18 @@ def run(ctx) -> dict:
         bp = mo.bar_path or {}
         if bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
             dev = np.full(n, np.nan)
+            ahead = bp.get("forward_of_midfoot_m", 0.0)
             for i in range(n):
                 if p.name not in held_props(ctx, i):
                     continue
                 mid = 0.5 * (ctx.site_xpos[i, ctx.model.sites["midfoot.L"]]
                              + ctx.site_xpos[i, ctx.model.sites["midfoot.R"]])
-                dev[i] = float(np.linalg.norm((ctx.xpos[i, p.body] - mid)[:2]))
+                dev[i] = float(np.linalg.norm((ctx.xpos[i, p.body] - mid)[:2] + np.array([0.0, ahead])))
             bad = ~np.isnan(dev) & (dev > tol)
             w, wi = argworst(np.where(np.isnan(dev), -np.inf, dev))
             checks[f"bar_path.{p.name}"] = check(FAIL if bad.any() else PASS,
-                                                 threshold={"tolerance_m": tol, "kind": "vertical over midfoot"},
+                                                 threshold={"tolerance_m": tol, "kind": "vertical over midfoot",
+                                                            **({"forward_of_midfoot_m": ahead} if ahead else {})},
                                                  values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m",
                                                  target=f"prop.{p.name}.path", priority="P3",
                                                  residual=None if w is None else w - tol)

@@ -89,7 +89,7 @@ def fit(solver, targets: dict, q0: np.ndarray, starts, z_bar: float | None = Non
         now = np.stack([b.points(body, local)[0] for body, local in m.patch("sole.L")])
         out = [10.0 * (now - solver.anchors["sole.L"])]
         pc = b.site_xpos[0, m.sites["palm_center.L"]]
-        out.append([5.0 * (pc[0] - hw), 10.0 * (pc[1] - mid[1]) if over else 0.0, 10.0 * (pc[2] - z_bar) if z_bar is not None else 0.0])
+        out.append([5.0 * (pc[0] - hw), 10.0 * (pc[1] - mid[1] + solver.bar_ahead()) if over else 0.0, 10.0 * (pc[2] - z_bar) if z_bar is not None else 0.0])
         pen = []
         for nm, a, c in solver.limits:
             v = float(meas[nm][0])
@@ -117,7 +117,8 @@ def fit(solver, targets: dict, q0: np.ndarray, starts, z_bar: float | None = Non
                 f = np.clip((pc[2] - d[2]) / max(u[2] - d[2], 1e-3), 0.0, 1.0)
                 off = pc[1] - (d[1] + f * (u[1] - d[1]))
                 out.append([10.0 * max(0.0, -off if back else off)])
-            weak += [min(gaps) - room]
+            if not wide(solver):                # between open legs no shin is near the hands
+                weak.append(min(gaps) - room)
         if tol is not None:
             com = solver.system_com(b)[0]
             out.append([10.0 * max(0.0, float(np.linalg.norm(com[:2] - mid[:2])) - 0.75 * tol)])

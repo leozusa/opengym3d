@@ -1096,7 +1096,7 @@ class Solver(EquipmentRows):
                 {"sole.L", "sole.R"} <= {c.site for c in self.active_supports()}:
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
-            out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1])[:, None], f"prop.{self.bar}.path"))
+            out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1] + self.bar_ahead())[:, None], f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         dp = self.p.dumbbell_path or {}
@@ -1106,6 +1106,10 @@ class Solver(EquipmentRows):
                 if off is not None and off.shape[1]:
                     out.append(self._eq("P3", b, off, f"prop.{dn}.path"))
         return out
+
+    def bar_ahead(self) -> float:
+        """How far (m) ahead of the midfoot the spec's vertical bar path runs."""
+        return (self.p.bar_path or {}).get("forward_of_midfoot_m", 0.0)
 
     def dumbbell_path_offsets(self, b, kp: str, prop: str):
         """(B, k) how far a dumbbell is from the end of its press path on keypose kp (m), one column

@@ -32,7 +32,8 @@ placement params above, ``rep_duration``, ``posture``, ``grip.half_width`` and `
 (with a palm on a held prop: the pronation-by-grip coupling), ``bar_position``, ``elbows`` and
 ``arm_start`` (where the bar rests and how the arms meet it: solver.bar_props), ``bar_path`` of a kind the solver keeps (its other
 fields are listed one by one, ``bar_path.<field>``): vertical over the midfoot (a P3 row on
-every frame), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
+every frame; ``forward_of_midfoot``, H or m, moves that line ahead of it: a load in front of the body
+balances with the bar a few centimetres ahead), or on a bench the J from over the shoulders (keypose 'top') to the lower sternum
 (keypose 'bottom'), P3 rows on those keyposes, with its optional fields
 ``top_toward_feet_of_shoulder`` and ``bottom_toward_feet_of_shoulder`` (H or m: the bar's
 centre that far toward the feet of the midpoint of the shoulder joints, along the body) and
@@ -273,6 +274,8 @@ MOVABLE_PROP_FIELDS = {"barbell": ("plate_radius",), "dumbbell": ("head_radius",
 # an adjustable bench's dimensions (m) a spec may set (model_geometry props.adjustable_bench), with
 # back_angle (deg from the horizontal)
 ADJUSTABLE_BENCH_FIELDS = ("seat_height", "seat_length", "seat_width", "back_length", "back_width")
+# how far ahead of the midfoot (or behind it) a vertical bar path may run: past it the bar is over the toes
+BAR_AHEAD_MAX_H = 0.06
 STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench")
 
 
@@ -460,8 +463,12 @@ def build(resolved, profile: str) -> Problem:
     if isinstance(bp, dict) and bp.get("kind") == "vertical" and bp.get("over") == "midfoot":
         # only a vertical path over the midfoot is a solver row (P3) and a gate; extra fields of
         # it are reported as not used
-        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over")]
-        bp = {"kind": "vertical", "over": "midfoot"}
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "over", "forward_of_midfoot")]
+        ahead = _q(bp["forward_of_midfoot"], {"H": H, "m": 1.0}, "params.bar_path.forward_of_midfoot") \
+            if "forward_of_midfoot" in bp else 0.0
+        if abs(ahead) > BAR_AHEAD_MAX_H * H:
+            raise ProblemError(f"params.bar_path.forward_of_midfoot: at most {BAR_AHEAD_MAX_H} H either way, got {ahead:g} m")
+        bp = {"kind": "vertical", "over": "midfoot", **({"forward_of_midfoot_m": ahead} if ahead else {})}
     elif isinstance(bp, dict) and bp.get("kind") == "j_curve" and bp.get("bottom") == "lower_sternum" and \
             bp.get("top") == "over_shoulder" and bench is not None and \
             any(cfg["kind"] == "barbell" for cfg in props.values()) and {"top", "bottom"} <= set(doc.get("keyposes", {})):
