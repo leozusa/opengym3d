@@ -1302,8 +1302,8 @@ class Solver(EquipmentRows):
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
             out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1] + self.bar_ahead())[:, None], f"prop.{self.bar}.path"))
-        if self.bar_held() and bar_head_path.behind(self, mode.get("kp")):
-            out.append(self._le("P3", b, bar_head_path.offsets(self, b), f"prop.{self.bar}.path"))
+        if self.bar_held() and bar_head_path.side_of(self, mode.get("kp")):
+            out.append(self._le("P3", b, bar_head_path.offsets(self, b, mode["kp"]), f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         dp = self.p.dumbbell_path or {}

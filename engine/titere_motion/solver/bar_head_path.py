@@ -9,10 +9,10 @@ keyposes and the arms fitted to the bar (bar_seeds). Where the
 straight line is already clear the bar keeps to it: a blend of the arms' joints alone swings a press that starts
 at the front of the shoulders some 10 cm farther forward half way up.
 
-The path is around the head as the keyposes hold it: it does not move the head out of the way. ``behind`` names the
-keypose that holds the bar behind the head: there it is wholly behind the skull and no higher than its middle (rows
-of that keypose, its arms started there; judged by the balance gate, bar_path). Without it the bar of a
-keypose may be on either side."""
+The path is around the head as the keyposes hold it: it does not move the head out of the way. ``behind`` and
+``in_front`` name the keypose that holds the bar on that side: wholly past the skull and, behind it, no higher than
+its middle (rows of that keypose, its arms started there; judged by the balance gate, bar_path). Without them the
+bar of a keypose may be on either side."""
 
 from __future__ import annotations
 
@@ -24,31 +24,36 @@ from titere_motion.solver.problem import Target
 KIND = "around_head"
 CLEAR_M = 0.025
 START_GAP_M = 0.006
+SIDES = ("behind", "in_front")
 FRACTIONS = (0.25, 0.5, 0.75)
 ARC_POINTS = 48
 PULLED, PULL_WEIGHT = ("forearm_pro", "wrist_flex", "wrist_ulnar_dev", "scap_retract", "scap_elev"), 0.5
 
 
-def beyond(skull, radius: float, bar, r_bar: float) -> np.ndarray:
-    """(..., 2) how far (m) a bar's axis is short of being wholly behind a skull, and how far above its middle:
-    both at most 0 behind the head. ``skull`` and ``bar``: world positions of their centres."""
+def beyond(side: str, skull, radius: float, bar, r_bar: float) -> np.ndarray:
+    """(..., k) how far (m) a bar's axis is short of being wholly on that ``side`` of a skull and, behind it, how
+    far above its middle: at most 0 where it belongs. ``skull`` and ``bar``: world positions of their centres."""
+    if side == "in_front":
+        return (bar[..., 1] - skull[..., 1] + radius + r_bar)[..., None]
     return np.stack([skull[..., 1] + radius + r_bar - bar[..., 1], bar[..., 2] - skull[..., 2]], axis=-1)
 
 
-def behind(solver, kp) -> bool:
-    return applies(solver) and kp is not None and kp == (solver.p.bar_path or {}).get("behind")
+def side_of(solver, kp) -> str | None:
+    """The side of the head the bar of a keypose is declared on."""
+    return next((s for s in SIDES if applies(solver) and kp is not None and solver.p.bar_path.get(s) == kp), None)
 
 
-def offsets(solver, b) -> np.ndarray:
-    """(B, 2) ``beyond`` on these poses."""
+def offsets(solver, b, kp) -> np.ndarray:
+    """(B, k) ``beyond`` on these poses for the side of keypose ``kp``."""
     g, r = solver.model.skull()
-    return beyond(b.geom_xpos[:, g], r, solver.grip_frame(b)[0], solver.model.props[solver.bar].data["geoms"][0][3])
+    return beyond(side_of(solver, kp), b.geom_xpos[:, g], r, solver.grip_frame(b)[0],
+                  solver.model.props[solver.bar].data["geoms"][0][3])
 
 
 def centre(solver, kp, targets: dict, q) -> np.ndarray | None:
     """Where the arms of a keypose behind the head start holding the bar: START_GAP_M clear of the skull, at the
     height the keypose asks for or the skull's middle."""
-    if not behind(solver, kp):
+    if side_of(solver, kp) != "behind":                      # in front is where the arms start by themselves
         return None
     y, z, r = _skull(solver, q)[0]
     t = targets.get(f"prop.{solver.bar}.z")

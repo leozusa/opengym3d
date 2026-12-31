@@ -1897,10 +1897,10 @@ def audit(solver: Solver, sol: Solution) -> list:
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)
         for kp in sorted(kf.get(i, ())):
-            if bar_head_path.behind(solver, kp):
-                dev = float(bar_head_path.offsets(solver, b).max())
-                if dev > th("balance", "bar_behind_head_tolerance_m"):
-                    add(f"prop.{solver.bar}.path", "P3", "m", i, dev - th("balance", "bar_behind_head_tolerance_m"))
+            if bar_head_path.side_of(solver, kp):
+                dev = float(bar_head_path.offsets(solver, b, kp).max())
+                if dev > th("balance", "bar_beside_head_tolerance_m"):
+                    add(f"prop.{solver.bar}.path", "P3", "m", i, dev - th("balance", "bar_beside_head_tolerance_m"))
         dp = p.dumbbell_path or {}
         for kp in sorted(kf.get(i, ())) if dp else ():
             if kp not in (dp["rack"], dp["lockout"]):
