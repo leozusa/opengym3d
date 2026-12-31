@@ -1854,7 +1854,8 @@ def audit(solver: Solver, sol: Solution) -> list:
             dev = float(np.max(np.linalg.norm(loc[0] - sol.anchors[c.site], axis=-1)))
             if dev > slip:
                 add(key, "P0", "m", i, dev - slip)
-            if placing(c.site, i) and abs(float(loc[0, :, 0].mean())) > slip:
+            # a place on the midline has the bar's middle on it; an elbow has its own half of the bar
+            if c.site[-2:] not in (".L", ".R") and placing(c.site, i) and abs(float(loc[0, :, 0].mean())) > slip:
                 add(key + ":centred", "P0", "m", i, abs(float(loc[0, :, 0].mean())) - slip)
         if solver.bar_held():
             c, ax, wdt = solver.grip_frame(b)
