@@ -65,6 +65,7 @@ class QuasiStatic:
             else:
                 normal = solver.support_frame(c)[2][:, 2].copy()        # the pad's own normal
             self.patches[c.key] = (self.model.patch(c.site), normal)
+        self.pad_forces = []             # of the last pose judged: [(point, force)] of the pads the arms rest on
         self.band = (th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
 
     def active(self, q: np.ndarray) -> np.ndarray:
@@ -141,7 +142,8 @@ class QuasiStatic:
                 d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
         if resting:
-            b = b - arm_rest.relax(self.model, d, resting, self.mu, b)["generalized"]
+            rest = arm_rest.relax(self.model, d, resting, self.mu, b)
+            b, self.pad_forces = b - rest["generalized"], rest["outside"]
         tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
         t = tau[self.dofs]

@@ -189,7 +189,8 @@ def _hand_windows(ctx: Context, frame: int) -> dict:
             continue
         s = c.site[-1]
         if ctx.is_grip(c) or ctx.is_static_grip(c):
-            w = cpl["neutral_wrist_under_load"]
+            under_head = "palms_face" in ctx.model.props[c.prop].data
+            w = equipment.table()["dumbbell_hold"]["end_wrist"] if under_head else cpl["neutral_wrist_under_load"]
             out.update({f"{m}.{s}": [w[m]["min"], w[m]["max"]] for m in ("wrist_flex", "wrist_ulnar_dev")})
             if ctx.is_static_grip(c):
                 pro_ = {k: w for k, w in equipment.table()["fixed_bar"]["forearm_pro_by_grip"].items() if "min" in w}

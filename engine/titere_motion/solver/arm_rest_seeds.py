@@ -7,6 +7,8 @@ bands, the keypose's targets) pull all at once as springs, stiffer the higher th
 from every contact comes to all of them together instead of meeting the first and sticking there. The best of the
 starts is the seed; the keypose solve then meets the rows by priority.
 
+A later keypose starts from the one before it (next_pose).
+
 Deterministic: fixed starts, a fixed number of steps, ties to the earliest.
 """
 
@@ -91,21 +93,43 @@ def seed(solver, kp: str, targets: dict) -> np.ndarray | None:
     return best[0]
 
 
+# measure -> the joint past the resting segment it is
+MOVES = {"elbow_flex": "elbow_flex", "forearm_pro": "forearm_pro", "wrist_flex": "wrist_flex", "wrist_ulnar_dev": "wrist_dev"}
+
+
+def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
+    """Seed of a later keypose: the one before it, its arms' joints past the resting segment at the values this
+    keypose gives them. Everything else lies where it lay. Solved from the pose before, a curl stopped where the
+    forearm passes the horizontal: there the load reaches farthest and the balance bound was in the way."""
+    model, q = solver.model, q.copy()
+    for name, t in targets.items():
+        base, _, side = name.partition(".")
+        if base == "wrist_ext" and t.v is not None:
+            base, v = "wrist_flex", -t.v
+        else:
+            v = t.v
+        for s in (side,) if side else SIDES:
+            if base in MOVES and v is not None:
+                q[model.qadr[f"{MOVES[base]}.{s}"]] = np.radians(v)
+    return q
+
+
 def _kind(c) -> str:
     return f"{c.site[:-2]}:{'body' if arm_supports.on_body(c.on) else 'pad'}"
 
 
 def settle(solver, q: np.ndarray, mode: dict) -> tuple[np.ndarray, float]:
-    """(pose, cost) after STEPS damped least-squares steps on every row at once (module docstring)."""
+    """(pose, cost) after STEPS damped least-squares steps on every row at once (module docstring); balance counts
+    from half way, once the arms are where their support can carry them."""
     mode = {**mode, "prior": q.copy()}
     solver._mode_com, solver._mode_kp = None, mode["kp"]
     cost = np.inf
-    for _ in range(STEPS):
+    for n in range(STEPS):
         solver._sel = {}
         b = solver.kin.batch(q)
         meas = solver.measures(b)
         rows = solver._contact_rows(b) + solver._penetration_rows(b) + solver._limit_rows(q, b, meas, mode) \
-            + solver._balance_rows(b) + solver._target_rows(b, meas, mode) + solver._style_rows(q, b, meas, mode)
+            + (solver._balance_rows(b) if n >= STEPS // 2 else []) + solver._target_rows(b, meas, mode) + solver._style_rows(q, b, meas, mode)
         A, r = [], []
         for x in rows:
             w = STIFFNESS[x.level] * np.sqrt(x.w)

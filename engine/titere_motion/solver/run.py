@@ -852,6 +852,9 @@ def solve_keyposes(solver: Solver) -> dict:
         elif k > 0 and equipment_seeds.reseeds(solver):
             # hanging from a bar or on dip bars: from its own fit
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and arm_rest_seeds.resting(solver):
+            # the arms lie where they lay; what moves past them starts where the keypose wants it
+            q, prior_weight = arm_rest_seeds.next_pose(solver, targets, q), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
             q, prior_weight = _squat_seed(solver, targets, q), settings.SEED_PRIOR_WEIGHT
@@ -1575,6 +1578,7 @@ ROW_AUDIT = {
 NOT_BLOCKING = {
     "technique": "P4 style: technique windows warn (design 7); the ROM gate judges them on every frame",
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
+    "style:elbow_hinge": "P4 style: elbows laid down for a curl of one bar hinge across the body",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",

@@ -34,7 +34,7 @@ import numpy as np
 from titere_motion import grip, tables
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 from titere_motion.solver import geometry, settings
 
@@ -144,8 +144,9 @@ class EquipmentRows:
                 lim_row[k] = np.inf
 
     def outside_forces(self, b) -> list:
-        """[(point (B, 3), force (B, 3))] of the cables and bands anchored off the body on this pose."""
-        out = []
+        """[(point (B, 3), force (B, 3))] of the cables and bands anchored off the body on this pose, and of the
+        pads that carry its arms."""
+        out = self.pad_forces(b)[:]
         for n in self.held_general():
             data = self.model.props[n].data
             if "pull" in data and not equipment.on_feet(data):
@@ -154,8 +155,8 @@ class EquipmentRows:
 
     @property
     def pulled(self) -> bool:
-        """Some cable or band anchored off the body pulls it."""
-        return any("pull" in p.data and not equipment.on_feet(p.data) for p in self.model.props.values())
+        """Some cable or band anchored off the body pulls it, or a pad carries its arms."""
+        return bool(self.pad_rests()) or any("pull" in p.data and not equipment.on_feet(p.data) for p in self.model.props.values())
 
     def floor_share(self, b) -> float:
         """Share of the weight of the body and what it holds that the floor carries at the pose (a cable from
@@ -184,7 +185,7 @@ class EquipmentRows:
     def support_level(self, b, com, mass: float, forces: list):
         """contacts.support_level of the first pose of the batch, as the balance gate's: (0, 0) on the floor alone.
         A contact the pose has not reached yet counts with its whole patch."""
-        act = self.active_supports()
+        act = [c for c in self.active_supports() if not arm_supports.rests(c)]
         if all(c.on == "floor" for c in act):
             return 0.0, np.zeros(2)
         points = []

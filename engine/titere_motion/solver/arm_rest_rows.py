@@ -7,6 +7,12 @@ own body:
       it nor farther off than the table lets them, between the segment's joints and, for a forearm or a hand, on its upper
       side; locked, every point ('full') or the site ('position') keeps its place on that
       segment, wherever the segment goes
+  P0  held props stay out of the pads (_pad_prop_rows): dumbbells curled at the end of a pad meet it first
+  P4  upper arms being laid down for a curl of one bar in both hands: the elbows' hinges across the body, so that
+      the forearms swing in parallel planes and the hands keep their width all the way
+
+An arm pad pushes the body up in front of its feet: the balance rows count what it carries of the arms
+(physics.arm_rest) as an outside force on the body and leave its points out of the support polygon.
 """
 
 from __future__ import annotations
@@ -15,8 +21,20 @@ import numpy as np
 
 from titere_motion.gates.common import th
 from titere_motion.model import arm_supports
+from titere_motion.model import pads as pads_mod
+from titere_motion.solver import geometry, settings
 
+HINGE_SCALE = 5.0            # the elbow hinges' row against the others of its level: a quarter turned, the bar stops half way
 CLEARANCE_M = 0.002          # a placed point this far off the surface, inside the contact band
+
+
+def _pad_edges(pad: dict, o, R) -> np.ndarray:
+    """(n, 3) world points along the four edges of a pad's surface, a centimetre or so apart."""
+    w, ln = 0.5 * pad["width_m"], 0.5 * pad["length_m"]
+    s = np.linspace(-1.0, 1.0, 49)
+    one = np.ones_like(s)
+    loc = np.concatenate([np.stack(p, axis=1) for p in ((w * s, ln * one), (w * s, -ln * one), (w * one, ln * s), (-w * one, ln * s))])
+    return o + loc @ np.asarray(R)[:, :2].T
 
 
 class ArmRestRows:
@@ -41,7 +59,7 @@ class ArmRestRows:
         return np.einsum("bij,bi->bj", b.xmat[:, body].reshape(-1, 3, 3), rel)[:, None]
 
     def _rest_rows(self, b) -> list:
-        out = []
+        out = self._elbow_rows(b)
         for c in self.active_rests():
             key = f"contact:{c.site}@{c.on}"
             _, dist, nrm, loc = self.rest_points(b, c)
@@ -60,6 +78,56 @@ class ArmRestRows:
             if up is not None:
                 out.append(self._le("P0", b, 0.1 * (up + 0.02 - nrm[:, k, 2]), key + ":upper_side"))
         return out
+
+    def pad_rests(self) -> list:
+        """Active supports that are pads under a resting arm."""
+        return [c for c in self.active_supports() if arm_supports.rests(c)]
+
+    def pad_forces(self, b) -> list:
+        """[(point (1, 3), force (1, 3))] of the pads under the arms at the pose, held still."""
+        if not self.pad_rests():
+            return []
+        key = (b.qpos[0].tobytes(), self.act)
+        if getattr(self, "_pad_key", None) != key:
+            self.torque.pad_forces = []
+            self.torque.active(b.qpos[0])
+            self._pad_key, self._pad_forces = key, [(p[None], f[None]) for p, f in self.torque.pad_forces]
+        return self._pad_forces
+
+    def _elbow_rows(self, b) -> list:
+        arms = [c for c in self.active_rests() + self.pad_rests() if c.site.startswith("upper_arm") and self.is_placing(c)]
+        if not self.bar or len(arms) < 2:
+            return []
+        hinge = [b.xmat[:, self.model.segments[f"ulna.{c.site[-1]}"]].reshape(-1, 3, 3)[:, 1:, 0] for c in arms]
+        return [self._eq("P4", b, HINGE_SCALE * settings.ANGLE_SCALE_M_PER_RAD * np.concatenate(hinge, axis=1), "style:elbow_hinge")]
+
+    def pad_prop_depths(self, parts) -> list:
+        """[(held part's name, pad's prop, (B,) overlap)] of the held solids with the pads of the static props."""
+        out = []
+        for name, u, v, r, kind, _, shape in parts:
+            if kind == "line":
+                continue
+            solid = shape == "cylinder"
+            if solid:
+                pts, r0 = geometry.cylinder_surface(u, v, r), 0.0
+            else:
+                pts, r0 = u[:, None] + (v - u)[:, None] * np.linspace(0.0, 1.0, 17)[None, :, None], r
+            for pn, _, pad, o, R in self.pad_boxes:
+                depth = r0 - pads_mod.box_sdf(pts, o, R, pad).min(axis=1)
+                if solid:                   # and the pad's edges, which pass between the points of the solid
+                    edge = np.repeat(_pad_edges(pad, o, R)[None], len(u), axis=0)
+                    depth = np.maximum(depth, -geometry.cylinder_sdf(edge, u, v, r).min(axis=1))
+                out.append((name, pn, depth))
+        return out
+
+    def _pad_prop_rows(self, b, parts) -> list:
+        if not (self.rests or self.pad_rests()):
+            return []                       # nobody's arms rest: the solver leaves props and pads to the gate, as before
+        depth = self.pad_prop_depths(parts)
+        near = self._pick("pad_prop", lambda: [k for k, x in enumerate(depth) if x[2][0] > -0.1])
+        if not near:
+            return []
+        return [self._le("P0", b, np.stack([depth[k][2] for k in near], axis=1) + 2.0 * settings.PENETRATION_MARGIN_M, "collision:prop_pair")]
 
     def rest_bearing(self, d) -> list:
         """physics.arm_rest points of the rests at the pose in ``d`` (gates.arm_rest.bearing)."""
@@ -82,6 +150,9 @@ class ArmRestRows:
 
     def audit_rests(self, b, i: int, add) -> None:
         lo, hi, slip = (th("contact", k) for k in ("support_height_min_m", "support_height_max_m", "slip_max_m"))
+        for name, pn, depth in self.pad_prop_depths(self.held_parts(b)) if self.rests or self.pad_rests() else ():
+            if depth[0] > th("collision", "prop_pair_overlap_max_m"):
+                add(f"collision:{name}|prop.{pn}", "P0", "m", i, float(depth[0]))
         for c in self.active_rests():
             key = f"contact:{c.site}@{c.on}"
             _, dist, nrm, loc = self.rest_points(b, c)

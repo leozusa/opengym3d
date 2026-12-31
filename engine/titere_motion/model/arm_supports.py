@@ -124,7 +124,7 @@ def bench_config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
         elif k in p:
             cfg[f"{k}_m"] = q(p[k], {"m": 1.0}, f"{where}.{k}")
         elif k != "arm_height":
-            cfg[f"{k}_m"] = t[f"{k}_m"]
+            cfg[f"{k}_m"] = t[f"{k}_m"] if seated or k != "arm_forward" else t["arm_forward_standing_m"]
     if "arm_height_m" not in cfg:
         cfg["arm_height_m"] = (cfg["seat_height_m"] + scale["shoulder_over_seat"] if seated else scale["shoulder_over_floor"]) \
             - t["arm_below_shoulder_m"]

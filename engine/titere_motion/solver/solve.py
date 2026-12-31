@@ -200,8 +200,8 @@ class Solver(ArmRestRows, EquipmentRows):
                 shaped |= {f"wrist_flex.{side}", f"forearm_pro.{side}"}
             elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
-        if problem.wrist_moves:
-            # the wrist moves the load and, with both hands on one bar, the forearm turns with it
+        if problem.wrist_moves or self.bar and any(arm_supports.rests(c) for c in problem.contacts):
+            # the wrist moves the load, or the arms rest: with both hands on one bar the forearms turn with it
             shaped |= {f"{d}.{s}" for d in ("wrist_flex", "wrist_dev", "forearm_pro") for s in SIDES}
         loop = set()
         if self.bearing:
@@ -638,9 +638,9 @@ class Solver(ArmRestRows, EquipmentRows):
             for s in SIDES if "hands" not in self.model.props[self.bar].data else ():
                 g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
                 axis = f"contact:palm_center.{s}@prop.{self.bar}.shaft:axis"
-                if self.p.wrist_moves:           # it slants across the fingers as the wrists turn (settings)
+                if self.p.wrist_moves or self.rests or self.pad_rests():     # it slants across the fingers (settings)
                     off = np.linalg.norm(np.cross(g, a), axis=1)[:, None]
-                    out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.WRIST_CURL_SLANT_DEG))), axis))
+                    out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.RESTING_ARMS_SLANT_DEG))), axis))
                     continue
                 out.append(self._eq("P0", b, ANG * np.cross(g, a), axis))
             if f"grip@prop.{self.bar}" not in self.anchors:
@@ -739,6 +739,7 @@ class Solver(ArmRestRows, EquipmentRows):
                 if near.any():
                     allow = th("collision", "prop_pair_overlap_max_m") - margin
                     out.append(self._le("P0", b, -dd[:, near] - allow, "collision:prop_pair"))
+            out += self._pad_prop_rows(b, parts)
         if self.bar_held():
             c = self.grip_frame(b)[0]
             pr = self.model.props[self.bar].data.get("plate_radius_m")
@@ -914,6 +915,8 @@ class Solver(ArmRestRows, EquipmentRows):
     def support_points(self, b) -> np.ndarray:
         pts = []
         for c in self.active_supports():
+            if arm_supports.rests(c):
+                continue                     # an arm pad: an outside force (arm_rest_rows)
             if c.site in self.anchors:
                 a = self.anchors[c.site]
                 pts.append(a.reshape(-1, 3))

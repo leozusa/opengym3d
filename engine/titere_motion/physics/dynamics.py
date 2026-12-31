@@ -77,8 +77,9 @@ def point_acc(p: np.ndarray, dt: float) -> np.ndarray:
     return a
 
 
-def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
-    """Inverse dynamics of every frame of ``ctx`` (gates.context.Context)."""
+def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = False) -> dict:
+    """Inverse dynamics of every frame of ``ctx`` (gates.context.Context); ``still``: each frame held as a pose,
+    without velocity or acceleration."""
     model, motion = ctx.model, ctx.motion
     m = model.mj
     d = mujoco.MjData(m)
@@ -87,6 +88,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
     # a prop's inertia acts at its centre of mass (its origin, unless its geometry says otherwise)
     prop_com = {k: (p if "com" not in model.props[k].data else ctx.prop_com(k)) for k, (p, _) in motion.prop_poses.items()}
     prop_acc = {k: point_acc(p, dt) for k, p in prop_com.items()}
+    if still:
+        qvel, qacc = np.zeros_like(qvel), np.zeros_like(qacc)
+        prop_acc = {k: np.zeros_like(a) for k, a in prop_acc.items()}
     rd = model.root_dofs
     n = motion.n
     out = {
@@ -185,6 +189,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         if resting:
             rest = arm_rest.relax(model, d, resting, mu, b)
             b = b - rest["generalized"]
+            out.setdefault("pad_forces", [[] for _ in range(n)])[i] = rest["outside"]
             out.setdefault("arm_rests", [{} for _ in range(n)])[i] = {k: v.tolist() for k, v in sorted(rest["forces"].items())}
         sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
         for (pname, _), f in zip(rail, sol.get("free", ())):

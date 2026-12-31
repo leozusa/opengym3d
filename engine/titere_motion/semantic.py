@@ -392,8 +392,13 @@ def _check_residuals(doc, rep):
 def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
-    from titere_motion.solver import equipment_props
+    from titere_motion.solver import equipment_props, problem
     rep.errors += equipment_props.problems(doc)
+    if "moving_joint" in doc.get("params", {}):
+        try:
+            problem.wrist_moves(doc["params"], problem.keypose_targets(doc, {"H": 1.0}))
+        except problem.ProblemError as err:
+            rep.errors.append(str(err))
 
 
 def check(doc: dict, family=None) -> Report:

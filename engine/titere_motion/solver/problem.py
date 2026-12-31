@@ -108,6 +108,12 @@ ORIENT_SUPPORTED = {
 WRIST_DOF_OF = {"wrist_flex": "wrist_flex", "wrist_ext": "wrist_flex", "wrist_ulnar_dev": "wrist_ulnar_dev"}
 
 
+def keypose_targets(doc: dict, scale: dict) -> dict:
+    """kp -> {name: Target} in solver units."""
+    return {kp: {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
+            for kp, pose in doc.get("keyposes", {}).items()}
+
+
 def wrist_moves(params: dict, keyposes: dict) -> frozenset:
     """The wrist's measures ``params.moving_joint`` hands over to the keyposes; empty without the param. Refused
     when nothing would come of it: another joint, or no wrist target that changes from one keypose to another."""
@@ -539,9 +545,7 @@ def build(resolved, profile: str) -> Problem:
                            f"{'it' if len(applied) == 1 else 'them'}; drop the mark")
     unused = [k for k in unused if k not in descriptive]
 
-    keyposes = {}
-    for kp, pose in doc.get("keyposes", {}).items():
-        keyposes[kp] = {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
+    keyposes = keypose_targets(doc, scale)
 
     moves = wrist_moves(params, keyposes)
     if moves:

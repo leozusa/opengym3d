@@ -28,7 +28,7 @@ and a missing one it cannot do without (NEEDS). ``problems`` says the same to ``
 
 from __future__ import annotations
 
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 LENGTH = {"m": 1.0}
 BAR_FIELDS = ("bar_mass", "length", "sleeve_length", "grip_angle", "rail")
@@ -138,7 +138,8 @@ def problems(doc: dict) -> list:
 
     own = {n: p for n, p in (doc.get("props") or {}).items()
            if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))
-           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) == "LR"))}
+           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) == "LR"))
+           or p.get("kind") == arm_supports.KIND}
     out = []
     for prof in ("male", "female") if own else ():
         d = for_profile({**doc, "props": own}, prof)

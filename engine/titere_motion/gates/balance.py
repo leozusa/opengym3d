@@ -37,7 +37,8 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import equipment
+from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 
 
@@ -89,6 +90,11 @@ def held_props(ctx, i: int) -> list:
                    if c.prop in ctx.model.props and ctx.model.props[c.prop].movable})
 
 
+def on_arm_pad(ctx, contact) -> bool:
+    """A pad an arm rests on (model.arm_supports): it carries the arm, it does not hold up the body."""
+    return ctx.is_support(contact) and arm_supports.rests(contact)
+
+
 def system_com(ctx, i: int) -> np.ndarray:
     m_body = ctx.model.body_mass
     tot, c = m_body, m_body * ctx.com[i]
@@ -101,7 +107,7 @@ def system_com(ctx, i: int) -> np.ndarray:
 
 def support_level(ctx, i: int, com, mass: float, forces: list):
     """contacts.support_level of frame i; the floor itself (0) when nothing else supports the body."""
-    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c) and not on_arm_pad(ctx, c)]
     if all(c.on == "floor" for c in act):
         return 0.0, np.zeros(2)
     points = [(body, w, ctx.support_normal(c, i), contacts.support_cost(c)) for c in act
@@ -122,6 +128,9 @@ def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     for p in held:
         if "pull" in p.data and not equipment.on_feet(p.data):
             forces += [(q.attach, q.force) for q in ctx.held_pull(p.name, i)["pulls"]]
+    if any(on_arm_pad(ctx, c) for c in ctx.motion.active_contacts(i)):
+        # what a pad carries of the arms: an outside force like a cable's
+        forces += dynamics_gate.pad_forces(ctx)[i]
     guided = next((p for p in held if "guide" in p.data), None)
     height, couple = support_level(ctx, i, com, mass, forces) if forces or guided is not None else (0.0, 0.0)
     point = equipment.balance_point(com, mass, forces, height, couple) if forces else com[:2].copy()
@@ -141,7 +150,7 @@ def support_points(ctx, i: int) -> np.ndarray:
     """World points that bear load on frame i (Context.support_points of each support contact)."""
     pts = []
     for c in ctx.motion.active_contacts(i):
-        if ctx.is_support(c):
+        if ctx.is_support(c) and not on_arm_pad(ctx, c):
             pts.extend(w for _, _, w in ctx.support_points(c, i))
     return np.array(pts).reshape(-1, 3)
 
