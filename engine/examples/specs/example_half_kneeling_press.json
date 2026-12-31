@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_half_kneeling_press",
   "rev": 1,
-  "$comment": "Public example: a one-arm dumbbell press in half kneeling. Shows one knee and the other foot on the floor under a load on one side.",
+  "$comment": "Public example: a one-arm dumbbell press in half kneeling. Shows one knee on a low pad and the other foot on the floor under a load on one side.",
   "muscles": {
     "primary": [
       "deltoid_anterior",
@@ -35,6 +35,25 @@
           "female": 4
         }
       }
+    },
+    "pad": {
+      "kind": "box",
+      "height": {
+        "v": 0.05,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "lateral": {
+        "v": -0.1,
+        "unit": "m"
+      }
     }
   },
   "contacts": [
@@ -45,7 +64,7 @@
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.75,
+          "v": 0.6,
           "unit": "hip_width"
         },
         "forward": {
@@ -56,12 +75,12 @@
     },
     {
       "site": "knee.R",
-      "on": "floor",
+      "on": "prop.pad.top",
       "lock": "position",
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.8,
+          "v": 0.6,
           "unit": "hip_width"
         },
         "forward": {
@@ -77,7 +96,7 @@
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.8,
+          "v": 0.6,
           "unit": "hip_width"
         }
       }
@@ -111,6 +130,10 @@
         "shoulder_flex.R": {
           "v": 25,
           "w": 0.4
+        },
+        "mtp_ext.R": {
+          "v": 60,
+          "w": 0.8
         }
       }
     },
@@ -134,6 +157,10 @@
         "shoulder_flex.R": {
           "v": 170,
           "w": 0.6
+        },
+        "mtp_ext.R": {
+          "v": 60,
+          "w": 0.8
         }
       }
     }

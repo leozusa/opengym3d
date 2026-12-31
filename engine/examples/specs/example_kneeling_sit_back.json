@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_kneeling_sit_back",
   "rev": 1,
-  "$comment": "Public example: from tall kneeling to sitting back toward the heels. Shows both knees on the floor and the toes tucked under.",
+  "$comment": "Public example: from tall kneeling to sitting back toward the heels. Shows both knees on a low pad (a box 5 cm high) and the toes tucked under.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -25,7 +25,7 @@
         "knee.L",
         "knee.R"
       ],
-      "on": "floor",
+      "on": "prop.pad.top",
       "lock": "position",
       "phase": "all",
       "at": {
@@ -69,6 +69,10 @@
         "trunk_incl": {
           "v": 2,
           "w": 0.5
+        },
+        "mtp_ext": {
+          "v": 60,
+          "w": 0.8
         }
       }
     },
@@ -85,6 +89,10 @@
         "shoulder_flex": {
           "v": 60,
           "w": 0.3
+        },
+        "mtp_ext": {
+          "v": 60,
+          "w": 0.8
         }
       }
     }
@@ -124,5 +132,22 @@
     "sources": [
       "Neumann 2017"
     ]
+  },
+  "props": {
+    "pad": {
+      "kind": "box",
+      "height": {
+        "v": 0.05,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "width": {
+        "v": 0.6,
+        "unit": "m"
+      }
+    }
   }
 }

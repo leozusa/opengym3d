@@ -75,53 +75,103 @@
     "top": {
       "targets": {
         "elbow_flex": {
-          "max": 12
+          "max": 15
         },
         "knee_flex": {
-          "v": 68,
+          "v": 70,
           "w": 0.5
         },
         "trunk_incl": {
-          "v": 0,
-          "w": 0.5
+          "v": -7,
+          "w": 0.4
         },
         "sacrum_forward": {
           "min": 0.105
         },
         "lumbar_flex": {
-          "v": 8,
-          "w": 0.6
+          "v": 5,
+          "w": 0.5
         },
         "thoracic_flex": {
-          "v": 5,
+          "v": 12,
+          "w": 0.5
+        },
+        "wrist_ext": {
+          "max": 88
+        },
+        "scap_elev": {
+          "v": 0,
           "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": -15,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 57,
+          "w": 0.4
+        },
+        "wrist_ulnar_dev": {
+          "v": -3,
+          "w": 0.4
+        },
+        "ankle_dorsi": {
+          "v": -12,
+          "w": 0.5
         }
       }
     },
     "bottom": {
       "targets": {
         "elbow_flex": {
-          "v": 72,
-          "w": 0.6
+          "min": 80
         },
         "knee_flex": {
-          "v": 78,
+          "v": 92,
           "w": 0.4
         },
         "trunk_incl": {
-          "v": 0,
-          "w": 0.5
+          "v": 8,
+          "w": 0.4
         },
         "sacrum_forward": {
           "min": 0.105
         },
         "lumbar_flex": {
-          "v": 8,
-          "w": 0.6
+          "v": 16,
+          "w": 0.5
         },
         "thoracic_flex": {
-          "v": 5,
-          "w": 0.6
+          "v": 14,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "v": -4,
+          "w": 0.8
+        },
+        "scap_retract": {
+          "v": 24,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": -46,
+          "w": 0.8
+        },
+        "wrist_ext": {
+          "v": 58,
+          "w": 0.4
+        },
+        "hip_flex": {
+          "v": 80,
+          "w": 0.4
+        },
+        "wrist_ulnar_dev": {
+          "v": 10,
+          "w": 0.4
+        },
+        "ankle_dorsi": {
+          "v": -10,
+          "w": 0.5
         }
       }
     }

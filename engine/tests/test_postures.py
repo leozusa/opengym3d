@@ -311,8 +311,11 @@ def test_hands_on_a_bench_across_the_body_in_front_and_behind(profile):
     res = assert_green("example_bench_dip", profile)
     ctx, i = at(res, "bottom")
     pelvis = ctx.body_pos("pelvis")
-    assert pelvis[0, 2] - pelvis[i, 2] > 0.05 and np.all(pelvis[:, 1] < ctx.site("palm_center.L")[:, 1])
-    assert meas(ctx, "elbow_flex.L", i) > 60
+    assert pelvis[0, 2] - pelvis[i, 2] > 0.07 * ctx.H and np.all(pelvis[:, 1] < ctx.site("palm_center.L")[:, 1])
+    assert meas(ctx, "elbow_flex.L", i) > 75
+    m = ctx.measures()
+    assert m["scap_elev.L"].max() < 10 and m["wrist_ext.L"].max() < 90        # no shrug, the wrists off their stop
+    assert 35 < m["shoulder_ext.L"].max() < 60
 
 
 # ------------------------------------------------------------------ 4. knees, forearms, the front and the side
@@ -323,7 +326,8 @@ def test_kneeling_bears_on_the_knees_and_the_toes(profile):
     res = assert_green("example_kneeling_sit_back", profile)
     ctx, i = at(res, "back")
     for s in "LR":
-        assert np.abs(ctx.site(f"knee.{s}")[:, 2]).max() < 0.005
+        assert np.abs(ctx.site(f"knee.{s}")[:, 2] - 0.05).max() < 0.005         # on a low pad
+        assert ctx.measures()[f"mtp_ext.{s}"].max() < 65                        # the toes off their 70 deg stop
     assert meas(ctx, "knee_flex.L", i) - meas(ctx, "knee_flex.L", 0) > 8
     pelvis = ctx.body_pos("pelvis")
     assert pelvis[i, 1] - pelvis[0, 1] > 0.05                       # the hips go back
@@ -337,6 +341,8 @@ def test_a_half_kneeling_press_holds_a_load_on_one_side_with_the_trunk_upright(p
     ctx, i = at(res, "lockout")
     m = ctx.measures()
     assert np.abs(m["trunk_incl"]).max() < 12
+    assert np.degrees(np.arcsin(np.abs(turned(ctx, "pelvis")[:, 1:, 0]).max())) < 7      # the pelvis level and square
+    assert m["mtp_ext.R"].max() < 65
     db = res.motion.prop_poses["db"][0]
     assert db[i, 2] - ctx.body_pos("head")[i, 2] > 0.25 * ctx.H and meas(ctx, "elbow_flex.R", i) < 14
 
@@ -368,6 +374,9 @@ def test_a_side_plank_is_a_straight_body_on_one_forearm_and_the_edge_of_the_foot
     assert drop > 0.02 * ctx.H
     upper = ctx.body_pos("humerus.L")[up] - ctx.body_pos("ulna.L")[up]
     assert upper[2] / np.linalg.norm(upper) > 0.95                  # the shoulder over the elbow
+    # the free leg lies on the lower one all the way: ankles about a foot's width apart
+    apart = np.linalg.norm(ctx.body_pos("talus.R") - ctx.body_pos("talus.L"), axis=1)
+    assert apart.max() < 0.11 * ctx.H and np.ptp(apart) < 0.02 * ctx.H
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -487,8 +496,12 @@ def test_a_forearm_plank_is_held_straight_off_the_knees(profile):
 def test_stretches_are_held_at_their_joint_angles(profile):
     res = assert_green("example_half_kneeling_stretch", profile)
     ctx, i = assert_still(res, "stretch", 5.0)
-    assert meas(ctx, "hip_flex.R", i) < -15 and abs(meas(ctx, "trunk_incl", i)) < 8
-    assert ctx.body_pos("pelvis")[0, 1] - ctx.body_pos("pelvis")[i, 1] > 0.02      # carried forward
+    assert meas(ctx, "hip_flex.R", i) < -22 and abs(meas(ctx, "trunk_incl", i)) < 8
+    assert meas(ctx, "hip_flex.R", 0) - meas(ctx, "hip_flex.R", i) > 18
+    # the stretch is in the hip, not in a pelvis that tips back or turns away
+    assert abs(meas(ctx, "pelvis_tilt", i)) < 7
+    assert np.degrees(np.arcsin(np.abs(turned(ctx, "pelvis")[i, 1:, 0]).max())) < 8
+    assert ctx.body_pos("pelvis")[0, 1] - ctx.body_pos("pelvis")[i, 1] > 0.03 * ctx.H      # carried forward
     res = assert_green("example_seated_forward_fold", profile)
     ctx, i = assert_still(res, "fold", 5.0)
     assert meas(ctx, "trunk_incl", i) > 40 and meas(ctx, "knee_flex.L", i) < 12

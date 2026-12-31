@@ -29,11 +29,11 @@
       "phase": "all",
       "at": {
         "forward": {
-          "v": 0.36,
+          "v": 0.34,
           "unit": "H"
         },
         "lateral": {
-          "v": 0.75,
+          "v": 0.6,
           "unit": "hip_width"
         }
       }
@@ -45,7 +45,7 @@
       "phase": "all",
       "at": {
         "lateral": {
-          "v": 0.8,
+          "v": 0.6,
           "unit": "hip_width"
         },
         "forward": {
@@ -65,8 +65,8 @@
     "tall": {
       "targets": {
         "hip_flex.R": {
-          "v": 0,
-          "w": 0.6
+          "v": 4,
+          "w": 0.8
         },
         "trunk_incl": {
           "v": 2,
@@ -75,20 +75,27 @@
         "pelvis_tilt": {
           "v": 0,
           "w": 0.6
+        },
+        "hip_abd.R": {
+          "v": 0,
+          "w": 0.6
         }
       }
     },
     "stretch": {
       "targets": {
         "hip_flex.R": {
-          "v": -26,
-          "w": 0.8
+          "max": -25
         },
         "trunk_incl": {
           "v": 0,
           "w": 0.6
         },
         "pelvis_tilt": {
+          "v": 0,
+          "w": 0.9
+        },
+        "hip_abd.R": {
           "v": 0,
           "w": 0.8
         }

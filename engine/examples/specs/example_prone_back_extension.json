@@ -36,8 +36,8 @@
     },
     {
       "site": [
-        "toe_tip.L",
-        "toe_tip.R"
+        "instep.L",
+        "instep.R"
       ],
       "on": "floor",
       "lock": "none",
