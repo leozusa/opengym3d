@@ -327,7 +327,8 @@ def pressure_points(solver, frames: list) -> np.ndarray:
     loads to move as they do: from the root wrench of the inverse dynamics (gravity, inertia and the
     turning of every segment; a point mass at the centre of mass misses the moment of a trunk that
     swings, which on one foot is most of the foot's width) less what outside forces give of it
-    (outside_forces). At the height of the supports."""
+    (outside_forces) and, with a guided bar, after its rail has held the body fore and aft as far as the
+    balance gate lets it (Solver.guided). At the height of the supports."""
     import mujoco
 
     from titere_motion.physics import contacts
@@ -342,13 +343,13 @@ def pressure_points(solver, frames: list) -> np.ndarray:
         b = solver.kin.batch(q[i], perturb=False)
         heights = [solver.support_frame(c)[1][2] if c.on != "floor" else 0.0 for c in solver.active_supports()]
         centres.append(({k: x[0] for k, x in solver.prop_centres(b).items()}, float(np.mean(heights)) if heights else 0.0,
-                        [(x[0], f[0]) for x, f in outside_forces(solver, b)]))
+                        [(x[0], f[0]) for x, f in outside_forces(solver, b)], b if solver.bar and solver.guide() else None))
     out = np.zeros((len(frames), 2))
     for i in range(len(frames)):
         f = contacts.inverse_dynamics(m, d, q[i], v[i], a[i])[solver.model.root_dofs]
         R = compose.quat2mat(q[i, 3:7])
         F, M, r = f[:3].copy(), R @ f[3:], q[i, :3]
-        held, z, pulls = centres[i]
+        held, z, pulls, rail = centres[i]
         for name, c in held.items():
             acc = np.zeros(3)
             if 0 < i < len(frames) - 1 and name in centres[i - 1][0] and name in centres[i + 1][0]:
@@ -361,6 +362,11 @@ def pressure_points(solver, frames: list) -> np.ndarray:
             M -= np.cross(x - r, fp)
         dz = z - r[2]
         out[i] = r[0] + (dz * F[0] - M[1]) / F[2], r[1] + (M[0] + dz * F[1]) / F[2]
+        if rail is not None:
+            solver.set_active([c.key for c in p.contacts if p.contact_active(c, i)])
+            pts = solver.support_points(rail)
+            if len(pts):
+                out[i] = solver.guided(rail, out[i][None], pts[:, :2].mean(axis=0))[0]
     return out
 
 

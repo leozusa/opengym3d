@@ -995,7 +995,7 @@ class Solver(EquipmentRows):
 
     def _support_rows(self, b, com, margin, held) -> list:
         """P2 of a posture with a start: the centre of mass inside the support polygon of the pose's
-        contacts and, on a keypose next to a step, of the contacts that stay (next_supports). The
+        contacts (hands on a fixed bar too) and, on a keypose next to a step, of the contacts that stay (next_supports). The
         polygon of a contact not anchored yet moves with it: taken as fixed, the feet of a body leaning
         past them followed it across the floor. On a transition frame the centre of mass also follows
         its path (as in _balance_rows). ``held``: the balance point, a guided bar's rail holding it (guided)."""
@@ -1017,6 +1017,10 @@ class Solver(EquipmentRows):
                         self.support_heights(c, p[0]) <= th("contact", "support_height_max_m")))
                     p = p[:, down]
                 pts.append(p[..., :2])
+            for c in self.holds:
+                if c.key in act:
+                    # hands on a fixed bar carry the body with the feet, as the balance gate counts them
+                    pts.append(np.stack([b.points(bd, lc) for bd, lc in self.model.grip_patch(c.site)], axis=1)[..., :2])
             pts = np.concatenate(pts, axis=1) if pts else np.zeros((b.size, 0, 2))
             key = f"hull:{sorted(act)}"
 
