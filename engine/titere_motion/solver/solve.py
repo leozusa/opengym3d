@@ -163,8 +163,8 @@ class Solver(EquipmentRows):
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
         # what the bar is placed by: the palms, the crooks of the elbows or the place that bears it
-        self.bar_holder = bar_places.holder(self.model, bar_places.bar_sites(problem.contacts, self.bar),
-                                            self.model.props[self.bar].data["geoms"][0][3]) if self.bar else None
+        self.bar_holder = bar_places.holder(self.model, bar_places.bar_sites(problem.contacts, self.bar), self.bar) \
+            if self.bar else None
         self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell"
                                 or self.model.props[pn].data.get("hands") in SIDES)
         self.pad = next((pn for pn in problem.static_poses

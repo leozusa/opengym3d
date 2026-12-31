@@ -1,0 +1,218 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_sumo_deadlift",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a pull from the floor with the feet wide and turned out and the hands between the knees (params.stance sumo).",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings",
+      "adductors",
+      "quadriceps",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 3.7,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 29,
+      "unit": "deg"
+    },
+    "stance": "sumo",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 0.95,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_path": {
+      "kind": "vertical",
+      "over": "midfoot",
+      "forward_of_midfoot": {
+        "v": 0.03,
+        "unit": "H"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 70,
+        "unit": "kg",
+        "by_profile": {
+          "male": 70,
+          "female": 40
+        }
+      },
+      "plate_radius": {
+        "v": 0.225,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "lockout": {
+      "targets": {
+        "cervical_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -10,
+          "max": 10
+        },
+        "mtp_ext": {
+          "min": -3,
+          "max": 3
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -4,
+          "max": 4
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 5
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "floor": {
+      "targets": {
+        "prop.bar.z": "plate_radius",
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.7,
+          "min": 30,
+          "max": 58
+        },
+        "knee_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "hip_abd": {
+          "v": 36,
+          "w": 0.7,
+          "min": 28,
+          "max": 43
+        },
+        "hip_rot": {
+          "v": -15,
+          "w": 0.3
+        },
+        "cervical_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -12,
+          "max": 12
+        },
+        "mtp_ext": {
+          "min": -3,
+          "max": 3
+        },
+        "scap_retract": {
+          "v": -8,
+          "w": 0.3,
+          "min": -20,
+          "max": 10
+        },
+        "lumbar_flex": {
+          "v": 3,
+          "w": 0.4,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    },
+    {
+      "to": "floor",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "floor",
+      "dur": 0.075
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

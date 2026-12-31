@@ -104,7 +104,7 @@ def bar_between_palms(model: Model, qpos, offset=(0.0, 0.0, 0.0)) -> tuple[np.nd
 def bar_on_body(model: Model, qpos, name: str, contacts) -> tuple[np.ndarray, np.ndarray]:
     """Pose of a barbell where its contacts put it: between the palms that hold it, else in the crooks of the
     elbows or on the place that bears it (model.bar_places)."""
-    h = bar_places.holder(model, bar_places.bar_sites(contacts, name), model.props[name].data["geoms"][0][3])
+    h = bar_places.holder(model, bar_places.bar_sites(contacts, name), name)
     if h.palms:
         return bar_between_palms(model, qpos)
     c, R = bar_places.pose(model, model.forward(qpos, d=mujoco.MjData(model.mj)), h)

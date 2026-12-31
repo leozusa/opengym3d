@@ -75,8 +75,8 @@ class Holder:
     palms: bool
 
 
-def holder(model, sites, radius: float) -> Holder:
-    """The Holder of a bar of shaft ``radius`` with contacts on ``sites``."""
+def holder(model, sites, prop: str) -> Holder:
+    """The Holder of the bar ``prop`` with contacts on ``sites``."""
     sites = set(sites)
     m = model.mj
     borne = [s for s in names() if s in sites]
@@ -84,6 +84,8 @@ def holder(model, sites, radius: float) -> Holder:
         return Holder(tuple((int(m.site_bodyid[model.sites[f"palm_center.{s}"]]),
                              tuple(m.site_pos[model.sites[f"palm_center.{s}"]])) for s in SIDES),
                       tuple(model.segments[f"hand.{s}"] for s in SIDES), True)
+
+    radius = model.props[prop].data["geoms"][0][3]                # the shaft
 
     def over(site, k):
         body, local = model.patch(site, bearing=True)[k]
