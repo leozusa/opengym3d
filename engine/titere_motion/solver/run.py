@@ -20,6 +20,7 @@ import numpy as np
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
+from titere_motion.gates import free_limbs
 from titere_motion.gates.common import runs, th
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
@@ -1114,6 +1115,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         com[kp] = solver.system_com(solver.kin.batch(q, perturb=False))[0]
     vias = getattr(solver, "vias", {})
     swings = poses.swing_paths(solver, Q)
+    fitted = poses.fitted(problem)
     j_curve = solver.bar and (problem.bar_path or {}).get("kind") == "j_curve"
     bar_at = {}
     if j_curve:
@@ -1209,6 +1211,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
         out[i] = {"targets": rows, "prior": prior, "bounds": True,
                   "prior_weight": settings.FRAME_PRIOR_WEIGHT, "alpha": alpha, "span": span, "com": path,
                   "named": sorted(set(ta) | set(tb))}
+        if fitted:
+            out[i]["clear"] = poses.clearance(problem, frame=i)
         if (a, bkp) in swings:
             out[i]["swing"] = swings[(a, bkp)](alpha)
             out[i]["swing_dofs"] = poses.swing_dofs(problem, a, bkp)
@@ -1493,6 +1497,8 @@ ROW_AUDIT = {
     "collision:floor": "collision:<floor|prop.<mat>>|<segment>: a proxy without a contact into the surface",
     "collision:bench": "collision:prop.<bench>|<segment>: a proxy without a contact on the bench into its pad",
     "collision:self": "collision:<segment>|<segment>: a proxy pair deeper than the collision gate allows",
+    "clear": "clear:<limb>.<side>: a foot, hand or knee without a contact under the floor or a pad "
+             "(dragging along it: the contact gate's free.<limb>.<side>)",
     "rom:end_stops": "rom:end_stop.<dof>: a hinge past the model's end stop",
     "rom:limits": "rom:<measure>: past its anatomical limit",
     "trajectory:joint_speed": "trajectory:joint_speed.<dof>",
@@ -1549,7 +1555,7 @@ def row_family(name: str, level: str | None = None) -> str:
         return "target:transition" if name.startswith("target:frame.") else "target"
     if name.startswith("technique:"):
         return "technique"
-    if name.startswith(("swing:", "style:")):
+    if name.startswith(("swing:", "style:", "clear:")):
         return name.split(":", 1)[0]
     if name.startswith("posture:"):
         return "posture"
@@ -1694,6 +1700,12 @@ def audit(solver: Solver, sol: Solution) -> list:
                     ang = _orient_angle(d[0])
                     if ang > settings.ORIENT_TOLERANCE_DEG + ORIENT_AUDIT_TOLERANCE_DEG:
                         add(key + ":orient", "P0", "deg", i, ang - settings.ORIENT_TOLERANCE_DEG)
+        if poses.fitted(p):
+            for limb, s in poses.clearance(p, frame=i):
+                low = min(float((x - o) @ nrm) for x in (b.points(bd, lc)[0] for bd, lc in free_limbs.patch(model, limb, s))
+                          for o, nrm in [free_limbs.surface_under(solver.static_pads(), x)])
+                if low < -th("contact", "free_limb_depth_max_m"):
+                    add(f"clear:{limb}.{s}", "P0", "m", i, -low - th("contact", "free_limb_depth_max_m"))
         for c in solver.active_bearing():
             # bar on the upper back: the closest patch point within the band of the shaft's
             # surface, every patch point within the slip of its anchor in the bar's frame, and on

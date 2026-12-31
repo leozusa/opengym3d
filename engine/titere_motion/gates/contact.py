@@ -24,12 +24,16 @@ prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the u
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
+free.<limb>.<side>     a foot, hand or knee without an active contact (free_limbs): never under
+                        the floor or a pad, and not within 1 cm of it while it moves along it,
+                        3 frames around its contacts' release and touch-down excepted
 """
 
 from __future__ import annotations
 
 import numpy as np
 
+from titere_motion.gates import free_limbs
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 
 
@@ -236,4 +240,5 @@ def run(ctx) -> dict:
             checks[f"grip.{key}"] = _grip(ctx, c)
         else:
             checks[f"prop_contact.{key}"] = _prop_contact(ctx, c)
+    checks.update(free_limbs.checks(ctx))
     return gate(checks)

@@ -106,6 +106,9 @@ the same keypose. A foot that steps is two contacts:
 swings: along an arch (`params.step_height`, default 0.04 H), up before over when it climbs. On those
 frames the other contacts carry the body, so the keyposes either side of the step are balanced over them:
 a step is quasi-static, and the body shifts its weight before the foot leaves (`balance.com_support`).
+A foot, a hand or a knee without an active contact keeps clear: the contact gate (`free.<limb>.<side>`) fails
+it under the floor or a pad, and within 1 cm of one while it moves along it, 3 frames around its release and
+touch-down excepted. A limb that rests on a surface or slides over it on purpose is a contact with lock `none`.
 On a narrow support (one foot, the balls of the feet) the solver keeps the centre of mass near its middle
 and leans against the centre of pressure of the full inverse dynamics.
 

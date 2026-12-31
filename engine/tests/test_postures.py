@@ -192,6 +192,31 @@ def test_the_units_of_a_contact_place_are_checked():
     assert semantic.check(doc).errors == []
 
 
+def test_a_limb_in_the_air_leaves_the_floor_in_three_frames_and_keeps_off_it():
+    p = build("example_reverse_lunge")
+    sp = next(s for s in p.timing.spans if s.name == "to" and s.source == "stand")
+    room = [poses.clearance(p, frame=i).get(("foot", "R"), 0.0) for i in range(sp.start, sp.end + 1)]
+    assert np.allclose(room[:4], [0.004, 0.008, 0.012, 0.012]) and np.allclose(room[-3:], [0.008, 0.004, 0.0])
+    assert ("foot", "L") not in poses.clearance(p, frame=sp.start)
+    assert ("knee", "R") in poses.clearance(p, "stand")
+    # a foot no contact ever puts down keeps the same height on every pose
+    q = build("example_single_leg_deadlift")
+    assert poses.clearance(q, "top")[("foot", "R")] == poses.clearance(q, frame=20)[("foot", "R")] == 0.012
+    # and the straight line between two places starts steeply
+    low = poses.swing_point([0, 0, 0], [0, 0.6, 0], 0.02, 0.07)
+    assert low[2] > 0.015 and low[1] < 0.013
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", ["example_reverse_lunge", "example_single_leg_deadlift", "example_step_up",
+                                  "example_bird_dog"])
+def test_free_feet_hands_and_knees_never_touch_the_floor(slug, profile):
+    free = {k: c for k, c in assert_green(slug, profile).qa["gates"]["contact"]["checks"].items()
+            if k.startswith("free.")}
+    assert free and all(c["status"] == "PASS" for c in free.values())
+    assert min(c["worst"] for c in free.values()) > -0.002
+
+
 # ------------------------------------------------------------------ 2. heels raised
 
 

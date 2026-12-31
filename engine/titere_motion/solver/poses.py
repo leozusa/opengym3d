@@ -411,7 +411,33 @@ def inside(z: np.ndarray, poly: np.ndarray, margin: float) -> np.ndarray:
     return z + hi * (mid - z)
 
 
-# ------------------------------------------------------------------ swings
+# ------------------------------------------------------------------ limbs in the air
+
+
+def clearance(problem, kp: str | None = None, frame: int | None = None) -> dict:
+    """(limb, side) -> the height (m) over the floor and the pads that a foot, hand or knee without an
+    active contact keeps, on a keypose or on a transition frame: settings.FREE_CLEAR_M, over the first
+    settings.FREE_CLEAR_FRAMES frames from its release and before its touch-down in proportion."""
+    from titere_motion.gates import free_limbs
+    out = {}
+    for limb in free_limbs.LIMBS:
+        for s in SIDES:
+            own = [c for c in problem.contacts if free_limbs.in_contact(problem.model, [c], limb, s)]
+
+            def down(i):
+                return any(problem.contact_active(c, i) for c in own)
+
+            if any(c.active_in(kp) for c in own) if kp is not None else down(frame):
+                continue
+            room = settings.FREE_CLEAR_M if own or limb != "knee" else settings.FREE_REST_M
+            if kp is None and own:
+                k = settings.FREE_CLEAR_FRAMES
+                away = min([abs(j - frame) for j in range(max(0, frame - k), min(problem.timing.n, frame + k + 1))
+                            if down(j)] or [k])
+                room *= min(away, k) / k
+            out[(limb, s)] = room
+    return out
+
 
 
 def swings(problem) -> dict:
@@ -448,8 +474,9 @@ def of_limb(row: str, dofs) -> bool:
 
 def swing_point(pa, pb, h: float, arch: float) -> np.ndarray:
     """Where a limb's end is at eased progress h of its swing from pa to pb: on the straight line
-    raised by an arch (highest midway), or, climbing or dropping more than RISE_M, up first and then
-    over the edge (over it first and then down)."""
+    raised by an arch (highest midway, and steep at its ends: the limb leaves the surface before it
+    travels), or, climbing or dropping more than RISE_M, up first and then over the edge (over it first
+    and then down)."""
     pa, pb = np.asarray(pa, float), np.asarray(pb, float)
     dz = float(pb[2] - pa[2])
     up = over = h
@@ -458,7 +485,7 @@ def swing_point(pa, pb, h: float, arch: float) -> np.ndarray:
     elif dz < -RISE_M:
         up, over = h ** 3, 1.0 - (1.0 - h) ** 1.5
     out = pa + over * (pb - pa)
-    out[2] = pa[2] + up * dz + arch * 4.0 * h * (1.0 - h)
+    out[2] = pa[2] + up * dz + arch * np.sqrt(max(4.0 * h * (1.0 - h), 0.0))
     return out
 
 

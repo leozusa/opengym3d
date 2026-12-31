@@ -12,7 +12,8 @@ can never undo them; hqp.solve):
        all: a hard inequality with a 2 mm margin) nor into each other (two dumbbells, with the
        same margin), proxies of segments without a contact no
        deeper into the floor or the mat, and proxy pairs no deeper into each other, than the
-       collision gate allows (less a 2 mm margin), plates not into the floor
+       collision gate allows (less a 2 mm margin), plates not into the floor; a foot, hand or
+       knee without a contact clear of the floor and the pads
   P1   joint end stops and every anatomical limit of the ROM gate (palm-support condition
        included); on a transition frame, joint speed and joint acceleration of every hinge and
        of the root (pelvis position and orientation) under the geometry gate's caps between
@@ -88,6 +89,7 @@ from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
+from titere_motion.gates import free_limbs
 from titere_motion.gates.common import th
 from titere_motion.solver import geometry, hqp, settings
 from titere_motion.solver.kin import Kinematics
@@ -551,6 +553,7 @@ class Solver:
         out = []
         out += self._contact_rows(b)
         out += self._penetration_rows(b)
+        out += self._free_limb_rows(b, mode)
         out += self._limit_rows(q, b, meas, mode)
         out += self._balance_rows(b)
         if mode.get("kp") is not None and not mode.get("fit"):
@@ -752,6 +755,39 @@ class Solver:
                 ia, ib, lim = ia[near], ib[near], self.self_lim[near]
                 d = geometry.seg_dist(P1[:, ia], P2[:, ia], P1[:, ib], P2[:, ib]) - self.geom_r[ia] - self.geom_r[ib]
                 out.append(self._le("P0", b, -d - (lim - margin)[None], "collision:self"))
+        return out
+
+    def static_pads(self) -> list:
+        """[(pad, world origin, world axes)] of every static prop, a mat's surface included."""
+        if "static_pads" not in self._per_act:
+            out = []
+            for pn in sorted(self.p.static_poses):
+                pos, quat = self.p.static_poses[pn]
+                R = np.zeros(9)
+                mujoco_quat2mat(R, np.asarray(quat, float))
+                out += [(pad, *pads_mod.frame(pad, pos, R.reshape(3, 3)))
+                        for _, pad in sorted(self.model.props[pn].data.get("pads", {}).items())]
+            self._per_act["static_pads"] = out
+        return self._per_act["static_pads"]
+
+    def _free_limb_rows(self, b, mode) -> list:
+        """P0 of a posture with a start: a foot, hand or knee without an active contact keeps its patches
+        clear of the floor and the pads (gates.free_limbs) by poses.clearance: a limb left to its joint
+        targets hung its toes in the floor, and one stepping slid along it."""
+        if not self.p.posture_entry().get("start"):
+            return []
+        from titere_motion.solver import poses
+        need = mode["clear"] if "clear" in mode else poses.clearance(self.p, mode["kp"]) if mode.get("kp") else {}
+        out = []
+        for (limb, side), room in sorted(need.items()):
+            pts = np.stack([b.points(bd, lc) for bd, lc in free_limbs.patch(self.model, limb, side)], axis=1)
+            under = self._pick(f"under:{limb}.{side}",
+                               lambda pts=pts: [free_limbs.surface_under(self.static_pads(), x) for x in pts[0]])
+            o, n = np.stack([u[0] for u in under]), np.stack([u[1] for u in under])
+            h = np.sum((pts - o[None]) * n[None], axis=2)
+            near = self._pick(f"near:{limb}.{side}", lambda h=h, room=room: h[0] < room + settings.FREE_ACTIVATION_M)
+            if near.any():
+                out.append(self._le("P0", b, room - h[:, near], f"clear:{limb}.{side}"))
         return out
 
     def pad_depths(self, P1, P2, box) -> np.ndarray:
