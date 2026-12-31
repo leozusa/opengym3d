@@ -432,9 +432,10 @@ def site_table(a: Anthropometry) -> dict:
 
 def contact_site_point(a: Anthropometry, spec: dict, side: str | None) -> np.ndarray:
     """World rest position of a point of a data-defined contact site (model_geometry contact_sites):
-    P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up], lateral mirrored on the right."""
+    P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up], lateral mirrored on the right.
+    A calibrated table may give d per sex ({male, female})."""
     p = landmark(a, spec["from"], side)
     if spec.get("to"):
         p = p + spec["t"] * (landmark(a, spec["to"], side) - p)
-    d = np.asarray(spec["d"], float) * a.H
+    d = np.asarray(_sx(spec["d"], a.profile.sex), float) * a.H
     return p + (mirror(d) if side == "R" else d)

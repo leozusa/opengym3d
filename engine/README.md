@@ -488,6 +488,11 @@ TITERE_CALIBRATION=mpfb2@2 uv run python -m titere_motion compile example_bench_
   capsules (they grip props, rest on the sole) and their skin is not contained (reported per body).
   Several thorax capsules: the chest measures (`chest_clearance`, the bench bar's gap and seed)
   take the nearest of them.
+  The contact sites (`contact_sites`) go with the proxies: each patch is moved flat along its outward
+  side until it lies on the fitted capsules as it lies on the default ones, and the lower back and the
+  tailbone stay level with the sacrum and the upper back. **A new version of `model_geometry` or
+  `collision_allowlist` needs the set rebuilt**: name it in the manifest's `base_tables` and run
+  `calibration fit --set mpfb2@2` (a test fails until then).
 * **Allow-list review** (`collision_allowlist_mpfb@1`): capsules that contain the skin overlap
   where the skins touch at rest (thighs, arms against the trunk). A pair whose capsules overlap
   at rest by more than the gate's 1 cm keeps its allowance relative to rest: the rest overlap of

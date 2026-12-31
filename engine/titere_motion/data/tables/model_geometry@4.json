@@ -576,7 +576,7 @@
   },
   "contact_sites": {
     "basis": "own",
-    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4. outward: the side of the body the site is on, [lateral, posterior, up] in the standing pose; it faces the surface the site touches (gate_thresholds contact.support_facing_max_deg)",
+    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4. outward: the side of the body the site is on, [lateral, posterior, up] in the standing pose; it faces the surface the site touches (gate_thresholds contact.support_facing_max_deg). level_with: a site level with the patches a body lies on beside it; a calibrated table moves it with them, every other site with its segment's proxies",
     "sites": {
       "forefoot": {
         "segment": "toes",
@@ -1398,6 +1398,9 @@
           0.0,
           1.0,
           -1.0
+        ],
+        "level_with": [
+          "sacrum"
         ]
       },
       "lower_back": {
@@ -1462,6 +1465,10 @@
           0.0,
           1.0,
           0.0
+        ],
+        "level_with": [
+          "sacrum",
+          "upper_back"
         ]
       },
       "head_back": {
