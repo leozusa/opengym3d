@@ -431,6 +431,41 @@ def test_a_seated_rotation_turns_the_trunk_over_a_still_pelvis(profile):
     assert np.abs(pelvis).max() < 6
 
 
+# ------------------------------------------------------------------ 6. static holds
+
+
+def assert_still(res, kp, seconds):
+    """The body does not move while the keypose is held, for the seconds the spec asks for."""
+    ctx = Context(res.motion)
+    fr = list(res.motion.keypose_frames()[kp])
+    assert len(fr) >= seconds * res.motion.fps
+    for body in ("pelvis", "thorax", "head", "hand.L", "calcaneus.R"):
+        assert np.ptp(ctx.body_pos(body)[fr], axis=0).max() < 0.002, body
+    return ctx, fr[0]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_forearm_plank_is_held_straight_off_the_knees(profile):
+    res = assert_green("example_forearm_plank", profile)
+    ctx, i = assert_still(res, "plank", 5.0)
+    p = {k: ctx.body_pos(k)[i] for k in ("humerus.L", "femur.L", "talus.L")}
+    a, b = p["humerus.L"] - p["femur.L"], p["femur.L"] - p["talus.L"]
+    assert np.degrees(np.arccos(a[1:] @ b[1:] / np.linalg.norm(a[1:]) / np.linalg.norm(b[1:]))) < 15
+    assert ctx.site("knee.L")[i, 2] > 0.04 * ctx.H and abs(ctx.site("knee.L")[0, 2]) < 0.006
+    assert np.ptp(ctx.site("forearm.L"), axis=0).max() < 0.006
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_stretches_are_held_at_their_joint_angles(profile):
+    res = assert_green("example_half_kneeling_stretch", profile)
+    ctx, i = assert_still(res, "stretch", 5.0)
+    assert meas(ctx, "hip_flex.R", i) < -15 and abs(meas(ctx, "trunk_incl", i)) < 8
+    assert ctx.body_pos("pelvis")[0, 1] - ctx.body_pos("pelvis")[i, 1] > 0.02      # carried forward
+    res = assert_green("example_seated_forward_fold", profile)
+    ctx, i = assert_still(res, "fold", 5.0)
+    assert meas(ctx, "trunk_incl", i) > 40 and meas(ctx, "knee_flex.L", i) < 12
+
+
 # ------------------------------------------------------------------ tables and vocabulary
 
 

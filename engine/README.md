@@ -170,12 +170,23 @@ feet the legs (long, or a light load held in front) have to outweigh the trunk; 
 feet held down by a strap or a partner are not modelled. Turn the trunk with `lumbar_axial_rot` and
 `thoracic_axial_rot` (positive to the left), bend it to a side with `lumbar_lat_bend`.
 
+**Static holds and stretches** need no field of their own: one keypose held for 3 to 60 s, entered and left
+with `smooth` phases of 1.5 to 4 s (`tempo.py`; no phase is `eccentric_ctl` or `concentric_drive`). All gates
+judge every frame of the hold as any other: contacts that do not drift, balance, joint ranges, and joint
+torques against peak strength, which says that the position can be taken, not for how long.
+
+```json
+"phases": [{"hold": "knees", "dur": 0.05}, {"to": "plank", "dur": 0.2, "ease": "smooth"},
+           {"hold": "plank", "dur": 0.5}, {"to": "knees", "dur": 0.2, "ease": "smooth"}, {"hold": "knees", "dur": 0.05}]
+```
+
 Examples: `example_split_squat`, `example_reverse_lunge`, `example_single_leg_deadlift`,
 `example_calf_raise`, `example_calf_raise_step`, `example_step_up`,
 `example_rear_foot_elevated_split_squat`, `example_box_squat`, `example_incline_pushup`, `example_bench_dip`, `example_kneeling_sit_back`,
 `example_half_kneeling_press`, `example_bird_dog`, `example_side_plank_dip`, `example_prone_back_extension`,
 `example_chest_supported_row`, `example_crunch`, `example_sit_up`, `example_leg_raise`, `example_dead_bug`,
-`example_seated_trunk_rotation`.
+`example_seated_trunk_rotation`, `example_forearm_plank`, `example_half_kneeling_stretch`,
+`example_seated_forward_fold`.
 
 ## Units
 

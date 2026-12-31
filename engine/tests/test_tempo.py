@@ -8,7 +8,7 @@ import pytest
 
 from conftest import EXAMPLES
 from titere_motion import paths, resolve
-from titere_motion.tempo import phase_seconds, tempo_problems
+from titere_motion.tempo import is_static_hold, phase_seconds, tempo_problems
 
 ROOTS = paths.discover(None, env={})
 SPECS = sorted(p.stem for p in (EXAMPLES / "specs").glob("*.json"))
@@ -47,3 +47,20 @@ def test_a_movement_split_by_an_added_point_counts_as_one():
     out = phase_seconds(doc)
     assert out["eccentric"] == pytest.approx([2.0])
     assert tempo_problems(doc) == []
+
+
+def held(hold_s, move_s, ease="smooth"):
+    rep = hold_s + 2 * move_s + 1.0
+    phases = [{"hold": "start", "dur": 0.5 / rep}, {"to": "held", "dur": move_s / rep, "ease": ease},
+              {"hold": "held", "dur": hold_s / rep}, {"to": "start", "dur": move_s / rep, "ease": "smooth"},
+              {"hold": "start", "dur": 0.5 / rep}]
+    return {"params": {"rep_duration": {"v": rep, "unit": "s"}}, "phases": phases}
+
+
+def test_a_static_hold_is_one_long_hold_entered_and_left_slowly():
+    assert is_static_hold(held(5.0, 2.0)) and tempo_problems(held(5.0, 2.0)) == []
+    assert any("entry or exit" in p for p in tempo_problems(held(5.0, 0.8)))
+    # too short to be a hold: judged as a rep, which needs its eccentric and concentric phases
+    assert not is_static_hold(held(1.0, 2.0)) and "no eccentric phase" in tempo_problems(held(1.0, 2.0))
+    # a rep with a long pause is still a rep: the pause rule holds
+    assert not is_static_hold(held(5.0, 2.0, "eccentric_ctl"))

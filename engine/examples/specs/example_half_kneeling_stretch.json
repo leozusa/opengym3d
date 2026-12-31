@@ -1,0 +1,134 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_half_kneeling_stretch",
+  "rev": 1,
+  "$comment": "Public example: a hip flexor stretch held for five seconds in half kneeling, the pelvis carried forward over the front foot. Shows a static stretch.",
+  "muscles": {
+    "primary": [
+      "iliopsoas"
+    ],
+    "secondary": [
+      "quadriceps"
+    ],
+    "stabilizer": [
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 11.0,
+      "unit": "s"
+    },
+    "posture": "kneeling"
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.26,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.75,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "knee.R",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.8,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "instep.R",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "tall": {
+      "targets": {
+        "hip_flex.R": {
+          "v": 0,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 97,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.6
+        }
+      }
+    },
+    "stretch": {
+      "targets": {
+        "hip_flex.R": {
+          "v": -20,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 3,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "tall",
+      "dur": 0.045455
+    },
+    {
+      "to": "stretch",
+      "dur": 0.227273,
+      "ease": "smooth"
+    },
+    {
+      "hold": "stretch",
+      "dur": 0.454545
+    },
+    {
+      "to": "tall",
+      "dur": 0.227273,
+      "ease": "smooth"
+    },
+    {
+      "hold": "tall",
+      "dur": 0.045454
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

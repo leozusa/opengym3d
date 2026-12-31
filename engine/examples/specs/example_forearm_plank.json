@@ -1,0 +1,142 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_forearm_plank",
+  "rev": 1,
+  "$comment": "Public example: a forearm plank held for five seconds, entered from the knees and left the same way. Shows a static hold: one held keypose, a slow entry and a slow exit.",
+  "muscles": {
+    "primary": [
+      "rectus_abdominis"
+    ],
+    "secondary": [
+      "obliques"
+    ],
+    "stabilizer": [
+      "gluteus_maximus",
+      "quadriceps",
+      "serratus_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 10.0,
+      "unit": "s"
+    },
+    "posture": "plank"
+  },
+  "contacts": [
+    {
+      "site": [
+        "forearm.L",
+        "forearm.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "hand": "forward"
+      },
+      "at": {
+        "lateral": {
+          "v": 1.0,
+          "unit": "shoulder_half"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "knee.L",
+        "knee.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": [
+        "knees"
+      ]
+    }
+  ],
+  "keyposes": {
+    "knees": {
+      "targets": {
+        "hip_flex": {
+          "v": 18,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 30,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 3,
+          "w": 0.4
+        }
+      }
+    },
+    "plank": {
+      "targets": {
+        "knee_flex": {
+          "v": 3,
+          "w": 0.7
+        },
+        "hip_flex": {
+          "v": 5,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 3,
+          "w": 0.6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "knees",
+      "dur": 0.05
+    },
+    {
+      "to": "plank",
+      "dur": 0.2,
+      "ease": "smooth"
+    },
+    {
+      "hold": "plank",
+      "dur": 0.5
+    },
+    {
+      "to": "knees",
+      "dur": 0.2,
+      "ease": "smooth"
+    },
+    {
+      "hold": "knees",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
