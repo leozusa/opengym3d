@@ -224,3 +224,9 @@ def test_a_joint_that_covers_little_of_the_way_it_is_asked_fails(v, status):
     # the plane of elevation is a direction: near overhead a small move of the arm turns it round
     mo.targets["top"]["shoulder_plane"], mo.targets["bottom"]["shoulder_plane"] = ({"unit": "deg", "v": x, "w": 0.1} for x in (90.0, 60.0))
     assert not any(k.startswith("travel.shoulder_plane") for k in targets.run(Context(mo))["checks"])
+    # a posture set 20 deg apart that stays where it was is worth a warning, no more
+    mo.targets["top"]["elbow_flex"], mo.targets["bottom"]["elbow_flex"] = ({"unit": "deg", "v": x, "w": 0.1} for x in (0.0, 20.0))
+    assert targets.run(Context(mo))["checks"]["travel.elbow_flex"]["status"] == "WARN"
+    # an angle set by hand is hard: met or missed by itself, no part of a way
+    mo.targets["bottom"]["elbow_flex"] = {"unit": "deg", "v": 60.0}
+    assert "travel.elbow_flex" not in targets.run(Context(mo))["checks"]

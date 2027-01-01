@@ -10,10 +10,12 @@ target.<kp>.<name>   on every frame that holds or reaches keypose kp (its hold p
                      (w < 1) the solver traded against other targets WARNs with its residual, up to
                      a miss no preference explains (``far``: less the more it weighs), which FAILs,
                      and a bound next to a weighted value is still hard (FAIL beyond it).
-travel.<name>        between every two keyposes that both give the measure a value (deg) at least
+travel.<name>        between every two keyposes that both give the measure a weighted value (deg; a hard one is
+                     met or fails by itself, as an angle set by hand in the studio) at least
                      ``travel`` asked_min_deg apart: the share of that way the body covers, the
                      least over them and over both sides. Under fail_below it FAILs (P3) and under
-                     warn_below it WARNs: each keypose alone may miss by little of what a
+                     warn_below it WARNs (asked less than TRAVEL_FAILS_FROM_DEG it never
+                     FAILs: a posture set a little differently is no range of motion): each keypose alone may miss by little of what a
                      preference allows, and the joint the exercise is about hardly move. The plane an arm
                      is raised in is a direction, not a way: near overhead a small move turns it round
 scapula_set.<dof>.<side>
@@ -34,6 +36,11 @@ from titere_motion import skeleton
 from titere_motion.gates.common import FAIL, PASS, WARN, check, gate, th
 
 SIDES = ("L", "R")
+
+
+# a way this long (deg) is a range of motion, and covering less than half of it fails; a shorter one only warns.
+# Own estimate: 15 to 22 deg between two keyposes' shoulder angles were a posture written by hand, not a movement
+TRAVEL_FAILS_FROM_DEG = 30.0
 
 
 def tolerance(unit: str) -> float:
@@ -133,7 +140,8 @@ def travel(ctx) -> dict:
     checks = {}
     for name in sorted({n for t in mo.targets.values() for n in t if skeleton.measure_of(n) != "shoulder_plane"}):
         asked = [(kp, t[name]["v"]) for kp, t in sorted(mo.targets.items())
-                 if kf.get(kp) and name in t and "v" in t[name] and t[name]["unit"] == "deg"]
+                 if kf.get(kp) and name in t and "v" in t[name] and t[name]["unit"] == "deg"
+                 and t[name].get("w", 1.0) < 1.0]
         pairs = [(a, b) for k, a in enumerate(asked) for b in asked[k + 1:] if abs(b[1] - a[1]) >= lim["asked_min_deg"]]
         worst = None
         for _, vals in series(ctx, name) if pairs else ():
@@ -144,7 +152,9 @@ def travel(ctx) -> dict:
         if worst is None:
             continue
         share, a, b, ask = worst
-        status = FAIL if share < lim["fail_below"] else WARN if share < lim["warn_below"] else PASS
+        status = WARN if share < lim["warn_below"] else PASS
+        if share < lim["fail_below"] and ask >= TRAVEL_FAILS_FROM_DEG:
+            status = FAIL
         on = np.zeros(mo.n, bool)
         on[kf[a] + kf[b]] = True
         checks[f"travel.{name}"] = check(
