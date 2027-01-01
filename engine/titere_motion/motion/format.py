@@ -20,7 +20,8 @@ One rep of one exercise for one profile, sampled at a fixed rate:
                  {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
       "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}},  # optional
       "calibration": "mpfb2@1",                                  # optional, see below
-      "declared": {"stance": "sumo"}                             # optional, see below
+      "declared": {"stance": "sumo"},                            # optional, see below
+      "dynamics": {"flights": [[36, 46]], "advance_m": [0.9, 0]}  # optional, see below
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
@@ -38,6 +39,9 @@ calibration set whose skeleton the motion was solved on; absent means the defaul
 gates refuse to judge a motion on a model built under another set (``CalibrationMismatch``).
 ``declared`` (written only when the spec has one): the words of params elbows, stance and bar_position
 behind_body that the solver applied; the ROM gate checks that the frames do what they say (gates.declared).
+``dynamics`` (written only for a spec with params.dynamics): the motion is moved by forces and judged by them
+(gates.dynamic). ``flights`` are the frames in the air; ``advance_m`` how far forward and to the left the last frame is
+from the first, which is the same pose: whoever plays the loop moves it on by that much.
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -112,6 +116,7 @@ class CompiledMotion:
     calibration: str | None = None  # calibration set compiled under (``name@N``); None: the default tables
     grip: dict | None = None        # optional: {type: {L, R}} when the hands differ, {style: {L?, R?}} as drawn
     declared: dict | None = None    # optional: {word of params: value} the motion must show (gates.declared)
+    dynamics: dict | None = None    # optional: moved by forces (params.dynamics): {flights: [[a, b], ...], advance_m?}
 
 
     @property
@@ -170,6 +175,7 @@ class CompiledMotion:
             **({"calibration": self.calibration} if self.calibration is not None else {}),
             **({"grip": self.grip} if self.grip else {}),
             **({"declared": dict(self.declared)} if self.declared else {}),
+            **({"dynamics": dict(self.dynamics)} if self.dynamics else {}),
         }
 
     @classmethod
@@ -225,7 +231,24 @@ class CompiledMotion:
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
                    targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
                    calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")),
-                   declared=_declared(doc.get("declared")))
+                   declared=_declared(doc.get("declared")), dynamics=_dynamics(doc.get("dynamics"), n))
+
+
+def _dynamics(d, n: int):
+    """params.dynamics as the motion carries it: the frames of each flight, both ends included, in order and with a
+    frame on the floor on either side; the advance (forward, left) in m."""
+    if d is None:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("flights"), list) or set(d) - {"flights", "advance_m"}:
+        raise MotionFormatError(f"dynamics: expected {{flights: [[first, last], ...], advance_m?}}, got {d!r}")
+    last = 0
+    for a, b in d["flights"]:
+        if not last < a <= b <= n - 2:
+            raise MotionFormatError(f"dynamics.flights: {[a, b]} does not fit in 1..{n - 2} after the one before")
+        last = b + 1
+    if len(d.get("advance_m", (0.0, 0.0))) != 2:
+        raise MotionFormatError("dynamics.advance_m: expected [forward, left]")
+    return {**d, "flights": [list(f) for f in d["flights"]]}
 
 
 def _declared(d):

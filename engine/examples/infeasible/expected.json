@@ -16,5 +16,7 @@
   "fail_heavy_curl": {"case": "load beyond joint capacity", "exit": 4, "target": "torque:elbow_flex.L:elbow flexion",
                       "priority": "P2", "gate": "solver", "absent_prefixes": ["collision:", "contact:"]},
   "fail_dumbbells_through_each_other": {"case": "props through each other", "exit": 4, "target": "prop.db_l.path",
-                                        "priority": "P3", "gate": "solver", "absent_prefixes": ["collision:"]}
+                                        "priority": "P3", "gate": "solver", "absent_prefixes": ["collision:"]},
+  "fail_swing_off_the_feet": {"case": "centre of pressure outside the feet", "exit": 4, "target": "balance:pressure_over_support",
+                              "priority": "P2", "gate": "balance"}
 }

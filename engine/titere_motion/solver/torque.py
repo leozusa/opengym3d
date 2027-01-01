@@ -78,14 +78,18 @@ class QuasiStatic:
         self.pad_forces = []             # of the last pose judged: [(point, force)] of the pads the arms rest on
         self.band = (th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
 
-    def active(self, q: np.ndarray) -> np.ndarray:
+    def active(self, q: np.ndarray, moving: tuple | None = None) -> np.ndarray:
         """(nv,) active joint torque of pose q held still (root rows 0), with the solver's active
         contacts: each held prop's weight shared over its load-bearing contacts first (the bar on
         the upper back: the patch points within the contact band of the shaft, pushing in their
-        friction pyramids toward its axis), then its grips; the support patches carry the rest."""
+        friction pyramids toward its axis), then its grips; the support patches carry the rest.
+        ``moving``: (qvel, qacc, {prop: acceleration of its centre of mass}) of a pose that is not held still
+        (solver.joint_effort); ``applied`` and ``load_points`` keep the forces on the body of that last pose."""
         m, d = self.m, self.d
         s = self.s
-        qfrc = contacts.inverse_dynamics(m, d, q, np.zeros(m.nv), np.zeros(m.nv))     # kinematics in d
+        v, a, acc = moving or (np.zeros(m.nv), np.zeros(m.nv), {})
+        qfrc = contacts.inverse_dynamics(m, d, q, v, a)                              # kinematics in d
+        loads, turns = [], []
         ext = np.zeros(m.nv)
         rail = []
         grips_all, bearing_all = s.active_grips(), s.active_bearing()
@@ -117,6 +121,8 @@ class QuasiStatic:
                         if self.band[0] <= dist <= self.band[1]:
                             bear.append((c.site, body, w, -radial / np.linalg.norm(radial)))
             wrench = np.array([0.0, 0.0, prop.mass_kg * 9.81, 0.0, 0.0, 0.0])
+            if pname in acc:
+                wrench[:3] += prop.mass_kg * np.asarray(acc[pname])
             if "hands" in prop.data:
                 own = wrench[:3].copy()
                 centre, wrench, held, pulls = self._own_frame(pname, prop.data, wrench)
@@ -131,8 +137,10 @@ class QuasiStatic:
                 sol = contacts.distribute_prop(centre, hands, bear, self.mu, wrench)
             for _, body, point, f in sol["forces"]:
                 ext += contacts.generalized_force(m, d, body, point, -f)
+                loads.append((body, point, -f, pname))
             for _, body, tau in sol["moments"]:
                 ext += contacts.generalized_moment(m, d, body, -tau)
+                turns.append((body, -tau))
             if "guide" in prop.data:
                 rail.append(contacts.guide_column(m, d, prop.data["guide"][1], [(b_, w) for _, b_, w, _ in bear] or
                                                   [(body, p) for (_, body), p in zip(grips, pts)]))
@@ -160,7 +168,10 @@ class QuasiStatic:
         if resting:
             rest = arm_rest.relax(self.model, d, resting, self.mu, b)
             b, self.pad_forces = b - rest["generalized"], rest["outside"]
-        tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
+        ground = contacts.distribute(m, d, points, self.mu, b, rail)
+        tau = b - ground["generalized"]
+        self.load_points = loads
+        self.applied = ([x[:3] for x in loads], turns, [(p[0], p[1], f) for p, f in zip(points, ground["forces"])])
         ang = np.degrees(q[self.qadr])
         lo = self.lo
         if s.sagittal:

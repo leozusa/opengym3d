@@ -228,7 +228,11 @@
           "properties": {
             "to": {"$ref": "#/$defs/ident"},
             "dur": {"$ref": "#/$defs/dur"},
-            "ease": {"enum": ["linear", "smooth", "eccentric_ctl", "concentric_drive"]}
+            "ease": {"enum": ["linear", "smooth", "eccentric_ctl", "concentric_drive"]},
+            "flight": {
+              "description": "The body is in the air during this phase (needs params.dynamics): no contact on its frames but the keyposes' at its ends.",
+              "const": true
+            }
           },
           "additionalProperties": false
         }

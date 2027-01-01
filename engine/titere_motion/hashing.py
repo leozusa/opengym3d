@@ -57,10 +57,11 @@ def motion_spec_part(resolved_doc: dict) -> dict:
 
 def compiler_identity() -> dict:
     from titere_motion import tables
-    from titere_motion.solver import settings
+    from titere_motion.solver import joint_effort, settings, trajectory
     return {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity(),
             "model_tables": tables.identity(tables.MODEL_TABLES),
-            "solver_tables": tables.identity(tables.SOLVER_TABLES), "solver": settings.identity()}
+            "solver_tables": tables.identity(tables.SOLVER_TABLES), "solver": settings.identity(),
+            "trajectory": {**trajectory.identity(), **joint_effort.identity()}}
 
 
 def motion_key_of(spec: dict, templates, compiler: dict, profile: str, assets: dict) -> str:
