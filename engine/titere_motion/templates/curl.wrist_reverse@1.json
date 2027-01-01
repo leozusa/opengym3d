@@ -22,7 +22,7 @@
     "grip": {
       "type": "pronated",
       "half_width": {
-        "v": 0.95,
+        "v": 1.1,
         "unit": "shoulder_half"
       }
     }
@@ -114,17 +114,23 @@
         "wrist_flex": {
           "v": 35
         },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.6,
+          "min": 78
+        },
         "hip_abd": {
-          "v": 11,
+          "v": 13,
           "w": 0.6
         },
         "trunk_incl": {
-          "v": 46,
-          "w": 0.8
+          "v": 50,
+          "w": 0.5
         },
         "pelvis_tilt": {
-          "v": 18,
-          "w": 0.8
+          "v": 22,
+          "w": 0.8,
+          "min": 22
         },
         "scap_retract": {
           "v": -6,
@@ -156,17 +162,23 @@
         "wrist_flex": {
           "v": -40
         },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.6,
+          "min": 78
+        },
         "hip_abd": {
-          "v": 11,
+          "v": 13,
           "w": 0.6
         },
         "trunk_incl": {
-          "v": 46,
-          "w": 0.8
+          "v": 50,
+          "w": 0.5
         },
         "pelvis_tilt": {
-          "v": 18,
-          "w": 0.8
+          "v": 22,
+          "w": 0.8,
+          "min": 22
         },
         "scap_retract": {
           "v": -6,

@@ -26,7 +26,7 @@ from titere_motion.model import pads as pads_mod
 from titere_motion.solver import geometry, settings
 
 HINGE_SCALE = 5.0            # the elbow hinges' row against the others of its level: a quarter turned, the bar stops half way
-ALONG_SCALE = 1.0            # a forearm's ends drawn to the thigh they lie along, against the others of that level
+ALONG_SCALE = 2.0            # a forearm's ends drawn to the thigh they lie along, against the others of that level
 CLEARANCE_M = 0.002          # a placed point this far off the surface, inside the contact band
 
 

@@ -35,11 +35,11 @@ ARM = {"upper_arm_back:pad": [dict(gh_plane_of_elevation=85.0, gh_elevation=40.0
                                dict(gh_plane_of_elevation=85.0, gh_elevation=45.0, gh_axial_rot=-45.0, scap_abduction=22.0, lean=22.0,
                                     lumbar_flex=17.0, thoracic_flex=18.0, hip_add=-28.0)],
        "forearm:pad": [dict(gh_plane_of_elevation=85.0, gh_elevation=25.0, gh_axial_rot=-85.0, lean=15.0)],
-       "forearm:body": [dict(gh_plane_of_elevation=85.0, gh_elevation=25.0, gh_axial_rot=-85.0, lean=22.0, lumbar_flex=10.0,
-                             thoracic_flex=10.0)]}
+       "forearm:body": [dict(gh_plane_of_elevation=90.0, gh_elevation=35.0, gh_axial_rot=-105.0, lean=20.0, lumbar_flex=16.0,
+                             thoracic_flex=14.0, hip_add=-15.0)]}
 HAND_ON_THIGH = dict(gh_plane_of_elevation=76.0, gh_elevation=18.0, gh_axial_rot=-62.0, scap_upward_rot=10.0, elbow_flex=95.0, forearm_pro=64.0,
                      wrist_flex=-25.0)
-ELBOW = {"upper_arm_back": 30.0, "forearm": 80.0}
+ELBOW = {"upper_arm_back": 30.0, "forearm": 92.0}
 FOREARM = {"pronated": 65.0, "supinated": -65.0, "neutral": 0.0, None: 0.0}
 
 
