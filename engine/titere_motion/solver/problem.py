@@ -16,6 +16,9 @@ metres, prop targets are in metres (x, y, z) or degrees (tilt). Placement params
     mid_back_from_pad_end   H or m      the back across a bench's edge (a hip thrust): its place, the same way
                                         (default settings.BENCH_SACRUM_FROM_END_M)
 
+    moving_joint            wrist       the wrist moves the load (a wrist curl): what the keyposes say of it
+                                        replaces the neutral wrist of a loaded grip
+
 A param that places no contact, because each of them says its own place or the limb has none, is not
 used (below); one that would leave a foot or a hand out is refused.
 
@@ -81,8 +84,9 @@ from titere_motion import grip as grip_mod
 from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import bar_places, build_model, equipment, machines
+from titere_motion.model import arm_supports, bar_places, build_model, equipment, machines
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
+from titere_motion.model.mjcf import site_table
 from titere_motion.quantities import for_profile
 from titere_motion.solver import bar_props, equipment_props, machine_props
 from titere_motion.solver import timing as timing_mod
@@ -122,6 +126,45 @@ ORIENT_SUPPORTED = {
     "band_grip": {"palm": {"forward", "down"}},
     "fixed_bar_grip": {"knuckles": {"bar_axis"}, "palm": {"forward", "down"}},
 }
+
+
+# measures of the wrist a keypose may move the load with -> the coupling (neutral_wrist_under_load) each replaces
+WRIST_DOF_OF = {"wrist_flex": "wrist_flex", "wrist_ext": "wrist_flex", "wrist_ulnar_dev": "wrist_ulnar_dev"}
+
+
+def keypose_targets(doc: dict, scale: dict) -> dict:
+    """kp -> {name: Target} in solver units."""
+    return {kp: {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
+            for kp, pose in doc.get("keyposes", {}).items()}
+
+
+def wrist_moves(params: dict, keyposes: dict) -> frozenset:
+    """The wrist measures, with their side, ``params.moving_joint`` hands over to the keyposes; empty without the
+    param. A target without a side moves both wrists, one with it only its own: the other hand keeps the neutral
+    wrist of its grip. Refused when nothing would come of it: another joint, or no wrist target that changes from
+    one keypose to another."""
+    joint = params.get("moving_joint")
+    if joint is None or is_descriptive(joint):
+        return frozenset()
+    if joint != "wrist":
+        raise ProblemError(f"params.moving_joint: only wrist needs saying (the other joints follow their targets), got {joint!r}")
+    said: dict = {}
+    for kp, targets in keyposes.items():
+        for name, t in targets.items():
+            m = skeleton.measure_of(name)
+            if m in WRIST_DOF_OF:
+                if t.v is not None and not t.hard:
+                    raise ProblemError(f"params.moving_joint: wrist, so {name} is what the exercise does; in keypose {kp!r} give it "
+                                       "without a weight (a weighted value may be traded away and the wrist left still)")
+                sign = -1.0 if m == "wrist_ext" else 1.0
+                for side in (name[-1],) if name[len(m):] else ("L", "R"):
+                    said.setdefault(f"{WRIST_DOF_OF[m]}.{side}", {}).setdefault(kp, []).append(
+                        tuple(None if v is None else sign * v for v in (t.v, t.lo, t.hi)))
+    out = frozenset(m for m, by in said.items() if len({tuple(v) for v in by.values()}) > 1 or len(by) < len(keyposes))
+    if not out:
+        raise ProblemError("params.moving_joint: wrist, but no keypose moves it; give wrist_flex, wrist_ext or wrist_ulnar_dev "
+                           "a different target in each keypose")
+    return out
 
 
 @dataclasses.dataclass
@@ -199,6 +242,8 @@ class Problem:
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
     step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
+    # (source, keypose) -> {contact key: frames it carries the body into or before that phase} (weight_transfer)
+    carry: dict = dataclasses.field(default_factory=dict)
 
     @property
     def mirrored_arms(self) -> bool:
@@ -218,6 +263,7 @@ class Problem:
         return True
     # how far (deg) from square across the palms the bar may lie (params.grip.oblique); 0: exactly square
     grip_oblique_deg: float = 0.0
+    wrist_moves: frozenset = frozenset()   # params.moving_joint: the wrist measures the keyposes move, with their side (wrist_flex.L)
 
     @property
     def arms_differ(self) -> bool:
@@ -228,14 +274,18 @@ class Problem:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
         on the hold frames of those keyposes, on the last frame of a transition into one of them
         (that frame is the keypose), and on every frame of a transition between two of them; it
-        is released on the first frame of a transition out of them."""
+        is released on the first frame of a transition out of them, unless it still carries the body
+        there (``carry``: so many frames more, and as many before the keypose that puts it down)."""
         if c.keyposes is None:
             return True
         for sp in self.timing.spans:
             if sp.start <= i <= sp.end:
                 if sp.name == "hold" or i == sp.end:
                     return sp.keypose in c.keyposes
-                return sp.keypose in c.keyposes and sp.source in c.keyposes
+                more = self.carry.get((sp.source, sp.keypose), {}).get(c.key, 0)
+                return (sp.keypose in c.keyposes and sp.source in c.keyposes) or \
+                    (sp.source in c.keyposes and i < sp.start + more) or \
+                    (sp.keypose in c.keyposes and i >= sp.end - more)
         raise IndexError(i)
 
     def posture_entry(self) -> dict:
@@ -303,7 +353,10 @@ def _q(x, unit_scale: dict, what: str) -> float:
 def length_scale(anth) -> dict:
     """Metres per unit of length of a subject's anthropometry."""
     lm = anth.landmarks
-    return {"H": anth.H, "m": 1.0, "hip_width": 2.0 * abs(float(lm["hjc"][0])), "shoulder_half": abs(float(lm["sjc"][0]))}
+    ischia = site_table(anth)["ischia"][1]
+    # the last two are no units a spec can name: they set a preacher bench to the lifter (arm_supports.bench_config)
+    return {"H": anth.H, "m": 1.0, "hip_width": 2.0 * abs(float(lm["hjc"][0])), "shoulder_half": abs(float(lm["sjc"][0])),
+            "shoulder_over_seat": float(lm["sjc"][2] - ischia[2]), "shoulder_over_floor": float(lm["sjc"][2])}
 
 
 def _known_fields(name: str, p: dict, fields: tuple) -> None:
@@ -328,9 +381,11 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
             for k in MOVABLE_PROP_FIELDS[kind]:
                 if k in p:
                     cfg[f"{k}_m"] = _q(p[k], {"m": 1.0}, f"props.{name}.{k}")
-            own = equipment_props.BAR_FIELDS if kind == "barbell" else ()
-            if own:
+            own = equipment_props.BAR_FIELDS if kind == "barbell" else ("hold",)
+            if kind == "barbell":
                 cfg.update(equipment_props.bar_config(doc, name, p, _q, scale, ProblemError))
+            else:
+                cfg.update(equipment_props.dumbbell_config(doc, name, p, ProblemError))
             extra = sorted(k for k in p if k not in ("kind", "mass") + MOVABLE_PROP_FIELDS[kind] + own)
             if extra:
                 # a prop field the model does not build would be dropped silently: refused
@@ -360,6 +415,8 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
                 raise ProblemError(f"props.{name}: field(s) {', '.join(extra)} of an adjustable bench are not "
                                    f"applied by the solver (it takes {', '.join(ADJUSTABLE_BENCH_FIELDS)}, back_angle)")
             out[name] = cfg
+        elif kind == arm_supports.KIND:
+            out[name] = arm_supports.bench_config(doc, name, p, _q, scale, ProblemError)
         elif kind in equipment_props.FIELDS:
             out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
         elif kind in machine_props.FIELDS:
@@ -380,7 +437,7 @@ BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "pad")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "preacher_bench", "pad")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
 
@@ -480,6 +537,8 @@ def build(resolved, profile: str) -> Problem:
         prop = c.prop
         if prop is not None and model.props[prop].kind in machines.MOVING:
             continue                                 # machine_props.config has judged it
+        if arm_supports.on_body(c.on) and arm_supports.contact_problem(c.site, c.on):
+            raise ProblemError(f"contact {c.site}: {arm_supports.contact_problem(c.site, c.on)}")
         if prop is not None and model.props[prop].movable:
             kind = model.props[prop].kind
             grip = c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell") + equipment.HELD_KINDS
@@ -605,7 +664,7 @@ def build(resolved, profile: str) -> Problem:
     used |= bar_props.used(params, contacts, props)          # bar_position, elbows, arm_start
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
-        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] == "kettlebell" else None
+        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell") else None
         if own is not None:
             if grip_hw is not None:
                 raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "
@@ -642,7 +701,9 @@ def build(resolved, profile: str) -> Problem:
             used.add("mid_back_from_pad_end")
         pos, _ = static[bench]
         place("mid_back", x=float(pos[0]), y=float(pos[1]) - 0.5 * model.props[bench].data["pad_length_m"] + d)
-    seat = next((n for n, cfg in props.items() if cfg["kind"] == "adjustable_bench"), None)
+    seat = next((n for n, cfg in props.items() if cfg["kind"] in ("adjustable_bench", arm_supports.KIND)), None)
+    if seat is None and any(arm_supports.rests(c, contacts) for c in contacts):
+        seat = next((c.prop for c in contacts if c.site == "ischia"), None)     # one arm on the thigh pulls the body sideways
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
         for c in contacts:
@@ -683,8 +744,12 @@ def build(resolved, profile: str) -> Problem:
         bp = j
     elif isinstance(bp, dict) and bp.get("kind") == "around_head" and bar_props.held_free(contacts, props):
         # pressed around the head: between keyposes the bar goes round it (solver.bar_head_path)
-        extra += [f"bar_path.{k}" for k in sorted(bp) if k != "kind"]
-        bp = {"kind": "around_head"}
+        extra += [f"bar_path.{k}" for k in sorted(bp) if k not in ("kind", "behind", "in_front")]
+        on = {k: bp[k] for k in ("behind", "in_front") if k in bp}
+        for k, kp in on.items():
+            if kp not in tm.keypose_order() or list(on.values()).count(kp) > 1:
+                raise ProblemError(f"params.bar_path.{k}: a keypose the phases reach, on one side only, got {kp!r}")
+        bp = {"kind": "around_head", **on}
     elif bp is not None:
         used.discard("bar_path")        # any other path: reported as not used, never silently dropped
         bp = None
@@ -718,9 +783,11 @@ def build(resolved, profile: str) -> Problem:
                            f"{'it' if len(applied) == 1 else 'them'}; drop the mark")
     unused = [k for k in unused if k not in descriptive]
 
-    keyposes = {}
-    for kp, pose in doc.get("keyposes", {}).items():
-        keyposes[kp] = {name: _target(doc, name, t, scale) for name, t in sorted(pose["targets"].items())}
+    keyposes = keypose_targets(doc, scale)
+
+    moves = wrist_moves(params, keyposes)
+    if moves:
+        unused = [k for k in unused if k != "moving_joint"]
 
     if doc.get("residuals"):
         raise ProblemError("residuals (overlay last-resort offsets) are not applied by the solver yet; "
@@ -745,7 +812,7 @@ def build(resolved, profile: str) -> Problem:
                   descriptive_params=sorted(descriptive), params=dict(params),
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
                   grip_oblique_deg=oblique, interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
-                                        if pose.get("interpolate")))
+                                        if pose.get("interpolate")), wrist_moves=moves)
     palms = [c.prop for c in contacts if c.site.startswith("palm_center.") and c.prop and model.props[c.prop].movable]
     if out.arms_differ and (sym or len(palms) != len(set(palms))):
         from titere_motion.solver import mixed_grip
@@ -886,7 +953,10 @@ def _symmetric(contacts, keyposes, placement=None) -> bool:
             place = tuple(None if k not in pl else round(sg * pl[k], 9)
                           for k, sg in (("x", 1.0 if side == "L" else -1.0), ("y", 1.0),
                                         ("yaw", 1.0 if side == "L" else -1.0)))
-            active.setdefault(side, set()).add((base, c.on.split(".")[-1], c.lock, c.keyposes, place))
+            part = c.on.split(".")[-1]
+            if arm_supports.on_body(c.on):                 # an arm on the lifter's own thigh: the near one or the far one
+                part = "near" if part == side else "far"
+            active.setdefault(side, set()).add((base, part, c.lock, c.keyposes, place))
         elif (placement or {}).get(c.anchor, {}).get("x"):
             return False
     if active.get("L", set()) != active.get("R", set()):

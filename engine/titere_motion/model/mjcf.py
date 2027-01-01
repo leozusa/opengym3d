@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.model import bar_places, equipment, machines
+from titere_motion.model import arm_supports, bar_places, equipment, machines
 from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -151,6 +151,8 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         return equipment.geometry(name, cfg)
     if kind in machines.KINDS:
         return machines.geometry(name, cfg)
+    if kind == arm_supports.KIND:
+        return arm_supports.bench_geometry(name, cfg)
     if kind == "barbell":
         p = equipment.barbell_params(name, cfg, g["barbell"])
         total = float(cfg.get("mass_kg", p["bar_mass_kg"]))
@@ -198,8 +200,9 @@ def prop_geometry(name: str, cfg: dict) -> dict:
         geoms = [("handle", "capsule", ((-hl, 0, 0), (hl, 0, 0)), p["handle_radius_m"]),
                  ("head.a", "cylinder", ((hl, 0, 0), (hl + t, 0, 0)), r),
                  ("head.b", "cylinder", ((-hl, 0, 0), (-hl - t, 0, 0)), r)]
-        return {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
-                "grip_half_length_m": hl, "movable": True, "grip_part": "handle"}
+        out = {"kind": kind, "mass_kg": total, "geoms": geoms, "axis": (1.0, 0.0, 0.0),
+               "grip_half_length_m": hl, "movable": True, "grip_part": "handle"}
+        return equipment.dumbbell_in_both_hands(name, cfg, out, t, r) if "hold" in cfg else out
     if kind == "bench":
         p = dict(g["bench"])
         for k in ("pad_height_m", "pad_length_m", "pad_width_m"):
@@ -440,6 +443,8 @@ def site_table(a: Anthropometry) -> dict:
         for k in ("sole", "heel", "mt1_head", "mt5_head", "heel_med", "heel_lat", "midfoot"):
             out[f"{k}.{side}"] = (f"calcaneus.{side}", m(f[k]), None)
         out[f"toe_tip.{side}"] = (f"toes.{side}", m(f["toe_tip"]), None)
+        for name, e in arm_supports.contact_sites().items():
+            out[f"{name}.{side}"] = (f"{e['segment']}.{side}", contact_site_point(a, e["site"], side), None)
     for name, e in tables.load("model_geometry")["contact_sites"]["sites"].items():
         for side in ("L", "R") if e["sided"] else (None,):
             sfx = f".{side}" if side else ""
@@ -452,7 +457,7 @@ def site_table(a: Anthropometry) -> dict:
 
 
 def contact_site_point(a: Anthropometry, spec: dict, side: str | None) -> np.ndarray:
-    """World rest position of a point of a data-defined contact site (model_geometry contact_sites):
+    """World rest position of a point of a data-defined contact site (model_geometry contact_sites, arm_supports):
     P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up], lateral mirrored on the right.
     A calibrated table may give d per sex ({male, female})."""
     p = landmark(a, spec["from"], side)

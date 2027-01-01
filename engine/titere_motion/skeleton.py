@@ -152,6 +152,9 @@ def _sites():
     for name, e in machine_sites().items():
         for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
             out.append(Site(name + suffix, e["segment"] + ("" if e["segment"] in _CENTRAL else suffix), e["description"]))
+    # the sites an arm rests on (table arm_supports)
+    for name, e in arm_sites().items():
+        out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES if name not in contact_sites()]
     return {s.name: s for s in out}
 
 
@@ -159,6 +162,12 @@ def machine_sites() -> dict:
     """The contact sites only machines need (table machines): name (no side) -> entry."""
     from titere_motion import tables
     return tables.load("machines")["sites"]["sites"]
+
+
+def arm_sites() -> dict:
+    """The sites an arm rests on (table arm_supports)."""
+    from titere_motion import tables
+    return tables.load("arm_supports")["contact_sites"]["sites"]
 
 
 def contact_sites() -> dict:

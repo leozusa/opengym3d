@@ -22,11 +22,13 @@ from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
 from titere_motion.gates import free_limbs
+from titere_motion.gates import targets as targets_gate
 from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings
+from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip,
+                                  poses, settings, sides, weight_transfer)
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -110,7 +112,7 @@ def seed(solver: Solver) -> np.ndarray:
     q = _posture_seed(solver)
     if solver.p.posture in (None, "standing") and bar_seeds.place(solver) is not None:
         return q                         # _standing_seed fitted them before it leaned the body over its feet
-    fitted = bar_seeds.with_arms(solver, targets, q)
+    fitted = bar_seeds.with_arms(solver, targets, q, centre=bar_head_path.centre(solver, solver.p.timing.keypose_order()[0], targets, q))
     if fitted is not q and solver.p.posture in (None, "standing"):
         # the arms moved the bar: the body leaned over its feet again
         return _lean_over_midfoot(solver, {n: float(np.degrees(fitted[solver.model.qadr[n]])) for n in solver.model.dof_names})
@@ -122,6 +124,9 @@ def _posture_seed(solver: Solver) -> np.ndarray:
     j = compose.zero_joints()
     first = p.timing.keypose_order()[0]
     targets = p.keyposes.get(first, {})
+    own = arm_rest_seeds.seed(solver, first, targets)
+    if own is not None:
+        return own
     if p.posture == "prone_plank":
         t = targets.get("body_incl")
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
@@ -498,7 +503,7 @@ def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
 
 def _bar_height_target(solver: Solver, targets: dict):
     """The hard height (m) a keypose sets for a barbell held in the hands only, or None."""
-    if not solver.bar or solver.bearing:
+    if not solver.bar or solver.bearing or bar_head_path.applies(solver):
         return None
     t = targets.get(f"prop.{solver.bar}.z")
     if t is None or not t.hard or t.v is None:
@@ -865,6 +870,7 @@ def solve_keyposes(solver: Solver) -> dict:
     Q = {}
     fitted = poses.fitted(problem)            # a posture with a start of its own: poses.py
     q = None if fitted else seed(solver)
+    loaded = []                               # keyposes balanced over contacts the next phase still leaves loaded
     for k, kp in enumerate(order):
         if kp in neighbours:
             continue
@@ -881,6 +887,9 @@ def solve_keyposes(solver: Solver) -> dict:
         elif k > 0 and not fitted and equipment_seeds.reseeds(solver):
             # hanging from a bar or on dip bars: from its own fit
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and not fitted and arm_rest_seeds.resting(solver):
+            # the arms lie where they lay; what moves past them starts where the keypose wants it
+            q, prior_weight = arm_rest_seeds.next_pose(solver, targets, q), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and not fitted and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
             under = not solver.bearing and bar_body_seeds.overhead(solver, q)
@@ -890,10 +899,36 @@ def solve_keyposes(solver: Solver) -> dict:
             # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
             q, prior_weight = _bench_bottom_seed(solver, q, targets), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and not fitted and bar_seeds.reseeds(solver) and bar_seeds.sets_arms(targets):
-            q, prior_weight = bar_seeds.with_arms(solver, targets, q, near=True), settings.SEED_PRIOR_WEIGHT
+            q = bar_seeds.with_arms(solver, targets, q, near=True, centre=bar_head_path.centre(solver, kp, targets, q))
+            prior_weight = settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
                 "prior_weight": prior_weight}
-        q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
+        q0 = q
+        q = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
+        if fitted and solver.next_supports:
+            solver.set_active(keypose_active(problem, kp))
+            own = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
+            keep = not weight_transfer.worth_it(solver, q, own, targets)
+            solver.set_active(keypose_active(problem, kp), problem.transition_supports(kp))
+            if not keep:
+                # from the pose that meets the targets the balance over the contacts that stay may be near
+                near = weight_transfer.rounded(solver, own)
+                again = solver.solve_pose(near, {**mode, "prior": near.copy()}, settings.KEYPOSE_ITERS)
+                if weight_transfer.worth_it(solver, again, own, targets):
+                    solver.set_active(keypose_active(problem, kp))
+                    q = own
+                    loaded.append(kp)
+                else:
+                    q = again
+        before = Q.get(order[k - 1]) if fitted and k else None
+        if before is not None and keypose_active(problem, kp) == keypose_active(problem, order[k - 1]) and \
+                sides.crossing(solver, before, q) > settings.CROSS_DEPTH_M:
+            # an arm on the other side of a leg than in the keypose before: found again from there
+            walked = sides.same_side(solver, before, mode)
+            if sides.crossing(solver, before, walked) <= settings.CROSS_DEPTH_M and \
+                    weight_transfer.worst_miss(solver, walked, targets) < \
+                    weight_transfer.worst_miss(solver, q, targets) + settings.CARRY_MISS_DEG:
+                q = walked
         # the contacts this keypose places (all of them on the first; a contact active only in
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
         if solver.fix_anchors(q, kp):
@@ -926,6 +961,7 @@ def solve_keyposes(solver: Solver) -> dict:
         if solver.fix_anchors(q, kp):
             q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
         Q[kp] = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS).copy()
+    problem.carry = weight_transfer.schedule(solver, Q, loaded) if loaded else {}
     return {kp: Q[kp] for kp in order}
 
 
@@ -1200,6 +1236,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
     press = _press_progress(solver, Q)
     db_at = _press_ends(solver, Q) if press else {}
     depth = _bar_depth(solver, Q) if j_curve else {}
+    handover = weight_transfer.handover(solver, Q) if problem.carry else {}
     com_via = {}
     for key, (_, qs, _) in vias.items():
         solver.set_active(keypose_active(problem, key[1]))
@@ -1298,6 +1335,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                   "named": [*ta.items(), *tb.items()]}
         if fitted:
             out[i]["clear"] = poses.clearance(problem, frame=i)
+        if i in handover:
+            out[i]["handover"] = handover[i]
         if (a, bkp) in swings:
             out[i]["swing"] = swings[(a, bkp)](alpha)
             out[i]["swing_dofs"] = poses.swing_dofs(problem, a, bkp)
@@ -1594,6 +1633,9 @@ ROW_AUDIT = {
     "contact": "contact:<site>@<on>: a locked point beyond the slip from its anchor, a patch point "
                "below the height band, a full lock's patch not flat",
     "contact:above": "contact:<site>@<on>: a patch point below the height band",
+    "contact:along": "contact:<site>@body.<part>: a forearm leaning too steeply off what it lies along",
+    "contact:upper_side": "contact:<site>@body.<part>:upper_side: a forearm or a hand not on top of what it rests on",
+    "contact:inner_side": "contact:<site>@body.<part>:inner_side: an upper arm not against the inner face of the thigh",
     "contact:x": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:y": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:orient": "contact:<site>@<on>:orient: fingers or toes turned beyond 30 deg on the first keypose",
@@ -1616,6 +1658,7 @@ ROW_AUDIT = {
     "collision:machine": "collision:prop.<machine>|<segment>: a body proxy into the moving part of a machine",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
+    "contact:grip:facing": "contact:grip@prop.<p>:facing: a palm turned away from the dumbbell's head it carries",
     "contact:grip:width": "contact:grip@prop.<bar>: the hands off the declared grip width",
     "contact:grip:centre": "contact:grip@prop.<bar>:centre: the bar off centre on the first keypose",
     "collision:props": "collision:prop.<p>.<part>|<segment>: a held prop into a body proxy",
@@ -1660,8 +1703,12 @@ NOT_BLOCKING = {
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
     "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
              "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
+    "style:rest_along": "P4 style: the whole forearm drawn to the thigh it lies along; the bound is contact:along (P0)",
+    "style:rest_twist": "P4 style: the trunk not folded to one side to lay an arm on the thigh; the spec's own targets say otherwise",
+    "style:elbow_hinge": "P4 style: elbows laid down for a curl of one bar hinge across the body",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
-    "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
+    "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block, up to "
+                       "the miss the targets gate no longer takes for a preference (weighted_miss)",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",
     "balance:middle": "objective: on a keypose with a narrow support, the centre of mass toward its middle",
     "swing": "objective: a foot or hand in the air follows its swing; where it lands is a contact (P0)",
@@ -1848,14 +1895,20 @@ def audit(solver: Solver, sol: Solution) -> list:
             if placing(c.site, i):
                 top = solver._upper_edge(c)
                 up = solver.bearing_up(b, c)[0]
-                lift = float((solver.grip_frame(b)[0][0] - pts_b[0, top].mean(axis=0)) @ up)
+                off = solver.grip_frame(b)[0][0] - pts_b[0, top].mean(axis=0)
+                lift = float(off @ up)
                 r = model.props[solver.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
-                need = np.cos(np.radians(settings.BEARING_TILT_DEG + ORIENT_AUDIT_TOLERANCE_DEG)) * r
+                if c.site != bar_places.UPPER_BACK:
+                    ax = solver.grip_frame(b)[1][0]
+                    off, up = off - (off @ ax) * ax, up - (up @ ax) * ax
+                    lift, r = float(off @ up), float(np.linalg.norm(off) * np.linalg.norm(up))
+                need = np.cos(np.radians(solver.bearing_tilt(c) + ORIENT_AUDIT_TOLERANCE_DEG)) * r
                 if lift < need:
                     add(key + ":on_top", "P0", "m", i, need - lift)
             dmin = float(dist[0].min())
-            if dmin < lo_band or dmin > hi_band:
-                add(key, "P0", "m", i, lo_band - dmin if dmin < lo_band else dmin - hi_band)
+            lo_b, hi_b = bar_places.gap_band(c.site, lo_band, hi_band)
+            if dmin < lo_b or dmin > hi_b:
+                add(key, "P0", "m", i, lo_b - dmin if dmin < lo_b else dmin - hi_b)
             dev = float(np.max(np.linalg.norm(loc[0] - sol.anchors[c.site], axis=-1)))
             if dev > slip:
                 add(key, "P0", "m", i, dev - slip)
@@ -1902,6 +1955,11 @@ def audit(solver: Solver, sol: Solution) -> list:
                 tol = th("balance", "bar_path_tolerance_H") * solver.H
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)
+        for kp in sorted(kf.get(i, ())):
+            if bar_head_path.side_of(solver, kp):
+                dev = float(bar_head_path.offsets(solver, b, kp).max())
+                if dev > th("balance", "bar_beside_head_tolerance_m"):
+                    add(f"prop.{solver.bar}.path", "P3", "m", i, dev - th("balance", "bar_beside_head_tolerance_m"))
         dp = p.dumbbell_path or {}
         for kp in sorted(kf.get(i, ())) if dp else ():
             if kp not in (dp["rack"], dp["lockout"]):
@@ -1949,6 +2007,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
         solver.audit_machines(b, i, add, P1, P2)
+        solver.audit_rests(b, i, add)
         for box in solver.pad_boxes:
             # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
             allow = solver.pad_allowance(model.props[box[0]].kind)
@@ -2096,8 +2155,10 @@ def audit(solver: Solver, sol: Solution) -> list:
                     over = max(t.lo - v if t.lo is not None else -np.inf, v - t.hi if t.hi is not None else -np.inf)
                     dev = max(dev, over)
                     if dev > tol:
-                        # a bound passed blocks, also next to a weighted value
-                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard and over <= tol)
+                        # a bound passed blocks, also next to a weighted value, and so does a weighted
+                        # value missed by more than a preference explains (targets gate)
+                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard and over <= tol and
+                            dev <= targets_gate.far(t.w, unit, solver.H))
     out = param_items(p)
     for it in items.values():
         item = {"target": it["target"], "priority": it["priority"], "residual": round(it["residual"], 6),
@@ -2165,10 +2226,9 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           prop_poses=prop_poses, props={k: dict(tracks[k][0] if k in tracks else v) for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
-                          symmetric=problem.symmetric, bar_path=bp, targets=targets,
+                          symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
-                          grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
-                          sumo=bar_places.sumo(problem.params))
+                          grip=grip_mod.carried(problem.params), declared=bar_places.declared(problem.params, problem.unused_params))
 
 
 def _balance_of(problem: Problem):

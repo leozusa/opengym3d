@@ -1,0 +1,89 @@
+{
+  "table": "arm_supports",
+  "version": 1,
+  "description": "Arms that rest on something while they lift: the contact sites on the upper arm and the forearm, the bench with an inclined arm pad (preacher bench), the parts of the lifter's own body an arm may rest on, their entries of the collision allow-list and the thresholds only they need. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Own estimates (basis own), pending physiotherapist review.",
+  "contact_sites": {
+    "basis": "own",
+    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side. site: the point a 'position' lock fixes; points: the patch that touches a pad; on_body: the points that may touch the lifter's own body, of which the nearest does; others_within_m: how far off the surface the others may be: a forearm lies along the thigh, its other end no farther than a contact may be, and the solver draws it nearer still; an upper arm crosses the thigh and has no such bound. outward: the side of the body the site is on in the standing pose",
+    "sites": {
+      "forearm": {
+        "segment": "ulna",
+        "sided": true,
+        "site": {"from": "ejc", "to": "wjc", "t": 0.45, "d": [0.0, 0.018, 0.0]},
+        "points": [
+          {"from": "ejc", "to": "wjc", "t": 0.02, "d": [-0.012, 0.018, 0.0]},
+          {"from": "ejc", "to": "wjc", "t": 0.02, "d": [0.012, 0.018, 0.0]},
+          {"from": "ejc", "to": "wjc", "t": 0.92, "d": [-0.012, 0.018, 0.0]},
+          {"from": "ejc", "to": "wjc", "t": 0.92, "d": [0.012, 0.018, 0.0]}
+        ],
+        "on_body": {
+          "others_within_m": 0.015,
+          "points": [
+            {"from": "ejc", "to": "wjc", "t": 0.25, "d": [0.0, 0.018, 0.0]},
+            {"from": "ejc", "to": "wjc", "t": 0.7, "d": [0.0, 0.018, 0.0]}
+          ]
+        },
+        "outward": [0.0, 1.0, 0.0],
+        "description": "underside of the forearm from the elbow to the wrist; contact of a forearm lying on a pad or on the thigh",
+        "basis": "own",
+        "note": "on the ulna's posterior side, which faces down with the elbow bent and the upper arm over it, whatever the pronation; just outside the forearm proxy"
+      },
+      "upper_arm_back": {
+        "segment": "humerus",
+        "sided": true,
+        "site": {"from": "sjc", "to": "ejc", "t": 0.85, "d": [0.0, 0.023, 0.0]},
+        "points": [
+          {"from": "sjc", "to": "ejc", "t": 0.62, "d": [0.0, 0.023, 0.0]},
+          {"from": "sjc", "to": "ejc", "t": 0.95, "d": [0.0, 0.023, 0.0]}
+        ],
+        "on_body": {
+          "points": [
+            {"from": "sjc", "to": "ejc", "t": 0.7, "d": [0.0, 0.023, 0.0]},
+            {"from": "sjc", "to": "ejc", "t": 0.78, "d": [0.0, 0.023, 0.0]},
+            {"from": "sjc", "to": "ejc", "t": 0.86, "d": [0.0, 0.023, 0.0]},
+            {"from": "sjc", "to": "ejc", "t": 0.94, "d": [0.0, 0.023, 0.0]}
+          ]
+        },
+        "outward": [0.0, 1.0, 0.0],
+        "description": "back of the upper arm near the elbow; contact on an arm pad or against the inner thigh",
+        "basis": "own",
+        "note": "on the upper arm proxy's posterior surface, the side the bent forearm swings away from. The part near the shoulder lies over the pad's edge and carries nothing"
+      }
+    }
+  },
+  "body_surfaces": {
+    "basis": "own",
+    "note": "what of the lifter's own body an arm may rest on, as a contact names it (body.<surface>.<side>): the collision proxies of that segment, between the two joints named (not round its end). The rest is an equal and opposite pair of forces inside the body. from_above_max_deg: a forearm or a hand lies on the surface, whose normal there is at most this far from the vertical. from_inside_max_deg: an upper arm braces against the inner face, whose normal there is at most this far from the direction of the other hip: across the top of the thigh it would lie on it, not lean against it. arm_overlap_max_m: how deep the upper arm and the forearm of an arm that rests on a thigh may enter that thigh, in place of the collision allow-list's depth for an arm hanging beside it",
+    "surfaces": {"thigh": {"segment": "femur", "from": "hjc", "to": "kjc"}},
+    "sites": ["forearm", "upper_arm_back", "palm_center"],
+    "from_above": ["forearm", "palm_center"],
+    "from_above_max_deg": 50.0,
+    "from_inside": ["upper_arm_back"],
+    "from_inside_max_deg": 40.0,
+    "arm_overlap_max_m": 0.01
+  },
+  "preacher_bench": {
+    "basis": "own",
+    "note": "an arm pad on a stand, its top edge toward the lifter, sloping down away from them at arm_angle_deg from the horizontal, with a seat behind it when the spec sits on it. The world origin is the middle of the seat's top (standing: of the feet). A real one is set to the lifter: unless the spec says otherwise the top edge stands arm_below_shoulder_m under the height of the shoulder joints of an upright lifter there, arm_forward_m ahead of the origin (standing arm_forward_standing_m, so that the arms and the load over the pad leave the feet their balance). Common commercial sizes, own estimates; a spec may override each one",
+    "seat_height_m": 0.45,
+    "seat_length_m": 0.35,
+    "seat_width_m": 0.35,
+    "arm_below_shoulder_m": 0.16,
+    "arm_forward_m": 0.12,
+    "arm_forward_standing_m": 0.06,
+    "arm_angle_deg": 50.0,
+    "arm_length_m": 0.28,
+    "arm_width_m": 0.6,
+    "pad_thickness_m": 0.05
+  },
+  "allow": [
+    {"prop": "preacher_bench", "segment": "humerus", "basis": "own", "max_overlap_m": 0.015, "reason": "upper arm on the arm pad; its patch lies on its proxy"},
+    {"prop": "preacher_bench", "segment": "ulna", "basis": "own", "max_overlap_m": 0.015, "reason": "forearm on the arm pad; its patch lies on its proxy"},
+    {"prop": "preacher_bench", "segment": "pelvis", "basis": "own", "reason": "sitting on the seat"},
+    {"prop": "preacher_bench", "segment": "femur", "basis": "own", "contact_of": ["pelvis"], "max_overlap_m": 0.03, "reason": "the backs of the thighs resting on the seat while sitting on it, as on any seat"},
+    {"prop": "bench", "segment": "ulna", "basis": "own", "max_overlap_m": 0.015, "reason": "forearm on the bench; its patch lies on its proxy"},
+    {"prop": "bench", "segment": "humerus", "basis": "own", "max_overlap_m": 0.015, "reason": "upper arm on the bench; its patch lies on its proxy"},
+    {"prop": "adjustable_bench", "segment": "ulna", "basis": "own", "max_overlap_m": 0.015, "reason": "forearm on the bench; its patch lies on its proxy"},
+    {"prop": "adjustable_bench", "segment": "humerus", "basis": "own", "max_overlap_m": 0.015, "reason": "upper arm on the bench; its patch lies on its proxy"}
+  ]
+}

@@ -93,6 +93,8 @@ def fit(solver, targets: dict, q0: np.ndarray, starts, z_bar: float | None = Non
         pen = []
         for nm, a, c in solver.limits:
             v = float(meas[nm][0])
+            if back and nm == "shoulder_plane.L":
+                a = float(solver.limit_low(nm, a, meas)[0])
             if not nm.endswith(".R"):
                 pen += [0.0, 0.0] if np.isnan(v) else [a + MARGIN_DEG - v, v - c + MARGIN_DEG]
         for n, a, c in bounds:

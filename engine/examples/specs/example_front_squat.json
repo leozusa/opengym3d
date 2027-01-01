@@ -3,7 +3,7 @@
   "slug": "example_front_squat",
   "rev": 1,
   "extends": "stance.standing@1",
-  "$comment": "Public example: a squat with the bar on the front of the shoulders, both hands closed on it and the elbows carried forward (params.bar_position front_rack, a contact of front_shoulders on the shaft). The bar runs a little ahead of the midfoot (bar_path.forward_of_midfoot), where a load in front of the trunk balances with an upright back.",
+  "$comment": "Public example: a squat with the bar on the front of the shoulders, both hands closed on it and the upper arms raised about 70 deg to the front (params.bar_position front_rack, a contact of front_shoulders on the shaft). The grip is wide and the bar lies obliquely across the palms (params.grip.oblique): square across them the elbows stop near 55 deg or the bar leaves the shoulders. The bar runs a little ahead of the midfoot (bar_path.forward_of_midfoot), where a load in front of the trunk balances with an upright back.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -36,8 +36,12 @@
     },
     "grip": {
       "half_width": {
-        "v": 1.8,
+        "v": 2.0,
         "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
       }
     }
   },
@@ -109,11 +113,17 @@
           "max": 6
         },
         "shoulder_flex": {
-          "min": 54,
-          "max": 64
+          "min": 71.5,
+          "max": 84
         },
         "shoulder_abd": {
-          "max": 85
+          "max": 92
+        },
+        "scap_elev": {
+          "v": -5,
+          "w": 0.3,
+          "min": -9,
+          "max": 10
         }
       }
     },
@@ -149,11 +159,17 @@
           "max": 10
         },
         "shoulder_flex": {
-          "min": 54,
-          "max": 64
+          "min": 71.5,
+          "max": 84
         },
         "shoulder_abd": {
-          "max": 85
+          "max": 92
+        },
+        "scap_elev": {
+          "v": -5,
+          "w": 0.3,
+          "min": -9,
+          "max": 10
         }
       }
     }

@@ -122,11 +122,19 @@ active frame fails the contact gate (`never_active.<site>`). Between two keypose
 swings: along an arch (`params.step_height`, default 0.04 H), up before over when it climbs. On those
 frames the other contacts carry the body, so the keyposes either side of the step are balanced over them:
 a step is quasi-static, and the body shifts its weight before the foot leaves (`balance.com_support`).
+Where that would cost the keypose its targets (one missed by 15 deg more than with all its contacts), the
+contact is not let go at once: it goes on carrying into the phase that leaves it, and before the one that
+puts it down, until the centre of mass is over the contacts that stay. A back that curls off the floor rolls
+on its round: with the small of the back bent 20 deg or more between the patches of `sacrum` and
+`lower_back`, the place between them that touches the floor bears too (`model_geometry` `rolls`).
 A foot, a hand or a knee without an active contact keeps clear: the contact gate (`free.<limb>.<side>`) fails
 it under the floor or a pad, and within 1 cm of one while it moves along it, 3 frames around its release and
 touch-down excepted. A limb that rests on a surface or slides over it on purpose is a contact with lock `none`.
 On a narrow support (one foot, the balls of the feet) the solver keeps the centre of mass near its middle
 and leans against the centre of pressure of the full inverse dynamics.
+
+Two keyposes that would put an arm on either side of a leg are kept on one side: the second is found by
+walking from the first (`solver/sides.py`), for no way between them keeps out of the leg.
 
 A spec whose sides differ (contacts, times, places, targets, or a turned or side-bent spine) is
 asymmetric; nothing has to be declared. Give unequal legs `.L`/`.R` targets.
@@ -274,6 +282,8 @@ elbow 1, pronation 1, wrist 2, hip 3, knee 1, ankle 1, subtalar 1, MTP 1.
 Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
 `mt5_head`, `toe_tip` (per side), `sacrum`, `upper_back`, `occiput`, `ischia` (the sitting bones).
 
+The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the section Resting arms.
+
 ## Tables
 
 `titere_motion/data/tables/<name>@<N>.json`, every value with its source:
@@ -338,7 +348,9 @@ motion_key = sha256(canonical JSON of {spec, templates, compiler, profile, asset
 `spec` is the resolved spec without `review`, `provenance` and `x_*` blocks;
 `templates` lists every template in the chain with the sha256 of its content;
 `compiler` is the engine version plus the identity of every table; canonical
-JSON is UTF-8, sorted keys, no whitespace, integral floats as integers.
+JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when a table or the
+version does, whether or not the motion it names moves: an unchanged curve under a new key still needs its sign-off
+carried over (`golden` compares the curves).
 
 ## Spec roots
 
@@ -393,6 +405,10 @@ git submodule update --init --checkout engine/private
   `example_seated_barbell_press`, `example_seated_good_morning`, `example_reverse_grip_incline_press`,
   `example_drag_curl`, `example_sumo_deadlift`, `example_overhead_squat`; `example_behind_neck_press`,
   `example_front_to_back_press`.
+* Two hands on one dumbbell (`tests/test_two_hand_dumbbell.py`): `example_dumbbell_goblet_squat`,
+  `example_dumbbell_overhead_extension`, `example_dumbbell_pullover_both_hands`. Resting arms
+  (`tests/test_arm_supports.py`): `example_preacher_curl`, `example_standing_preacher_curl` (one arm),
+  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`, `example_wrist_curl_on_pad`, `example_ez_preacher_curl`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -477,6 +493,7 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 | `barbell`, another bar | `bar_mass` (kg, without plates; `mass` stays the total), `length`, `sleeve_length`; `grip_angle` (deg, 0 to 90: the hands' sections turned toward a neutral grip, an EZ bar; needs `params.grip.half_width` and `grip.type`) | as any barbell |
 | `barbell`, guided (Smith machine) | `rail {forward, tilt}`: where the rail meets the floor, toward the front of the world origin (signed, `H` or m), and its lean from the vertical (deg, + the top forward) | as any barbell; leave out `bar_path` over the midfoot |
 | `kettlebell` | `mass`; `hold`: `hang` (default), `goblet` (by the horns, both hands) or `rack` (one hand, the ball on the back of the forearm); `ball_radius`, `window` | `prop.<name>.handle` or `.horns`; lock `full` turns it with the hand, lock `position` lets it hang plumb |
+| `dumbbell`, both hands | `mass`, `head_radius`, `head_width`; `hold`: `end` (both palms under its upper head, the dumbbell under them) or `goblet` (its upper head cupped in front of the chest); without it a dumbbell is held in one palm | both palms on `prop.<name>.head`; with `end`, lock `position` lets it hang plumb (overhead, pullover) and lock `full` turns it with the hands |
 | `fixed_bar` | `layout`: `single` (across the body) or `parallel` (one bar per hand, along it); `height`, `length`, `radius`, `spacing` | palms on `prop.<name>.bar`, posture `hanging` or `arm_support`, feet without a contact |
 | `cable` | `load` (kg: the constant tension over g); `anchor {height, forward, left}`: the pulley, from the world origin (`forward` and `left` signed, `H` or m); `attachment`: `bar` (default with both hands), `handle` (one hand) or `rope` (both); `mass`, `length` and `grip_angle` of the attachment | `prop.<name>.shaft`, `.handle` or `.rope` |
 | `band` | `rest_length`, `stiffness` (`N/m`); `anchor`: as a cable's, or `feet`; `attachment`: `loop` (default, the band in the hand), `handle` or `bar` | `prop.<name>.grip`, `.handle` or `.shaft` |
@@ -520,6 +537,54 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
   mirrored arms) and a band stretched between the two hands without an anchor
   are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
   modelled.
+
+* **Two hands on one dumbbell.** The hold sets how far apart the hands are (no `params.grip.half_width`). Under a head
+  the palms face it within 50 deg (`palms_face.<dumbbell>`, contact gate) with the wrists bent back, so the neutral
+  wrist of a closed grip does not apply there. Both palms on a dumbbell without a `hold`, or a hold with one palm, is refused. Its contacts are on
+  `prop.<name>.head`, both with the same lock. It never touches the forearms, nor any dumbbell the head (collision gate).
+
+## Resting arms
+
+Arms that rest on something while they lift (`model/arm_supports.py`, `solver/arm_rest_*.py`, `physics/arm_rest.py`,
+`gates/arm_rest.py`; sizes and limits in the table `arm_supports`, own estimates). Templates: `curl.preacher@1`,
+`curl.concentration@1`, `curl.wrist@1` (palms up) and `curl.wrist_reverse@1` (palms down).
+
+| What | Declared as |
+|---|---|
+| Preacher bench | prop `preacher_bench`: `arm_height` (top edge of the arm pad over the floor), `arm_forward` (that edge ahead of the origin), `arm_angle` (deg from the horizontal, 0 to 90), `arm_length`, `arm_width`; `seat_height`, `seat_length`, `seat_width` only with a contact on `prop.<name>.seat`: without one it has no seat and the lifter stands. The pad's height is set to the lifter unless `arm_height` says otherwise |
+| Upper arms on it | `upper_arm_back.L/.R` on `prop.<name>.arms` |
+| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0. On a bench's pad, a box or a mat they rest too when that side's hand holds a load (a wrist curl kneeling behind a bench, `posture: kneeling`); otherwise they bear the body's weight, as in a plank |
+| Arm or hand on the lifter's own thigh | `forearm` or `palm_center` on top of it, or `upper_arm_back` against its inner face, on `body.thigh.L/.R` |
+| The wrist moves the load | `params.moving_joint: wrist`, and `wrist_flex`, `wrist_ext` or `wrist_ulnar_dev` in the keyposes, without a weight |
+
+```json
+"contacts": [{"site": "upper_arm_back.L", "on": "body.thigh.L", "lock": "full", "phase": "all"},
+             {"site": "palm_center.R", "on": "body.thigh.R", "lock": "position", "phase": "all"}]
+```
+
+* **What the support carries.** Neither the feet nor the seat settle it, and an arm on the thigh pushes both with a pair
+  of forces inside the body: an arm at rest lets its support take what spares its shoulder (and, under the forearm, its
+  elbow), pushing it sideways as little as friction allows. A force on the upper arm leaves the elbow's torque as
+  it is. The balance counts an arm pad as an outside force, not as ground to stand on. The torques of a resting arm are so a
+  lower bound of what its muscles do: the dynamics gate marks them (`lower_bound`, `lower_bound_torques`).
+* **A hand on the thigh holds its own arm up, not the trunk.** Its support spares the arm's joints and nothing else, so the back
+  is not relieved as it is when a lifter props the trunk on the arm: its torque is the one of a trunk held by itself.
+* **Checks.** `support.<site>` for a pad, as for any other; `rest.<site>@body.thigh.<side>` for the body: the site on the thigh,
+  between the hip and the knee, without slipping; a hand, and a forearm at both its ends, on its upper side (within 50 deg of
+  the vertical); an upper arm against its inner face (the surface there within 40 deg of facing the other hip). The arm
+  that rests enters that thigh by 1 cm at most.
+* **Leaning to an arm on the thigh.** The trunk comes forward from the hips (`curl.concentration@1`: pelvis tilted at least
+  22 deg), it does not fold to that side: the side bends are bounded in the template, and a spec of its own that names
+  no side bend or turn of the spine keeps them small.
+* **One bar in both hands.** With the arms fixed the hands keep their width only if the elbows hinge across the body: they are
+  laid down so, and the bar, straight or with grips of its own (`grip_angle`), may slant across the palms by up to 18 deg. Hands
+  about a shoulder width apart or wider (`half_width` 0.95 `shoulder_half`, `example_ez_preacher_curl`) curl all the way; closer
+  together the curl may stop short of its target, which is then listed as missed.
+* **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name, of both hands or,
+  with a side (`wrist_flex.L`), of that one. The compiled motion carries them (`wrist_moves`). Any other joint, a wrist no
+  keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.
+* **Not covered.** Bars that roll to the fingertips, an arm blaster, and the chest braced against the pad: standing, a load in both hands may leave the feet
+  without balance and not compile; one arm at a time does (`example_standing_preacher_curl`).
 
 ## Machines
 
@@ -601,7 +666,7 @@ checked by a physiotherapist.
 Where a barbell rests and how the arms meet it (`solver/bar_props.py` reads it, table `bar_places`; dimensions
 are our own estimates from the model's proxies, to be checked against people). A word the table does not know, a
 bar on two places, one palm on a borne bar and the like are refused, by `validate` too; a word that does not
-apply to the spec's contacts is reported as a parameter not used.
+apply to the spec's contacts, or to a posture with a start of its own, is reported as a parameter not used.
 
 | Place | Spec | Hands |
 |---|---|---|
@@ -613,11 +678,18 @@ apply to the spec's contacts is reported as a parameter not used.
 | Behind the legs | no contact on the body; `behind_body` | both palms |
 
 ```json
-"params": {"bar_position": "front_rack", "grip": {"half_width": {"v": 1.8, "unit": "shoulder_half"}},
+"params": {"bar_position": "front_rack", "grip": {"half_width": {"v": 2.0, "unit": "shoulder_half"}, "oblique": {"v": 25, "unit": "deg"}},
            "bar_path": {"kind": "vertical", "over": "midfoot", "forward_of_midfoot": {"v": 0.018, "unit": "H"}}},
 "contacts": [{"site": "front_shoulders", "on": "prop.bar.shaft", "lock": "full", "phase": "all"}]
 ```
 
+* **Close to its place, on every frame.** On the places of the table the bar lies within 6 mm of the skin and 15 deg
+  of the place's normal where it is placed, 20 deg later (`rest`; the solver aims at 3 mm): a bar the hands cannot bring there fails the contact gate.
+  The upper back keeps the wider band of any bar contact. Nowhere may a bar enter the head or the neck, as it may not
+  enter the legs, and a bar on the trunk goes at most 2 cm into its proxy.
+* **High elbows in a front rack** need a wide grip and the bar oblique across the palms: with the bar square across
+  them, its place reached, the upper arm stops about 45 deg to the front at 1.9 shoulder halves (the elbow closes at
+  150 deg, the shoulder turns out 90). With `oblique` 25 and 2.0 halves it reaches 70.
 * **A bar no hand holds** is placed by what bears it (`model/bar_places.py`): over both crooks, or fixed to the
   trunk or the pelvis. Its weight enters the joint torques there. Every contact on a borne bar lasts the whole rep.
 * **The back across a bench** (`example_barbell_hip_thrust`): a contact of `mid_back` on the pad with lock
@@ -629,14 +701,20 @@ apply to the spec's contacts is reported as a parameter not used.
 * **`bar_path: {kind: around_head}`**: between keyposes a bar in both hands goes the shortest way over or behind the
   head instead of through it (`solver/bar_head_path.py`: via poses 2.5 cm clear of the head, or as clear as the
   nearer keypose), or in a straight line when nothing is in the way, instead of swinging forward as a blend of the
-  joints does. The keyposes say on which side it starts and ends.
-* **`params.elbows: behind_trunk`**: the arms may extend straight back past the trunk; `behind_body` implies it. A low
-  arm's `shoulder_plane` is then bounded at -110 deg instead of -45 (an arm straight back is at -90).
+  joints does. `behind` and `in_front` name the keypose on each side: there the bar is wholly past the skull and,
+  behind it, no higher than its middle (judged by the balance gate). Say them: a keypose's arm angles alone fit either side.
+* **`params.elbows: behind_trunk`** and **`bar_position: behind_body`**: the arms start drawn back or behind the
+  legs. They open no limit (a low arm's plane is free for every spec, `anatomical_limits` `shoulder_plane`).
 * **`params.grip.oblique`** (deg, at most 25): how far from square a straight bar may lie across the palms. An
   underhand bar brought to the body otherwise asks for more supination than a forearm has.
-* **`params.stance: sumo`**: a pull with the feet wide and turned out starts from open hips
-  (`solver/bar_body_seeds.py`), and `knee_valgus` is not read as a varus down to -75 deg (seen from the front, a bent
-  knee over a turned-out foot points outward).
+* **`params.stance: sumo`**: a pull with the feet at least 2.5 hip widths apart and turned out at least 15 deg starts
+  from open hips (`solver/bar_body_seeds.py`). Bent 60 deg or more, each knee stays over its own foot: at most 8 deg to
+  the inside of it (`knee_over_foot`). Wider feet than the thighs reach leave the knees inside them; narrow the stance.
+* **Said and shown.** What `elbows`, `behind_body` and `stance` say is checked on the frames (`declared.<word>` of the
+  ROM gate, `gates/declared.py`): both upper arms reach 25 deg of extension; the bar is behind the line of the legs on
+  every frame; the feet are as wide and turned out as above and the hands between the knees.
+* **One palm each way** works on a bar that hangs in front of the body, sumo included. Behind the body, on it or round
+  the head it is refused: the turned arm would run past the shoulder's rotation (161 deg behind the legs).
 * **Starting arms.** The arms of the first keypose, and of each later one that sets them, are fitted to its own
   arm targets with both palms on the bar (`solver/bar_seeds.py`): always sitting up with a bar, lying or reclined
   with an underhand one, with a bar on one of the places above, with the arms behind the trunk or round the head;
@@ -840,11 +918,11 @@ into each other: `prop_pair_overlap_max_m` 0); earlier versions stay as publishe
 |---|---|
 | `contact` | grip: palm centre to prop axis <= 1.0 cm, on the grip section, prop axis across the palm (<= 30 deg to the grip axis), a locked grip slips <= 5 mm (along the axis, and the hand's roll about it as an arc on the grip surface); support (sole, palm, back on a pad): lowest patch point within [-1.0, +1.5] cm of the surface, every patch point over the pad (1 cm edge tolerance); lock `full` fixes position and orientation: every patch point in that band, the patch flat (its point heights within 5 mm of each other on every frame, so a heel lifted from the first frame fails) and within 5 mm of where the contact started in any direction; lock `position` lets the patch pivot, its site slips <= 5 mm; load-bearing contact on a movable prop without a grip (bar on the upper back): closest patch point within [-1.0, +1.5] cm of the prop part, locked points slip <= 5 mm on the prop |
 | `rom` | every degree measure, both sides, measured from frames: anatomical limit (FAIL beyond 2 deg; `palm_support` condition while the palm bears weight on the floor or a static pad), technique windows as corridors over every frame of their phases (WARN; a hold stays in its keypose's window, a transition in the envelope of the windows it leaves and enters), knee valgus over 10 deg (FAIL in loaded squats and hinges, WARN elsewhere; a frontal projection, judged only while the thigh and the shank project at least 0.6 of their length, thigh within about 53 deg of the vertical) |
-| `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), joint acceleration <= 10 000 deg/s^2 (one-frame pops under the speed cap, a phase starting or stopping at speed in one frame), root speed (2 m/s) and turn (600 deg/s), root acceleration <= 30 m/s^2 and root angular acceleration <= 10 000 deg/s^2 (a pelvis popping or thrashing with the feet locked), bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm); an upper arm that goes more than 8 % farther than the direct arc between two keyposes warns (`arm_path.<side>`) |
+| `geometry` | bone lengths within 0.5 %, joint speed <= 600 deg/s (flips), joint acceleration <= 10 000 deg/s^2 (one-frame pops under the speed cap, a phase starting or stopping at speed in one frame), root speed (2 m/s) and turn (600 deg/s), root acceleration <= 30 m/s^2 and root angular acceleration <= 10 000 deg/s^2 (a pelvis popping or thrashing with the feet locked), bilateral symmetry <= 5 deg (symmetric motions), loop closure (1 deg, 5 mm); an upper arm that goes more than 8 % farther than the direct arc between two keyposes warns (`arm_path.<side>`); `twist.<measure>`: side bend and turn of the lumbar and the thoracic spine beyond what the targets ask (WARN over 8 deg, FAIL over 15 deg); hold them with targets on `thoracic_lat_bend`, `thoracic_axial_rot`, `lumbar_lat_bend`, `lumbar_axial_rot` |
 | `balance` | centre of mass of body and held props inside the polygon of the load-bearing support points by at least 2 cm (a hard gate: less fails); with the spec's `balance {com_over: midfoot, tol_H}` (carried by the compiled motion) and both soles on the floor, that centre of mass within tol_H x stature of the midfoot, horizontally (FAIL P2); barbell tilt <= 3 deg, its turn from the left-right line <= 3 deg while both hands hold it (`bar_turn`), bar path vertical over the midfoot within 0.03 H; a bench J (`j_curve`, keyposes `top` and `bottom`) judged on the frames: the bar's place along the body at its ends (from the midpoint of the shoulder joints, by the declared offsets; else over the shoulders at the top and level with the xiphoid at the bottom) and its arc between them within 0.03 H (`bar_path.<bar>`, P3), and on the bottom keypose the bar resting on the chest proxy, its gap within the contact band [-1.0, +1.5] cm (`bar_chest.<bar>`, P0: neither above the chest nor into it) |
 | `collision` | capsule proxies with `mj_geomDistance`: self-overlap > 1 cm outside the explicit allow-list, body into a prop or the floor > 1 cm without a scheduled contact, a barbell part into a thigh or shank proxy at all (0 overlap, whatever is scheduled: project QA policy), props below the floor; `prop_pair`: any overlap of a movable prop with another prop (two dumbbells converging over the head), solid to solid, 0 overlap on every frame (project QA policy, no allow-list entry waives it); `allowance`: every depth the allow-list waived beyond the plain 1 cm, per surface and segment, against the entry's `max_overlap_m` (used depth, fraction of the allowance, frames), WARN when the segment has no contact of its own on that surface (no contact force: a penetration without a reaction, for review) |
 | `dynamics` | inverse dynamics with gravity and declared loads; each held prop's load shared over its contacts (load-bearing contacts first, then grips); support forces by two-stage NNLS in 4-edge friction pyramids (mu 0.8), shared evenly over the points in contact, except that a palm without a lock (`lock: none`, a supine bridge's hands) only rests: it carries what balance needs of it and no more; pelvis residual force and moment within Hicks et al. 2015 (5 % force; 1 % of the body's CoM height on that frame x force), two checks with their own excess in N and N m; each movable prop in equilibrium on every frame (same fractions): on its contacts while held, else on the floor under it (lowest points within [-1.0, +1.5] cm), so a prop nobody holds cannot float; no frame past an end stop; active joint torque against the reference population (WARN above the mean, FAIL above mean + 2 SD; posture-dependent for trunk extension); DOFs without a verified capacity are reported, not judged |
-| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a weighted P3 item that does not block); the shoulder-blade set on transition frames (`scapula_set.<dof>.<side>`, below) |
+| `targets` | the spec's keypose targets on the frames of their keyposes: a bound or a value without a weight below 1 is hard (beyond 2 deg, 0.005 H or 5 mm FAILs, P3); a weighted value (w < 1) WARNs with its residual (and the compile lists it as a weighted P3 item that does not block) up to a miss of 20 deg (0.05 H) divided by its weight, never more than 40 deg (0.1 H), and FAILs beyond: that is not the pose the spec describes; `travel.<name>`: of the way between two keyposes' values of a measure 30 deg apart or more, less than half covered FAILs and less than three quarters WARNs; the shoulder-blade set on transition frames (`scapula_set.<dof>.<side>`, below) |
 
 The **collision allow-list** (`collision_allowlist@3`) is data, never implicit: joint neighbours, thigh
 against calf in a deep squat, arm against the chest, hands against the thighs

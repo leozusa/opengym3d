@@ -42,7 +42,8 @@ import numpy as np
 
 from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import equipment
+from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 
 
@@ -94,6 +95,11 @@ def held_props(ctx, i: int) -> list:
                    and ctx.model.props[c.prop].movable and not machines.on_machine(ctx, c)})
 
 
+def on_arm_pad(ctx, contact) -> bool:
+    """A pad an arm rests on (model.arm_supports): it carries the arm, it does not hold up the body."""
+    return ctx.is_support(contact) and arm_supports.rests(contact, ctx.motion.contacts)
+
+
 def system_com(ctx, i: int) -> np.ndarray:
     m_body = ctx.model.body_mass
     tot, c = m_body, m_body * ctx.com[i]
@@ -106,7 +112,7 @@ def system_com(ctx, i: int) -> np.ndarray:
 
 def support_level(ctx, i: int, com, mass: float, forces: list):
     """contacts.support_level of frame i; the floor itself (0) when nothing else supports the body."""
-    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c) and not on_arm_pad(ctx, c)]
     if all(c.on == "floor" for c in act):
         return 0.0, np.zeros(2)
     points = [(body, w, ctx.support_normal(c, i), contacts.support_cost(c)) for c in act
@@ -127,6 +133,9 @@ def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     for p in held:
         if "pull" in p.data and not equipment.on_feet(p.data):
             forces += [(q.attach, q.force) for q in ctx.held_pull(p.name, i)["pulls"]]
+    if any(on_arm_pad(ctx, c) for c in ctx.motion.active_contacts(i)):
+        # what a pad carries of the arms: an outside force like a cable's
+        forces += dynamics_gate.pad_forces(ctx)[i]
     guided = next((p for p in held if "guide" in p.data), None)
     height, couple = support_level(ctx, i, com, mass, forces) if forces or guided is not None else (0.0, 0.0)
     point = equipment.balance_point(com, mass, forces, height, couple) if forces else com[:2].copy()
@@ -146,7 +155,7 @@ def support_points(ctx, i: int) -> np.ndarray:
     """World points that bear load on frame i (Context.support_points of each support contact)."""
     pts = []
     for c in ctx.motion.active_contacts(i):
-        if ctx.is_support(c):
+        if ctx.is_support(c) and not on_arm_pad(ctx, c):
             pts.extend(w for _, _, w in ctx.support_points(c, i))
     return np.array(pts).reshape(-1, 3)
 
@@ -258,6 +267,8 @@ def run(ctx) -> dict:
                                                  residual=None if w is None else w - tol)
         elif bp.get("kind") == "j_curve" and {"top", "bottom"} <= set(mo.keypose_frames()):
             checks.update(_j_curve(ctx, p, bp, tol))
+        elif bp.get("kind") == "around_head" and {"behind", "in_front"} & set(bp):
+            checks[f"bar_path.{p.name}"] = _beside_head(ctx, p, {k: bp[k] for k in ("behind", "in_front") if k in bp})
         else:
             na.append(f"bar_path.{p.name}: no checkable bar_path declared ({bp.get('kind', 'none')})")
     dp = mo.dumbbell_path
@@ -310,6 +321,25 @@ def _dumbbell_path(ctx, p, side: str, dp: dict, tol: float):
                             **{f"{k}_m": v for k, v in sorted(declared.items())}},
                  values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m", target=f"prop.{p.name}.path",
                  priority="P3", residual=None if w is None else w - tol)
+
+
+def _beside_head(ctx, p, sides: dict) -> dict:
+    """The bar wholly on its declared side of the skull on every frame of that keypose: ``behind`` it, no higher than
+    its middle, or ``in_front`` of it."""
+    from titere_motion.solver.bar_head_path import beyond
+    n, (g, r) = ctx.motion.n, ctx.model.skull()
+    tol = th("balance", "bar_beside_head_tolerance_m")
+    skull = np.array([ctx.data(i).geom_xpos[g].copy() for i in range(n)])
+    dev, on = np.full(n, np.nan), np.zeros(n, bool)
+    for side, kp in sides.items():
+        fr = ctx.motion.keypose_frames().get(kp, [])
+        dev[fr] = beyond(side, skull[fr], r, ctx.xpos[fr, p.body], p.data["geoms"][0][3]).max(axis=1)
+        on[fr] = True
+    bad = on & (np.nan_to_num(dev) > tol)
+    w, wi = argworst(np.where(on, dev, -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"tolerance_m": tol, "kind": "around the head", **sides},
+                 values=dev, worst_value=w, worst_frame=wi, fail_mask=bad, unit="m",
+                 target=f"prop.{p.name}.path", priority="P3", residual=None if w is None else w - tol)
 
 
 def _j_curve(ctx, p, bp: dict, tol: float) -> dict:

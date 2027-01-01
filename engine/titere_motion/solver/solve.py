@@ -88,16 +88,17 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
-from titere_motion.model import bar_places, equipment
+from titere_motion.model import arm_supports, bar_places, equipment, rolling
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
 from titere_motion.gates.common import th
-from titere_motion.solver import bar_seeds, geometry, hqp, settings
+from titere_motion.solver import bar_head_path, bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
+from titere_motion.solver.arm_rest_rows import ArmRestRows
 from titere_motion.solver.machine_rows import MachineRows
-from titere_motion.solver.problem import ARM_MEASURES, Problem
+from titere_motion.solver.problem import ARM_MEASURES, STATIC_PAD_KINDS, Problem
 from titere_motion.solver.torque import QuasiStatic
 
 LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
@@ -107,7 +108,7 @@ ANG = settings.ANGLE_SCALE_M_PER_RAD
 # the lower bounds (deg) anatomical_limits version 3 opened: far above them a row keeps the old value, so a
 # motion they never held is solved to the same numbers
 LOW_BEFORE = {"shoulder_plane": -45.0, "knee_valgus": -20.0}
-SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box", "pad")
+SURFACE_KINDS = ("floor",) + STATIC_PAD_KINDS
 
 
 @dataclasses.dataclass
@@ -130,7 +131,7 @@ class Solution:
     diagnostics: dict
 
 
-class Solver(EquipmentRows, MachineRows):
+class Solver(ArmRestRows, EquipmentRows, MachineRows):
     def __init__(self, problem: Problem):
         self.p = problem
         self.model = problem.model
@@ -153,7 +154,7 @@ class Solver(EquipmentRows, MachineRows):
                 s1, s2 = self.geoms[a][1], self.geoms[b][1]
                 if s1 == s2:
                     continue
-                allowed, mx = collision_gate.self_allowance(s1, s2)
+                allowed, mx = collision_gate.self_allowance(s1, s2, problem.contacts)
                 lim = th("collision", "self_overlap_max_m") if not allowed else mx
                 if lim is not None:
                     self.self_pairs.append((a, b, float(lim)))
@@ -163,26 +164,28 @@ class Solver(EquipmentRows, MachineRows):
         # load-bearing contacts on a movable prop without a grip (the bar on the upper back)
         # (and palms gripping a static bar that carries the body, equipment_rows)
         self.holds = [c for c in problem.contacts if c.prop is not None and "holds" in self.model.props[c.prop].data]
-        # (and those on the moving part of a machine, machine_rows)
+        # (and arms or hands resting on the body itself, arm_rest_rows; and those on the moving part of a machine,
+        # machine_rows)
+        self.rests = [c for c in problem.contacts if arm_supports.on_body(c.on)]
         self.init_machines()
         rest = [c for c in problem.contacts if c not in self.machine_contacts]
         self.supports = [c for c in rest if self._is_support(c) and c not in self.holds]
-        self.grips = [c for c in rest if not self._is_support(c) and c.site.startswith("palm_center.")]
-        self.bearing = [c for c in rest if not self._is_support(c) and not c.site.startswith("palm_center.")]
+        self.grips = [c for c in rest if c.prop is not None and not self._is_support(c) and c.site.startswith("palm_center.")]
+        self.bearing = [c for c in rest if c.prop is not None and not self._is_support(c) and not c.site.startswith("palm_center.")]
         # the prop held between both palms, and those held in one palm
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
         # what the bar is placed by: the palms, the crooks of the elbows or the place that bears it
         self.bar_holder = bar_places.holder(self.model, bar_places.bar_sites(problem.contacts, self.bar), self.bar) \
             if self.bar else None
-        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell"
-                                or self.model.props[pn].data.get("hands") in SIDES)
+        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if pn != self.bar and (
+            cfg["kind"] == "dumbbell" or self.model.props[pn].data.get("hands") in SIDES))
         # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
         # backrest, a box, solid down to the floor): (prop, part, pad, world origin, world axes); a mat is a floor for the proxies
         self.pad_boxes = []
         for pn in sorted(problem.static_poses):
             pi = self.model.props[pn]
-            if pi.kind not in ("bench", "adjustable_bench", "box", "pad"):
+            if pi.kind not in STATIC_PAD_KINDS or pi.kind == "mat":
                 continue
             pos, quat = problem.static_poses[pn]
             R = np.zeros(9)
@@ -217,6 +220,9 @@ class Solver(EquipmentRows, MachineRows):
             elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip",
                                              "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
+        if problem.wrist_moves or self.bar and any(arm_supports.rests(c, problem.contacts) for c in problem.contacts):
+            # the wrist moves the load, or the arms rest: with both hands on one bar the forearms turn with it
+            shaped |= {f"{d}.{s}" for d in ("wrist_flex", "wrist_dev", "forearm_pro") for s in SIDES}
         loop = set()
         if self.bearing and (self.bar_holder.palms or self.bearing[0].site.startswith("elbow_crook.")):
             # a bar resting on the body and held in both hands closes a loop through the arms:
@@ -292,7 +298,7 @@ class Solver(EquipmentRows, MachineRows):
     # ------------------------------------------------------------ setup helpers
 
     def _is_support(self, c) -> bool:
-        return c.on == "floor" or not self.model.props[c.prop].movable
+        return c.on == "floor" or not arm_supports.on_body(c.on) and not self.model.props[c.prop].movable
 
     def _allowed_segments(self, kind: str, depth: bool = False):
         """The segments an active support on a surface of this kind lets in (gates.collision.
@@ -352,16 +358,11 @@ class Solver(EquipmentRows, MachineRows):
                     if hit is None:
                         continue
                     lim = hit[1]
-                if base == "shoulder_plane" and bar_places.arms_behind(self.p.params):
-                    # the arms go behind the trunk: a low arm may extend straight back (bar_places arm_behind)
-                    lim = {"min": float(bar_places.plane_min(0.0, lim["min"])), "max": lim["max"]}
                 if base == "body_incl" and bar_seeds.own_start(self):
                     # a line's angle to the horizontal cannot pass 90 deg, but the solver's margin inside that
                     # bound can bind: it kept an upright body 0.25 deg off the vertical, and with it the balance.
                     # Only for the specs that start from bar_seeds: the others keep the curves they have
                     continue
-                if base == "knee_valgus" and bar_places.sumo(self.p.params):
-                    lim = {"min": bar_places.valgus_min(lim["min"]), "max": lim["max"]}
                 rng = spec.get("range")
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row
@@ -406,6 +407,16 @@ class Solver(EquipmentRows, MachineRows):
         if pads_mod.is_identity(pad) and np.array_equal(R, np.eye(3)):
             return pts[..., 2] - self.surface_z(c)
         return (pts - o) @ R[:, 2]
+
+    def roll_points(self, b, c, act):
+        """((B, 2, 3) points, (B,) whether, (B,) bend) where the round of the back beside a support contact's patch
+        touches its surface (model.rolling), with the contacts ``act`` active; None for one that has none."""
+        entry = rolling.entry_of(c.site, c.on, {(x.site, x.on) for x in self.supports if x.key in act})
+        if entry is None:
+            return None
+        f = self.support_frame(c)
+        return rolling.points(self.model, entry, b.points, lambda p: self.support_heights(c, p),
+                              np.array([0.0, 0.0, 1.0]) if f is None else f[2][:, 2])
 
     def pad_excess(self, c, pts) -> np.ndarray:
         """(..., 2k) how far world points (..., k, 3) lie outside the rectangle of the pad a
@@ -535,6 +546,11 @@ class Solver(EquipmentRows, MachineRows):
         if own:
             d[:, own] = geometry.seg_dist_any(pa[:, own, None], pb[:, own, None], P1[:, None], P2[:, None]) \
                 - pr[None, own, None] - self.geom_r[None, None]
+            S = None
+            for k in own:                    # a dumbbell held in both hands: its heads as the cylinders they are
+                if parts[k][6] == "cylinder":
+                    S = P1[:, :, None] + (P2 - P1)[:, :, None] * np.linspace(0.0, 1.0, 33)[:, None] if S is None else S
+                    d[:, k] = geometry.cylinder_sdf(S, pa[:, k], pb[:, k], pr[k]).min(axis=2) - self.geom_r[None]
         t = np.linspace(0.0, 1.0, 33)
         for k, p in enumerate(parts):
             if p[6] != "cylinder" or p[5] is None:
@@ -570,23 +586,31 @@ class Solver(EquipmentRows, MachineRows):
                          for i, j in pairs], axis=1)
 
     def prop_limits(self, parts) -> np.ndarray:
-        """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh or shank,
-        inf for the hand gripping it, the collision gate's prop overlap otherwise."""
+        """(parts, body proxies) allowed overlap: 0 for a barbell part against a thigh, a shank or the
+        head, inf for the hand gripping it, the collision gate's prop overlap otherwise."""
         lim = np.full((len(parts), len(self.geoms)), th("collision", "prop_overlap_max_m"))
         # the segment a load-bearing contact rests the bar on (the thorax under the upper back)
         borne = {self.model.site_segment(c.site) for c in self.active_bearing()}
+        # on the upper back the patch alone says how the bar lies; on the places of bar_places the trunk's proxy
+        # may not go deeper than the gate allows either
+        own = [c for c in self.active_bearing() if c.site != bar_places.UPPER_BACK]
         for i, (name, _, _, _, kind, side, _) in enumerate(parts):
             if kind == "line":
                 self.line_limits(name, lim[i])
                 continue
             for k, (_, seg) in enumerate(self.geoms):
                 base, sside = (seg.split(".") + [None])[:2]
-                if kind == "barbell" and collision_gate.leg_segment(seg):
-                    lim[i, k] = th("collision", "barbell_leg_overlap_max_m")
+                policy = collision_gate.barbell_policy(seg) if kind == "barbell" else None
+                if policy is not None:
+                    lim[i, k] = th("collision", policy)
                 elif base == "hand" and (side is None or sside == side):
                     lim[i, k] = np.inf
                 elif kind == "barbell" and seg in borne:
-                    lim[i, k] = np.inf
+                    most = collision_gate.contact_allowance(self.model, "barbell", own, seg) if own else np.inf
+                    lim[i, k] = np.inf if most is None else most
+                elif kind == "dumbbell":
+                    never = collision_gate.dumbbell_limit(self.model.props[name.split(".")[1]].data, seg)
+                    lim[i, k] = lim[i, k] if never is None else never
         return lim
 
     def measures(self, b) -> dict:
@@ -609,6 +633,7 @@ class Solver(EquipmentRows, MachineRows):
 
     def rows(self, q, mode: dict) -> list:
         self._mode_com, self._mode_kp = mode.get("com"), mode.get("kp")
+        self._handover = mode.get("handover")
         b = self.kin.batch(q)
         meas = self.measures(b)
         out = []
@@ -695,6 +720,10 @@ class Solver(EquipmentRows, MachineRows):
                     most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
                     out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
                     continue
+                if self.slants():
+                    off = np.linalg.norm(np.cross(g, a), axis=1)[:, None]
+                    out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.RESTING_ARMS_SLANT_DEG))), name))
+                    continue
                 out.append(self._eq("P0", b, ANG * np.cross(g, a), name))
             if self.centred_bar and f"grip@prop.{self.bar}" not in self.anchors:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
@@ -702,7 +731,12 @@ class Solver(EquipmentRows, MachineRows):
         out += self._held_rows(b)
         out += self._hold_rows(b)
         out += self._machine_rows(b)
+        out += self._rest_rows(b)
         return out
+
+    def slants(self) -> bool:
+        """Whether what both hands hold may slant across the palms (settings.RESTING_ARMS_SLANT_DEG)."""
+        return bool(self.p.wrist_moves or self.rests or self.pad_rests())
 
     @property
     def centred_bar(self) -> bool:
@@ -760,13 +794,24 @@ class Solver(EquipmentRows, MachineRows):
                 # upper back (a bar placed behind the shoulders would hang from the hands by friction instead)
                 up = self.bearing_up(b, c)
                 cen = self.grip_frame(b)[0]
-                lift = np.sum((cen - pts[:, top].mean(axis=1)) * up, axis=1)
+                off = cen - pts[:, top].mean(axis=1)
+                lift = np.sum(off * up, axis=1)
                 r = self.model.props[self.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
-                tilt = settings.BEARING_TILT_DEG - settings.BEARING_TILT_MARGIN_DEG
+                if c.site != bar_places.UPPER_BACK:
+                    # the angle itself, across the bar: a height alone let a bar too far from its place pass as on it
+                    ax = self.grip_frame(b)[1]
+                    off, up = (v - np.sum(v * ax, axis=1, keepdims=True) * ax for v in (off, up))
+                    lift, r = np.sum(off * up, axis=1), np.linalg.norm(off, axis=1) * np.linalg.norm(up, axis=1)
+                tilt = self.bearing_tilt(c) - settings.BEARING_TILT_MARGIN_DEG
                 out.append(self._le("P0", b, (np.cos(np.radians(tilt)) * r - lift)[:, None], key + ":on_top"))
             else:
                 out.append(self._eq("P0", b, (loc - self.anchors[c.site][None]).reshape(b.size, -1), key))
         return out
+
+    @staticmethod
+    def bearing_tilt(c) -> float:
+        """How far (deg) from a bar place's normal the bar may sit when it is placed."""
+        return settings.BEARING_TILT_DEG if c.site == bar_places.UPPER_BACK else bar_places.rest()["tilt_max_deg"]
 
     def bearing_up(self, b, c) -> np.ndarray:
         """(B, 3) world direction from the skin of a bar place to the axis of a bar resting on it."""
@@ -821,6 +866,7 @@ class Solver(EquipmentRows, MachineRows):
                 if near.any():
                     allow = th("collision", "prop_pair_overlap_max_m") - margin
                     out.append(self._le("P0", b, -dd[:, near] - allow, "collision:prop_pair"))
+            out += self._pad_prop_rows(b, parts)
         if self.bar_held():
             c = self.grip_frame(b)[0]
             pr = self.model.props[self.bar].data.get("plate_radius_m")
@@ -1050,7 +1096,8 @@ class Solver(EquipmentRows, MachineRows):
         its path (as in _balance_rows). ``held``: the balance point, a guided bar's rail holding it (guided)."""
         from titere_motion.solver import poses
         out = []
-        for act in [self.act, *self.next_supports]:
+        over = getattr(self, "_handover", None)           # contacts that stay, while another still carries
+        for act in [self.act, *self.next_supports, *([over[0]] if over else [])]:
             pts = []
             for c in self.supports:
                 if c.key not in act:
@@ -1066,6 +1113,12 @@ class Solver(EquipmentRows, MachineRows):
                         self.support_heights(c, p[0]) <= th("contact", "support_height_max_m")))
                     p = p[:, down]
                 pts.append(p[..., :2])
+                roll = self.roll_points(b, c, act)
+                if roll is not None and self._pick(f"roll:{c.key}:{sorted(act)}", lambda r=roll: bool(r[1][0])):
+                    pts.append(roll[0][..., :2])
+                    # and the back stays as round as it takes to roll there
+                    most = rolling.table()[c.site]["min_bend_deg"] + settings.LIMIT_MARGIN_DEG
+                    out.append(self._le("P2", b, ANG * np.radians(most - roll[2])[:, None], "balance:com_over_support"))
             for c in self.holds:
                 if c.key in act:
                     # hands on a fixed bar carry the body with the feet, as the balance gate counts them
@@ -1083,7 +1136,10 @@ class Solver(EquipmentRows, MachineRows):
             v = pts[:, idx]                                                        # (B, k, 2)
             e = np.roll(v, -1, axis=1) - v
             n = np.stack([-e[..., 1], e[..., 0]], axis=2) / np.linalg.norm(e, axis=2, keepdims=True)
-            need = poses.support_margin(v[0], margin, act != self.act) - np.sum((held[:, None] - v) * n, axis=2)
+            need = poses.support_margin(v[0], margin, act != self.act and not over) - \
+                np.sum((held[:, None] - v) * n, axis=2)
+            if over and act == over[0]:
+                need = need - over[1]
             if act == self.act or self._pick(f"step:{sorted(act)}",
                                              lambda need=need: bool(need[0].max() > -settings.STEP_ACTIVATION_M)):
                 out.append(self._le("P2", b, need, "balance:com_over_support"))
@@ -1103,10 +1159,14 @@ class Solver(EquipmentRows, MachineRows):
             pts = [np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
                    for c in self.active_supports()]
             pts = [p[self.support_heights(c, p) <= hi] for c, p in zip(self.active_supports(), pts)]
+            pts += [r[0][0] for r in (self.roll_points(b, c, self.act) for c in self.active_supports())
+                    if r is not None and r[1][0]]
             pts += self.hold_points(b)
             return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []
         for c in self.active_supports():
+            if arm_supports.rests(c, self.p.contacts):
+                continue                     # an arm pad: an outside force (arm_rest_rows)
             if c.anchor in self.anchors:
                 a = self.anchors[c.anchor]
                 pts.append(a.reshape(-1, 3))
@@ -1298,6 +1358,8 @@ class Solver(EquipmentRows, MachineRows):
             mids = 0.5 * (b.site_xpos[:, self.model.sites["midfoot.L"]] + b.site_xpos[:, self.model.sites["midfoot.R"]])
             c = self.grip_frame(b)[0]
             out.append(self._eq("P3", b, (c[:, 1] - mids[:, 1] + self.bar_ahead())[:, None], f"prop.{self.bar}.path"))
+        if self.bar_held() and bar_head_path.side_of(self, mode.get("kp")):
+            out.append(self._le("P3", b, bar_head_path.offsets(self, b, mode["kp"]), f"prop.{self.bar}.path"))
         if self.bar_held() and bp.get("kind") == "j_curve" and mode.get("kp") in ("top", "bottom"):
             out.append(self._eq("P3", b, self.j_curve_offsets(b, mode["kp"]), f"prop.{self.bar}.path"))
         dp = self.p.dumbbell_path or {}
@@ -1378,8 +1440,8 @@ class Solver(EquipmentRows, MachineRows):
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
             elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds() + self.handle_contacts()):
-                nw = cpl["neutral_wrist_under_load"]
-                for m in ("wrist_flex", "wrist_ulnar_dev"):
+                nw = self.wrist_windows(s)
+                for m in nw:
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]
                 gt = grip.types(self.p.params)[s]
@@ -1579,4 +1641,5 @@ class Solver(EquipmentRows, MachineRows):
             self.anchored_at[f"grip@prop.{self.bar}"] = kp
             new = True
         new = self.fix_machines(b, kp) or new
+        new = self.fix_rest_anchors(b, kp) or new
         return self.fix_equipment_anchors(b, kp) or new

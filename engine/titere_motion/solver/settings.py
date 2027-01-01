@@ -36,6 +36,10 @@ MIDFOOT_BUFFER_M = 0.015        # CoM this far inside the spec's tol_H of the mi
 SELF_ACTIVATION_M = 0.03         # proxy pairs closer than this get a non-penetration row
 ORIENT_TOLERANCE_DEG = 30.0      # a flat palm's fingers (a foot's toes) point forward within this
 COMFORT_FRACTION = 0.1           # P4 style: each hinge stays out of the outer 10 % of its range
+RESTING_ARMS_SLANT_DEG = 18.0    # a bar in two hands whose arms rest on something slants across the palms by up to
+                                 # this (the contact gate allows 30): with the arms fixed and the hands square on
+                                 # it, neither the wrists nor the elbows could turn past the end of the forearms'
+                                 # rotation
 BENCH_SACRUM_FROM_END_M = 0.10   # lying on a bench: the sacrum this far from the pad's foot end
 BENCH_BACK_FROM_END_M = 0.03     # the back across a bench's edge: the line it bears on this far in from it
 BEARING_CLEARANCE_M = 0.003      # a load-bearing patch point this far above the bar's surface (inside the band)
@@ -70,6 +74,12 @@ OPEN_ACTIVATION_DEG = 15.0       # a limit that opens with the pose is evaluated
                                  # than MAX_STEP turns a joint)
 KNEE_ACTIVATION_DEG = 10.0       # the knee over its foot gets a row this close to its limits
 FACING_MARGIN_DEG = 3.0          # a contact that pivots faces its surface this far inside what the contact gate allows
+CROSS_DEPTH_M = 0.015            # two keyposes whose blend goes this deep through a limb lie on either side of it
+WALK_STEPS = 8                   # steps from one keypose to the next when the second is found on the side of the first
+CARRY_MISS_DEG = 15.0            # a keypose next to a release is balanced over all its own contacts when that brings its
+                                 # farthest target this much nearer (weight_transfer.py)
+CARRY_ROOM_M = 0.01              # and the contact let go once the centre of mass is this far inside the gate's margin
+CARRY_BEND_DEG = 2.0             # the small of a flat back is rounded this much (either half) past where it rolls
 FREE_CLEAR_M = 0.012             # a foot, hand or knee without a contact keeps this height over the floor and the pads,
 FREE_CLEAR_FRAMES = 3            # reached over this many frames from a release and given back before a touch-down
 FREE_REST_M = 0.002              # a knee no contact ever puts down (the leg of a prone or side-lying body) this much

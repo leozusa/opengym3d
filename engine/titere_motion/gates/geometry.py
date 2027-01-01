@@ -17,6 +17,8 @@ arm_path.<side>       between two keyposes the upper arm goes the way there: see
                       path is at most 8 % longer than the direct arc from one to the other (WARN, arcs
                       of 20 deg and more): an elbow that swings out sideways while the hand is pulled back
                       passes every other check
+twist.<measure>       the lumbar and thoracic spine bent to a side or turned beyond what the spec asks
+                      (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
 loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
 """
@@ -26,6 +28,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip
+from titere_motion.gates import trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -233,4 +236,5 @@ def run(ctx) -> dict:
         target=target, priority="P3", residual=resid,
         detail={"worst_dof": worst_dof, "worst_dof_deg": round(dj[worst_dof], 6), "worst_position": worst_pos,
                 "worst_position_m": round(dpos[worst_pos], 6), "root_turn_deg": round(dturn, 6)})
+    checks.update(trunk.checks(ctx))
     return gate(checks, na)

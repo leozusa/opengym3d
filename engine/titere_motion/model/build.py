@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import bar_places, equipment, machines, mjcf
+from titere_motion.model import arm_supports, bar_places, equipment, machines, mjcf
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
@@ -172,6 +172,15 @@ class Model:
         # below the shoulder blades the back bears on a pad's edge along one line: the trunk pivots on it both ways
         sid, half = self.sites["mid_back"], max(abs(float(o[0])) for o in cp["upper_back"]["points"]) * H
         out["mid_back"] = [(int(m.site_bodyid[sid]), m.site_pos[sid] + np.array([x, 0.0, 0.0])) for x in (-half, half)]
+        # the sites an arm rests on, and their points against the lifter's own body (arm_supports.body_points)
+        self.body_rest = {s: ([(int(m.site_bodyid[self.sites[s]]), local(s))], None) for s in ("palm_center.L", "palm_center.R")}
+        for name, e in arm_supports.contact_sites().items():
+            for side in ("L", "R"):
+                origin, body = mjcf.body_origin(self.anth, e["segment"], side), self.segments[f"{e['segment']}.{side}"]
+                patch, own = ([(body, mjcf.contact_site_point(self.anth, p, side) - origin) for p in pts]
+                              for pts in (e["points"], e["on_body"]["points"]))
+                out.setdefault(f"{name}.{side}", patch)          # a site model_geometry has too keeps its patch
+                self.body_rest[f"{name}.{side}"] = (own, e["on_body"].get("others_within_m"))
         for name, e in cp.items():
             # where a movable prop rests on a site without a grip (the bar on the upper back)
             if isinstance(e, dict) and "of_site" in e:
@@ -219,7 +228,7 @@ class Model:
         """site -> (body id, unit direction in its frame): the side of the body a contact site is on
         (model_geometry contact_outward and contact_sites ``outward``; the palm's anatomical normal)."""
         g = tables.load("model_geometry")
-        table = {**g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
+        table = {**{k: e["outward"] for k, e in arm_supports.contact_sites().items()}, **g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
         table["mid_back"] = table["upper_back"]                 # lower on the same side of the trunk (bar_places)
         rest = self.forward(self.rest_qpos())
         out = {}
@@ -232,6 +241,10 @@ class Model:
                 d = np.asarray(self.anth.hand["palm_normal"], float)
             elif base in table:
                 d = np.asarray(table[base], float)
+            elif name in self._bar_normals:                 # where a bar lies: out of the body toward its axis
+                n = np.asarray(self._bar_normals[name], float)
+                out[name] = (int(self.mj.site_bodyid[self.sites[name]]), n / np.linalg.norm(n))
+                continue
             else:
                 continue
             if side == "R":
@@ -243,6 +256,11 @@ class Model:
     def outward(self, site: str):
         """(body id, unit direction in the body's frame) out of the body at a contact site."""
         return self._outward[site]
+
+    def skull(self) -> tuple[int, float]:
+        """(geom id, radius) of the head's widest proxy."""
+        g = max((g for g, seg in self.body_geoms if seg == "head"), key=lambda g: float(self.mj.geom_size[g][0]))
+        return g, float(self.mj.geom_size[g][0])
 
     def bar_normal(self, site: str) -> np.ndarray:
         """Unit direction, in the segment's frame, from the skin of a bar place to the axis of the bar resting on

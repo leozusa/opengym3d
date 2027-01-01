@@ -26,6 +26,20 @@
     "two_hand_half_width_m": 0.045,
     "rack_clearance_m": 0.055
   },
+  "dumbbell_hold": {
+    "basis": "own",
+    "note": "one dumbbell held upright in both hands by its upper head (prop field hold). end: both palms under the head's inner face, the thumbs round the handle, end_half_width_m either side of it; the dumbbell hangs from the palms, which face the head within end_facing_max_deg. goblet: in front of the chest, the head's rim rests in the V of the two palms, each turned goblet_palm_tilt_deg up from facing the other, the thumbs up and out, goblet_width_of_radius of the head's radius either side of the handle. forearm_overlap_max_m: how deep it may enter a forearm, which it hangs or stands beside and never rests on",
+    "end_half_width_m": 0.045,
+    "end_facing_max_deg": 50.0,
+    "end_wrist": {
+      "note": "wrist window of a palm bent back under the head it carries, in place of couplings neutral_wrist_under_load, which describes a hand closed round a handle; pending physiotherapist review",
+      "wrist_flex": {"min": -65, "max": 15},
+      "wrist_ulnar_dev": {"min": -10, "max": 25}
+    },
+    "goblet_palm_tilt_deg": 45.0,
+    "goblet_width_of_radius": 0.75,
+    "forearm_overlap_max_m": 0.0
+  },
   "fixed_bar": {
     "basis": "own",
     "note": "a static bar the hands grip while it carries the body: one bar across the body (layout single: a pull-up bar) or two bars along it, one per hand, spacing_m between their axes (layout parallel: dip bars, neutral pull-up handles). grip_half_m: half the width of a closed hand along the bar; the bar pushes the hand up through friction points that far either side of the palm centre, so it passes a moment about its own axis only by friction",

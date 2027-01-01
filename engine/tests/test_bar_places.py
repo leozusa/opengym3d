@@ -9,6 +9,7 @@ import pytest
 from titere_motion import compile as compile_mod
 from titere_motion import paths, resolve, semantic, skeleton
 from titere_motion.gates import Context
+from titere_motion.gates.declared import behind_legs
 from titere_motion.model import bar_places
 from titere_motion.motion import format as motion_format
 from titere_motion.solver import bar_head_path, bar_props
@@ -117,16 +118,16 @@ def test_a_bar_path_runs_only_so_far_from_the_midfoot():
         pm.build(spec("example_front_squat", ahead(0.2)), "male")
 
 
-@pytest.mark.parametrize("flag", ["arms_behind", "sumo"])
-def test_the_flags_the_rom_gate_reads_are_written_only_when_true(flag):
+def test_the_words_the_rom_gate_judges_are_written_only_when_the_spec_has_them():
     from conftest import EXAMPLES
     mo = motion_format.load(EXAMPLES / "motions" / "squat_male.json")
     doc = mo.to_dict()
-    assert flag not in doc and getattr(mo, flag) is False
-    again = motion_format.CompiledMotion.from_dict({**doc, flag: True})
-    assert getattr(again, flag) is True and again.to_dict()[flag] is True
-    with pytest.raises(motion_format.MotionFormatError):
-        motion_format.CompiledMotion.from_dict({**doc, flag: "yes"})
+    assert "declared" not in doc and mo.declared is None
+    again = motion_format.CompiledMotion.from_dict({**doc, "declared": {"stance": "sumo"}})
+    assert again.to_dict()["declared"] == {"stance": "sumo"}
+    for bad in ({"stance": "wide"}, {"grip": "sumo"}, {}, "sumo"):
+        with pytest.raises(motion_format.MotionFormatError):
+            motion_format.CompiledMotion.from_dict({**doc, "declared": bad})
 
 
 # -------------------------------------------------------------------------- the way round the head
@@ -178,6 +179,18 @@ class Form:
     def __call__(self, name, kp):
         return float(self.m[name if name in self.m else f"{name}.L"][self.at(kp)])
 
+    def rests(self, site):
+        """On every frame: the bar within 2 mm of the 3 mm it is placed at, and the angle (deg) round its place."""
+        g = next(c for k, c in compiled(self.mo.slug, self.mo.profile).qa["gates"]["contact"]["checks"].items()
+                 if k.startswith(f"prop_contact.{site}"))
+        assert np.allclose(g["per_frame"], 0.003, atol=0.002), (min(g["per_frame"]), max(g["per_frame"]))
+        return g["detail"]["tilt_max_deg"]
+
+    def arm_line(self):
+        """(n,) angle (deg) of the line from the shoulder to the palm from straight down."""
+        v = self.ctx.site("palm_center.L") - self.ctx.body_pos("humerus.L")
+        return np.degrees(np.arctan2(np.linalg.norm(v[:, :2], axis=1), -v[:, 2]))
+
     def ahead(self, body, kp):
         """How far the bar is ahead of (+) or behind a body's origin."""
         return float((self.ctx.body_pos(body)[:, 1] - self.bar[:, 1])[self.at(kp)])
@@ -188,27 +201,29 @@ class Form:
 
 def front_squat(f):
     assert f("knee_flex", "bottom") > 100 and f("trunk_incl", "bottom") < 28
-    assert f("shoulder_flex", "bottom") > 45                                  # the elbows forward
+    assert f.m["shoulder_flex.L"].min() > 69.5                                # the elbows high, all the way
+    assert f.m["elbow_flex.L"].max() < 149 and f.rests("front_shoulders") < 15
     assert 0.02 < f.ahead("humerus.L", "top") < 0.09 and f.above("humerus.L", "top") > 0.02
 
 
 def front_squat_no_hands(f):
     assert f("knee_flex", "bottom") > 98 and f("trunk_incl", "bottom") < 28
-    assert f("elbow_flex", "bottom") < 15 and f("shoulder_flex", "bottom") > 75
+    assert f("elbow_flex", "bottom") < 15 and f("shoulder_flex", "bottom") > 75 and f.rests("front_shoulders") < 15
 
 
 def low_bar_squat(f):
     assert f("knee_flex", "bottom") > 98 and 32 < f("trunk_incl", "bottom") < 50
-    assert f.ahead("humerus.L", "top") < -0.01
+    assert f.ahead("humerus.L", "top") < -0.01 and f.rests("rear_shoulders") < 15
 
 
 def zercher_squat(f):
     assert f("knee_flex", "bottom") > 98 and f("trunk_incl", "bottom") < 34
     assert 90 < f("elbow_flex", "top") < 125 and f.ahead("ulna.L", "top") < 0.12
+    assert f.rests("elbow_crook.L") < 15 and f.rests("elbow_crook.R") < 15
 
 
 def barbell_glute_bridge(f):
-    assert f("hip_flex", "bottom") > 35 and f("hip_flex", "top") < 5
+    assert f("hip_flex", "bottom") > 35 and f("hip_flex", "top") < 5 and f.rests("hip_crease") < 20
 
 
 def barbell_hip_thrust(f):
@@ -218,10 +233,10 @@ def barbell_hip_thrust(f):
 
 
 def hack_squat(f):
-    assert 90 < f("knee_flex", "bottom") and f("trunk_incl", "bottom") < 45
-    assert f.ahead("femur.L", "top") < -0.03                                   # behind the hips standing
-    assert f.ahead("tibia.L", "bottom") < -0.2 and f.above("femur.L", "bottom") < 0.0   # under them, behind the knees
-    assert f("elbow_flex", "top") < 12 and f("elbow_flex", "bottom") < 12
+    assert 85 < f("knee_flex", "bottom") and f.m["trunk_incl"].max() < 25
+    assert f.arm_line().max() < 15.0 and f.m["elbow_flex.L"].max() < 12        # the arms hang, on every frame
+    assert behind_legs(f.ctx, "bar").min() > 0.02                              # and the bar behind the legs
+    assert f("knee_flex", "bottom") > 3 * f("trunk_incl", "bottom")            # a squat, not a hinge
 
 
 def seated_barbell_press(f):
@@ -246,7 +261,11 @@ def drag_curl(f):
 
 def sumo_deadlift(f):
     assert f("hip_abd", "floor") > 25 and f("trunk_incl", "floor") < 60
-    assert f("knee_flex", "floor") > 85 and f("hip_flex", "lockout") < 8
+    assert f("knee_flex", "floor") > 85 and f("hip_flex", "lockout") < 8 and f("lumbar_flex", "floor") < 10
+    for s in "LR":                                                             # the knees over the feet, bent
+        bent = f.m[f"knee_flex.{s}"] > 60
+        assert f.m[f"knee_over_foot.{s}"][bent].max() < 7
+    assert f.ctx.body_pos("tibia.L")[f.at("floor"), 0] > f.ctx.site("palm_center.L")[f.at("floor"), 0]
 
 
 def overhead_squat(f):
@@ -254,25 +273,25 @@ def overhead_squat(f):
 
 
 def clear_of_the_head(f):
-    """How far (m) the bar is ahead of the skull's centre, by frame; it never goes deeper into the skull than the
-    collision gate lets a prop."""
+    """(how far (m) the bar is ahead of the skull's centre, how far above it) by frame; it never touches the skull."""
     m = f.ctx.model
     g = max((g for g, seg in m.body_geoms if seg == "head"), key=lambda g: m.mj.geom_size[g][0])
     skull = np.array([m.forward(q).geom_xpos[g].copy() for q in f.ctx.qpos])
     gap = np.linalg.norm(skull[:, 1:] - f.bar[:, 1:], axis=1) - m.mj.geom_size[g][0] - 0.014
-    assert gap.min() > -0.011, gap.min()
-    return skull[:, 1] - f.bar[:, 1]
+    assert gap.min() >= 0.0, gap.min()
+    return skull[:, 1] - f.bar[:, 1], f.bar[:, 2] - skull[:, 2]
 
 
 def behind_neck_press(f):
-    ahead = clear_of_the_head(f)
-    assert ahead[f.at("rack")] < -0.06 and f("elbow_flex", "lockout") < 12
+    ahead, above = clear_of_the_head(f)
+    assert ahead[f.at("rack")] < -0.09 and above[f.at("rack")] < 0.005          # behind the head, not on top of it
+    assert f("elbow_flex", "lockout") < 12
     assert f("trunk_incl", "rack") < 8
 
 
 def front_to_back_press(f):
-    ahead = clear_of_the_head(f)
-    assert ahead[f.at("front")] > 0.1 and ahead[f.at("rear")] < -0.06
+    ahead, above = clear_of_the_head(f)
+    assert ahead[f.at("front")] > 0.1 and ahead[f.at("rear")] < -0.09 and above[f.at("rear")] < 0.005
     assert f.m["elbow_flex.L"].min() > 80                                      # never locked out
 
 

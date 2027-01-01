@@ -2,9 +2,8 @@
 
 anatomical.<measure>   every frame, every degree measure (both sides), against
                        anatomical_limits: a joint limit (with the palm_support condition on
-                       frames where that palm bears weight on the floor or a pad; with the
-                       arms taken behind the trunk, the plane of a low arm as far as table
-                       bar_places arm_behind allows), else the
+                       frames where that palm bears weight on the floor or a pad; a bent knee of
+                       a declared sumo keeps closer over its foot, table bar_places sumo), else the
                        sanity range of the motion's posture; > tolerance outside is FAIL
 technique.<kp>.<m>     technique_windows of the motion's template families (nearest first) as
                        corridors over every frame of the phases that hold or reach keypose
@@ -15,6 +14,8 @@ technique.<kp>.<m>     technique_windows of the motion's template families (near
                        Outside is WARN
 knee_valgus.<side>     > 10 deg: FAIL in the archetypes the rule lists, else WARN (where the frontal
                        projection is undefined, knee_over_foot instead)
+declared.<word>        what the spec says of the bar, the elbows and the stance is what the
+                       frames show (gates.declared)
 shoulder_load.<side>   the arm bears a load behind the trunk with the shoulder blade raised: WARN
 """
 
@@ -23,6 +24,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import skeleton, tables
+from titere_motion.gates import declared
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 from titere_motion.gates.context import measure_base
 from titere_motion.model import bar_places
@@ -35,10 +37,10 @@ def _bounds(ctx, name: str, i: int):
     cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and ctx.palm_support(side, i) else None
     lim = tables.limit(base, cond)
     if lim is not None:
-        if base == "shoulder_plane" and ctx.motion.arms_behind:       # a low arm may extend straight back
-            return float(bar_places.plane_min(ctx.measures()[f"shoulder_abd.{side}"][i], lim["min"])), lim["max"]
-        if base == "knee_valgus" and ctx.motion.sumo:                  # the knees out over turned-out toes
-            return bar_places.valgus_min(lim["min"]), lim["max"]
+        if base == "knee_over_foot" and (ctx.motion.declared or {}).get("stance") == "sumo":
+            wide = bar_places.sumo_table()                   # a bent knee stays over the turned-out foot
+            if ctx.measures()[f"knee_flex.{side}"][i] >= wide["knee_bent_deg"]:
+                return lim["min"], wide["knee_in_max_deg"]
         return lim["min"], lim["max"]
     own = tables.own_range(base)
     if own is not None:
@@ -160,6 +162,7 @@ def run(ctx) -> dict:
             residual=None if w is None else w - rule["above_deg"])
     for s in ("L", "R"):
         checks[f"shoulder_load.{s}"] = _shoulder_load(ctx, meas, s)
+    checks.update(declared.checks(ctx, meas))
     return gate(checks, na)
 
 

@@ -3630,6 +3630,17 @@
     "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)",
     "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H. Calibrated: radius and d may be per sex ({male, female}); the values are fitted to the measured MPFB2 skin (calibration block)."
   },
+  "rolls": {
+    "basis": "own",
+    "between": [
+      {
+        "from": "sacrum",
+        "min_bend_deg": 20.0,
+        "to": "lower_back"
+      }
+    ],
+    "note": "where the back is round between two of its contact patches and rolls on the floor (model/rolling.py): while only the second has an active contact, the place between them that touches the surface bears too. Bent this much or more from one patch to the other (min_bend_deg) the small of the back no longer arches off the floor: in the calibrated bodies it lies 3.5 cm (male) and 6 cm (female) in front of the line between the pelvis and the ribs, standing, which a bend of that order closes. Own estimate, not measured on people"
+  },
   "sagittal_extension": {
     "basis": "own",
     "dof": "gh_elevation",

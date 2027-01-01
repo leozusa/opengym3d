@@ -27,7 +27,10 @@ end_stops         no DOF past its model end stop by more than the anatomical tol
 torque.<dof><+->  active joint torque (net torque minus what an end stop carries) against
                   joint_torque_capacity for the profile's sex: above the mean is WARN,
                   above mean + 2 SD is FAIL. DOFs without a verified entry are reported
-                  in `not_judged`, never passed silently.
+                  in `not_judged`, never passed silently. Where an arm rests on a pad or on the thigh, its
+                  support is given the forces that spare that arm's joints (physics.arm_rest): their torques are
+                  then a lower bound, marked lower_bound in the check's detail and listed in
+                  `lower_bound_torques`; a PASS there says the least the muscles may do, not what they do
 """
 
 from __future__ import annotations
@@ -37,8 +40,8 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
-from titere_motion.model import equipment
-from titere_motion.physics import dynamics
+from titere_motion.model import arm_supports, equipment
+from titere_motion.physics import arm_rest, dynamics
 
 
 def capacity(entry: dict, sex: str, posture_deg: float | None = None) -> tuple[float, float]:
@@ -60,6 +63,17 @@ def inverse(ctx) -> dict:
         res = ctx.dynamics = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
                                           th("dynamics", "end_stop_capacity_Nm"))
     return res
+
+
+def pad_forces(ctx) -> list:
+    """Per frame [(point, force on the body)] of the pads its arms rest on, each pose held still, once per
+    context: what the static balance counts as outside forces."""
+    out = getattr(ctx, "still_pad_forces", None)
+    if out is None:
+        res = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
+                           th("dynamics", "end_stop_capacity_Nm"), still=True)
+        out = ctx.still_pad_forces = res.get("pad_forces") or [[] for _ in range(ctx.motion.n)]
+    return out
 
 
 def pull_check(ctx, name: str) -> dict:
@@ -177,6 +191,7 @@ def run(ctx) -> dict:
 
     cap = tables.load("joint_torque_capacity")
     fail_sd = th("dynamics", "torque_fail_sd")
+    spared = arm_rest.spared(model, sorted({c.site for c in mo.contacts if arm_supports.rests(c, mo.contacts)}))
     spine = np.asarray(mo.joints["lumbar_flex"]) + np.asarray(mo.joints["thoracic_flex"])
     for key, e in cap["entries"].items():
         dof, sgn = e["dof"], e["direction"]
@@ -201,7 +216,7 @@ def run(ctx) -> dict:
                 values=tq, worst_value=None if wi is None else tq[wi], worst_frame=wi, fail_mask=failm,
                 warn_mask=warnm, unit="N m", target=f"torque:{nm}:{e['action']}", priority="P2",
                 residual=None if wi is None else tq[wi] - (mean[wi] + fail_sd * sd[wi]),
-                detail={"peak_ratio_to_mean": num(w)})
+                detail={"peak_ratio_to_mean": num(w), **({"lower_bound": True} if nm in spared else {})})
     not_judged = {}
     for d in cap["not_judged"]["dofs"]:
         positive_only = d.endswith("+")       # e.g. lumbar_flex+: only the flexion direction
@@ -212,4 +227,9 @@ def run(ctx) -> dict:
             not_judged[nm + ("+" if positive_only else "")] = num(peak)
     out = gate(checks)
     out["not_judged_peak_abs_torque_Nm"] = dict(sorted(not_judged.items()))
+    if spared:
+        out["lower_bound_torques"] = {
+            "dofs": sorted(spared),
+            "why": "the arm rests on a support, which is given the forces that spare these joints (physics.arm_rest): "
+                   "their torques are the least the lifter's muscles may do, not what they do"}
     return out
