@@ -399,12 +399,15 @@ def test_a_machine_that_never_settles_is_infeasible_and_gives_no_motion(monkeypa
 def test_the_seat_does_not_do_the_work_of_the_hips(profile):
     """The thighs slide over the seat of a hip abduction: it bore them with a friction that pushed them along and
     took a fifth of the load off the muscle."""
-    ctx = Context(compiled(OPEN, profile).motion)
+    mo = compiled(OPEN, profile).motion
+    props = copy.deepcopy(mo.props)
+    for a in ("arm_l", "arm_r"):
+        props[a]["load_kg"] = 1e-3
+    ctx, legs = Context(mo), dynamics_gate.inverse(Context(dataclasses.replace(mo, props=props)))
     r, k = dynamics_gate.inverse(ctx), ctx.model.dadr["hip_add.L"]
-    data = ctx.model.props["arm_l"].data
-    for i in range(0, ctx.motion.n, 10):
-        machine = r["machines"][i]["arm_l"]["need_N"] * data["arm_m"]
-        assert abs(r["tau"][i, k]) > 0.93 * abs(machine), i
+    for i in range(0, mo.n, 10):                                               # the load's own share, without the leg's inertia
+        machine = r["machines"][i]["arm_l"]["need_N"] * ctx.model.props["arm_l"].data["arm_m"]
+        assert 0.99 < abs((r["tau"][i, k] - legs["tau"][i, k]) / machine) < 1.03, i
 
 
 def test_a_pelvis_sunk_in_its_backrest_fails():
