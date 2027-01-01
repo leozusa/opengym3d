@@ -744,7 +744,16 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
   The machine's rules stay (a support with lock `none` bears without friction, a hand on a fixed handle up to half the weight).
 * **Not covered.** A hand on a carriage, a free weight together with a machine, a mixed grip, a part that leaves the
   hand, a cam whose resistance changes with the angle, an arm that converges (an axis oblique to the three planes), a
-  pad that swivels on its arm, a strap that pulls.
+  pad that swivels on its arm, a strap that pulls. And these limits of what is covered:
+  a carriage's pads lie on the midline, so one carriage a foot overlaps the other; `shoulder_top` is on the trunk, so a shrug does not
+  lift what rests on the shoulder; a lever with `joint: shoulder` and a handle in both hands (a pullover) leaves the shoulder 4 to 8 cm
+  off its axis half way; a `lengthwise` handle suits a dip and not a level press, where no hand can hold it; and when the first
+  keypose and the machine never settle (`set 4 times ... still moves`) the message does not say what keeps them apart: look for a
+  contact that cannot be where the targets put it, such as shins against the seat.
+
+* **Hung over a carriage** (an assisted pull-up or dip): the hands on a `fixed_bar`, the knees or the feet on a pad that `drives` up. It
+  is balanced with what the pad carries (`still`) and not as a body that hangs from its hands (`com_hang`). A `rail` with `height` and
+  `forward` puts the first pad there and the body goes onto it; the height has to be one it reaches with its arms as the targets say.
 
 Examples: `example_leg_extension`, `example_lying_leg_curl`, `example_machine_chest_press`, `example_machine_row`,
 `example_machine_lateral_raise`, `example_machine_hip_abduction`, `example_leg_press`, `example_leg_press_calf_raise`,

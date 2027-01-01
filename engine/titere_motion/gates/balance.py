@@ -13,7 +13,7 @@ com_support    the centre of mass of the body and the props it holds, projected 
                or a bench's as much as the floor's, and with a backrest's push; exactly the centre of
                mass without them). A
                rail counts for at most guide_reaction_max_fraction of the weight on the feet
-com_hang       a body hanging from one static bar, its hands the only support, has no polygon:
+com_hang       a body hanging from one static bar, its hands the only support (no machine carries part of it), has no polygon:
                that point stays within hang_tolerance_H x stature of the bar between the hands,
                horizontally (P2); com_support does not judge those frames
 com_midfoot    when the motion carries the spec's balance {com_over: midfoot, tol_H} and both
@@ -162,8 +162,12 @@ def held_still(ctx, i: int) -> float:
 
 
 def hangs(ctx, i: int) -> bool:
-    """The hands on one static bar are the only support: the support points lie on a line."""
-    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    """The hands on one static bar are the only support: the support points lie on a line. What a machine, a strap, a
+    ball or a roller carries of the body counts too: the hands then have not all of it, and it need not be under the bar."""
+    active = ctx.motion.active_contacts(i)
+    if any(machines.on_machine(ctx, c) for c in active):
+        return False
+    act = [c for c in active if ctx.is_support(c)]
     return bool(act) and all(ctx.is_static_grip(c) and ctx.model.props[c.prop].data["layout"] == "single" for c in act)
 
 

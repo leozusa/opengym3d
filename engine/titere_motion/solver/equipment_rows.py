@@ -333,7 +333,8 @@ class EquipmentRows:
     def hangs(self) -> bool:
         """The hands on one static bar are the only support on this pose."""
         h = self.active_holds()
-        return bool(h) and not self.active_supports() and \
+        return bool(h) and not self.active_supports() and not self.active_tethers() and \
+            not any(c.key in self.act for c in self.machine_contacts) and \
             all(self.model.props[c.prop].data["layout"] == "single" for c in h)
 
     def hold_roll(self, b, c):

@@ -244,6 +244,12 @@ class MachineRows:
             pts, n = self._pad_points(b, c), mc.normal(c)
             h = pts @ n - self._pad_plane(b, mc, c)[:, None]
             pad = mc.data["pads"][c.on.split(".", 2)[2]]
+            if "set_y_m" in mc.cfg and c.on == mc.contacts[0].on and not mc.placed:
+                # a pad the spec puts somewhere: the body goes onto it, as wide of its plane as along it
+                y = np.asarray(pad["R"])[:, 1]
+                along = (pts - np.array([0.0, mc.cfg["set_y_m"], mc.cfg["set_z_m"]])) @ y
+                most = 0.5 * pad["length_m"]
+                out.append(self._le("P0", b, np.concatenate([along - most, -along - most], axis=1), key + ":on_pad"))
             if c.lock == "none":
                 low = self._pick(f"lowest:{c.key}", lambda h=h: int(np.argmin(h[0])))
                 out += [self._eq("P0", b, h[:, low:low + 1], key), self._le("P0", b, -h, key + ":above")]

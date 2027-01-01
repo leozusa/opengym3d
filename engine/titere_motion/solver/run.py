@@ -1407,9 +1407,27 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep
                 # constraint stopped held every frame after it, until the last one jumped to the keypose
                 start, iters = mode["prior"], settings.FIT_FRAME_ITERS
             q = solver.solve_pose(start.copy(), mode, iters)
+            if solver.machines and prev is not None and start is not prev:
+                q = _on_the_track(solver, q, prev, mode, iters)
         frames.append(q)
         prev2, prev = prev, q
     return frames
+
+
+def _on_the_track(solver: Solver, q: np.ndarray, prev: np.ndarray, mode: dict, iters: int) -> np.ndarray:
+    """A frame on a machine that ended off it is solved again from the frame before. Halfway between two good poses
+    the joints' blend can be far from where the handle goes (an upright one turns with its arm, and the hand with
+    it): found from there, the arm folded under the handle and the grip was 13 cm off it."""
+    def off(x):
+        solver._sel = {}
+        return max((float(np.abs(r.r).max() if r.kind == "eq" else np.max(r.r)) for r in solver.rows(x, mode)
+                    if r.level == "P0" and np.size(r.r)), default=0.0)
+
+    miss = off(q)
+    if miss <= th("contact", "slip_max_m"):
+        return q
+    again = solver.solve_pose(prev.copy(), mode, iters)
+    return again if off(again) < miss else q
 
 
 # a hanging body whose last frame before a keypose misses it by this much more than its own step (deg, any joint) was

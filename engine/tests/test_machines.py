@@ -518,3 +518,66 @@ def test_the_scene_carries_the_parts_and_the_rails(slug, rails):
 def test_the_same_spec_gives_the_same_curves():
     a, b = compiled(SQUAT).motion, compile_mod.compile_target(SQUAT, "male").motion
     assert all(np.array_equal(a.joints[k], b.joints[k]) for k in a.joints)
+
+
+# ------------------------------------------------------------------ a body hung over a carriage, handles that turn
+
+
+def assisted_pull_up(rail=None):
+    """Hung from a bar with the knees on a pad that a stack pushes up."""
+    res = spec("example_machine_chest_press")
+    doc = res.doc
+    w = lambda x, weight, **more: {"v": x, "w": weight, **more}
+    still = {"scap_elev": w(0, 0.5), "knee_flex": w(85, 0.5), "hip_flex": w(4, 0.5), "ankle_dorsi": w(-26, 0.5), "shoulder_plane": w(30, 0.4),
+             "lumbar_flex": w(0, 0.5, min=-6, max=6), "thoracic_flex": w(0, 0.5, min=-8, max=6), "cervical_flex": w(0, 0.3, min=-10, max=10)}
+    doc["params"] = {"rep_duration": v(4.5, "s"), "posture": "machine_standing",
+                     "grip": {"type": "pronated", "half_width": v(1.8, "shoulder_half")}}
+    doc["props"] = {"rig": {"kind": "fixed_bar", "height": v(2.35, "m")},
+                    "sled": {"kind": "carriage", "rail": {"tilt": v(90, "deg"), **(rail or {})}, "load": v(35, "kg"), "drives": "up",
+                             "pads": {"knees": {"to_rail": v(-90, "deg"), "width": v(0.45, "m"), "length": v(0.3, "m")}}}}
+    doc["contacts"] = [{"site": ["palm_center.L", "palm_center.R"], "on": "prop.rig.bar", "lock": "full", "phase": "all"},
+                       {"site": ["knee.L", "knee.R"], "on": "prop.sled.knees", "lock": "full", "phase": "all"}]
+    doc["keyposes"] = {"in": {"targets": {**still, "scap_elev": w(14, 0.5), "elbow_flex": {"v": 6}, "shoulder_abd": {"min": 148}}},
+                       "out": {"targets": {**still, "scap_retract": w(12, 0.6), "elbow_flex": w(112, 0.6), "forearm_incl": w(10, 0.5),
+                                           "trunk_incl": w(-4, 0.8, min=-14, max=6), "shoulder_abd": w(56, 0.5, min=30, max=80)}}}
+    return res
+
+
+def test_a_body_part_held_by_a_carriage_does_not_hang_from_its_hands_alone():
+    """The pad under the knees carries 35 kg of it: its centre of mass is where hands and pad hold it, not under the bar."""
+    res = compile_mod.compile_resolved(assisted_pull_up(), "male")
+    checks = res.qa["gates"]["balance"]["checks"]
+    assert res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
+    assert "com_hang" not in checks and checks["still"]["status"] == "PASS"
+    # and the pad does carry it: without its stack the same frames are not held
+    mo = copy.deepcopy(res.motion)
+    mo.props["sled"]["load_kg"] = 1.0
+    assert balance.run(Context(mo))["checks"]["still"]["status"] == "FAIL" or \
+        dynamics_gate.run(Context(mo))["checks"]["machine.hands"]["status"] == "FAIL"
+
+
+def test_a_hung_body_goes_onto_the_pad_where_the_spec_puts_it():
+    """A rail 10 cm ahead of where the knees hang: the pad stayed there and the knees beside it."""
+    solver = Solver(pm.build(assisted_pull_up({"height": v(0.701, "m"), "forward": v(0.167, "m")}), "male"))
+    from titere_motion.solver import run
+    Q = run.solve_keyposes(solver)
+    mc = solver.machines["sled"]
+    assert mc.pads["prop.sled.knees"][1] == pytest.approx(-0.167) and mc.pads["prop.sled.knees"][2] == pytest.approx(0.701)
+    b = solver.kin.batch(Q["in"], perturb=False)
+    for s in "LR":
+        knee = b.site_xpos[0, solver.model.sites[f"knee.{s}"]]
+        assert abs(knee[2] - 0.701) < 0.005 and abs(knee[1] + 0.167) < 0.155
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_an_upright_handle_stays_in_the_hand_through_a_press(profile):
+    """The handle turns with its arm. Each frame began halfway between the two keyposes' joints, far from it, and the
+    hand ended 13 cm off; now a frame that ends off the machine is found again from the one before."""
+    res = spec("example_machine_chest_press")
+    res.doc["params"]["grip"]["type"] = "neutral"
+    res.doc["props"]["arm"]["handle"] = "upright"
+    got = compile_mod.compile_resolved(res, profile)
+    for s in "LR":
+        c = got.qa["gates"]["contact"]["checks"][f"grip.palm_center.{s}@prop.arm.handle"]
+        assert c["status"] == "PASS" and c["worst"] < 0.005
+    assert got.qa["qa_green"], [it["target"] for it in got.infeasible["items"]][:6]
