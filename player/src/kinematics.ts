@@ -1,40 +1,14 @@
 import type { QuatWXYZ, Vec3 } from "./frames.ts";
 import type { Joint, SceneBundle } from "./scene.ts";
+import { carry, type Rigid } from "./carried.ts";
+import { add, qaxis, qconj, qmul, qnorm, qrot, sub } from "./quat.ts";
 
 /**
  * Forward kinematics of the bundle's skeleton: the pose of every body geom at a frame from the
  * recorded hinge angles, with some degrees of freedom replaced. Positions are metres and
  * quaternions [w, x, y, z] in the engine's world axes, the same as `bundle.frames`.
  */
-export type Pose = { geomPos: Vec3[]; geomQuat: QuatWXYZ[] };
-
-const qmul = (a: QuatWXYZ, b: QuatWXYZ): QuatWXYZ => [
-  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-];
-const qconj = (q: QuatWXYZ): QuatWXYZ => [q[0], -q[1], -q[2], -q[3]];
-const qnorm = (q: readonly number[]): QuatWXYZ => {
-  const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
-  return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
-};
-const qrot = (q: QuatWXYZ, v: readonly number[]): Vec3 => {
-  const [w, x, y, z] = q;
-  // v + 2 u x (u x v + w v)
-  const cx = y * v[2] - z * v[1] + w * v[0];
-  const cy = z * v[0] - x * v[2] + w * v[1];
-  const cz = x * v[1] - y * v[0] + w * v[2];
-  return [v[0] + 2 * (y * cz - z * cy), v[1] + 2 * (z * cx - x * cz), v[2] + 2 * (x * cy - y * cx)];
-};
-const qaxis = (axis: readonly number[], deg: number): QuatWXYZ => {
-  const n = Math.hypot(axis[0], axis[1], axis[2]) || 1;
-  const h = (deg * Math.PI) / 360;
-  const s = Math.sin(h) / n;
-  return [Math.cos(h), axis[0] * s, axis[1] * s, axis[2] * s];
-};
-const add = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export type Pose = { geomPos: Vec3[]; geomQuat: QuatWXYZ[]; /** The ends of each of the bundle's lines. */ lines: [Vec3, Vec3][] };
 
 type Index = {
   hinge: Map<string, number>; // dof -> column of frames.joints
@@ -193,7 +167,8 @@ function solve(b: SceneBundle, frame: number, overrides: Record<string, number>)
  * The pose of every geom at `frame` with `overrides` (degrees of the measure, keyed by DOF name)
  * replacing the recorded angles. Each value is clamped to the DOF's range. The root is shifted so
  * the first locked support contact active on the frame keeps its world position: feet stay on the
- * floor, hands on the mat. Geoms outside the skeleton (the floor, props) keep their recorded pose.
+ * floor, hands on the mat. What the body holds or carries goes with it (carried.ts), cables and bands with
+ * their end; the floor, benches, bars it hangs from and pulleys keep their recorded pose.
  */
 export function poseFrame(b: SceneBundle, frame: number, overrides: Record<string, number>): Pose {
   const ix = indexOf(b);
@@ -208,7 +183,16 @@ export function poseFrame(b: SceneBundle, frame: number, overrides: Record<strin
       geomQuat[g.k] = q[0] < 0 ? [-q[0], -q[1], -q[2], -q[3]] : q;
     }
   }
-  return { geomPos, geomQuat };
+  const lines = (b.lines ?? []).map((l) => l.points[frame].map((p) => [p[0], p[1], p[2]] as Vec3) as [Vec3, Vec3]);
+  if (Object.keys(overrides).length) {
+    const before = walk(b, frame, b.frames.joints[frame], new Map());
+    const at = (w: World, by: Vec3) => (body: string): Rigid | null => {
+      const x = w.get(body);
+      return x ? { pos: add(x.pos, by), quat: x.quat } : null;
+    };
+    carry(b, frame, at(before, [0, 0, 0]), at(world, shift), { geomPos, geomQuat, lines });
+  }
+  return { geomPos, geomQuat, lines };
 }
 
 /** World position (centroid of the contact points) of a contact site under the same overrides as `poseFrame`. */
