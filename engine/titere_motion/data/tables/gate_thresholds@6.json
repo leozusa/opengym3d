@@ -262,6 +262,16 @@
       "value": 0.005,
       "basis": "own",
       "note": "prop positions in metres; same as the golden effector tolerance"
+    },
+    "weighted_miss": {
+      "value": {
+        "angle_deg": 20.0,
+        "angle_max_deg": 40.0,
+        "length_H": 0.05,
+        "length_max_H": 0.1
+      },
+      "basis": "own",
+      "note": "how far a weighted value may be missed and still be a preference the solver traded: this divided by its weight, and never more than the max. Beyond it the pose is not the one the spec describes and the check FAILs. Own estimate: the weighted misses of the examples reach 34 deg with a weight of 0.4 and 31 deg with one of 0.6 (miss times weight at most 18.5 deg), and 0.053 H; a reverse crunch that could not balance missed its knees by 45 deg with a weight of 0.7"
     }
   }
 }

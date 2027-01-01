@@ -88,7 +88,7 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
-from titere_motion.model import bar_places, equipment
+from titere_motion.model import bar_places, equipment, rolling
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
@@ -403,6 +403,16 @@ class Solver(EquipmentRows):
             return pts[..., 2] - self.surface_z(c)
         return (pts - o) @ R[:, 2]
 
+    def roll_points(self, b, c, act):
+        """((B, 2, 3) points, (B,) whether, (B,) bend) where the round of the back beside a support contact's patch
+        touches its surface (model.rolling), with the contacts ``act`` active; None for one that has none."""
+        entry = rolling.entry_of(c.site, c.on, {(x.site, x.on) for x in self.supports if x.key in act})
+        if entry is None:
+            return None
+        f = self.support_frame(c)
+        return rolling.points(self.model, entry, b.points, lambda p: self.support_heights(c, p),
+                              np.array([0.0, 0.0, 1.0]) if f is None else f[2][:, 2])
+
     def pad_excess(self, c, pts) -> np.ndarray:
         """(..., 2k) how far world points (..., k, 3) lie outside the rectangle of the pad a
         support contact is on, across and along it (<= 0 on the pad)."""
@@ -605,6 +615,7 @@ class Solver(EquipmentRows):
 
     def rows(self, q, mode: dict) -> list:
         self._mode_com, self._mode_kp = mode.get("com"), mode.get("kp")
+        self._handover = mode.get("handover")
         b = self.kin.batch(q)
         meas = self.measures(b)
         out = []
@@ -1044,7 +1055,8 @@ class Solver(EquipmentRows):
         its path (as in _balance_rows). ``held``: the balance point, a guided bar's rail holding it (guided)."""
         from titere_motion.solver import poses
         out = []
-        for act in [self.act, *self.next_supports]:
+        over = getattr(self, "_handover", None)           # contacts that stay, while another still carries
+        for act in [self.act, *self.next_supports, *([over[0]] if over else [])]:
             pts = []
             for c in self.supports:
                 if c.key not in act:
@@ -1060,6 +1072,12 @@ class Solver(EquipmentRows):
                         self.support_heights(c, p[0]) <= th("contact", "support_height_max_m")))
                     p = p[:, down]
                 pts.append(p[..., :2])
+                roll = self.roll_points(b, c, act)
+                if roll is not None and self._pick(f"roll:{c.key}:{sorted(act)}", lambda r=roll: bool(r[1][0])):
+                    pts.append(roll[0][..., :2])
+                    # and the back stays as round as it takes to roll there
+                    most = rolling.table()[c.site]["min_bend_deg"] + settings.LIMIT_MARGIN_DEG
+                    out.append(self._le("P2", b, ANG * np.radians(most - roll[2])[:, None], "balance:com_over_support"))
             for c in self.holds:
                 if c.key in act:
                     # hands on a fixed bar carry the body with the feet, as the balance gate counts them
@@ -1077,7 +1095,10 @@ class Solver(EquipmentRows):
             v = pts[:, idx]                                                        # (B, k, 2)
             e = np.roll(v, -1, axis=1) - v
             n = np.stack([-e[..., 1], e[..., 0]], axis=2) / np.linalg.norm(e, axis=2, keepdims=True)
-            need = poses.support_margin(v[0], margin, act != self.act) - np.sum((held[:, None] - v) * n, axis=2)
+            need = poses.support_margin(v[0], margin, act != self.act and not over) - \
+                np.sum((held[:, None] - v) * n, axis=2)
+            if over and act == over[0]:
+                need = need - over[1]
             if act == self.act or self._pick(f"step:{sorted(act)}",
                                              lambda need=need: bool(need[0].max() > -settings.STEP_ACTIVATION_M)):
                 out.append(self._le("P2", b, need, "balance:com_over_support"))
@@ -1097,6 +1118,8 @@ class Solver(EquipmentRows):
             pts = [np.stack([b.points(body, local)[0] for body, local in self.model.patch(c.site)])
                    for c in self.active_supports()]
             pts = [p[self.support_heights(c, p) <= hi] for c, p in zip(self.active_supports(), pts)]
+            pts += [r[0][0] for r in (self.roll_points(b, c, self.act) for c in self.active_supports())
+                    if r is not None and r[1][0]]
             pts += self.hold_points(b)
             return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []

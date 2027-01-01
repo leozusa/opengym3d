@@ -7,7 +7,8 @@ target.<kp>.<name>   on every frame that holds or reaches keypose kp (its hold p
                      within the tolerance of its unit, a bound ({min}/{max}) beyond it by no
                      more than the tolerance. A hard target (a bound, or a value without a
                      weight below 1) beyond it FAILs (P3, INFEASIBLE); a weighted value
-                     (w < 1) the solver traded against other targets WARNs with its residual,
+                     (w < 1) the solver traded against other targets WARNs with its residual, up to
+                     a miss no preference explains (``far``: less the more it weighs), which FAILs,
                      and a bound next to a weighted value is still hard (FAIL beyond it).
 scapula_set.<dof>.<side>
                      on every frame of a transition between two keyposes that both bound the
@@ -32,6 +33,14 @@ SIDES = ("L", "R")
 def tolerance(unit: str) -> float:
     return {"deg": th("targets", "angle_tolerance_deg"), "H": th("targets", "length_tolerance_H"),
             "m": th("targets", "prop_tolerance_m")}[unit]
+
+
+def far(w: float, unit: str, H: float = 1.0) -> float:
+    """How far a value of weight ``w`` may be missed and still count as a preference (weighted_miss):
+    deg, or ``unit`` H or m with the stature ``H`` in m."""
+    lim = th("targets", "weighted_miss")
+    base, most = (lim["angle_deg"], lim["angle_max_deg"]) if unit == "deg" else (lim["length_H"], lim["length_max_H"])
+    return min(base / max(w, 1e-6), most) * (H if unit == "m" else 1.0)
 
 
 def prop_series(ctx, name: str) -> np.ndarray:
@@ -93,8 +102,14 @@ def run(ctx) -> dict:
                 status = FAIL
             else:
                 status = PASS if not bad.any() else (FAIL if hard else WARN)
+                if not hard:
+                    gone = judged & (excess + tol > far(t["w"], "deg" if name.endswith(".tilt") else unit, ctx.H))
+                    if gone.any():
+                        bad, status = gone, FAIL
             thr = {k: t[k] for k in ("v", "w", "min", "max") if k in t}
             thr.update({"tolerance": tol, "hard": hard})
+            if not hard:
+                thr["far"] = round(far(t["w"], "deg" if name.endswith(".tilt") else unit, ctx.H), 6)
             checks[f"{kp}.{name}"] = check(
                 status, threshold=thr, worst_value=None if wi is None else value[wi], worst_frame=wi,
                 fail_mask=bad if status == FAIL else None, warn_mask=bad if status == WARN else None,

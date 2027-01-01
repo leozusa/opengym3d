@@ -22,11 +22,12 @@ from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
 from titere_motion.gates.balance import signed_distance
 from titere_motion.gates import free_limbs
+from titere_motion.gates import targets as targets_gate
 from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings
+from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings, weight_transfer
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -865,6 +866,7 @@ def solve_keyposes(solver: Solver) -> dict:
     Q = {}
     fitted = poses.fitted(problem)            # a posture with a start of its own: poses.py
     q = None if fitted else seed(solver)
+    loaded = []                               # keyposes balanced over contacts the next phase still leaves loaded
     for k, kp in enumerate(order):
         if kp in neighbours:
             continue
@@ -893,7 +895,23 @@ def solve_keyposes(solver: Solver) -> dict:
             q, prior_weight = bar_seeds.with_arms(solver, targets, q, near=True), settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
                 "prior_weight": prior_weight}
-        q = solver.solve_pose(q, mode, settings.KEYPOSE_ITERS)
+        q0 = q
+        q = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
+        if fitted and solver.next_supports:
+            solver.set_active(keypose_active(problem, kp))
+            own = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
+            keep = not weight_transfer.worth_it(solver, q, own, targets)
+            solver.set_active(keypose_active(problem, kp), problem.transition_supports(kp))
+            if not keep:
+                # from the pose that meets the targets the balance over the contacts that stay may be near
+                near = weight_transfer.rounded(solver, own)
+                again = solver.solve_pose(near, {**mode, "prior": near.copy()}, settings.KEYPOSE_ITERS)
+                if weight_transfer.worth_it(solver, again, own, targets):
+                    solver.set_active(keypose_active(problem, kp))
+                    q = own
+                    loaded.append(kp)
+                else:
+                    q = again
         # the contacts this keypose places (all of them on the first; a contact active only in
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
         if solver.fix_anchors(q, kp):
@@ -921,6 +939,7 @@ def solve_keyposes(solver: Solver) -> dict:
         if solver.fix_anchors(q, kp):
             q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
         Q[kp] = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS).copy()
+    problem.carry = weight_transfer.schedule(solver, Q, loaded) if loaded else {}
     return {kp: Q[kp] for kp in order}
 
 
@@ -1194,6 +1213,7 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
     press = _press_progress(solver, Q)
     db_at = _press_ends(solver, Q) if press else {}
     depth = _bar_depth(solver, Q) if j_curve else {}
+    handover = weight_transfer.handover(solver, Q) if problem.carry else {}
     com_via = {}
     for key, (_, qs, _) in vias.items():
         solver.set_active(keypose_active(problem, key[1]))
@@ -1292,6 +1312,8 @@ def frame_modes(solver: Solver, Q: dict, measured: dict) -> dict:
                   "named": [*ta.items(), *tb.items()]}
         if fitted:
             out[i]["clear"] = poses.clearance(problem, frame=i)
+        if i in handover:
+            out[i]["handover"] = handover[i]
         if (a, bkp) in swings:
             out[i]["swing"] = swings[(a, bkp)](alpha)
             out[i]["swing_dofs"] = poses.swing_dofs(problem, a, bkp)
@@ -1651,7 +1673,8 @@ NOT_BLOCKING = {
     "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
              "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
-    "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
+    "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block, up to "
+                       "the miss the targets gate no longer takes for a preference (weighted_miss)",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",
     "balance:middle": "objective: on a keypose with a narrow support, the centre of mass toward its middle",
     "swing": "objective: a foot or hand in the air follows its swing; where it lands is a contact (P0)",
@@ -2085,8 +2108,10 @@ def audit(solver: Solver, sol: Solution) -> list:
                     over = max(t.lo - v if t.lo is not None else -np.inf, v - t.hi if t.hi is not None else -np.inf)
                     dev = max(dev, over)
                     if dev > tol:
-                        # a bound passed blocks, also next to a weighted value
-                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard and over <= tol)
+                        # a bound passed blocks, also next to a weighted value, and so does a weighted
+                        # value missed by more than a preference explains (targets gate)
+                        add(f"target:{kp}.{name}", "P3", unit, i, dev - tol, weighted=not t.hard and over <= tol and
+                            dev <= targets_gate.far(t.w, unit, solver.H))
     out = param_items(p)
     for it in items.values():
         item = {"target": it["target"], "priority": it["priority"], "residual": round(it["residual"], 6),

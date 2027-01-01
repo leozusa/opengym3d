@@ -70,6 +70,10 @@ OPEN_ACTIVATION_DEG = 15.0       # a limit that opens with the pose is evaluated
                                  # than MAX_STEP turns a joint)
 KNEE_ACTIVATION_DEG = 10.0       # the knee over its foot gets a row this close to its limits
 FACING_MARGIN_DEG = 3.0          # a contact that pivots faces its surface this far inside what the contact gate allows
+CARRY_MISS_DEG = 15.0            # a keypose next to a release is balanced over all its own contacts when that brings its
+                                 # farthest target this much nearer (weight_transfer.py)
+CARRY_ROOM_M = 0.01              # and the contact let go once the centre of mass is this far inside the gate's margin
+CARRY_BEND_DEG = 2.0             # the small of a flat back is rounded this much (either half) past where it rolls
 FREE_CLEAR_M = 0.012             # a foot, hand or knee without a contact keeps this height over the floor and the pads,
 FREE_CLEAR_FRAMES = 3            # reached over this many frames from a release and given back before a touch-down
 FREE_REST_M = 0.002              # a knee no contact ever puts down (the leg of a prone or side-lying body) this much
