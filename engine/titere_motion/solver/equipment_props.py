@@ -12,7 +12,9 @@
     kettlebell  mass; hold: hang (default) | goblet | rack; ball_radius, window (m). A contact with lock
                 'position' lets a hanging one swing free: it hangs plumb instead of turning with the hand
     fixed_bar   layout: single (default, one bar across the body) | parallel (one per hand, along the
-                body); height, length, radius, spacing (m)
+                body); height, length, radius, spacing (m); forward (m, signed): its middle ahead of the
+                world origin, and tilt (deg, the front ends raised, parallel bars), for the handles beside a
+                machine's seat (without a lever or a carriage in the spec they are refused)
     cable       load (kg on the hand: the constant tension over g), anchor {height, forward, left} (H or
                 m; forward and left signed, from the world origin; left 0 by default),
                 attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
@@ -36,7 +38,7 @@ LENGTH = {"m": 1.0}
 BAR_FIELDS = ("bar_mass", "length", "sleeve_length", "grip_angle", "rail")
 FIELDS = {
     "kettlebell": ("mass", "hold", "ball_radius", "window"),
-    "fixed_bar": ("layout", "height", "length", "radius", "spacing"),
+    "fixed_bar": ("layout", "height", "length", "radius", "spacing", "forward", "tilt"),
     "cable": ("load", "anchor", "attachment", "mass", "length", "grip_angle"),
     "band": ("rest_length", "stiffness", "anchor", "attachment", "mass", "length", "grip_angle"),
     plate.KIND: plate.FIELDS,
@@ -47,7 +49,8 @@ NEEDS = {"kettlebell": ("mass",), plate.KIND: ("mass",), "cable": ("load", "anch
 _BAR_ONLY = {"length": "only a bar has a length to set", "grip_angle": "only a bar has hand sections to turn"}
 NOT_USED = {
     **{(kind, "attachment", att): _BAR_ONLY for kind, atts in equipment.ATTACHMENTS.items() for att in atts if att != "bar"},
-    ("fixed_bar", "layout", "single"): {"spacing": "one bar has nothing to be spaced from; layout parallel has two"},
+    ("fixed_bar", "layout", "single"): {"spacing": "one bar has nothing to be spaced from; layout parallel has two",
+                                        "tilt": "a bar across the body lies level; parallel ones may rise to the front"},
 }
 
 
@@ -99,7 +102,7 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
     for k in ("ball_radius", "window", "height", "length", "radius", "width", "spacing", "rest_length"):
         if k in p:
             cfg[f"{k}_m"] = q(p[k], LENGTH, f"{where}.{k}")
-    for k, unit, key in (("mass", "kg", "mass_kg"), ("load", "kg", "load_kg"), ("stiffness", "N/m", "stiffness_N_m")):
+    for k, unit, key in (("tilt", "deg", "tilt_deg"), ("mass", "kg", "mass_kg"), ("load", "kg", "load_kg"), ("stiffness", "N/m", "stiffness_N_m")):
         if k in p:
             cfg[key] = q(p[k], {unit: 1.0}, f"{where}.{k}")
     for k in ("hold", "layout", "attachment"):

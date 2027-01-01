@@ -52,7 +52,7 @@
           {"from": "kjc", "d": [0.008, -0.0175, 0], "to": "ajc", "t": 0.85}
         ],
         "outward": [0, -1, 0],
-        "description": "front of the lower shin; under the roller that holds the legs of a decline bench",
+        "description": "front of the lower shin; under the roller that holds the legs of a decline bench, or the roller of a knee extension",
         "basis": "own",
         "note": "on the shin proxy's anterior surface, a hand's breadth above the ankle"
       },
@@ -67,7 +67,7 @@
           {"from": "kjc", "d": [0.008, 0.0235, 0], "to": "ajc", "t": 0.87}
         ],
         "outward": [0, 1, 0],
-        "description": "back of the lower leg above the heel; under the roller that holds the legs of a back extension or of a kneeling lean",
+        "description": "back of the lower leg above the heel; under the roller that holds the legs of a back extension or of a kneeling lean, or the roller of a leg curl",
         "basis": "own",
         "note": "on the shin proxy's posterior surface"
       },

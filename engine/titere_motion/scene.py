@@ -30,7 +30,7 @@ from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.context import Context
-from titere_motion.model import equipment
+from titere_motion.model import equipment, machines
 from titere_motion.model.build import Model
 from titere_motion.motion.format import CompiledMotion
 
@@ -68,6 +68,7 @@ def _clean(a, decimals: int) -> np.ndarray:
 def _geom_list(model: Model) -> list:
     m = model.mj
     out = []
+    guided = any(p.kind in machines.MOVING for p in model.props.values())
     for g in range(m.ngeom):
         name = m.geom(g).name
         body = m.body(int(m.geom_bodyid[g])).name
@@ -80,8 +81,10 @@ def _geom_list(model: Model) -> list:
         else:
             continue
         kind, n = KINDS[mujoco.mjtGeom(m.geom_type[g])]
+        # on a machine, which part of its prop a solid is: its padding and its frame are drawn apart
+        part = {"part": name[len(body) + 1:]} if role == "prop" and guided else {}
         out.append({"id": g, "segment": segment, "kind": kind, "role": role,
-                    "size": [float(v) for v in _clean(m.geom_size[g][:n], SIZE_DECIMALS)]})
+                    "size": [float(v) for v in _clean(m.geom_size[g][:n], SIZE_DECIMALS)], **part})
     return out
 
 
@@ -293,6 +296,13 @@ def _lines(ctx: Context) -> list:
                 if all(e is not None for e in ends):
                     out.append({"prop": name, "name": f"strap.{s}", "kind": "rope", "radius": p.data["line_radius_m"],
                                 "points": [[_round(a, POS_DECIMALS), _round(b, POS_DECIMALS)] for a, b in ends]})
+        if "rail" in p.data:
+            for side, ends in zip("RL", machines.rail_ends(p.data, ctx.xpos[:, p.body])):
+                out.append({"prop": name, "name": f"rail.{side}", "kind": "rail", "radius": 0.02,
+                            "points": [[_round(v, POS_DECIMALS) for v in ends]] * n})
+        if "axle" in p.data:
+            ends = [_round(v, POS_DECIMALS) for v in machines.axle_ends(p.data)]
+            out.append({"prop": name, "name": "axle", "kind": "rail", "radius": 0.012, "points": [ends] * n})
         if "guide" in p.data:
             ends = [_round(v, POS_DECIMALS) for v in guide_ends(p.data["guide"], ctx.H)]
             out.append({"prop": name, "name": "rail", "kind": "rail", "radius": 0.015, "points": [ends] * n})

@@ -80,10 +80,21 @@ def merge_infeasible(rep: dict, solver_items: list) -> dict:
 
 
 def tempo_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
-    """No motion: a phase is shorter than one frame. Only the INFEASIBLE report is written."""
+    """No motion: a phase is shorter than one frame."""
+    return no_motion(res, profile, err, {"target": "trajectory:tempo", "priority": "P1", "residual": round(err.shortfall_s, 6),
+                                         "unit": "s", "check": "trajectory"}, out_dir)
+
+
+def machine_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
+    """No motion: a machine that cannot be set to its lifter."""
+    return no_motion(res, profile, err, {"target": f"contact:machine@prop.{err.prop}:set", "priority": "P0",
+                                         "residual": round(err.moved_m, 6), "unit": "m", "check": "contact"}, out_dir)
+
+
+def no_motion(res, profile: str, err, item: dict, out_dir=None) -> CompileResult:
+    """Nothing to judge: only the INFEASIBLE report is written, with its one item."""
     slug = res.doc["slug"]
-    item = {"target": "trajectory:tempo", "priority": "P1", "residual": round(err.shortfall_s, 6), "unit": "s",
-            "frame_ranges": [], "gate": "solver", "check": "trajectory", "blocking": True}
+    item = {**item, "frame_ranges": [], "gate": "solver", "blocking": True}
     inf = {"schema": "titere.infeasible/1", "motion_key": res.motion_key(profile), "slug": slug, "profile": profile,
            "status": report.status_of([item]), "items": [item]}
     report.validate_infeasible(inf)
@@ -110,11 +121,14 @@ def measured_report(measured: dict) -> dict:
 
 def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     from titere_motion.solver import compile_resolved as solve
+    from titere_motion.solver.machine_rows import MachineUnset
     from titere_motion.solver.timing import TempoInfeasible
     try:
         motion, sol = solve(res, profile)
     except TempoInfeasible as err:
         return tempo_infeasible(res, profile, err, out_dir)
+    except MachineUnset as err:
+        return machine_infeasible(res, profile, err, out_dir)
     rep = report.evaluate(motion)
     rep["solver"] = {
         "items": sol.items,

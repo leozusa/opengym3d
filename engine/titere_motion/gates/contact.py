@@ -55,7 +55,7 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from titere_motion.gates import arm_rest, free_limbs
+from titere_motion.gates import arm_rest, free_limbs, machines
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.model import arm_supports, bar_places, equipment
@@ -78,7 +78,7 @@ def _grip(ctx, c) -> dict:
         next(size for part, _, _, size in prop.data["geoms"] if part == prop.data["grip_part"])
     flexible = bool(prop.data.get("flexible"))
     turns = prop.data.get("roll") in ("pull", "plumb")        # free to turn about its grip
-    own_line = "hands" in prop.data
+    own_line = "hands" in prop.data or "grips" in prop.data
     p_loc, a_loc = equipment.grip_line(prop.data, side)
     anchor = None
     for i in range(n):
@@ -432,6 +432,7 @@ def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
     checks.update({f"band_foot.{n}.{s}": _band_foot(ctx, n, s) for n, p in sorted(ctx.model.props.items())
                    if "anchor" in p.data and equipment.on_feet(p.data) for s in p.data["hands"]})
+    checks.update(machines.contact_checks(ctx))
     checks.update({f"palms_face.{n}": _palms_face(ctx, n) for n, p in sorted(ctx.model.props.items()) if "palms_face" in p.data})
     clear = _hang_clearance(ctx)
     if clear is not None:
@@ -454,6 +455,9 @@ def run(ctx) -> dict:
             checks[f"support.{key}"] = _support(ctx, c)
         elif ctx.is_grip(c):
             checks[f"grip.{key}"] = _grip(ctx, c)
+        elif machines.on_machine(ctx, c):
+            name, rec = machines.contact_check(ctx, c)
+            checks[name] = rec
         else:
             checks[f"prop_contact.{key}"] = _prop_contact(ctx, c)
     checks.update(free_limbs.checks(ctx))

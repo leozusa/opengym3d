@@ -1,0 +1,189 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_machine_hack_squat",
+  "rev": 1,
+  "$comment": "Public example: a hack squat on a carriage. Shows the body riding the carriage, its back along the rail and the shoulders under pads, over feet that stand still on a fixed plate. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_standing",
+    "stance_width": {
+      "v": 1.9,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    }
+  },
+  "props": {
+    "plate": {
+      "kind": "pad",
+      "height": {
+        "v": 0.15,
+        "unit": "m"
+      },
+      "tilt": {
+        "v": 10,
+        "unit": "deg"
+      },
+      "forward": {
+        "v": 0.0,
+        "unit": "m"
+      }
+    },
+    "sled": {
+      "kind": "carriage",
+      "rail": {
+        "tilt": {
+          "v": 115,
+          "unit": "deg"
+        }
+      },
+      "mass": {
+        "v": 30,
+        "unit": "kg",
+        "by_profile": {
+          "male": 30,
+          "female": 20
+        }
+      },
+      "plates_mass": {
+        "v": 50,
+        "unit": "kg",
+        "by_profile": {
+          "male": 50,
+          "female": 25
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "prop.plate.top",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.sled.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "sacrum",
+      "on": "prop.sled.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shoulder_top.L",
+        "shoulder_top.R"
+      ],
+      "on": "prop.sled.shoulders",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "v": 10
+        },
+        "hip_flex": {
+          "v": 20,
+          "w": 0.8
+        },
+        "hip_abd": {
+          "v": 6,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.4
+        },
+        "shoulder_abd": {
+          "v": 15,
+          "w": 0.3
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 95
+        },
+        "hip_abd": {
+          "v": 8,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.4
+        },
+        "shoulder_abd": {
+          "v": 15,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

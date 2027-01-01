@@ -30,6 +30,7 @@ from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
 from titere_motion.model import arm_supports, bar_places, equipment
 from titere_motion.physics import arm_rest, contacts, supports
+from titere_motion.physics import machines as machine_physics
 
 SIDES = ("L", "R")
 
@@ -148,11 +149,13 @@ class QuasiStatic:
                     if arm_supports.rests(c, s.p.contacts):
                         resting.append((c.site, body, w, normal, None))
                         continue
-                    points.append((body, w, normal, contacts.support_cost(c)))
+                    points.append((body, w, normal, *(machine_physics.grounded(c, self.mu) if s.machines else (contacts.support_cost(c),))))
             roll = s.roll_points(_At(d), c, s.act)
             if roll is not None and roll[1][0] and points:
                 points += [(patch[0][0], w, normal, contacts.support_cost(c)) for w in roll[0][0]]
-        for c in s.active_holds():
+        hands = [(c.site, int(m.site_bodyid[self.model.sites[c.site]]), d.site_xpos[self.model.sites[c.site]].copy())
+                 for c in s.active_holds()] if s.machines else []
+        for c in s.active_holds() if not hands else ():
             data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
             points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
                 d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
@@ -162,9 +165,9 @@ class QuasiStatic:
             b, self.pad_forces = b - rest["generalized"], rest["outside"]
         if s.special:
             points = s.support_set(lambda body, local: _At(d).points(body, local)[0])
-            sol = supports.distribute(m, d, points, self.mu, b, rail, s.balls())
+            sol = supports.distribute(m, d, points, self.mu, b, rail, s.balls(), s.machine_loads(q), hands)
         else:
-            sol = contacts.distribute(m, d, points, self.mu, b, rail)
+            sol = machine_physics.distribute(m, d, points, self.mu, b, rail, s.machine_loads(q), hands)
         tau = b - sol["generalized"]
         ang = np.degrees(q[self.qadr])
         lo = self.lo

@@ -86,6 +86,7 @@ No spec needs a seed of its own.
 | `supine_free` | on the back with trunk and legs free: crunch, sit-up, leg raise, alternating limbs |
 | `supine_hang` | face up, hung by the hands from a low bar or from straps with the feet down: inverted rows |
 | `side_lying`, `floor_seated`, `rear_support` | on the side; sitting on the floor; hands behind the body (dips, reverse planks) |
+| `machine_seated`, `machine_standing` | on a machine (section Machines): the seat, the back pad or the carriage holds the body |
 
 `standing`, `seated`, `supine`, `supine_bench` and `prone_plank` keep their own seeds, unchanged.
 
@@ -330,6 +331,8 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
 * `supports` — what holds the feet down, the decline bench, the straps and the stability ball (section Supports that hold or lean): dimensions, contact
   sites, allow-list entries and thresholds of their own.
 * `plate` — a weight plate held in both hands: its dimensions and allow-list entry.
+* `machines` — levers, carriages and fixed pads (section Machines): dimensions, contact sites, allow-list entries and
+  thresholds of their own. A spec without them never reads it.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
 
@@ -670,6 +673,77 @@ Examples: `example_anchored_sit_up`, `example_kneeling_nordic_lean`, `example_be
 `example_suspended_split_squat`; `example_ball_seated_lateral_raise`, `example_ball_dumbbell_press`, `example_ball_crunch`,
 `example_ball_back_extension`, `example_ball_feet_raised_pushup`, `example_ball_hands_raised_pushup` (`tests/test_supports.py`,
 `test_decline_bench.py`, `test_straps.py`, `test_ball.py`).
+
+## Machines
+
+A machine's moving part has one degree of freedom (`model/machines.py`, table `machines`; the spec fields are read in
+`solver/machine_props.py`). Two kinds cover them: a **lever** turns about a fixed axis, a **carriage** slides on a
+straight rail. A fixed **pad** is the plate under the feet or the pad under the chest or the upper arms; seats and
+backrests are the `adjustable_bench`, `bench` and `box` of any spec.
+
+```json
+"props": {"arm": {"kind": "lever", "turns": "sagittal", "joint": "knee", "load": {"v": 40, "unit": "kg"}}},
+"contacts": [{"site": ["shin.L", "shin.R"], "on": "prop.arm.roller", "lock": "none", "phase": "all"}]
+```
+```json
+"props": {"sled": {"kind": "carriage", "rail": {"tilt": {"v": 45, "unit": "deg"}}, "mass": {"v": 40, "unit": "kg"},
+                   "plates_mass": {"v": 80, "unit": "kg"}, "pads": {"platform": {"to_rail": {"v": 115, "unit": "deg"}}}}},
+"contacts": [{"site": ["sole.L", "sole.R"], "on": "prop.sled.platform", "lock": "full", "phase": "all"}]
+```
+
+| Kind | Fields |
+|---|---|
+| `lever` | `turns`: `sagittal`, `frontal` or `horizontal`, the plane of its arm. `axis`: the two of `{height, forward, lateral}` its plane needs (`H` or m from the world origin, `lateral` toward the lever's own side), or `joint`: `knee`, `hip`, `ankle`, `shoulder`, `elbow`, `lumbar`, the joint the axis is set level with (one between what the lever touches and the trunk); both: the axis is where `axis` says and the joint is judged against it. `arm` (`H` or m). `load` (kg, a stack, the same at the end of the arm at any angle; with a lever per side it is each side's own) or `plates_mass` (kg hung `plates_arm` from the axis, `plates_angle` round from the arm: the torque changes with the angle). On a handle: `handle`, how it lies at the start (`across`, `upright`, `lengthwise`), and with a stack `drives`, the way it pulls it (`forward`, `back`, `up`, `down`, `out`, `in`). On a roller: `radius` |
+| `carriage` | `rail {tilt, height, forward}`: deg from the horizontal, rising toward the front (over 90, toward the back) and, optional, a point of its first pad. `mass` (its own) and `plates_mass`, or `load` (a stack) with `drives`. `pads {name: {to_rail, width, length}}`: `platform`, `shoulders` and `back` have defaults (90 deg across the rail and facing down it, 0 along it and facing the front) |
+| `pad` | `height` of its middle, `tilt` (its front edge raised: 0 faces up, 90 back toward the lifter, 180 down, to hold the thighs), `width`, `length`, `forward`, `lateral`; contacts on `prop.<name>.top` |
+| `fixed_bar` | beside a machine also `forward` and `tilt`: the handles of its seat (layout `parallel`), which hold either way |
+
+* **Set to the lifter.** What the spec leaves out (the axis of a `joint`, the `arm`, where a pad lies) the first keypose
+  decides, as a lifter sets a machine before the first repetition (again until the pose stays; after four times it is
+  INFEASIBLE, `contact:machine@prop.<name>:set`, and there is no motion); the compiled motion's `props` carry the numbers.
+* **Contacts.** A palm on `prop.<lever>.handle` (lock `full`; it may turn in the hand and lie up to 20 deg oblique); any
+  other site on `prop.<lever>.roller` (lock `none`); soles, forefeet, back or shoulders on `prop.<carriage>.<pad>`. They
+  last the whole rep. One lever takes both limbs (`sagittal` only) or there is one prop per side. Sites only machines
+  need: `thigh_inner`, `thigh_outer`, `arm_outer`, `arm_back`, `shoulder_top` (own estimates on
+  the default proxies, not calibrated against the meshes); `shin` and `shank_back` are the ones of table `supports`.
+* **Coordinate.** The solver adds no variable: the angle or the travel follows from the contacts, and what is left of each
+  contact is a P0 row (`solver/machine_rows.py`). A keypose of a leg press or a hack squat starts from the pose
+  before it slid along its rail.
+* **One hard target per limb.** A limb on a lever has one way to move: make the joint that drives it hard (the elbow
+  of a row, the shoulder of a pulldown) and weigh the rest. Two hard ones ask for two different paths, and the limb twists between the keyposes.
+  A row whose elbow ends well behind the trunk (the upper arm passing the vertical outside the body) is not solved yet.
+* **Forces** (`physics/machines.py`). The contact forces on the body satisfy `sum f . g = Q - I u''`, `g` the way each
+  point moves with the part, `Q` the load, next to the six equations of the free root: one equation per machine, no load
+  counted twice, and the axis or the rail answers for the rest. A pad pushes in a friction pyramid (0.8); a roller turns on
+  its axle, so it pushes straight from it and no other way; a hand on a handle pulls or pushes along the way the handle
+  moves, with no moment: nobody leans on the arm of a machine. A support with lock `none` bears without friction. The stack's and the plates'
+  inertia count; the beam's weight (a counterbalanced arm) and the friction of axle and rail do not.
+* **Postures.** `machine_seated` (sitting or reclining) and `machine_standing` (on the feet with the back or the shoulders
+  on a carriage, or on the knees on it) do not balance over the feet; `prone`, `supine_free`, `stance` and the others that start from a fit work too.
+* **Gates.** `track.<prop>` (the part on its axis or rail, 5 mm), `joint_axis.<prop>` (the joint within 3 cm of the axis, every
+  frame), `roller.<site>` (touching, within 3 cm of where on the limb it started and 4 cm along the roller, facing it and not
+  turned more than 20 deg toward its end), `pad.<site>` (as a support, on the moving pad), `grip.<site>`;
+  `machine.<prop>.force` (the contacts give the load what it needs, and never against it: a slack cable);
+  `machine.hands` (no hand holds the seat's handles with more than half the body's weight); `still`, in place of
+  `com_support`: held still, the supports and the machine hold the body also with its centre of mass 2 cm to each side;
+  `steady.<measure>` warns of a spine or a trunk that moves 6 deg more than the targets ask; `prop_acceleration` looks at the
+  end of a lever's arm. `collision.prop.<prop>` covers the beams too: the hand enters the handle alone, and the trunk sinks
+  3 cm at most into a seat or a backrest (let the sacrum touch it, lock `none`). A beam may pass by the machine's own
+  seat (not the roller or a pad).
+* **Scene.** Arms, rollers, handles and pads are geoms that move with the part, each with the name of its `part`; a carriage's
+  rails and a lever's `axle` are `lines` of kind `rail` (drawn, never a solid).
+* **With the supports of the section before** (a seat with rollers over the feet, a ball, straps) there is one balance: `com_support` over the
+  places the centre of mass may stand over, the machine's load and its one equation in it as the ball's six are
+  (`physics/supports.py`), and `still` is not run: it knows neither the cap of a hold nor the ball's own equilibrium.
+  The machine's rules stay (a support with lock `none` bears without friction, a hand on a fixed handle up to half the weight).
+* **Not covered.** A hand on a carriage, a free weight together with a machine, a mixed grip, a part that leaves the
+  hand, a cam whose resistance changes with the angle, an arm that converges (an axis oblique to the three planes), a
+  pad that swivels on its arm, a strap that pulls.
+
+Examples: `example_leg_extension`, `example_lying_leg_curl`, `example_machine_chest_press`, `example_machine_row`,
+`example_machine_lateral_raise`, `example_machine_hip_abduction`, `example_leg_press`, `example_leg_press_calf_raise`,
+`example_machine_hack_squat` (`tests/test_machines.py`). Loads, dimensions and joint angles are own estimates to be
+checked by a physiotherapist.
 
 ## Grip
 

@@ -933,11 +933,16 @@ def solve_keyposes(solver: Solver) -> dict:
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
         if solver.fix_anchors(q, kp):
             q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
+            while solver.machines and solver.reset_machines(q):
+                # with the frames' gains: the keypose's own swing a limb nothing else holds from side to side
+                q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         # polish with the frames' gains, so the keypose meets its equalities as exactly as the
         # transition frames will: a keypose left a few mm off its bar path or contact made the
         # last transition frame snap onto it (a knee 0.4 deg jump in one frame of a loaded squat,
         # a residual moment over the Hicks limit there)
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
+        if Q and solver.machines and solver.nearest_arms(q, Q[next(reversed(Q))]):
+            q = solver.solve_pose(q, {**mode, "prior": q.copy(), "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
         if "supinated" in grip_mod.types(problem.params).values():
             solver.held_arms = {n: float(np.degrees(q[solver.model.qadr[n]])) for n in solver.model.dof_names}
@@ -1089,6 +1094,7 @@ def solve(problem: Problem) -> Solution:
                                 "vias": {f"{a}>{b}": (al, qs) for (a, b), (al, qs, _) in solver.vias.items()}})
     sol.items = audit(solver, sol)
     sol.diagnostics["props"] = {k: solver.placed_config(k, v) for k, v in solver.model.props_config.items()} if solver.special else {}
+    sol.diagnostics["machines"] = solver.machine_track(frames)
     return sol
 
 
@@ -1585,7 +1591,7 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     # against the dynamic centre of pressure the first pass would have put outside the feet
     fitted = poses.fitted(solver.p)
     margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
-    shift = {i: np.zeros(2) for i in modes} if solver.special else \
+    shift = {i: np.zeros(2) for i in modes} if solver.special or solver.machine_carries() else \
         poses.balance_shifts(solver, first, modes, margin) if fitted else \
         com_shift(solver, modes, *zmp_shifts(solver, first, modes))
     for i, md in modes.items():
@@ -1597,7 +1603,7 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     for _ in range(settings.LOOK_AHEAD_EXTRA_PASSES):
         # look further ahead: the departures of the pass before, fitted again
         priors = look_ahead_priors(solver, frames, modes)
-        if fitted and not solver.special:
+        if fitted and not solver.special and not solver.machine_carries():
             # on small supports the centre of pressure is corrected again, from this pass's motion
             more = poses.balance_shifts(solver, frames, modes, margin)
             for i, md in modes.items():
@@ -1651,6 +1657,10 @@ ROW_AUDIT = {
     "contact:across": "contact:<site>@prop.<straps>.handles:across: a hand turned on the handle of its strap",
     "collision:strap": "collision:prop.<straps>.strap.<side>|<segment>: a strap through the body",
     "collision:roller": "collision:prop.<p>.<part>|<segment>: a body proxy into a roller",
+    "contact:slide": "contact:<site>@prop.<lever>.roller:slide: a roller that travels too far along the limb",
+    "contact:axial": "contact:<site>@prop.<lever>.roller:axial: a limb that slides along its roller toward the end",
+    "contact:turned": "contact:<site>@prop.<lever>.roller:turned: a limb turned on its roller, off the side it pushes",
+    "collision:machine": "collision:prop.<machine>|<segment>: a body proxy into the moving part of a machine",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
     "contact:grip:facing": "contact:grip@prop.<p>:facing: a palm turned away from the dumbbell's head it carries",
@@ -2002,6 +2012,7 @@ def audit(solver: Solver, sol: Solution) -> list:
             if seg not in floor_allowed and ex > 0:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
+        solver.audit_machines(b, i, add, P1, P2)
         solver.audit_rests(b, i, add)
         solver.audit_supports(b, i, add, P1, P2)
         for box in solver.pad_boxes:
@@ -2056,11 +2067,11 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(label, "P2", "N m", i, v - line)
         com = solver.balance_com(b)[0, :2]
         sp = solver.support_points(b)
-        if solver.special:
+        if solver.special:                           # a machine beside them or not (gates.supports)
             dist = solver.held_still(b)
             if dist < margin:
                 add("balance:com_over_support", "P2", "m", i, margin - dist)
-        elif len(sp) >= 3 and not solver.hangs():
+        elif len(sp) >= 3 and not solver.hangs() and not solver.machine_carries():
             dist = signed_distance(solver.guided(b, com[None], sp[:, :2].mean(axis=0))[0], geometry.hull(sp[:, :2]))
             if dist < margin:
                 add("balance:com_over_support", "P2", "m", i, margin - dist)
@@ -2190,10 +2201,13 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
     root_quat = np.array([q[3:7] / np.linalg.norm(q[3:7]) for q in sol.frames])
     joints = {name: np.array([np.degrees(q[model.qadr[name]]) for q in sol.frames]) for name in model.dof_names}
     prop_poses = {}
+    tracks = sol.diagnostics.get("machines", {})              # name -> (config, positions, quaternions)
     for name, cfg in problem.props.items():
         if name in problem.static_poses:
             pos, quat = problem.static_poses[name]
             prop_poses[name] = (np.repeat(pos[None], n, 0), np.repeat(quat[None], n, 0))
+        elif name in tracks:
+            prop_poses[name] = tracks[name][1:]
         elif "hands" in model.props[name].data:
             poses = [compose.held_prop(model, q, name) for q in sol.frames]
             prop_poses[name] = (np.array([p for p, _ in poses]), np.array([r for _, r in poses]))
@@ -2220,7 +2234,8 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
     bp = problem.bar_path if isinstance(problem.bar_path, dict) else None
     dp = {k: v for k, v in problem.dumbbell_path.items()} if problem.dumbbell_path else None
     return CompiledMotion(fps=float(problem.timing.fps), root_pos=root_pos, root_quat=root_quat, joints=joints,
-                          prop_poses=prop_poses, props={k: dict(sol.diagnostics.get("props", {}).get(k, v)) for k, v in model.props_config.items()},
+                          prop_poses=prop_poses, props={k: dict(tracks[k][0] if k in tracks else sol.diagnostics.get("props", {}).get(k, v))
+                                                        for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),

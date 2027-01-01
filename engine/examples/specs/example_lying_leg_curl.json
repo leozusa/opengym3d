@@ -1,0 +1,238 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_lying_leg_curl",
+  "rev": 1,
+  "$comment": "Public example: a leg curl lying face down. Shows a roller behind the heels on a lever set level with the knees, and the hands on the machine's fixed handles. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "prone",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "forward": {
+        "v": 0.12,
+        "unit": "m"
+      },
+      "pad_height": {
+        "v": 0.6,
+        "unit": "m"
+      },
+      "pad_length": {
+        "v": 1.1,
+        "unit": "m",
+        "by_profile": {
+          "male": 1.1,
+          "female": 1.03
+        }
+      },
+      "pad_width": {
+        "v": 0.4,
+        "unit": "m"
+      }
+    },
+    "handles": {
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.38,
+        "unit": "m"
+      },
+      "forward": {
+        "v": 0.55,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.55,
+          "female": 0.52
+        }
+      },
+      "spacing": {
+        "v": 0.5,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "arm": {
+      "kind": "lever",
+      "turns": "sagittal",
+      "joint": "knee",
+      "load": {
+        "v": 25,
+        "unit": "kg",
+        "by_profile": {
+          "male": 25,
+          "female": 15
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "pelvis_front",
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "chest",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "abdomen",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "thigh_front.L",
+        "thigh_front.R"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shank_back.L",
+        "shank_back.R"
+      ],
+      "on": "prop.arm.roller",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "long": {
+      "targets": {
+        "knee_flex": {
+          "v": 8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.4
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 100,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": -12,
+          "w": 0.4
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.5
+        },
+        "scap_retract": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "curled": {
+      "targets": {
+        "knee_flex": {
+          "v": 110
+        },
+        "hip_flex": {
+          "v": 3,
+          "w": 0.4
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 100,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": -12,
+          "w": 0.4
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.5
+        },
+        "scap_retract": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "long",
+      "dur": 0.05
+    },
+    {
+      "to": "curled",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "curled",
+      "dur": 0.075
+    },
+    {
+      "to": "long",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "long",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

@@ -38,6 +38,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.gates import machines
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
 from titere_motion.model import arm_supports, equipment
@@ -163,6 +164,10 @@ def run(ctx) -> dict:
 
     if "holds" in res:
         checks.update(supports_gate.force_checks(ctx, res))
+    checks.update({f"machine.{n_}.force": machines.force(ctx, res, n_) for n_ in machines.names(ctx)})
+    held = machines.hands(ctx, res) if machines.names(ctx) else None
+    if held is not None:
+        checks["machine.hands"] = held
     for pname, prop in sorted(model.props.items()):
         if prop.data.get("pull", {}).get("kind") == "band":
             checks[f"pull.{pname}.tension"] = pull_check(ctx, pname)

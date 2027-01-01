@@ -1,0 +1,196 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_machine_lateral_raise",
+  "rev": 1,
+  "$comment": "Public example: a lateral raise with a pad on each upper arm. Shows a lever per side that turns in the frontal plane about the shoulder. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "deltoid_lateral"
+    ],
+    "secondary": [
+      "trapezius_upper"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "stance_width": {
+      "v": 2.0,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.46,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.46,
+          "female": 0.43
+        }
+      },
+      "seat_length": {
+        "v": 0.42,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.42,
+          "female": 0.4
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 85,
+        "unit": "deg"
+      }
+    },
+    "arm_l": {
+      "kind": "lever",
+      "turns": "frontal",
+      "joint": "shoulder",
+      "load": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 5
+        }
+      }
+    },
+    "arm_r": {
+      "kind": "lever",
+      "turns": "frontal",
+      "joint": "shoulder",
+      "load": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 5
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "arm_outer.L",
+      "on": "prop.arm_l.roller",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "arm_outer.R",
+      "on": "prop.arm_r.roller",
+      "lock": "none",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 20
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.3
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 85
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.05
+    },
+    {
+      "to": "up",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.075
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

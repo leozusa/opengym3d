@@ -186,11 +186,12 @@ class SupportRows:
         world point. A contact the pose has not reached yet counts with its whole patch, a roller that is not set
         yet with the way its limb faces."""
         act = self.act if act is None else act
-        mu, out = self.torque.mu, []
+        machine, out = bool(self.machines), []
         lo, hi = self.torque.band
         for c in self.supports:
             if c.key not in act or arm_supports.rests(c, self.p.contacts):
                 continue
+            mu = supports_gate.friction(c, self.torque.mu, machine)
             pts = np.stack([at(body, local) for body, local in self.model.patch(c.site)])
             bodies = [body for body, _ in self.model.patch(c.site)]
             on = self.rounded(c)
@@ -220,7 +221,8 @@ class SupportRows:
                 w = at(body, self.model.mj.site_pos[sid])
                 way = self.tied(c) - w
                 out.append(physics.Point(body, w, way / np.linalg.norm(way), 1.0, 0.0))
-        for c in self.holds:
+        for c in self.holds if not machine else ():          # a machine's handles are hands of their own
+            mu = self.torque.mu
             if c.key in act:
                 data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
                 body = int(self.model.mj.site_bodyid[sid])
@@ -238,9 +240,18 @@ class SupportRows:
         guide, rails = self.guide(), []
         if guide is not None:
             rails = [(self.grip_frame(b)[0][0], guide[1], equipment.threshold("guide_reaction_max_fraction") * W)]
-        poly = physics.region(pts, W, supports_gate.force_cap(self.model), [(p[0], f[0]) for p, f in self.outside_forces(b)],
-                              rails, WAYS, self.balls(act), self.torque.mu)
+        poly = physics.region(pts, W, supports_gate.force_cap(self.model), [(p[0], f[0]) for p, f in self.outside_forces(b, machines=False)],
+                              rails, WAYS, self.balls(act), self.torque.mu, *self._machine_part(b))
         return geometry.hull(poly) if len(poly) else poly
+
+    def _machine_part(self, b) -> tuple:
+        """(loads, hands on fixed handles, their cap) of the machines beside these supports, held still, as physics.region
+        takes them."""
+        if not self.machines:
+            return ()
+        sites = self.model.sites
+        hands = [(c.site, int(self.model.mj.site_bodyid[sites[c.site]]), b.site_xpos[0, sites[c.site]].copy()) for c in self.active_holds()]
+        return [self._load(b, mc) for mc in self.machines.values()], hands, supports_gate.hand_cap(self.model)
 
     def _frame_region(self, b, act) -> tuple:
         """(region, where the contacts that move stood for it, the share of the weight on each) of a pose being solved.
@@ -276,7 +287,8 @@ class SupportRows:
     def _ends(self, act) -> list:
         """[(contact, moves)] of the contacts ``act``: the ones not placed yet and the ends of straps move."""
         return [(c, c.anchor not in self.anchors and c.lock != "none") for c in self.supports if c.key in act] \
-            + [(c, True) for c in self.tethers if c.key in act] + [(c, False) for c in self.holds if c.key in act]
+            + [(c, True) for c in self.tethers if c.key in act] + [(c, False) for c in self.holds if c.key in act] \
+            + [(c, False) for c in self.pad_contacts() + self.handle_contacts()]
 
     def _loose(self, b, act) -> np.ndarray:
         """(B, n, 2) places over the floor of the contacts that move."""

@@ -11,7 +11,7 @@ root_acceleration     the second difference of the pelvis position, and of its o
 root_angular_acc...   (world-frame rotation vectors between consecutive frames), stay under
                       their caps: a pelvis popping for one frame or thrashing with the feet
                       locked, which the speed caps let through
-prop_acceleration     the second difference of the centre of every movable prop stays under
+prop_acceleration     the second difference of the centre of every movable prop (the end of a lever's arm) stays under
                       its cap: a held load jerked where a constraint starts binding mid-phase
 arm_path.<side>       between two keyposes the upper arm goes the way there: seen from the thorax, its
                       path is at most 8 % longer than the direct arc from one to the other (WARN, arcs
@@ -30,7 +30,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip, skeleton
-from titere_motion.gates import trunk
+from titere_motion.gates import machines, trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -199,7 +199,7 @@ def run(ctx) -> dict:
             acc = {k: np.zeros(n) for k in movable}
             if n > 2:
                 for k in movable:
-                    acc[k][1:-1] = np.linalg.norm(np.diff(np.asarray(mo.prop_poses[k][0], float), 2, axis=0),
+                    acc[k][1:-1] = np.linalg.norm(np.diff(machines.moving_point(ctx, k), 2, axis=0),
                                                   axis=1) * mo.fps ** 2
             per = np.max(np.stack([acc[k] for k in movable]), axis=0)
             cap = th("geometry", "prop_acceleration_max_m_s2")
@@ -254,4 +254,5 @@ def run(ctx) -> dict:
         detail={"worst_dof": worst_dof, "worst_dof_deg": round(dj[worst_dof], 6), "worst_position": worst_pos,
                 "worst_position_m": round(dpos[worst_pos], 6), "root_turn_deg": round(dturn, 6)})
     checks.update(trunk.checks(ctx))
+    checks.update(machines.steady(ctx))
     return gate(checks, na)

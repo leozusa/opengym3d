@@ -16,6 +16,11 @@ outside the ground the body touches. What takes the polygon's place is the set o
 stand over with some contact forces, all inside their pyramids, holding the body still: a convex
 set (Bretl & Lall 2008), here with a cap on what holds down. ``region`` gives it, by one linear programme per direction; on
 flat ground it is the polygon itself.
+
+A MACHINE BESIDE THEM (physics.machines) brings the contacts on its moving part, each with its share of the
+part's one equation, and the hands on its fixed handles. ``distribute`` and ``region`` take both as they take a ball: more
+unknowns and one equation more. So a motion with both is judged by the region, and its load, its ball and its caps
+all count at once.
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ from typing import NamedTuple
 import numpy as np
 from scipy.optimize import linprog, nnls
 
-from titere_motion.physics import contacts
+from titere_motion.physics import contacts, machines
 
 CAP_W = 20.0                       # no support pushes harder than this many times the weight: keeps ``region`` bounded
 FLOOR_COST = 1.0e-3                # the floor under a ball is not shared with anything: its force is what the ball needs
@@ -73,8 +78,10 @@ def _ball_rows(points: list, balls: dict, mu: float, scale: float = 1.0) -> tupl
     return A, F, rhs
 
 
-def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None = None, balls: dict | None = None) -> dict:
-    """contacts.distribute over ``points`` [Point], plus ``holds`` {name: force (N) on the body}."""
+def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None = None, balls: dict | None = None,
+               loads=(), hands=()) -> dict:
+    """contacts.distribute over ``points`` [Point], plus ``holds`` {name: force (N) on the body}. ``loads``, ``hands``: of a
+    machine, as physics.machines.distribute takes them, and ``machines`` and ``hands`` as it gives them."""
     rd = contacts.root_dofs(m)
     cols, units, cost = [], [], []
     for p in points:
@@ -86,8 +93,14 @@ def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None =
     for col in free or ():
         cols += [col, -col]
         cost += [1.0, 1.0]
+    first = len(cols)
+    extra = attached(loads, hands)
+    for x in extra:
+        cols.append(contacts.point_jacobian(m, d, x.body, x.at).T @ x.way)
+        cost.append(x.cost)
     if not cols:
-        return {**contacts.distribute(m, d, [], mu, b), "holds": {}}
+        return {**contacts.distribute(m, d, [], mu, b), "holds": {}, "hands": [],
+                "machines": {ld.prop: machines._share(ld, abs(ld.need) / ld.scale) for ld in loads}}
     A, k = np.array(cols).T, len(cols)
     Ar, br, cost = A[rd], b[rd], np.array(cost)
     if balls:
@@ -95,11 +108,19 @@ def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None =
         pad = np.zeros((len(B), k - B.shape[1]))
         Ar = np.vstack([np.hstack([Ar, np.zeros((6, Fl.shape[1]))]), np.hstack([B, pad, Fl])])
         br, cost = np.concatenate([br, rhs]), np.concatenate([cost, np.full(Fl.shape[1], FLOOR_COST)])
+    bodies = len(br)
+    if loads:
+        M = np.zeros((len(loads), Ar.shape[1]))
+        for j, x in enumerate(extra):
+            if x.machine is not None:
+                M[x.machine, first + j] = x.share
+        Ar, br = np.vstack([Ar, M]), np.concatenate([br, [ld.need / ld.scale for ld in loads]])
     full = Ar.shape[1]
     beta, _ = nnls(Ar, br, maxiter=50 * full)
     beta, _ = nnls(np.vstack([contacts.TIE_BREAK_WEIGHT * Ar, np.diag(cost)]),
                    np.concatenate([contacts.TIE_BREAK_WEIGHT * (Ar @ beta), np.zeros(full)]), maxiter=50 * full)
-    short = (br - Ar @ beta)[6:].reshape(-1, 6)             # what the balls lack
+    short = (br - Ar @ beta)[6:bodies].reshape(-1, 6)       # what the balls lack
+    off = (br - Ar @ beta)[bodies:]                         # and the machines
     beta = beta[:k]
     supplied = A @ beta
     r = b[rd] - supplied[rd]
@@ -113,16 +134,51 @@ def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None =
             out["holds"][p.hold] = out["holds"].get(p.hold, np.zeros(3)) + f
     if free:
         out["free"] = [float(beta[k0 + 2 * i] - beta[k0 + 2 * i + 1]) for i in range(len(free))]
+    out["machines"] = {ld.prop: machines._share(ld, abs(float(off[j]))) for j, ld in enumerate(loads)}
+    out["hands"] = []
+    got: dict = {}
+    for x, v in zip(extra, beta[first:]):
+        got.setdefault(x.of, [x, np.zeros(3)])[1] += v * x.way
+    for x, f in got.values():
+        (out["hands"] if x.machine is None else out["machines"][loads[x.machine].prop]["forces"]).append((x.site, x.at, f))
+    return out
+
+
+class Extra(NamedTuple):
+    """One way a machine's contact, or a hand on its fixed handle, can push the body."""
+    of: int                        # which contact point
+    site: str
+    body: int
+    at: np.ndarray
+    way: np.ndarray                # unit force on the body
+    cost: float
+    machine: int | None            # the load whose equation it enters; None for a hand
+    share: float                   # what one newton gives that equation
+
+
+def attached(loads, hands=()) -> list:
+    """[Extra] of the contacts on the moving parts of ``loads`` [physics.machines.Load] and of ``hands`` [(site, body,
+    point)], with the ways and the costs physics.machines.distribute gives them."""
+    out, n = [], 0
+    for site, body, p in hands:
+        out += [Extra(n, site, body, p, e, contacts.REST_COST, None, 0.0) for e in (*np.eye(3), *-np.eye(3))]
+        n += 1
+    for k, ld in enumerate(loads):
+        for p in ld.pushes:
+            out += [Extra(n, p.site, p.body, p.point, np.asarray(e, float), c, k, float(e @ p.way) / ld.scale)
+                    for e, c in zip(*machines._columns(p))]
+            n += 1
     return out
 
 
 def region(points: list, weight: float, cap: float, forces=(), rails=(), ways: int = 12, balls: dict | None = None,
-           mu: float = 0.8) -> np.ndarray:
+           mu: float = 0.8, loads=(), hands=(), hand_cap: float = np.inf) -> np.ndarray:
     """(k, 2) corners of the places (x, y) the centre of mass of a body of ``weight`` (N, with what it holds) may stand
     over and be held still by ``points``; empty when there is none.
 
     ``cap`` (N): the most the points of one ``hold`` push with along their normals. ``forces`` [(point, force)]:
-    outside forces on it. ``rails`` [(point, unit way, most (N))]: a guided bar's rail, pushing it either way."""
+    outside forces on it. ``rails`` [(point, unit way, most (N))]: a guided bar's rail, pushing it either way. ``loads``,
+    ``hands``: of a machine held still, as ``distribute`` takes them; a hand pulls at most ``hand_cap`` (N) each way."""
     F, M = np.zeros(3), np.zeros(3)
     for p, f in forces:
         F += f
@@ -130,13 +186,15 @@ def region(points: list, weight: float, cap: float, forces=(), rails=(), ways: i
     key = (tuple((tuple(np.round(p.at, ROUND)), tuple(np.round(p.normal, 3)), p.mu, p.hold, p.ball) for p in points), round(weight, 1),
            round(cap, 1), tuple(np.round(F, 0)), tuple(np.round(M, 0)),
            tuple((tuple(np.round(p, 2)), tuple(np.round(n, 3)), round(c, 0)) for p, n, c in rails), ways,
-           tuple((k, tuple(np.round(x.under, ROUND)), round(x.weight, 1), x.patch) for k, x in sorted((balls or {}).items())), mu)
+           tuple((k, tuple(np.round(x.under, ROUND)), round(x.weight, 1), x.patch) for k, x in sorted((balls or {}).items())), mu,
+           tuple((tuple(np.round(x.at, ROUND)), tuple(np.round(x.way, 4)), x.machine, round(x.share, 4)) for x in attached(loads, hands)),
+           tuple(round(ld.need / ld.scale, 1) for ld in loads), round(min(hand_cap, CAP_W * weight), 1))
     return _region(key).copy()
 
 
 @lru_cache(maxsize=4096)
 def _region(key) -> np.ndarray:
-    points, W, cap, F, M, rails, ways, balls, mu_floor = key
+    points, W, cap, F, M, rails, ways, balls, mu_floor, extra, needs, hand_cap = key
     cols = []
     for at, normal, mu, *_ in points:
         cols += [np.concatenate([e, contacts.cross(at, e)]) for e in contacts.pyramid(mu, normal)]
@@ -144,6 +202,10 @@ def _region(key) -> np.ndarray:
     for p, n, most in rails:
         cols.append(np.concatenate([n, contacts.cross(p, n)]))
         bound.append((-most / W, most / W))
+    first = len(cols)
+    for at, way, machine, _ in extra:
+        cols.append(np.concatenate([way, contacts.cross(at, way)]))
+        bound.append((0.0, CAP_W if machine is not None else hand_cap / W))
     k = len(cols)
     if not k:
         return np.zeros((0, 2))
@@ -158,16 +220,22 @@ def _region(key) -> np.ndarray:
         rest = np.zeros((len(B), k + 2 - B.shape[1]))
         A = np.hstack([np.vstack([A, np.hstack([B, rest])]), np.vstack([np.zeros((6, Fl.shape[1])), Fl])])
         rhs = np.concatenate([rhs, more])
-    extra = A.shape[1] - (k + 2)
+    if needs:
+        E = np.zeros((len(needs), A.shape[1]))
+        for j, (_, _, machine, share) in enumerate(extra):
+            if machine is not None:
+                E[machine, first + j] = share
+        A, rhs = np.vstack([A, E]), np.concatenate([rhs, np.array(needs) / W])
+    more = A.shape[1] - (k + 2)
     names = sorted({h for _, _, _, h, _ in points if h})
-    G = np.zeros((len(names), k + 2 + extra))
+    G = np.zeros((len(names), k + 2 + more))
     for j, (_, normal, mu, h, _) in enumerate(points):
         if h:
             G[names.index(h), 4 * j:4 * j + 4] = contacts.pyramid(mu, normal) @ np.asarray(normal)
-    bound += [(None, None)] * 2 + [(0.0, CAP_W)] * extra
+    bound += [(None, None)] * 2 + [(0.0, CAP_W)] * more
     out = []
     for a in np.arange(ways) * 2.0 * np.pi / ways:
-        c = np.zeros(k + 2 + extra)
+        c = np.zeros(k + 2 + more)
         c[k:k + 2] = -np.cos(a), -np.sin(a)
         got = linprog(c, A_ub=G if names else None, b_ub=np.full(len(names), cap / W) if names else None, A_eq=A, b_eq=rhs,
                       bounds=bound, method="highs")

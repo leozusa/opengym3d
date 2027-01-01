@@ -1,0 +1,218 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_machine_row",
+  "rev": 1,
+  "$comment": "Public example: a seated row with the chest on a pad. Shows one lever on a low axis ahead of the seat, upright handles and a stack that pulls them forward. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "rhomboids",
+      "trapezius_middle"
+    ],
+    "secondary": [
+      "biceps_brachii",
+      "deltoid_posterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral",
+      "half_width": {
+        "v": 1.1,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 2.4,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "box",
+      "height": {
+        "v": 0.46,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.46,
+          "female": 0.43
+        }
+      },
+      "width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.36,
+        "unit": "m"
+      }
+    },
+    "chest": {
+      "kind": "pad",
+      "height": {
+        "v": 1.0,
+        "unit": "m",
+        "by_profile": {
+          "male": 1.0,
+          "female": 0.93
+        }
+      },
+      "tilt": {
+        "v": 90,
+        "unit": "deg"
+      },
+      "width": {
+        "v": 0.24,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "forward": {
+        "v": 0.2,
+        "unit": "m"
+      }
+    },
+    "arm": {
+      "kind": "lever",
+      "turns": "sagittal",
+      "axis": {
+        "height": {
+          "v": 0.15,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 0.45,
+          "unit": "m"
+        }
+      },
+      "handle": "upright",
+      "load": {
+        "v": 35,
+        "unit": "kg",
+        "by_profile": {
+          "male": 35,
+          "female": 18
+        }
+      },
+      "drives": "forward"
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.top",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "chest",
+      "on": "prop.chest.top",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.arm.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "out": {
+      "targets": {
+        "elbow_flex": {
+          "v": 12
+        },
+        "shoulder_flex": {
+          "v": 65,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "scap_retract": {
+          "v": -8,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 80,
+          "w": 0.3
+        }
+      }
+    },
+    "in": {
+      "targets": {
+        "elbow_flex": {
+          "v": 100
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 80,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "out",
+      "dur": 0.05
+    },
+    {
+      "to": "in",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "in",
+      "dur": 0.075
+    },
+    {
+      "to": "out",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "out",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

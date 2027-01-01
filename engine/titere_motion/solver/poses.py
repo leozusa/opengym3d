@@ -143,7 +143,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
     sites = {c.site for c in solver.active_supports() if solver.rounded(c) is None or solver.rounded(c)[0]["kind"] == "sphere"}
-    if solver.dumbbells:
+    if solver.dumbbells or solver.handle_contacts():
         # a dumbbell in the hand: the forearm turned as the grip type says
         grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
         kind = (p.params.get("grip") or {}).get("type")
@@ -170,6 +170,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
             pitch = float(np.degrees(np.arctan2(n[0][2], n[0][1]))) if abs(n[0][1]) > 1e-9 else 90.0
     if p.posture == "supine_free" and support_seeds.back_pad(solver) is not None:
         pitch = support_seeds.pitch_on(support_seeds.back_pad(solver)[2])
+    if p.posture in ("machine_seated", "machine_standing"):
+        pitch = solver.back_pitch()
     roll = start["roll"]
     if roll:
         down = lying_side(p)
@@ -228,6 +230,9 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     out = model.qpos(q[0:3], q[3:7], j)
+    slid = solver.slid(out, targets)
+    if slid is not None:                           # a body or its feet on a carriage
+        return slid
     b = solver.kin.batch(out, perturb=False)
     now, want = [], []
     for c in solver.active_supports():

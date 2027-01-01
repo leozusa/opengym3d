@@ -62,9 +62,11 @@ def threshold(key: str) -> float:
 
 
 def allow_entries() -> list:
-    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports'."""
+    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports', the
+    machines', those of the supports of model.supports and the plate's."""
     from titere_motion.model import supports
-    return plate.table()["allow"] + tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"] + supports.allow_entries()
+    return plate.table()["allow"] + tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"] + \
+        tables.load("machines")["allow"] + supports.allow_entries()
 
 
 # ------------------------------------------------------------------ geometry
@@ -219,7 +221,9 @@ def _fixed_bar(name: str, cfg: dict) -> dict:
     _positive(name, height=height, length=length, radius=r, spacing=spacing)
     h = 0.5 * length
     if par:
-        holds = {s: (np.array([sg * 0.5 * spacing, 0.0, 0.0]), Y.copy(), h) for s, sg in (("L", 1.0), ("R", -1.0))}
+        t = math.radians(float(cfg.get("tilt_deg", 0.0)))           # the front end raised: a reclined seat's handles
+        along = Y.copy() if t == 0.0 else np.array([0.0, math.cos(t), -math.sin(t)])
+        holds = {s: (np.array([sg * 0.5 * spacing, 0.0, 0.0]), along, h) for s, sg in (("L", 1.0), ("R", -1.0))}
         geoms = [(f"bar.{s}", "capsule", (tuple(c - h * a), tuple(c + h * a)), r) for s, (c, a, _) in holds.items()]
     else:
         holds = {s: (np.zeros(3), X.copy(), h) for s in ("L", "R")}

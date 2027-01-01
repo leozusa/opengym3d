@@ -1,0 +1,244 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_machine_hip_abduction",
+  "rev": 1,
+  "$comment": "Public example: a hip abduction sitting down. Shows a lever per side that turns level about the hip, its pad on the outer thigh. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "gluteus_medius"
+    ],
+    "secondary": [
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.5,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.5,
+          "female": 0.47
+        }
+      },
+      "seat_length": {
+        "v": 0.41,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.41,
+          "female": 0.38
+        }
+      },
+      "seat_width": {
+        "v": 0.5,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 80,
+        "unit": "deg"
+      }
+    },
+    "handles": {
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.53,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.53,
+          "female": 0.535
+        }
+      },
+      "forward": {
+        "v": -0.1,
+        "unit": "m"
+      },
+      "spacing": {
+        "v": 0.56,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.56,
+          "female": 0.52
+        }
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "arm_l": {
+      "kind": "lever",
+      "turns": "horizontal",
+      "joint": "hip",
+      "load": {
+        "v": 18,
+        "unit": "kg",
+        "by_profile": {
+          "male": 18,
+          "female": 11
+        }
+      }
+    },
+    "arm_r": {
+      "kind": "lever",
+      "turns": "horizontal",
+      "joint": "hip",
+      "load": {
+        "v": 18,
+        "unit": "kg",
+        "by_profile": {
+          "male": 18,
+          "female": 11
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "sacrum",
+      "on": "prop.seat.back",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "thigh_back.L",
+        "thigh_back.R"
+      ],
+      "on": "prop.seat.seat",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "thigh_outer.L",
+      "on": "prop.arm_l.roller",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "thigh_outer.R",
+      "on": "prop.arm_r.roller",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "closed": {
+      "targets": {
+        "hip_abd": {
+          "v": 5
+        },
+        "hip_flex": {
+          "v": 85,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 70
+        },
+        "hip_rot": {
+          "v": 0,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        }
+      }
+    },
+    "open": {
+      "targets": {
+        "hip_abd": {
+          "v": 35
+        },
+        "hip_flex": {
+          "v": 85,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 70
+        },
+        "hip_rot": {
+          "v": 0,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "closed",
+      "dur": 0.05
+    },
+    {
+      "to": "open",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "open",
+      "dur": 0.075
+    },
+    {
+      "to": "closed",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "closed",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import supports as supports_gate
@@ -92,8 +93,8 @@ def signed_distance(p, poly: np.ndarray) -> float:
 
 
 def held_props(ctx, i: int) -> list:
-    return sorted({c.prop for c in ctx.motion.active_contacts(i)
-                   if c.prop in ctx.model.props and ctx.model.props[c.prop].movable})
+    return sorted({c.prop for c in ctx.motion.active_contacts(i) if c.prop in ctx.model.props
+                   and ctx.model.props[c.prop].movable and not machines.on_machine(ctx, c)})
 
 
 def on_arm_pad(ctx, contact) -> bool:
@@ -205,7 +206,10 @@ def run(ctx) -> dict:
                                    residual=w - lim if np.isfinite(w) else None)
     fail = dist < margin
     w, wi = argworst(np.where(np.isnan(dist), np.inf, dist), larger_is_worse=False)
-    if np.isnan(dist).all():
+    if machines.names(ctx) and not special:
+        checks["still"] = machines.still(ctx)
+        na.append("com_support: a machine holds part of the body, whose supports are not one polygon on the floor (still)")
+    elif np.isnan(dist).all():
         na.append("com_support: the body hangs from one bar on every frame (com_hang)")
     else:
         checks["com_support"] = check(FAIL if fail.any() else PASS,
@@ -214,7 +218,8 @@ def run(ctx) -> dict:
                                       fail_mask=fail, unit="m", target="balance:com_over_support",
                                       priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
                                       detail={"support_points_min": int(min(n_pts)) if n else 0,
-                                              **({"support_is": "the places the supports can hold the body still at"} if special else {})})
+                                              **({"support_is": "the places the supports can hold the body still at" +
+                                                 (", the machine loaded" if machines.names(ctx) else "")} if special else {})})
 
     bal = mo.balance or {}
     if bal.get("com_over") == "midfoot":

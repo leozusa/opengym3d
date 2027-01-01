@@ -9,7 +9,9 @@ strap.<site>@<prop> (contact gate) the strap taut, its end at its length from wh
 line.<prop>         (collision gate) the straps, straight lines, off the body but for the limb that holds their end
 com_support         (balance gate) of a motion with one of these supports: the centre of mass inside the places the
                     supports can hold the body still at (physics.supports.region), by the same margin as inside the polygon
-                    on flat ground. Without what holds the feet the region shrinks to what the rest can do
+                    on flat ground. Without what holds the feet the region shrinks to what the rest can do. A
+                    motion that also has a machine is judged here too, its load in the same balance, and not by
+                    gates.machines.still: a ball, a strap and a cap have no place in that one
 """
 
 from __future__ import annotations
@@ -17,8 +19,9 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, num, th
-from titere_motion.model import arm_supports, equipment, supports
+from titere_motion.model import arm_supports, equipment, machines, supports
 from titere_motion.physics import contacts
+from titere_motion.physics import machines as machine_physics
 from titere_motion.physics import supports as physics
 
 G = 9.81
@@ -26,6 +29,16 @@ G = 9.81
 
 def uses(ctx) -> bool:
     return any(p.kind in supports.KINDS for p in ctx.model.props.values())
+
+
+def on_a_machine(model) -> bool:
+    """The motion has a machine too: as in gates.machines, what it only touches (lock none) bears without friction and
+    the fixed bars are the machine's handles, held either way."""
+    return any(p.kind in machines.MOVING for p in model.props.values())
+
+
+def friction(contact, mu: float, machine: bool) -> float:
+    return machine_physics.grounded(contact, mu)[1] if machine else mu
 
 
 def hold_name(contact) -> str:
@@ -49,10 +62,12 @@ def roller_cost(prop, part: str | None) -> float | None:
 
 def points(ctx, i: int) -> list:
     """[physics.supports.Point] of every contact that bears the body on frame i."""
-    mu, out = th("dynamics", "friction_mu"), []
+    plain, out = th("dynamics", "friction_mu"), []
+    machine = on_a_machine(ctx.model)
     for c in ctx.motion.active_contacts(i):
+        mu = friction(c, plain, machine)
         if ctx.is_static_grip(c):
-            out += [physics.Point(body, w, n, 1.0, mu) for body, w, n in ctx.hold_contacts(c, i)]
+            out += [] if machine else [physics.Point(body, w, n, 1.0, mu) for body, w, n in ctx.hold_contacts(c, i)]
             continue
         normal = ctx.support_normal(c, i)
         if normal is None or arm_supports.rests(c, ctx.motion.contacts):
@@ -92,7 +107,14 @@ def region(ctx, i: int, mass: float, forces: list, guided=None) -> np.ndarray:
     if guided is not None:
         rails = [(ctx.xpos[i, guided.body], guided.data["guide"][1],
                   equipment.threshold("guide_reaction_max_fraction") * mass * G)]
-    return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails, balls=balls(ctx, i), mu=th("dynamics", "friction_mu"))
+    loads = machine_physics.loads(ctx, i, still=True)
+    return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails, balls=balls(ctx, i), mu=th("dynamics", "friction_mu"),
+                          loads=loads, hands=machine_physics.held(ctx, i) if loads else (), hand_cap=hand_cap(ctx.model))
+
+
+def hand_cap(model) -> float:
+    """The most (N) one hand pulls on a machine's fixed handle."""
+    return machines.threshold("hand_force_max_W") * model.body_mass * G
 
 
 def strap_check(ctx, c) -> dict:

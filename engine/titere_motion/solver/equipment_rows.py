@@ -159,15 +159,15 @@ class EquipmentRows:
             if collision_gate.line_exempt(data, seg):
                 lim_row[k] = np.inf
 
-    def outside_forces(self, b) -> list:
-        """[(point (B, 3), force (B, 3))] of the cables and bands anchored off the body on this pose, and of the
-        pads that carry its arms."""
+    def outside_forces(self, b, machines: bool = True) -> list:
+        """[(point (B, 3), force (B, 3))] of the cables and bands anchored off the body on this pose, of the
+        pads that carry its arms and, unless ``machines`` is False, of the levers it moves."""
         out = self.pad_forces(b)[:]
         for n in self.held_general():
             data = self.model.props[n].data
             if "pull" in data and not equipment.on_feet(data):
                 out += [(q.attach, q.force) for q in self.pulls(b, n)]
-        return out
+        return out + self.machine_forces(b) if machines else out
 
     @property
     def pulled(self) -> bool:
@@ -333,7 +333,7 @@ class EquipmentRows:
                 single = self.model.props[c.prop].data["layout"] == "single"
                 if single and hw is not None:
                     out.append(self._eq("P0", b, (t - (hw if s == "L" else -hw))[:, None], key + ":x"))
-                elif not single:
+                elif not single and not self.machines:      # a machine's side handles are held where they are reached
                     out.append(self._eq("P0", b, t[:, None], key + ":y"))
                 out.append(self._le("P0", b, np.stack([t - half + 0.05, -t - half + 0.05], axis=1), key + ":on_bar"))
             else:

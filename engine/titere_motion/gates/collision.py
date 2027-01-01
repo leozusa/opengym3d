@@ -39,6 +39,7 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
+from titere_motion.gates import machines
 from titere_motion.model import arm_supports, equipment
 
 
@@ -233,6 +234,7 @@ def run(ctx) -> dict:
             u["depth"][i] = depth
         u["unborne"][i] |= not borne
 
+    on_machine = bool(machines.names(ctx))
     for i in range(n):
         d = ctx.data(i)
         for g1, g2, s1, s2, limit in pairs:
@@ -254,6 +256,7 @@ def run(ctx) -> dict:
                     if waivable:
                         allow = prop_allowance(ctx, p.kind, pname, seg, i)
                         if allow is not None:
+                            allow = max(min(allow, machines.part_limit(p.kind, part, p.data, seg, on_machine)), lim)
                             use(f"prop.{pname}", seg, allow, -dist, i, bears_on(ctx, pname, seg, i))
                             if -dist <= allow:
                                 continue
@@ -286,6 +289,8 @@ def run(ctx) -> dict:
         for a, b in prop_pairs:
             for pa, ga in model.props[a].geoms.items():
                 for pb, gb in model.props[b].geoms.items():
+                    if pa in model.props[a].data.get("structural", ()) or pb in model.props[b].data.get("structural", ()):
+                        continue                 # a machine's beams pass by its own seat; the body is kept off them
                     dist = mujoco.mj_geomDistance(m, d, ga, gb, cutoff, ft)
                     pp_clear[i] = min(pp_clear[i], dist)
                     ex = -dist - pp_max

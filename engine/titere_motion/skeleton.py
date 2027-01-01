@@ -149,18 +149,20 @@ def _sites():
     for name, e in contact_sites().items():
         for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
             out.append(Site(name + suffix, e["segment"] + suffix, e["description"]))
-    for name, e in support_sites().items():
-        out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES]
+    for name, e in special_sites().items():
+        for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
+            out.append(Site(name + suffix, e["segment"] + ("" if e["segment"] in _CENTRAL else suffix), e["description"]))
     # the sites an arm rests on (table arm_supports)
     for name, e in arm_sites().items():
         out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES if name not in contact_sites()]
     return {s.name: s for s in out}
 
 
-def support_sites() -> dict:
-    """The contact sites only the supports of table supports need: name (no side) -> entry."""
+def special_sites() -> dict:
+    """The contact sites only machines (table machines) and the supports of table supports need: name (no side) -> entry. A
+    site both use, the lower leg's front and back, is defined once, in supports."""
     from titere_motion import tables
-    return tables.load("supports")["sites"]["sites"]
+    return {**tables.load("machines")["sites"]["sites"], **tables.load("supports")["sites"]["sites"]}
 
 
 def arm_sites() -> dict:
