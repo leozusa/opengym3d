@@ -272,6 +272,15 @@
       },
       "basis": "own",
       "note": "how far a weighted value may be missed and still be a preference the solver traded: this divided by its weight, and never more than the max. Beyond it the pose is not the one the spec describes and the check FAILs. Own estimate: the weighted misses of the examples reach 34 deg with a weight of 0.4 and 31 deg with one of 0.6 (miss times weight at most 18.5 deg), and 0.053 H; a reverse crunch that could not balance missed its knees by 45 deg with a weight of 0.7"
+    },
+    "travel": {
+      "value": {
+        "asked_min_deg": 30.0,
+        "fail_below": 0.5,
+        "warn_below": 0.75
+      },
+      "basis": "own",
+      "note": "the share of the way between two keyposes' values of a measure that the joint covers, judged from asked_min_deg on: a joint that moves less than half of what its exercise asks is another exercise, whatever each keypose misses on its own. Own estimate: the lowest share among the examples is 0.62 (23 of 37 deg); a curl that went from 20 to 49 deg for an asked 125 covered 0.28"
     }
   }
 }

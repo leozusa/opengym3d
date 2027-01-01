@@ -191,3 +191,15 @@ def test_the_gate_counts_the_roll_as_support(profile):
         sp = support_points(ctx, i)
         assert signed_distance(balance_point(ctx, i), hull(sp[:, :2])) >= 0.02
     assert set(rolling.table()) == {"lower_back"}
+
+
+@pytest.mark.parametrize("v, status", [(110.0, "PASS"), (150.0, "WARN"), (215.0, "FAIL")])
+def test_a_joint_that_covers_little_of_the_way_it_is_asked_fails(v, status):
+    """A curl asked from 20 to 125 deg went to 49 and was green: each keypose alone is a preference missed."""
+    mo = loads(dumps(hb.squat("male")))                    # the knees go from 0 to 100 deg
+    mo.targets = {"top": {"knee_flex": {"unit": "deg", "v": 0.0, "w": 0.1}},
+                  "bottom": {"knee_flex": {"unit": "deg", "v": v, "w": 0.1}}}
+    c = targets.run(Context(mo))["checks"]["travel.knee_flex"]
+    assert c["status"] == status and c["detail"]["covered_deg"] == pytest.approx(100.0, abs=3.0)
+    mo.targets["bottom"]["knee_flex"]["v"] = 20.0          # a small way is not judged
+    assert "travel.knee_flex" not in targets.run(Context(mo))["checks"]
