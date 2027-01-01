@@ -329,6 +329,7 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
 * `supports` — what holds the feet down, the decline bench, the straps and the stability ball (section Supports that hold or lean): dimensions, contact
   sites, allow-list entries and thresholds of their own.
+* `plate` — a weight plate held in both hands: its dimensions and allow-list entry.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
 
@@ -408,6 +409,7 @@ git submodule update --init --checkout engine/private
   `example_seated_barbell_press`, `example_seated_good_morning`, `example_reverse_grip_incline_press`,
   `example_drag_curl`, `example_sumo_deadlift`, `example_overhead_squat`; `example_behind_neck_press`,
   `example_front_to_back_press`.
+* A weight plate in both hands (`tests/test_plate.py`): `example_plate_front_raise`.
 * Two hands on one dumbbell (`tests/test_two_hand_dumbbell.py`): `example_dumbbell_goblet_squat`,
   `example_dumbbell_overhead_extension`, `example_dumbbell_pullover_both_hands`. Resting arms
   (`tests/test_arm_supports.py`): `example_preacher_curl`, `example_standing_preacher_curl` (one arm),
@@ -497,6 +499,7 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 | `barbell`, guided (Smith machine) | `rail {forward, tilt}`: where the rail meets the floor, toward the front of the world origin (signed, `H` or m), and its lean from the vertical (deg, + the top forward) | as any barbell; leave out `bar_path` over the midfoot |
 | `kettlebell` | `mass`; `hold`: `hang` (default), `goblet` (by the horns, both hands) or `rack` (one hand, the ball on the back of the forearm); `ball_radius`, `window` | `prop.<name>.handle` or `.horns`; lock `full` turns it with the hand, lock `position` lets it hang plumb |
 | `dumbbell`, both hands | `mass`, `head_radius`, `head_width`; `hold`: `end` (both palms under its upper head, the dumbbell under them) or `goblet` (its upper head cupped in front of the chest); without it a dumbbell is held in one palm | both palms on `prop.<name>.head`; with `end`, lock `position` lets it hang plumb (overhead, pullover) and lock `full` turns it with the hands |
+| `plate` | `mass`; `radius` (from the mass by default: 10 kg, 0.29 m across), `width`: a weight plate held upright by its rim, the palms on either side facing each other (`params.grip.type` `neutral`; the plate sets how far apart they are) | both palms on `prop.<name>.rim`, lock `full` |
 | `fixed_bar` | `layout`: `single` (across the body) or `parallel` (one bar per hand, along it); `height`, `length`, `radius`, `spacing` | palms on `prop.<name>.bar`, posture `hanging` or `arm_support`, feet without a contact |
 | `cable` | `load` (kg: the constant tension over g); `anchor {height, forward, left}`: the pulley, from the world origin (`forward` and `left` signed, `H` or m); `attachment`: `bar` (default with both hands), `handle` (one hand) or `rope` (both); `mass`, `length` and `grip_angle` of the attachment | `prop.<name>.shaft`, `.handle` or `.rope` |
 | `band` | `rest_length`, `stiffness` (`N/m`); `anchor`: as a cable's, or `feet`; `attachment`: `loop` (default, the band in the hand), `handle` or `bar` | `prop.<name>.grip`, `.handle` or `.shaft` |

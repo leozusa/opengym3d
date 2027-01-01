@@ -667,7 +667,7 @@ def build(resolved, profile: str) -> Problem:
     used |= bar_props.used(params, contacts, props)          # bar_position, elbows, arm_start
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
-        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell") else None
+        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell", "plate") else None
         if own is not None:
             if grip_hw is not None:
                 raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "
