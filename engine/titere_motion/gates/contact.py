@@ -56,6 +56,7 @@ import mujoco
 import numpy as np
 
 from titere_motion.gates import arm_rest, free_limbs
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.model import arm_supports, bar_places, equipment
 
@@ -447,6 +448,8 @@ def run(ctx) -> dict:
             checks[f"rest.{key}"] = arm_rest.run(ctx, c)
         elif ctx.is_static_grip(c):
             checks[f"static_grip.{key}"] = _static_grip(ctx, c)
+        elif ctx.tether(c, 0) is not None:
+            checks[f"strap.{key}"] = supports_gate.strap_check(ctx, c)
         elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
         elif ctx.is_grip(c):

@@ -1,7 +1,7 @@
 {
   "table": "supports",
   "version": 1,
-  "description": "Supports that are not a flat pad under the body (model/supports.py): rollers that hold the feet down and decline benches. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Dimensions are own estimates of common commercial equipment (basis own).",
+  "description": "Supports that are not a flat pad under the body (model/supports.py): rollers that hold the feet down, decline benches and suspension straps. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Dimensions are own estimates of common commercial equipment (basis own).",
   "foot_hold": {
     "basis": "own",
     "note": "a padded roller across both feet or ankles, fixed to the ground (a foot anchor, the roller of a back extension bench, the hands of a partner): its padding's radius and its length across the body",
@@ -19,6 +19,14 @@
     "pad_thickness_m": 0.06,
     "roller_radius_m": 0.05,
     "roller_length_m": 0.56
+  },
+  "straps": {
+    "basis": "own",
+    "note": "two straps tied at one height: height_m over the floor, spacing_m apart (suspension straps hang from one point, a towel from two). strap_radius_m: half the width they are drawn and kept off the body with; handle_radius_m: of the grip at their end",
+    "height_m": 2.3,
+    "spacing_m": 0.1,
+    "strap_radius_m": 0.0125,
+    "handle_radius_m": 0.016
   },
   "sites": {
     "basis": "own",
@@ -79,6 +87,11 @@
       "value": 0.6,
       "basis": "own",
       "note": "the most one foot or shin may be held down with, as a fraction of body weight"
+    },
+    "strap_across_max_deg": {
+      "value": 30.0,
+      "basis": "own",
+      "note": "how far from square across the palm a strap's handle may hang: the contact gate's own bound for a rigid grip (grip_axis_angle_max_deg)"
     }
   }
 }

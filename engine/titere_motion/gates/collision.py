@@ -37,6 +37,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
 from titere_motion.model import arm_supports, equipment
 
@@ -312,6 +313,7 @@ def run(ctx) -> dict:
     for pname in sorted(model.props):
         if "pull" in model.props[pname].data:
             add(f"line.{pname}", *_lines(ctx, pname), "collision", {"overlap_max_m": prop_max})
+    checks.update(supports_gate.line_checks(ctx))
     add("floor", floor_excess, floor_worst, "collision", {"overlap_max_m": prop_max})
     if prop_pairs:
         add("prop_pair", pp_excess, pp_worst, "collision", {"overlap_max_m": pp_max})

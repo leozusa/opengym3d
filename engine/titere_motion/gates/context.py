@@ -193,6 +193,14 @@ class Context:
         s = None if p is None else supports.shape_of(p.data, contact.part)
         return None if s is None else (s, self.xpos[i, p.body] + self.xmat[i, p.body].reshape(3, 3) @ s["centre"])
 
+    def tether(self, contact, i: int):
+        """(where it is tied (world), its length (m) or None) of the strap a contact holds, on frame i; None otherwise."""
+        p = self.model.props.get(contact.prop)
+        if p is None or "tethers" not in p.data:
+            return None
+        s = contact.site[-1]
+        return self.xpos[i, p.body] + self.xmat[i, p.body].reshape(3, 3) @ p.data["tethers"][s], p.data["lengths"][s]
+
     def support_normal(self, contact, i: int):
         """Surface normal of a support contact (floor or a static prop's pad) on frame i; None
         for a contact with a movable prop."""
@@ -206,6 +214,10 @@ class Context:
         on = self.round_shape(contact, i)
         if on is not None:
             return supports.normal(*on, self.site_xpos[i, self.model.sites[contact.site]])
+        tied = self.tether(contact, i)
+        if tied is not None:                            # the way a strap pulls: along itself
+            v = tied[0] - self.site_xpos[i, self.model.sites[contact.site]]
+            return v / np.linalg.norm(v)
         return self.pad_frame(contact, i)[2][:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
@@ -245,6 +257,12 @@ class Context:
                 return []
             return [(body, local, self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local)
                     for body, local in self.model.grip_patch(contact.site)]
+        tied = self.tether(contact, i)
+        if tied is not None:                            # its end, while the strap is taut
+            sid = self.model.sites[contact.site]
+            w = self.site_xpos[i, sid]
+            taut = tied[1] is not None and abs(np.linalg.norm(w - tied[0]) - tied[1]) <= _th("contact", "slip_max_m")
+            return [(int(self.model.mj.site_bodyid[sid]), self.model.mj.site_pos[sid].copy(), w.copy())] if taut else []
         lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
         edge = _th("contact", "support_pad_edge_tolerance_m")
         out = []

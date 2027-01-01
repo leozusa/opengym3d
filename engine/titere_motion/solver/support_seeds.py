@@ -11,6 +11,7 @@ import numpy as np
 from titere_motion.motion import compose
 
 SIDES = ("L", "R")
+STRAP_LEAN_DEG = 40.0              # how far from plumb the straps of a body leaning back from them start
 BACK_SITES = ("sacrum", "upper_back", "mid_back", "lower_back")
 
 
@@ -58,4 +59,24 @@ def tilted(solver, q: np.ndarray) -> np.ndarray:
         s = d.site_xpos[model.sites["sacrum"]] + shift
         shift = shift + (place["y"] - s[1]) / along[1] * along
     out[0:3] += shift
+    return out
+
+
+def hands_at(solver, anchored: bool = False) -> list:
+    """[(contact, world point)] where the hands or feet of a body that hangs face up from a fixed bar (posture
+    supine_hang), or from straps of a known length, start: on the bar, or straight under where the strap is tied;
+    leaning back from straps, behind that point: the lifter faces it.
+    ``anchored``: only those a keypose has fixed in place."""
+    out = []
+    if solver.p.posture == "supine_hang":
+        hw = solver.p.grip_half_width_m or 1.3 * abs(float(solver.model.anth.landmarks["sjc"][0]))
+        for c in solver.active_holds():
+            if c.site in solver.anchors:
+                out.append((c, solver.anchors[c.site]))
+            elif not anchored:
+                out.append((c, solver.hold_line(c)[0] + (hw if c.site.endswith(".L") else -hw) * solver.hold_line(c)[1]))
+    if not anchored:
+        a = np.radians(STRAP_LEAN_DEG if solver.p.posture == "supine_hang" else 0.0)
+        out += [(c, solver.tied(c) + solver.lengths[c.site] * np.array([0.0, np.sin(a), -np.cos(a)]))
+                for c in solver.active_tethers() if c.site in solver.lengths]
     return out

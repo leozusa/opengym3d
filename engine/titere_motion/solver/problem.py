@@ -501,7 +501,8 @@ def build(resolved, profile: str) -> Problem:
             static[name] = static_pose(name, doc["props"][name], p.data["pad_height_m"])
         elif cfg["kind"] in supports.KINDS:
             # where its rollers are is the first keypose's to say (solver.support_rows)
-            static[name] = (np.array([0.0, 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+            ahead = _q(doc["props"][name].get("forward", 0.0), {"m": 1.0}, f"props.{name}.forward")
+            static[name] = (np.array([0.0, -ahead if ahead else 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
         elif cfg["kind"] == "fixed_bar":
             # its bars centred on the world origin, at its height
             static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
@@ -562,7 +563,8 @@ def build(resolved, profile: str) -> Problem:
                                    "of a body carried by its hands (equipment_seeds.CarryPath) is fitted for two mirrored arms")
         elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
-            pads = {**(model.props[prop].data.get("pads") or {}), **(model.props[prop].data.get("shapes") or {})}
+            pads = {**(model.props[prop].data.get("pads") or {}), **(model.props[prop].data.get("shapes") or {}),
+                    **dict.fromkeys(model.props[prop].data.get("parts", ()))}
             if part is not None and part not in pads:
                 raise ProblemError(f"contact {c.site} on {c.on}: {prop} has no support pad {part!r} "
                                    f"(pads: {', '.join(sorted(pads))})")
@@ -644,7 +646,7 @@ def build(resolved, profile: str) -> Problem:
         # half_width places the hands on a bar; type shapes the forearm of every palm on a held prop
         # (the pronation-by-grip coupling, P4); any other field is reported on its own
         held = any(c.site.startswith("palm_center.") and c.prop is not None
-                   and (model.props[c.prop].movable or model.props[c.prop].kind == "fixed_bar")
+                   and (model.props[c.prop].movable or model.props[c.prop].kind in ("fixed_bar", "straps"))
                    for c in contacts)
         fields = set()
         if "half_width" in grip:

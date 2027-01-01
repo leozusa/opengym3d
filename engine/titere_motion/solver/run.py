@@ -1648,6 +1648,8 @@ ROW_AUDIT = {
     "contact:centred": "contact:<site>@prop.<bar>.shaft:centred: a bar whose middle is not on the middle of the back",
     "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
+    "contact:across": "contact:<site>@prop.<straps>.handles:across: a hand turned on the handle of its strap",
+    "collision:strap": "collision:prop.<straps>.strap.<side>|<segment>: a strap through the body",
     "collision:roller": "collision:prop.<p>.<part>|<segment>: a body proxy into a roller",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
@@ -2001,7 +2003,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
         solver.audit_rests(b, i, add)
-        solver.audit_supports(i, add, P1, P2)
+        solver.audit_supports(b, i, add, P1, P2)
         for box in solver.pad_boxes:
             # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
             allow = solver.pad_allowance(model.props[box[0]].kind)

@@ -37,6 +37,8 @@ SOFT_STYLES = ("full",)
 def held_part(ctx, contact):
     """(radius of the part a palm holds, the closed styles that suit it) or None for a contact that is no grip."""
     p = ctx.model.props.get(contact.prop)
+    if p is not None and "tethers" in p.data and contact.site.startswith("palm_center."):
+        return p.data["grip_radius_m"], HANDLE_STYLES
     if p is None or not (ctx.is_grip(contact) or ctx.is_static_grip(contact)):
         return None
     data = p.data
@@ -65,7 +67,7 @@ def grip_line(ctx, contact, i: int):
     p = m.props[contact.prop]
     if ctx.is_static_grip(contact):
         q, ax, _ = ctx.hold_line(contact, i)
-    elif p.data.get("flexible"):
+    elif p.data.get("flexible") or "tethers" in p.data:
         q, ax = pc, across                                      # it bends to lie across the palm
     else:
         c, Rp = ctx.xpos[i, p.body], ctx.xmat[i, p.body].reshape(3, 3)

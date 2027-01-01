@@ -236,6 +236,9 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
                 [b.site_xpos[0, model.sites[c.site]]]
             now += list(pts)
             want += list(np.reshape(a, (-1, 3)))
+    for c, a in support_seeds.hands_at(solver, anchored=True):
+        now.append(b.site_xpos[0, model.sites[c.site]])
+        want.append(a)
     if not now:
         return put_down(solver, out)
     now, want = np.array(now), np.array(want)
@@ -268,6 +271,11 @@ def put_down(solver, q: np.ndarray) -> np.ndarray:
                 dxy[ax].append(pl[k] - float(site[ax]))
             elif f is not None and "x" not in pl and "y" not in pl:
                 dxy[ax].append(float(f[1][ax] - site[ax]))
+    for c, want in support_seeds.hands_at(solver):
+        # a bar or a strap in the hands: under it
+        d = want - b.site_xpos[0, solver.model.sites[c.site]]
+        dz.append(float(d[2]))
+        dxy[1].append(float(d[1]))
     q = q.copy()
     q[2] += float(np.mean(dz)) if dz else 0.0
     for ax in (0, 1):

@@ -4,6 +4,9 @@ stand, and how hard the feet are held down.
 hold.<prop>.<part>.<side>  (dynamics gate) the force a roller holds one foot or shin down with, the least that
                     explains the motion, at most hold_force_max_W of the body's weight: more needs another
                     exercise, or a lighter one
+strap.<site>@<prop> (contact gate) the strap taut, its end at its length from where it is tied within the contact slip: a
+                    shorter way leaves it slack, and a slack strap holds nothing; a hand's grip across it
+line.<prop>         (collision gate) the straps, straight lines, off the body but for the limb that holds their end
 com_support         (balance gate) of a motion with one of these supports: the centre of mass inside the places the
                     supports can hold the body still at (physics.supports.region), by the same margin as inside the polygon
                     on flat ground. Without what holds the feet the region shrinks to what the rest can do
@@ -54,6 +57,9 @@ def points(ctx, i: int) -> list:
         normal = ctx.support_normal(c, i)
         if normal is None or arm_supports.rests(c, ctx.motion.contacts):
             continue
+        if ctx.tether(c, i) is not None:
+            out += [physics.Point(body, w, normal, 1.0, 0.0) for body, _, w in ctx.support_points(c, i)]
+            continue
         down = c.prop is not None and holds_down(ctx.model.props[c.prop].data, c.part)
         cost = roller_cost(ctx.model.props.get(c.prop), c.part) or contacts.support_cost(c)
         out += [physics.Point(body, w, normal, cost, mu, hold_name(c) if down else "") for body, _, w in ctx.support_points(c, i)]
@@ -72,6 +78,75 @@ def region(ctx, i: int, mass: float, forces: list, guided=None) -> np.ndarray:
         rails = [(ctx.xpos[i, guided.body], guided.data["guide"][1],
                   equipment.threshold("guide_reaction_max_fraction") * mass * G)]
     return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails)
+
+
+def strap_check(ctx, c) -> dict:
+    """A strap in a hand or round a foot on every frame that holds it: how far its end is from its length."""
+    n, slip = ctx.motion.n, th("contact", "slip_max_m")
+    most = supports.threshold("strap_across_max_deg")
+    off, turn = np.full(n, np.nan), np.full(n, np.nan)
+    for i in range(n):
+        if not c.active(i):
+            continue
+        a, length = ctx.tether(c, i)
+        v = a - ctx.site(c.site)[i]
+        off[i] = np.inf if length is None else float(np.linalg.norm(v)) - length
+        if c.site.startswith("palm_center."):
+            g = ctx.site_xmat[i, ctx.model.sites[c.site.replace("palm_center", "grip_axis")]].reshape(3, 3)[:, 2]
+            turn[i] = float(np.degrees(np.arcsin(min(1.0, abs(float(g @ v)) / np.linalg.norm(v)))))
+    act = ~np.isnan(off)
+    bad = act & (np.abs(np.nan_to_num(off)) > slip) | (np.nan_to_num(turn) > most)
+    w, wi = argworst(np.where(act, np.abs(off), -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"length_slip_max_m": slip, "across_max_deg": most}, values=off,
+                 worst_value=w, worst_frame=wi, fail_mask=bad, unit="m", target=f"contact:{c.site}@{c.on}", priority="P0",
+                 residual=None if w is None else w - slip,
+                 detail={"slack_frames": int((act & (np.nan_to_num(off) < -slip)).sum()),
+                         "across_max_deg": num(np.nanmax(turn)) if (~np.isnan(turn)).any() else None})
+
+
+def strap_lines(ctx, i: int) -> list:
+    """[(prop, side, end at the limb, where it is tied)] of the straps in use on frame i."""
+    return [(c.prop, c.site[-1], ctx.site(c.site)[i].copy(), ctx.tether(c, i)[0]) for c in ctx.motion.active_contacts(i)
+            if ctx.tether(c, i) is not None]
+
+
+def strap_exempt(seg: str, site_segment: str) -> bool:
+    """A segment a strap may touch: the limb end that holds it (the whole foot for a loop)."""
+    feet = ("talus", "calcaneus", "toes")
+    return seg == site_segment or seg[-2:] == site_segment[-2:] and seg[:-2] in feet and site_segment[:-2] in feet
+
+
+def line_checks(ctx) -> dict:
+    """line.<prop> of every prop with straps: the deepest body proxy a strap goes through on each frame."""
+    from titere_motion.solver import geometry
+    m, n, lim = ctx.model.mj, ctx.motion.n, th("collision", "prop_overlap_max_m")
+    out = {}
+    for name, p in sorted(ctx.model.props.items()):
+        if "tethers" not in p.data:
+            continue
+        ids = np.array([g for g, _ in ctx.model.body_geoms])
+        half = np.array([m.geom_size[g][1] if m.geom_type[g] == 3 else 0.0 for g in ids])
+        rad = np.array([m.geom_size[g][0] for g in ids])
+        excess, pair = np.zeros(n), [None] * n
+        for i in range(n):
+            d = ctx.data(i)
+            P1, P2 = geometry.capsule_ends(d.geom_xpos[ids][None], d.geom_xmat[ids][None], half)
+            for c in ctx.motion.active_contacts(i):
+                if c.prop != name:
+                    continue
+                own = ctx.model.site_segment(c.site)
+                a, b = ctx.site(c.site)[i], ctx.tether(c, i)[0]
+                depth = p.data["line_radius_m"] + rad - geometry.seg_dist_any(a[None, None], b[None, None], P1, P2)[0]
+                depth[[strap_exempt(s, own) for _, s in ctx.model.body_geoms]] = -1.0
+                k = int(np.argmax(depth))
+                if depth[k] - lim > excess[i]:
+                    excess[i], pair[i] = depth[k] - lim, f"prop.{name}.strap.{c.site[-1]}|{m.geom(int(ids[k])).name}:{depth[k]:.4f}"
+        bad = excess > 0
+        w, wi = argworst(excess)
+        out[f"line.{name}"] = check(FAIL if bad.any() else PASS, threshold={"overlap_max_m": lim}, values=excess, worst_value=w,
+                                    worst_frame=wi, fail_mask=bad, unit="m", target=f"collision:line.{name}", priority="P0",
+                                    residual=w, detail={"worst_pair": pair[wi] if bad.any() else None})
+    return out
 
 
 def force_checks(ctx, res: dict) -> dict:

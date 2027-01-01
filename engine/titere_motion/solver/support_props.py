@@ -3,6 +3,8 @@
     foot_hold      radius, length (m). Contacts on ``prop.<name>.roller``: instep, shin, shank_back or heel_back
     decline_bench  angle (deg the pad drops toward the head), pad_height (of its middle), pad_length, pad_width,
                    roller_radius (m). Contacts on ``.pad`` as on any bench, knee_back on ``.knees``, shin or instep on ``.feet``
+    straps         height (m, where they are tied), forward (m, of that point), spacing (m, between the two), length (m; the
+                   first keypose sets it when the spec does not). palm_center on ``.handles``, instep or heel_back on ``.loops``
 
 A roller is there when a contact is on it, both sides alike; the first keypose that uses it sets its place
 (solver.support_rows). One that holds the legs down does so for the whole rep; the thighs may come off the knee roller. Its contacts are locked ``position`` (the limb stays where it is under it and may turn) or
@@ -13,9 +15,11 @@ from __future__ import annotations
 
 from titere_motion.model import supports
 
-LENGTHS = {"foot_hold": ("radius", "length"), "decline_bench": ("pad_height", "pad_length", "pad_width", "roller_radius")}
+LENGTHS = {"foot_hold": ("radius", "length"), "decline_bench": ("pad_height", "pad_length", "pad_width", "roller_radius"),
+           "straps": ("height", "spacing", "length")}
 SITES = {("foot_hold", "roller"): ("instep", "shin", "shank_back", "heel_back"), ("decline_bench", "knees"): ("knee_back",),
-         ("decline_bench", "feet"): ("shin", "instep")}
+         ("decline_bench", "feet"): ("shin", "instep"), ("straps", "handles"): ("palm_center",),
+         ("straps", "loops"): ("instep", "heel_back")}
 
 
 def _sites(c) -> list:
@@ -40,11 +44,14 @@ def problems(doc: dict) -> list:
         if kind not in supports.KINDS:
             continue
         where = f"props.{name}"
-        known = LENGTHS[kind] + (("angle",) if kind == "decline_bench" else ())
+        known = LENGTHS[kind] + {"decline_bench": ("angle",), "straps": ("forward",)}.get(kind, ())
         extra = sorted(set(p) - {"kind"} - set(known))
         if extra:
             out.append(f"{where}: field(s) {', '.join(extra)} of a {kind} are not applied by the solver (it takes {', '.join(known)})")
         on, parts = _on(doc, name), supports.ROUND_PARTS[kind]
+        if kind == "straps":
+            out += _strap_problems(where, kind, on)
+            continue
         for part, held in sorted(on.items(), key=str):
             if kind == "decline_bench" and part == "pad":
                 continue
@@ -67,6 +74,27 @@ def problems(doc: dict) -> list:
                 out.append(f"{where}.{part}: one roller lies across both legs: the same site of each, got {', '.join(sites)}")
         if kind == "foot_hold" and not on:
             out.append(f"{where}: a foot_hold with no contact on prop.{name}.roller holds nothing")
+    return out
+
+
+def _strap_problems(where: str, kind: str, on: dict) -> list:
+    out = []
+    sides = [s[-1] for held in on.values() for s, _ in held]
+    if not sides or len(set(sides)) != len(sides):
+        out.append(f"{where}: one strap per side, each held by one hand or one foot")
+    for part, held in sorted(on.items(), key=str):
+        if part not in supports.STRAP_ENDS:
+            out.append(f"{where}: straps have no part {part!r} (parts: {', '.join(supports.STRAP_ENDS)})")
+            continue
+        for site, c in held:
+            if site.split(".")[0] not in SITES[(kind, part)]:
+                out.append(f"contact {site} on {c['on']}: takes {', '.join(SITES[(kind, part)])}")
+            if c.get("lock", "full") != "position":
+                out.append(f"contact {site} on {c['on']}: the end of a strap swings and turns: lock 'position' (held at the strap's length)")
+            if c.get("phase", "all") != "all":
+                out.append(f"contact {site} on {c['on']}: a strap is held the whole rep: phase all")
+            if "at" in c or c.get("orient"):
+                out.append(f"contact {site} on {c['on']}: a strap's end goes where the strap lets it; drop {'at' if 'at' in c else 'orient'}")
     return out
 
 

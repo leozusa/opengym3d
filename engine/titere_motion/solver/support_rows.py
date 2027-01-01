@@ -5,6 +5,8 @@ them, with no row for it; then ``set_rollers`` lays it against the two sites and
 contacts are rows like any other, with its round surface for the pad's plane.
 
   P0  the locked site where it was, no patch point into the roller, no other part of the body into it
+  P0  the end of a strap at its length from where it is tied, a hand's grip across it, the strap off the body; without
+      a length in the spec the first keypose leaves the hand free and sets it
   P2  the centre of mass inside the places the supports can hold the body still at (physics.supports.region), by the
       balance margin and buffer, on a keypose next to a contact that ends over the ones that stay too
 """
@@ -23,12 +25,19 @@ from titere_motion.physics import supports as physics
 from titere_motion.solver import geometry, settings
 
 WAYS = 8                           # directions in which the solver looks for the edge of the region
+ACROSS_ROOM_DEG = 5.0              # a strap's handle this far inside what the gate lets it turn in the palm
+ANG = settings.ANGLE_SCALE_M_PER_RAD
 GRID_M = 0.0025                    # on a keypose, whose every iteration asks for it, the region of the points rounded to this
 
 
 class SupportRows:
     def init_supports(self) -> None:
         self.special = any(cfg["kind"] in supports.KINDS for cfg in self.p.props.values())
+        self.tethers = [c for c in self.p.contacts if c.prop is not None and "tethers" in self.model.props[c.prop].data]
+        self.lengths: dict = {}                 # contact site -> length (m) of the strap it holds, once it is set
+        for c in self.tethers:
+            if self.model.props[c.prop].data["lengths"][c.site[-1]] is not None:
+                self.lengths[c.site] = self.model.props[c.prop].data["lengths"][c.site[-1]]
         self._region_memo = (None, {})
         self.centres: dict = {}                 # contact.on -> world centre of a round support, once it is set
         for c in self.p.contacts:
@@ -66,7 +75,47 @@ class SupportRows:
                 pts.append(b.site_xpos[0, self.model.sites[c.site]])
                 ways.append(b.xmat[0, body].reshape(3, 3) @ out)
             self.centres[on] = supports.set_against(self.shape(cs[0]), pts, ways)
-        return bool(todo)
+        loose = [c for c in self.active_tethers() if c.site not in self.lengths]
+        ways = [float(np.linalg.norm(b.site_xpos[0, self.model.sites[c.site]] - self.tied(c))) for c in loose]
+        for c, w in zip(loose, ways):
+            self.lengths[c.site] = float(np.mean(ways)) if self.p.symmetric else w
+        return bool(todo) or bool(loose)
+
+    # ------------------------------------------------------------ straps
+
+    def active_tethers(self) -> list:
+        return [c for c in self.tethers if c.key in self.act]
+
+    def tied(self, c) -> np.ndarray:
+        """Where the strap a contact holds is tied (world)."""
+        return self.p.static_poses[c.prop][0] + self.model.props[c.prop].data["tethers"][c.site[-1]]
+
+    def _tether_rows(self, b) -> list:
+        """P0: the strap taut at its length, a hand's grip across it."""
+        out = []
+        for c in self.active_tethers():
+            v = self.tied(c) - b.site_xpos[:, self.model.sites[c.site]]
+            n = np.linalg.norm(v, axis=1)
+            key = f"contact:{c.site}@{c.on}"
+            if c.site in self.lengths:
+                out.append(self._eq("P0", b, (n - self.lengths[c.site])[:, None], key))
+            if c.site.startswith("palm_center."):
+                g = b.site_xmat[:, self.model.sites[c.site.replace("palm_center", "grip_axis")]][:, [2, 5, 8]]
+                most = np.sin(np.radians(supports.threshold("strap_across_max_deg") - ACROSS_ROOM_DEG))
+                s = np.sum(g * v, axis=1) / n
+                out.append(self._le("P0", b, ANG * np.stack([s - most, -s - most], axis=1), key + ":across"))
+        return out
+
+    def strap_depths(self, b, P1, P2) -> list:
+        """[(contact, (B, g) overlap)] of every body proxy but the limb that holds it with each strap."""
+        out = []
+        for c in self.active_tethers():
+            own = self.model.site_segment(c.site)
+            r = self.model.props[c.prop].data["line_radius_m"]
+            d = r + self.geom_r[None] - geometry.seg_dist_any(b.site_xpos[:, self.model.sites[c.site]][:, None],
+                                                              np.broadcast_to(self.tied(c), (b.size, 1, 3)), P1, P2)
+            out.append((c, np.where([supports_gate.strap_exempt(s, own) for _, s in self.geoms], -1.0, d)))
+        return out
 
     def placed_config(self, name: str, cfg: dict) -> dict:
         """A prop's config with the places its rollers were set to (in the prop's frame)."""
@@ -76,6 +125,8 @@ class SupportRows:
             if prop == name and not self.model.props[name].data["shapes"][part]["placed"]:
                 at = c - self.p.static_poses[name][0]
                 out.update({f"{part}.y_m": round(float(at[1]), 6), f"{part}.z_m": round(float(at[2]), 6)})
+        out.update({f"{c.site[-1]}.length_m": round(self.lengths[c.site], 6) for c in self.tethers
+                    if c.prop == name and c.site in self.lengths and "length_m" not in cfg})
         return out
 
     def roller_depths(self, P1, P2) -> list:
@@ -102,6 +153,11 @@ class SupportRows:
             near = self._pick(f"roller:{i}", lambda: (depth[0] > -0.08) & np.isfinite(allow))
             if near.any():
                 out.append(self._le("P0", b, depth[:, near] - allow[near][None] + margin, "collision:roller"))
+        lim = th("collision", "prop_overlap_max_m") - margin
+        for i, (_, depth) in enumerate(self.strap_depths(b, P1, P2)):
+            near = self._pick(f"strap:{i}", lambda depth=depth: depth[0] > -0.1)
+            if near.any():
+                out.append(self._le("P0", b, depth[:, near] - lim, "collision:strap"))
         return out
 
     # ------------------------------------------------------------ balance
@@ -134,6 +190,13 @@ class SupportRows:
             cost = contacts.REST_COST if on is not None else contacts.support_cost(c)
             out += [physics.Point(body, p, normal, cost, mu, supports_gate.hold_name(_On(c)) if down else "")
                     for body, p, t in zip(bodies, pts, touch) if t]
+        for c in self.tethers:
+            if c.key in act:
+                sid = self.model.sites[c.site]
+                body = int(self.model.mj.site_bodyid[sid])
+                w = at(body, self.model.mj.site_pos[sid])
+                way = self.tied(c) - w
+                out.append(physics.Point(body, w, way / np.linalg.norm(way), 1.0, 0.0))
         for c in self.holds:
             if c.key in act:
                 data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
@@ -159,8 +222,8 @@ class SupportRows:
     def _frame_region(self, b, act) -> tuple:
         """(region, where the contacts that move stood for it, the share of the weight on each) of a pose being solved.
         On a transition frame it is the one of the frame's first iteration, which starts where the frame before it
-        suggests: looked for again at each, an edge that moves by a millimetre from one iteration to the next, shook
-        the body."""
+        suggests: looked for again at each, an edge that moves by a millimetre from one iteration to the next, as a
+        swinging strap's does, shook the body."""
         if self._mode_kp is not None:
             return self.region(b, act, GRID_M), *self._carried_by(b, act)
         if self._region_memo[0] is not self._mode_prior:
@@ -188,9 +251,9 @@ class SupportRows:
         return out + self._midfoot_rows(b, com)
 
     def _ends(self, act) -> list:
-        """[(contact, moves)] of the contacts ``act``: the ones not placed yet move."""
+        """[(contact, moves)] of the contacts ``act``: the ones not placed yet and the ends of straps move."""
         return [(c, c.anchor not in self.anchors and c.lock != "none") for c in self.supports if c.key in act] \
-            + [(c, False) for c in self.holds if c.key in act]
+            + [(c, True) for c in self.tethers if c.key in act] + [(c, False) for c in self.holds if c.key in act]
 
     def _loose(self, b, act) -> np.ndarray:
         """(B, n, 2) places over the floor of the contacts that move."""
@@ -199,7 +262,8 @@ class SupportRows:
 
     def _carried_by(self, b, act) -> tuple:
         """(places, shares) of the contacts that move at the first pose of a batch. The region goes with them as far
-        as they carry the weight: taken as fixed, the feet of a body leaning past them followed it across the floor."""
+        as they carry the weight: taken as fixed, the feet of a body leaning past them followed it across the floor,
+        and taken to go half way with a foot in a strap that carries a fifth, the foot swung aside to hold the body up."""
         ends = self._ends(act)
         at = np.stack([b.site_xpos[0, self.model.sites[c.site], :2] for c, _ in ends]) if ends else np.zeros((0, 2))
         if not ends:
@@ -226,7 +290,22 @@ class SupportRows:
 
     # ------------------------------------------------------------ audit
 
-    def audit_supports(self, i: int, add, P1, P2) -> None:
+    def audit_supports(self, b, i: int, add, P1, P2) -> None:
+        for c, depth in self.strap_depths(b, P1, P2):
+            key = f"contact:{c.site}@{c.on}"
+            v = self.tied(c) - b.site_xpos[0, self.model.sites[c.site]]
+            off = abs(float(np.linalg.norm(v)) - self.lengths[c.site])
+            if off > th("contact", "slip_max_m"):
+                add(key, "P0", "m", i, off - th("contact", "slip_max_m"))
+            if c.site.startswith("palm_center."):
+                g = b.site_xmat[0, self.model.sites[c.site.replace("palm_center", "grip_axis")]][[2, 5, 8]]
+                turn = float(np.degrees(np.arcsin(min(1.0, abs(float(g @ v)) / np.linalg.norm(v)))))
+                if turn > supports.threshold("strap_across_max_deg"):
+                    add(key + ":across", "P0", "deg", i, turn - supports.threshold("strap_across_max_deg"))
+            k = int(np.argmax(depth[0]))
+            if depth[0, k] > th("collision", "prop_overlap_max_m"):
+                add(f"collision:prop.{c.prop}.strap.{c.site[-1]}|{self.geoms[k][1]}", "P0", "m", i,
+                    float(depth[0, k] - th("collision", "prop_overlap_max_m")))
         for on, depth, allow in self.roller_depths(P1, P2):
             for k in np.flatnonzero(depth[0] - allow > 0):
                 add(f"collision:{on}|{self.geoms[k][1]}", "P0", "m", i, float(depth[0, k] - allow[k]))

@@ -1,8 +1,9 @@
-"""Supports that are not a flat pad under the body: what holds the feet down and the benches that lean the head
-down (table ``supports``).
+"""Supports that are not a flat pad under the body: what holds the feet down, the benches that lean the head
+down and the straps a body hangs from (table ``supports``).
 
     foot_hold       a padded roller across the feet or the ankles, fixed to the ground
     decline_bench   a pad whose head end is the low one, a roller under the knees and one over the shins
+    straps          two straps from a high point, one to each hand or foot (suspension straps, a towel over a bar)
 
 A ROUND SURFACE is described by a shape of its prop (``data["shapes"][part]``): a cylinder across the body (along
 the prop's x axis). Heights over it are radial, and its normal is the radius at the point that touches, so a
@@ -10,10 +11,14 @@ support contact on it is judged, solved and loaded as one on a pad is, with thes
 plane (``height``, ``normal``). It pushes and never pulls: a roller over the shins holds them down because
 it is over them.
 
+A STRAP (``data["tethers"][side]``: where it is tied) pulls what holds its end toward that point, along itself and no other
+way, and only while it is taut. It has a length, and the end goes where that length lets it: a contact on it is
+not a place but a distance.
+
 SET TO THE LIFTER. Where a roller lies is not in the spec: the first keypose puts the legs where the targets say
 and the roller is then set against them, as a lifter sets a bench before the first repetition
 (solver.support_rows). The compiled motion's prop config carries the numbers (``<part>.y_m``, ``<part>.z_m``); a config without them has no
-roller yet.
+roller yet. The length of a strap the spec does not give is set the same way (``<side>.length_m``).
 """
 
 from __future__ import annotations
@@ -25,9 +30,10 @@ import numpy as np
 from titere_motion import tables
 
 SIDES = ("L", "R")
-KINDS = ("foot_hold", "decline_bench")
+KINDS = ("foot_hold", "decline_bench", "straps")
 # kind -> the round parts a contact may name, and the sites each takes
-ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet")}
+ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet"), "straps": ()}
+STRAP_ENDS = ("handles", "loops")          # what a hand closes on, what a foot goes through
 # parts that hold the body down: their force is capped (holds.force_max_W)
 HOLDS = {("foot_hold", "roller"), ("decline_bench", "feet")}
 
@@ -112,7 +118,7 @@ def set_against(shape: dict, points, outward):
 
 def geometry(name: str, cfg: dict) -> dict:
     """prop_geometry of the kinds in KINDS."""
-    return {"foot_hold": _foot_hold, "decline_bench": _decline_bench}[cfg["kind"]](name, cfg)
+    return {"foot_hold": _foot_hold, "decline_bench": _decline_bench, "straps": _straps}[cfg["kind"]](name, cfg)
 
 
 def _positive(name: str, **values) -> None:
@@ -162,6 +168,17 @@ def _decline_bench(name: str, cfg: dict) -> dict:
             "shapes": shapes, "support_part": "pad", "geom_quat": {part: pd["quat"] for part, pd in pads.items()},
             "angle_deg": p["angle_deg"], "pad_height_m": p["pad_height_m"], "pad_length_m": p["pad_length_m"],
             "pad_width_m": p["pad_width_m"], "base_m": p["pad_height_m"]}
+
+
+def _straps(name: str, cfg: dict) -> dict:
+    t = table()["straps"]
+    h, sp = float(cfg.get("height_m", t["height_m"])), float(cfg.get("spacing_m", t["spacing_m"]))
+    _positive(name, height=h, spacing=sp, **{k[:-2].replace(".", "_"): v for k, v in cfg.items() if k.endswith("length_m")})
+    lengths = {s: cfg.get(f"{s}.length_m", cfg.get("length_m")) for s in SIDES}
+    return {"kind": "straps", "mass_kg": 0.0, "movable": False, "geoms": [], "base_m": h, "parts": STRAP_ENDS,
+            "tethers": {s: np.array([sg * 0.5 * sp, 0.0, 0.0]) for s, sg in (("L", 1.0), ("R", -1.0))},
+            "lengths": {s: None if v is None else float(v) for s, v in lengths.items()},
+            "line_radius_m": t["strap_radius_m"], "grip_radius_m": t["handle_radius_m"]}
 
 
 def stands(data: dict) -> list:

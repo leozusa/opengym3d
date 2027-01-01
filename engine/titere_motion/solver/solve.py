@@ -168,7 +168,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
         self.holds = [c for c in problem.contacts if c.prop is not None and "holds" in self.model.props[c.prop].data]
         # (and arms or hands resting on the body itself, arm_rest_rows)
         self.rests = [c for c in problem.contacts if arm_supports.on_body(c.on)]
-        self.supports = [c for c in problem.contacts if self._is_support(c) and c not in self.holds]
+        self.supports = [c for c in problem.contacts if self._is_support(c) and c not in self.holds and c not in self.tethers]
         self.grips = [c for c in problem.contacts if c.prop is not None and not self._is_support(c) and c.site.startswith("palm_center.")]
         self.bearing = [c for c in problem.contacts if c.prop is not None and not self._is_support(c) and not c.site.startswith("palm_center.")]
         # the prop held between both palms, and those held in one palm
@@ -741,6 +741,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
         out += self._bearing_rows(b)
         out += self._held_rows(b)
         out += self._hold_rows(b)
+        out += self._tether_rows(b)
         out += self._rest_rows(b)
         return out
 
@@ -1453,7 +1454,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
                 wnd = cpl["wrist_extension_palm_support"]["wrist_ext"]
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
-            elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
+            elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds() + self.active_tethers()):
                 nw = self.wrist_windows(s)
                 for m in nw:
                     v = meas[f"{m}.{s}"]
@@ -1555,7 +1556,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
                               for n in self.model.dof_names])
             # an arm that holds and bears nothing, and that no target names, is no counterweight
             named = {(skeleton.measure_of(t[0]) or "").split("_")[0] for t in mode["targets"]}
-            busy = {c.site[-1] for c in self.active_supports() + self.active_grips()
+            busy = {c.site[-1] for c in self.active_supports() + self.active_grips() + self.active_tethers()
                     if c.site.startswith(("palm_center.", "forearm.", "elbow."))}
             if not named & {"shoulder", "elbow", "forearm"}:
                 stiff *= np.array([settings.FREE_ARM_STIFF if n.startswith(settings.ARM_DOFS) and n[-1] not in busy

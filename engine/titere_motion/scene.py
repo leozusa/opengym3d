@@ -28,6 +28,7 @@ import numpy as np
 from titere_motion import feet, hands, pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.context import Context
 from titere_motion.model import equipment
 from titere_motion.model.build import Model
@@ -284,6 +285,14 @@ def _lines(ctx: Context) -> list:
                     e["anchor"] = "feet" if equipment.on_feet(p.data) else ("pulley" if p.kind == "cable" else "point")
                     e["tension_N"] = [_val(s["tension"][k], 2) for s in states]
                 out.append(e)
+        if "tethers" in p.data:
+            # where a strap is used on no frame of the rep it is not drawn
+            own = [supports_gate.strap_lines(ctx, i) for i in range(n)]
+            for s in "LR":
+                ends = [next(((a, b) for prop, side, a, b in x if (prop, side) == (name, s)), None) for x in own]
+                if all(e is not None for e in ends):
+                    out.append({"prop": name, "name": f"strap.{s}", "kind": "rope", "radius": p.data["line_radius_m"],
+                                "points": [[_round(a, POS_DECIMALS), _round(b, POS_DECIMALS)] for a, b in ends]})
         if "guide" in p.data:
             ends = [_round(v, POS_DECIMALS) for v in guide_ends(p.data["guide"], ctx.H)]
             out.append({"prop": name, "name": "rail", "kind": "rail", "radius": 0.015, "points": [ends] * n})

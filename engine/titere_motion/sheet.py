@@ -22,6 +22,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.context import Context
 from titere_motion.motion.format import CompiledMotion
 
@@ -298,6 +299,10 @@ def _line_shapes(ctx: Context, f: int) -> list:
             for part, a, b in s["lines"]:
                 out.append((0.5 * (a + b), "line", (a, b), col, f"prop.{name}.{part}"))
             out += [(q.anchor, "anchor", (q.anchor, q.anchor), col, f"prop.{name}.zanchor") for q in s["pulls"]]
+        if "tethers" in p.data:
+            for prop, side, a, b in supports_gate.strap_lines(ctx, f):
+                if prop == name:
+                    out += [(0.5 * (a + b), "line", (a, b), CABLE, f"prop.{name}.strap.{side}"), (b, "anchor", (b, b), CABLE, f"prop.{name}.zanchor")]
         if "guide" in p.data:
             a, b = guide_ends(p.data["guide"], ctx.H)
             out.append((a + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail"))
