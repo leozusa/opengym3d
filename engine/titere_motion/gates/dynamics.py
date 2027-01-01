@@ -38,7 +38,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.gates import dynamic, fast_effort
+from titere_motion.gates import dynamic, fast_effort, flight
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
 from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import arm_rest, dynamics
@@ -145,6 +145,7 @@ def run(ctx) -> dict:
 
     if mo.dynamics:
         checks.update({f"ground.{k}": v for k, v in dynamic.ground(ctx).items()})
+        checks.update(flight.checks(ctx))
         checks.update({f"effort.{k}": v for k, v in fast_effort.checks(ctx, res).items()})
     for pname in sorted(res["prop_residual_force"]):
         req = res["prop_required_force"][pname]

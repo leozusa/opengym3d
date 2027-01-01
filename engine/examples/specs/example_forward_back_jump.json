@@ -1,0 +1,388 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_forward_back_jump",
+  "rev": 1,
+  "$comment": "Public example: a jump 45 cm forward and one back, 14 cm high. Shows feet that take off from one place and land on another, on the ball of the foot first.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 3.3,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.14,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "stand",
+        "dip",
+        "absorb_back"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": 0.0,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "stand",
+        "dip",
+        "off",
+        "absorb_back",
+        "land_back"
+      ]
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "absorb",
+        "dip_back"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": 0.45,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "land",
+        "absorb",
+        "dip_back",
+        "off_back"
+      ]
+    }
+  ],
+  "keyposes": {
+    "stand": {
+      "targets": {
+        "knee_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.3
+        }
+      }
+    },
+    "dip": {
+      "targets": {
+        "knee_flex": {
+          "v": 85,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": -35,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 20,
+          "w": 0.3
+        }
+      }
+    },
+    "off": {
+      "targets": {
+        "hip_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 18,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -26,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 75,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "land": {
+      "targets": {
+        "hip_flex": {
+          "v": 38,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 28,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 45,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "absorb": {
+      "targets": {
+        "knee_flex": {
+          "v": 70,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "dip_back": {
+      "targets": {
+        "knee_flex": {
+          "v": 78,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": -15,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 20,
+          "w": 0.3
+        }
+      }
+    },
+    "off_back": {
+      "targets": {
+        "hip_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 18,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -26,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 55,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "land_back": {
+      "targets": {
+        "hip_flex": {
+          "v": 30,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 28,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -14,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 22,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 45,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "absorb_back": {
+      "targets": {
+        "knee_flex": {
+          "v": 70,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stand",
+      "dur": 0.0328
+    },
+    {
+      "to": "dip",
+      "dur": 0.1639
+    },
+    {
+      "to": "off",
+      "dur": 0.0984
+    },
+    {
+      "to": "land",
+      "dur": 0.082,
+      "flight": true
+    },
+    {
+      "to": "absorb",
+      "dur": 0.0902
+    },
+    {
+      "to": "dip_back",
+      "dur": 0.0738
+    },
+    {
+      "to": "off_back",
+      "dur": 0.0984
+    },
+    {
+      "to": "land_back",
+      "dur": 0.082,
+      "flight": true
+    },
+    {
+      "to": "absorb_back",
+      "dur": 0.0902
+    },
+    {
+      "to": "stand",
+      "dur": 0.1639
+    },
+    {
+      "hold": "stand",
+      "dur": 0.0244
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

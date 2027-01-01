@@ -1,0 +1,306 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_skater",
+  "rev": 1,
+  "$comment": "Public example: skater jumps from one foot to the other, side to side. Shows a push sideways against the friction of one foot.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 2.2,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.08,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_l",
+        "off_l",
+        "land_l"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.34,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_r",
+        "off_r",
+        "land_r"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.34,
+          "unit": "m"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "m"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "low_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 62,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 32,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.R": {
+          "v": 20,
+          "w": 0.5
+        },
+        "shoulder_flex.L": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.R": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "off_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 22,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 16,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.R": {
+          "v": 15,
+          "w": 0.5
+        },
+        "shoulder_flex.L": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.R": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "land_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 28,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.6
+        },
+        "knee_flex.L": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.L": {
+          "v": 15,
+          "w": 0.5
+        },
+        "shoulder_flex.R": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.L": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "low_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 62,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 32,
+          "w": 0.6
+        },
+        "knee_flex.L": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.L": {
+          "v": 20,
+          "w": 0.5
+        },
+        "shoulder_flex.R": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.L": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "off_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 22,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 16,
+          "w": 0.6
+        },
+        "knee_flex.L": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.L": {
+          "v": 15,
+          "w": 0.5
+        },
+        "shoulder_flex.R": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.L": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "land_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 28,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 75,
+          "w": 0.5
+        },
+        "hip_flex.R": {
+          "v": 15,
+          "w": 0.5
+        },
+        "shoulder_flex.L": {
+          "v": 30,
+          "w": 0.3
+        },
+        "shoulder_flex.R": {
+          "v": -20,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "to": "off_l",
+      "dur": 0.18
+    },
+    {
+      "to": "land_r",
+      "dur": 0.14,
+      "flight": true
+    },
+    {
+      "to": "low_r",
+      "dur": 0.18
+    },
+    {
+      "to": "off_r",
+      "dur": 0.18
+    },
+    {
+      "to": "land_l",
+      "dur": 0.14,
+      "flight": true
+    },
+    {
+      "to": "low_l",
+      "dur": 0.18
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_stiff_landing",
+  "rev": 1,
+  "$comment": "Designed to fail: a 20 cm jump that lands on straight knees and keeps them so.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 2.6,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.2,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "stand",
+        "dip",
+        "absorb"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "stand": {
+      "targets": {
+        "knee_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.3
+        }
+      }
+    },
+    "dip": {
+      "targets": {
+        "knee_flex": {
+          "v": 85,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": -35,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 20,
+          "w": 0.3
+        }
+      }
+    },
+    "off": {
+      "targets": {
+        "hip_flex": {
+          "v": 12,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 18,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -26,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 6,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 75,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "land": {
+      "targets": {
+        "hip_flex": {
+          "v": 38,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 8
+        },
+        "ankle_dorsi": {
+          "v": -16,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 12,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 45,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    },
+    "absorb": {
+      "targets": {
+        "knee_flex": {
+          "min": 0,
+          "max": 12
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stand",
+      "dur": 0.08
+    },
+    {
+      "to": "dip",
+      "dur": 0.28
+    },
+    {
+      "to": "off",
+      "dur": 0.17
+    },
+    {
+      "to": "land",
+      "dur": 0.15,
+      "flight": true
+    },
+    {
+      "to": "absorb",
+      "dur": 0.15
+    },
+    {
+      "to": "stand",
+      "dur": 0.12
+    },
+    {
+      "hold": "stand",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
