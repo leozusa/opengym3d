@@ -157,6 +157,36 @@
       "value": 15.0,
       "basis": "own",
       "note": "beyond this the trunk is visibly bent or twisted, another exercise than the spec describes; a target that asks for it moves the window with it"
+    },
+    "twist_trunk_warn_deg": {
+      "value": 15.0,
+      "basis": "own",
+      "note": "side bend or turn of the lumbar and the thoracic spine together beyond what the spec asks: the examples reach 14 deg, a one-arm row"
+    },
+    "twist_trunk_fail_deg": {
+      "value": 20.0,
+      "basis": "own",
+      "note": "beyond this the trunk is visibly bent or twisted, however the two levels share it"
+    },
+    "twist_neck_warn_deg": {
+      "value": 15.0,
+      "basis": "own",
+      "note": "side bend or turn of the neck beyond what the spec asks: the examples reach 6 deg, a lying stretch 21"
+    },
+    "twist_neck_fail_deg": {
+      "value": 30.0,
+      "basis": "own",
+      "note": "beyond this the head looks elsewhere or hangs to a side, which no spec left unsaid"
+    },
+    "arm_out_warn_deg": {
+      "value": 45.0,
+      "basis": "own",
+      "note": "how far an upper arm goes out of the sagittal plane of the trunk when the spec gives its flexion and says nothing of its plane or elevation: the flexion is an angle in that plane and does not see it. The examples reach 41 deg"
+    },
+    "arm_out_fail_deg": {
+      "value": 55.0,
+      "basis": "own",
+      "note": "beyond this the arm works out to the side: a one-arm row asked only for its flexion was done with the arm 59 to 83 deg out"
     }
   },
   "balance": {
@@ -306,12 +336,12 @@
     },
     "travel": {
       "value": {
-        "asked_min_deg": 30.0,
+        "asked_min_deg": 15.0,
         "fail_below": 0.5,
         "warn_below": 0.75
       },
       "basis": "own",
-      "note": "the share of the way between two keyposes' values of a measure that the joint covers, judged from asked_min_deg on: a joint that moves less than half of what its exercise asks is another exercise, whatever each keypose misses on its own. Own estimate: the lowest share among the examples is 0.62 (23 of 37 deg); a curl that went from 20 to 49 deg for an asked 125 covered 0.28"
+      "note": "the share of the way between two keyposes' values of a measure that the joint covers, judged from asked_min_deg on (30 until a joint asked for 28 deg that did not move only warned): a joint that moves less than half of what its exercise asks is another exercise, whatever each keypose misses on its own. Own estimate: the lowest share among the examples is 0.62 (23 of 37 deg); a curl that went from 20 to 49 deg for an asked 125 covered 0.28"
     }
   }
 }

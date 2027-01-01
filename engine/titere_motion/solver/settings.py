@@ -111,6 +111,10 @@ FRAME_GAINS = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 # but a large step there would bend them through the model's nonlinearity)
 LOW_LEVEL_STEP = 0.05
 
+# an upper arm given a shoulder flexion and neither its elevation nor its plane stays this near the sagittal plane
+# of the trunk (deg), inside the geometry gate's arm_out_warn_deg; the examples go 41 deg out at most
+ARM_OUT_DEG = 42.0
+
 
 def identity() -> dict:
     return {k: v for k, v in sorted(globals().items()) if k.isupper()}

@@ -61,11 +61,14 @@ ROLL_SHARE = 0.8
 PALM_TURN_DEG = 28.0
 # how much of a rope's strand length the hands may be apart, each side of its clip
 ROPE_SPREAD = 0.7
+TRUNK_TURNS = ("lumbar_axial_rot", "thoracic_axial_rot")
 
 
 def turned_on_purpose(keyposes: dict) -> bool:
-    """Whether some keypose's targets name a rotation of the trunk (a barbell turns with it)."""
-    return any(n.endswith("_axial_rot") for targets in keyposes.values() for n in targets)
+    """Whether some keypose's targets ask for a rotation of the trunk (a barbell turns with it). A value of zero or
+    a range around it asks for a trunk that stays square."""
+    return any(n in TRUNK_TURNS and (t.v or (t.lo or 0.0) > 0.0 or (t.hi or 0.0) < 0.0)
+               for targets in keyposes.values() for n, t in targets.items())
 
 
 def two_handed(data: dict) -> bool:

@@ -1696,6 +1696,7 @@ NOT_BLOCKING = {
     "style:rest_along": "P4 style: the whole forearm drawn to the thigh it lies along; the bound is contact:along (P0)",
     "style:rest_twist": "P4 style: the trunk not folded to one side to lay an arm on the thigh; the spec's own targets say otherwise",
     "style:elbow_hinge": "P4 style: elbows laid down for a curl of one bar hinge across the body",
+    "style:arm_out": "P4 style: an arm given a flexion alone kept near the sagittal plane; the geometry gate judges it",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block, up to "
                        "the miss the targets gate no longer takes for a preference (weighted_miss)",

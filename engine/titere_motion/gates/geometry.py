@@ -17,8 +17,10 @@ arm_path.<side>       between two keyposes the upper arm goes the way there: see
                       path is at most 8 % longer than the direct arc from one to the other (WARN, arcs
                       of 20 deg and more): an elbow that swings out sideways while the hand is pulled back
                       passes every other check
-twist.<measure>       the lumbar and thoracic spine bent to a side or turned beyond what the spec asks
-                      (gates/trunk.py): WARN, and FAIL further on
+arm_out.<side>        an arm the spec gives a shoulder flexion and neither its elevation nor its plane stays
+                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3)
+twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
+                      turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
 loop_closure          first and last frame agree: joints <= 1 deg; root and props <= 5 mm
 """
@@ -27,7 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from titere_motion import grip
+from titere_motion import grip, skeleton
 from titere_motion.gates import trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
@@ -105,6 +107,19 @@ def arm_path_check(ctx, side: str) -> dict:
                  detail={"per_frame_is": "how much longer than the direct arc the path of the movement the frame is in is"})
 
 
+def arm_out_check(ctx, side: str) -> dict:
+    """How far the upper arm goes out of the sagittal plane of the trunk when the spec names only its flexion."""
+    warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
+    d = ctx.xpos[:, ctx.model.segments[f"ulna.{side}"]] - ctx.xpos[:, ctx.model.segments[f"humerus.{side}"]]
+    across = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 0]
+    out = np.degrees(np.arcsin(np.clip(np.abs(np.sum(d * across, axis=1)) / np.linalg.norm(d, axis=1), 0.0, 1.0)))
+    w, wi = argworst(out)
+    status = FAIL if w > fail else WARN if w > warn else PASS
+    return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=out, worst_value=w, worst_frame=wi,
+                 fail_mask=out > fail if status == FAIL else None, warn_mask=out > warn if status == WARN else None,
+                 unit="deg", target=f"arm_out:{side}", priority="P3", residual=w - fail)
+
+
 def root_turns(quat) -> np.ndarray:
     """(n - 1, 3) world-frame rotation vectors (rad) from each frame's root orientation to the
     next: the convention of the solver's root rows (one implementation, solver.geometry)."""
@@ -150,6 +165,8 @@ def run(ctx) -> dict:
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
         checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
+        checks.update({f"arm_out.{s}": arm_out_check(ctx, s)
+                       for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})})
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = th("geometry", "root_speed_max_m_s")
         w, wi = argworst(rv)

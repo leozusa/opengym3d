@@ -3635,11 +3635,12 @@
     "between": [
       {
         "from": "sacrum",
+        "max_gap_m": 0.015,
         "min_bend_deg": 20.0,
         "to": "lower_back"
       }
     ],
-    "note": "where the back is round between two of its contact patches and rolls on the floor (model/rolling.py): while only the second has an active contact, the place between them that touches the surface bears too. Bent this much or more from one patch to the other (min_bend_deg) the small of the back no longer arches off the floor: in the calibrated bodies it lies 3.5 cm (male) and 6 cm (female) in front of the line between the pelvis and the ribs, standing, which a bend of that order closes. Own estimate, not measured on people"
+    "note": "where the back is round between two of its contact patches and rolls on the floor (model/rolling.py): while only the second has an active contact, the place between them that touches the surface bears too. Bent this much or more from one patch to the other (min_bend_deg) the small of the back no longer arches off the floor: in the calibrated bodies it lies 3.5 cm (male) and 6 cm (female) in front of the line between the pelvis and the ribs, standing, which a bend of that order closes. The place bears only while the arc comes within max_gap_m of the surface (the height a contact point may have; -8 to 6 mm in the examples). Own estimate, not measured on people"
   },
   "sagittal_extension": {
     "basis": "own",
