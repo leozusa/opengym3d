@@ -9,6 +9,7 @@ own body:
       segment, wherever the segment goes
   P0  held props stay out of the pads (_pad_prop_rows): dumbbells curled at the end of a pad meet it first
   P4  the whole of a forearm drawn to the thigh it lies along, not only its nearest point
+  P4  the spine's side bends and turns that no target names kept small
   P4  upper arms being laid down for a curl of one bar in both hands: the elbows' hinges across the body, so that
       the forearms swing in parallel planes and the hands keep their width all the way
 
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion import skeleton
 from titere_motion.gates.common import th
 from titere_motion.model import arm_supports
 from titere_motion.model import pads as pads_mod
@@ -27,6 +29,8 @@ from titere_motion.solver import geometry, settings
 
 HINGE_SCALE = 5.0            # the elbow hinges' row against the others of its level: a quarter turned, the bar stops half way
 ALONG_SCALE = 2.0            # a forearm's ends drawn to the thigh they lie along, against the others of that level
+TWIST_DEG = 6.0              # side bend or turn of each part of the spine that a spec does not name, with an arm on the thigh
+TWIST_SCALE = 3.0            # and its row against the others of its level
 CLEARANCE_M = 0.002          # a placed point this far off the surface, inside the contact band
 
 
@@ -61,7 +65,7 @@ class ArmRestRows:
         return np.einsum("bij,bi->bj", b.xmat[:, body].reshape(-1, 3, 3), rel)[:, None]
 
     def _rest_rows(self, b) -> list:
-        out = self._elbow_rows(b)
+        out = self._elbow_rows(b) + self._twist_rows(b)
         for c in self.active_rests():
             key = f"contact:{c.site}@{c.on}"
             _, dist, nrm, loc = self.rest_points(b, c)
@@ -107,6 +111,16 @@ class ArmRestRows:
             return []
         hinge = [b.xmat[:, self.model.segments[f"ulna.{c.site[-1]}"]].reshape(-1, 3, 3)[:, 1:, 0] for c in arms]
         return [self._eq("P4", b, HINGE_SCALE * settings.ANGLE_SCALE_M_PER_RAD * np.concatenate(hinge, axis=1), "style:elbow_hinge")]
+
+    def _twist_rows(self, b) -> list:
+        """The spine's side bends and turns no target names, within TWIST_DEG while an arm is being laid on the
+        lifter's own thigh: a trunk too upright to reach it folded to that side instead, with every gate green."""
+        if self.p.symmetric or not any(self.is_placing(c) for c in self.active_rests()):
+            return []
+        named = {n for targets in self.p.keyposes.values() for n in targets}
+        v = np.stack([b.joints[n] for n in skeleton.SPINE_TURNS[:4] if n not in named] or [np.zeros(b.size)], axis=1)
+        return [self._le("P4", b, TWIST_SCALE * settings.ANGLE_SCALE_M_PER_RAD * np.radians(
+            np.concatenate([v - TWIST_DEG, -v - TWIST_DEG], axis=1)), "style:rest_twist")]
 
     def pad_prop_depths(self, parts) -> list:
         """[(held part's name, pad's prop, (B,) overlap)] of the held solids with the pads of the static props."""
