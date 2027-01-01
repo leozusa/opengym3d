@@ -38,10 +38,10 @@
     "bar": {
       "kind": "barbell",
       "mass": {
-        "v": 25,
+        "v": 20,
         "unit": "kg",
         "by_profile": {
-          "male": 25,
+          "male": 20,
           "female": 20
         }
       },
@@ -107,20 +107,20 @@
           "max": 8
         },
         "knee_flex": {
-          "min": 0,
-          "max": 6
+          "min": 8,
+          "max": 14
         },
         "lumbar_flex": {
           "v": 0,
-          "w": 0.3,
-          "min": -6,
-          "max": 6
+          "w": 0.8,
+          "min": -7,
+          "max": 7
         },
         "thoracic_flex": {
           "v": 0,
-          "w": 0.3,
-          "min": -6,
-          "max": 6
+          "w": 0.8,
+          "min": -7,
+          "max": 7
         }
       }
     },
@@ -152,7 +152,7 @@
         "prop.bar.z": {
           "by_profile": {
             "male": {
-              "v": 0.5,
+              "v": 0.53,
               "unit": "m"
             },
             "female": {
@@ -177,16 +177,16 @@
           "min": 34
         },
         "lumbar_flex": {
-          "v": -3,
-          "w": 0.4,
-          "min": -10,
-          "max": 8
+          "v": 0,
+          "w": 0.8,
+          "min": -7,
+          "max": 7
         },
         "thoracic_flex": {
           "v": 0,
-          "w": 0.4,
-          "min": -8,
-          "max": 8
+          "w": 0.8,
+          "min": -7,
+          "max": 7
         }
       }
     }
@@ -207,12 +207,12 @@
     },
     {
       "to": "top",
-      "dur": 0.325,
+      "dur": 0.34,
       "ease": "concentric_drive"
     },
     {
       "hold": "top",
-      "dur": 0.05
+      "dur": 0.035
     }
   ],
   "review": {

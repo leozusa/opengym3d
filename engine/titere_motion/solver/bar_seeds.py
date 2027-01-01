@@ -131,6 +131,7 @@ class _Fit:
         self.hi = np.array([m.range_deg[f"{k}.L"][1] for k in ARM_DOFS]) - 1.0
         self.limits = [(nm, a + 1.0, b - 1.0) for nm, a, b in solver.limits
                        if nm.endswith(".L") and nm.split(".")[0] in ARM_MEASURES]
+        self.low_arm_free = bar_places.arms_behind(solver.p.params)
         self.wanted = [(f"{skeleton.measure_of(n)}.L", t) for n, t in sorted(targets.items())
                        if skeleton.measure_of(n) in ARM_MEASURES and not n.endswith(".R")]
         self.at = [(n.rsplit(".", 1)[1], t) for n, t in sorted(targets.items())
@@ -177,6 +178,8 @@ class _Fit:
         out = []
         for nm, a, c in self.limits:
             v = val(nm)
+            if self.low_arm_free and nm == "shoulder_plane.L":
+                a = float(s.limit_low(nm, a, meas)[0]) + 1.0          # an arm drawn back while it is low
             out.append(0.0 if v is None else 0.05 * (max(0.0, v - c) + max(0.0, a - v)))
         for nm, t in self.wanted:
             v = val(nm)
