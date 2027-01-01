@@ -18,7 +18,9 @@ arm_path.<side>       between two keyposes the upper arm goes the way there: see
                       of 20 deg and more): an elbow that swings out sideways while the hand is pulled back
                       passes every other check
 arm_out.<side>        an arm the spec gives a shoulder flexion and neither its elevation nor its plane stays
-                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3)
+                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3). Judged on
+                      every frame when no keypose says more of it, else on the frames of each keypose that gives the
+                      flexion alone: a fly whose top asked only for its flexion was green with the arms at the sides
 twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
                       turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
@@ -107,13 +109,24 @@ def arm_path_check(ctx, side: str) -> dict:
                  detail={"per_frame_is": "how much longer than the direct arc the path of the movement the frame is in is"})
 
 
-def arm_out_check(ctx, side: str) -> dict:
-    """How far the upper arm goes out of the sagittal plane of the trunk when the spec names only its flexion."""
+def arms_by_flexion(mo) -> dict:
+    """side -> (n,) the frames on which the spec names an arm's flexion and nothing else of where it goes."""
+    out = {s: np.ones(mo.n, bool) for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})}
+    for kp, frames in mo.keypose_frames().items():
+        for s in skeleton.flexed_only(set(mo.targets.get(kp, {}))):
+            out.setdefault(s, np.zeros(mo.n, bool))[frames] = True
+    return dict(sorted(out.items()))
+
+
+def arm_out_check(ctx, side: str, on) -> dict:
+    """How far the upper arm goes out of the sagittal plane of the trunk on the frames ``on``, where the spec names only
+    its flexion."""
     warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
     d = ctx.xpos[:, ctx.model.segments[f"ulna.{side}"]] - ctx.xpos[:, ctx.model.segments[f"humerus.{side}"]]
     across = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 0]
     out = np.degrees(np.arcsin(np.clip(np.abs(np.sum(d * across, axis=1)) / np.linalg.norm(d, axis=1), 0.0, 1.0)))
-    w, wi = argworst(out)
+    out = np.where(on, out, np.nan)
+    w, wi = argworst(np.where(on, out, -np.inf))
     status = FAIL if w > fail else WARN if w > warn else PASS
     return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=out, worst_value=w, worst_frame=wi,
                  fail_mask=out > fail if status == FAIL else None, warn_mask=out > warn if status == WARN else None,
@@ -165,8 +178,7 @@ def run(ctx) -> dict:
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
         checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
-        checks.update({f"arm_out.{s}": arm_out_check(ctx, s)
-                       for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})})
+        checks.update({f"arm_out.{s}": arm_out_check(ctx, s, on) for s, on in arms_by_flexion(mo).items()})
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = th("geometry", "root_speed_max_m_s")
         w, wi = argworst(rv)

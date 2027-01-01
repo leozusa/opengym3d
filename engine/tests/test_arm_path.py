@@ -113,3 +113,18 @@ def test_which_arms_swing_from_the_front_to_behind():
     assert poses.sagittal_arms(pm.build(row("standing"), "male")) == frozenset()       # its own seed, unchanged
     dip = pm.build(resolve.resolve_slug("example_bench_dip", ROOTS), "male")
     assert poses.sagittal_arms(dip) == frozenset()                                     # behind the body all the time
+
+
+def test_the_gate_sees_an_arm_at_the_side_in_a_keypose_that_asks_a_flexion():
+    """A fly says where the arms are when they are open and, over the chest, only their flexion: an angle in the sagittal
+    plane, 85 deg of it read with the arms lying at the sides. Judged on that keypose alone."""
+    wide, up = dict(gh_plane_of_elevation=5.0, gh_elevation=80.0), dict(gh_plane_of_elevation=90.0, gh_elevation=85.0)
+    opened = {"shoulder_abd": {"v": 75.0, "w": 0.7, "unit": "deg"}}
+    flexed = {"shoulder_flex": {"v": 85.0, "w": 0.7, "unit": "deg"}}
+    for top, status in ((wide, "FAIL"), (up, "PASS")):
+        ctx = swing(wide, top)
+        ctx.motion.targets = {"out": opened, "in": flexed}
+        got = geometry.run(ctx)["checks"]
+        assert got["arm_out.L"]["status"] == got["arm_out.R"]["status"] == status
+        ctx.motion.targets = {"out": opened, "in": {**flexed, "shoulder_plane": {"v": 90.0, "w": 0.7, "unit": "deg"}}}
+        assert "arm_out.L" not in geometry.run(ctx)["checks"]
