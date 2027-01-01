@@ -147,6 +147,16 @@
       "value": 20.0,
       "basis": "own",
       "note": "arcs under this are not judged: an arm that stays where it is has no path to be compared with"
+    },
+    "twist_warn_deg": {
+      "value": 8.0,
+      "basis": "own",
+      "note": "side bend or turn of the lumbar or the thoracic spine beyond what the spec asks: a stance on uneven feet or a limb reaching out takes up to 6 deg of it in the examples, a load in one hand more"
+    },
+    "twist_fail_deg": {
+      "value": 15.0,
+      "basis": "own",
+      "note": "beyond this the trunk is visibly bent or twisted, another exercise than the spec describes; a target that asks for it moves the window with it"
     }
   },
   "balance": {
