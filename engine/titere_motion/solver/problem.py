@@ -81,10 +81,10 @@ from titere_motion import grip as grip_mod
 from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import bar_places, build_model, equipment
+from titere_motion.model import bar_places, build_model, equipment, machines
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.quantities import for_profile
-from titere_motion.solver import bar_props, equipment_props
+from titere_motion.solver import bar_props, equipment_props, machine_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -362,6 +362,8 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
             out[name] = cfg
         elif kind in equipment_props.FIELDS:
             out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
+        elif kind in machine_props.FIELDS:
+            out[name] = machine_props.config(doc, name, p, _q, scale, ProblemError)
         else:
             raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
     return out
@@ -378,7 +380,7 @@ BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "footplate")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
 
@@ -442,12 +444,13 @@ def build(resolved, profile: str) -> Problem:
             static[name] = static_pose(name, doc["props"][name], p.data["pad_height_m"])
         elif cfg["kind"] == "fixed_bar":
             # its bars centred on the world origin, at its height
-            static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+            ahead = _q(doc["props"][name].get("forward", 0.0), {"m": 1.0}, f"props.{name}.forward")
+            static[name] = (np.array([0.0, -ahead if ahead else 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
     if sum(1 for cfg in props.values() if cfg["kind"] == "mat") > 1:
         raise ProblemError("props: one mat per spec is supported by the solver yet")
 
     check_posture(doc)
-    wrong = bar_props.problems(doc)
+    wrong = bar_props.problems(doc) + machine_props.posture_problems(doc)
     if wrong:
         raise ProblemError("; ".join(wrong))
     held = {sp.keypose for sp in tm.spans}
@@ -475,6 +478,8 @@ def build(resolved, profile: str) -> Problem:
         seen.setdefault(c.site, []).append(c)
         c.index = len(seen[c.site])
         prop = c.prop
+        if prop is not None and model.props[prop].kind in machines.MOVING:
+            continue                                 # machine_props.config has judged it
         if prop is not None and model.props[prop].movable:
             kind = model.props[prop].kind
             grip = c.site.startswith("palm_center.") and kind in ("barbell", "dumbbell") + equipment.HELD_KINDS
@@ -534,7 +539,7 @@ def build(resolved, profile: str) -> Problem:
 
     # lying or sitting, the feet's fore-aft place comes from the body's length (the seed), not the origin
     lying = params.get("posture") in ("supine", "supine_bench", "seated", "supine_free", "floor_seated",
-                                      "side_lying", "prone", "rear_support")
+                                      "side_lying", "prone", "rear_support", "machine_seated", "machine_standing")
     if "stance_width" in params and placed("stance_width", STANCE_SITES, FOOT_SEGMENTS, "lateral"):
         half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):

@@ -38,7 +38,8 @@ import mujoco
 import numpy as np
 
 from titere_motion.model import equipment
-from titere_motion.physics import contacts
+from titere_motion.model.machines import MOVING
+from titere_motion.physics import contacts, machines
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
 FLOOR_NORMAL = np.array([0.0, 0.0, 1.0])
@@ -86,17 +87,19 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
     prop_acc = {k: point_acc(p, dt) for k, p in prop_com.items()}
     rd = model.root_dofs
     n = motion.n
+    loose = {k: p for k, p in model.props.items() if p.movable and p.kind not in MOVING}     # what nothing guides
     out = {
         "residual_force": np.zeros(n), "residual_moment": np.zeros(n), "required_force": np.zeros(n),
         "tau": np.zeros((n, m.nv)), "active": np.zeros((n, m.nv)), "stop": np.zeros((n, m.nv)),
         "support_force": np.zeros(n), "support_vertical": np.zeros(n), "loads": [],
         "pressure": np.full((n, 2), np.nan),       # where the supports' vertical forces act (x, y)
-        "prop_residual_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
-        "prop_residual_moment": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
-        "prop_required_force": {k: np.full(n, np.nan) for k, p in model.props.items() if p.movable},
+        "machines": [], "hands": [],               # per frame, physics.machines.distribute's
+        "prop_residual_force": {k: np.full(n, np.nan) for k in loose},
+        "prop_residual_moment": {k: np.full(n, np.nan) for k in loose},
+        "prop_required_force": {k: np.full(n, np.nan) for k in loose},
         # what carries each movable prop per frame: "body" (a contact on it is active), "floor"
         # (no body contact; resting points on the floor) or "none" (no body contact, nothing under it)
-        "prop_support": {k: [None] * n for k, p in model.props.items() if p.movable},
+        "prop_support": {k: [None] * n for k in loose},
     }
     dof_idx = {name: model.dadr[name] for name in model.dof_names}
     low = model.low_stops(lambda name: np.degrees(ctx.qpos[:, model.qadr[name]]))
@@ -108,9 +111,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
         loads = {}
         active = motion.active_contacts(i)
         rail = []
-        for pname, prop in model.props.items():
-            if not prop.movable:
-                continue
+        for pname, prop in loose.items():
             held = [c for c in active if c.prop == pname]
             wrench = np.concatenate([prop.mass_kg * (prop_acc[pname][i] - GRAVITY), np.zeros(3)])
             centre = d.xpos[prop.body].copy() if "com" not in prop.data else prop_com[pname][i].copy()
@@ -167,10 +168,10 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                 rail.append((pname, contacts.guide_column(m, d, prop.data["guide"][1],
                                                           [(b_, w) for _, b_, w, _ in bearing] or
                                                           [(b_, w) for _, b_, w in grips])))
-        points = []
+        points, guided = [], machines.loads(ctx, i)
         for c in active:
             if ctx.is_static_grip(c):
-                points += ctx.hold_contacts(c, i)
+                points += [] if guided else ctx.hold_contacts(c, i)
                 continue
             normal = ctx.support_normal(c, i)
             if normal is None:
@@ -178,7 +179,10 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
             for body, _, w in ctx.support_points(c, i):
                 points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
-        sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
+        sol = machines.distribute(m, d, points, mu, b, [col for _, col in rail], guided,
+                                  machines.held(ctx, i) if guided else ())
+        out["machines"].append(sol.get("machines", {}))
+        out["hands"].append(sol.get("hands", []))
         for (pname, _), f in zip(rail, sol.get("free", ())):
             loads[pname]["guide_N"] = float(f)
         tau = b - sol["generalized"]

@@ -28,12 +28,13 @@ MIN_PHASE_S = 0.1
 RESIDUAL_MAX_DEG = 10.0
 
 # Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
-SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box"})
+SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box", "footplate"})
 WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
-PLACED_FIELDS = ("anchor", "rail")       # prop fields that hold a place: where a pulley or a rail stands
+PLACED_FIELDS = ("anchor", "rail", "axis")       # prop fields that hold a place: where a pulley, a rail or an axis stands
+REACH_FIELDS = ("arm", "plates_arm")     # lengths of a machine set to the body: in H too
 PLACE_NAMES = ("forward", "lateral")
 TURN_OUT_MAX_DEG = 90.0         # a foot or a hand from pointing inward to pointing outward
 
@@ -363,6 +364,12 @@ def _check_quantity(path, q, in_props, rep):
     if unit == "kg":
         rep.errors.append(f"{path}: kg is only for masses")
         return
+    if in_props and len(parts) == 3 and name in REACH_FIELDS:
+        if unit not in ("H", "m"):
+            rep.errors.append(f"{path}: a reach is in m or H, not {unit}")
+        elif v <= 0:
+            rep.errors.append(f"{path}: {v!r} {unit} must be positive")
+        return
     if in_props and unit not in PROP_UNITS:
         rep.errors.append(f"{path}: prop dimensions are in m, not {unit}")
         return
@@ -408,8 +415,8 @@ def _check_residuals(doc, rep):
 def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
-    from titere_motion.solver import bar_props, equipment_props
-    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc)
+    from titere_motion.solver import bar_props, equipment_props, machine_props
+    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc) + machine_props.problems(doc)
 
 
 def posture_problems(doc: dict) -> list:

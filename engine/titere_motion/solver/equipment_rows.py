@@ -135,7 +135,7 @@ class EquipmentRows:
             data = self.model.props[n].data
             if "pull" in data and not equipment.on_feet(data):
                 out += [(q.attach, q.force) for q in self.pulls(b, n)]
-        return out
+        return out + self.machine_forces(b)
 
     @property
     def pulled(self) -> bool:
@@ -291,7 +291,7 @@ class EquipmentRows:
                 single = self.model.props[c.prop].data["layout"] == "single"
                 if single and hw is not None:
                     out.append(self._eq("P0", b, (t - (hw if s == "L" else -hw))[:, None], key + ":x"))
-                elif not single:
+                elif not single and not self.machines:      # a machine's side handles are held where they are reached
                     out.append(self._eq("P0", b, t[:, None], key + ":y"))
                 out.append(self._le("P0", b, np.stack([t - half + 0.05, -t - half + 0.05], axis=1), key + ":on_bar"))
             else:

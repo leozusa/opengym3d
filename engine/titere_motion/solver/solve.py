@@ -96,6 +96,7 @@ from titere_motion.gates.common import th
 from titere_motion.solver import bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
+from titere_motion.solver.machine_rows import MachineRows
 from titere_motion.solver.problem import ARM_MEASURES, Problem
 from titere_motion.solver.torque import QuasiStatic
 
@@ -106,7 +107,7 @@ ANG = settings.ANGLE_SCALE_M_PER_RAD
 # the lower bounds (deg) anatomical_limits version 3 opened: far above them a row keeps the old value, so a
 # motion they never held is solved to the same numbers
 LOW_BEFORE = {"shoulder_plane": -45.0, "knee_valgus": -20.0}
-SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box")
+SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box", "footplate")
 
 
 @dataclasses.dataclass
@@ -129,7 +130,7 @@ class Solution:
     diagnostics: dict
 
 
-class Solver(EquipmentRows):
+class Solver(EquipmentRows, MachineRows):
     def __init__(self, problem: Problem):
         self.p = problem
         self.model = problem.model
@@ -162,9 +163,12 @@ class Solver(EquipmentRows):
         # load-bearing contacts on a movable prop without a grip (the bar on the upper back)
         # (and palms gripping a static bar that carries the body, equipment_rows)
         self.holds = [c for c in problem.contacts if c.prop is not None and "holds" in self.model.props[c.prop].data]
-        self.supports = [c for c in problem.contacts if self._is_support(c) and c not in self.holds]
-        self.grips = [c for c in problem.contacts if not self._is_support(c) and c.site.startswith("palm_center.")]
-        self.bearing = [c for c in problem.contacts if not self._is_support(c) and not c.site.startswith("palm_center.")]
+        # (and those on the moving part of a machine, machine_rows)
+        self.init_machines()
+        rest = [c for c in problem.contacts if c not in self.machine_contacts]
+        self.supports = [c for c in rest if self._is_support(c) and c not in self.holds]
+        self.grips = [c for c in rest if not self._is_support(c) and c.site.startswith("palm_center.")]
+        self.bearing = [c for c in rest if not self._is_support(c) and not c.site.startswith("palm_center.")]
         # the prop held between both palms, and those held in one palm
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
@@ -178,7 +182,7 @@ class Solver(EquipmentRows):
         self.pad_boxes = []
         for pn in sorted(problem.static_poses):
             pi = self.model.props[pn]
-            if pi.kind not in ("bench", "adjustable_bench", "box"):
+            if pi.kind not in ("bench", "adjustable_bench", "box", "footplate"):
                 continue
             pos, quat = problem.static_poses[pn]
             R = np.zeros(9)
@@ -206,7 +210,7 @@ class Solver(EquipmentRows):
         # under a planted foot or toe): the contact and its coupling window place them, not the
         # comfort band
         shaped = set()
-        for c in self.supports:
+        for c in self.supports + self.pad_contacts():
             side = c.site.split(".")[-1]
             if c.site.startswith("palm_center."):
                 shaped |= {f"wrist_flex.{side}", f"forearm_pro.{side}"}
@@ -697,6 +701,7 @@ class Solver(EquipmentRows):
         out += self._bearing_rows(b)
         out += self._held_rows(b)
         out += self._hold_rows(b)
+        out += self._machine_rows(b)
         return out
 
     @property
@@ -850,6 +855,7 @@ class Solver(EquipmentRows):
             out.append(self._le("P0", b, surf[sel][None] - low[:, sel] - (deep - margin)[None], "collision:floor"))
         out += self._bench_rows(b, P1, P2, margin)
         out += self._static_bar_rows(b, P1, P2, margin)
+        out += self._machine_collision_rows(b, P1, P2, margin)
         # self overlap within the allow-list
         if len(self.self_pairs_arr):
             ia, ib = self.self_pairs_arr[:, 0], self.self_pairs_arr[:, 1]
@@ -1111,6 +1117,8 @@ class Solver(EquipmentRows):
 
     def _balance_rows(self, b) -> list:
         out = []
+        if self.machine_carries():
+            return out
         poly = self._pick("hull", lambda: geometry.hull(self.support_points(b)[:, :2])
                           if len(self.support_points(b)) >= 3 else np.zeros((0, 2)))
         hang = self.hangs()
@@ -1369,7 +1377,7 @@ class Solver(EquipmentRows):
                 wnd = cpl["wrist_extension_palm_support"]["wrist_ext"]
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
-            elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
+            elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds() + self.handle_contacts()):
                 nw = cpl["neutral_wrist_under_load"]
                 for m in ("wrist_flex", "wrist_ulnar_dev"):
                     v = meas[f"{m}.{s}"]
@@ -1463,7 +1471,7 @@ class Solver(EquipmentRows):
                               for n in self.model.dof_names])
             # an arm that holds and bears nothing, and that no target names, is no counterweight
             named = {(skeleton.measure_of(t[0]) or "").split("_")[0] for t in mode["targets"]}
-            busy = {c.site[-1] for c in self.active_supports() + self.active_grips()
+            busy = {c.site[-1] for c in self.active_supports() + self.active_grips() + self.handle_contacts()
                     if c.site.startswith(("palm_center.", "forearm.", "elbow."))}
             if not named & {"shoulder", "elbow", "forearm"}:
                 stiff *= np.array([settings.FREE_ARM_STIFF if n.startswith(settings.ARM_DOFS) and n[-1] not in busy
@@ -1567,4 +1575,5 @@ class Solver(EquipmentRows):
             self.anchors[f"grip@prop.{self.bar}"] = self.grip_frame(b)[0][0].copy()
             self.anchored_at[f"grip@prop.{self.bar}"] = kp
             new = True
+        new = self.fix_machines(b, kp) or new
         return self.fix_equipment_anchors(b, kp) or new

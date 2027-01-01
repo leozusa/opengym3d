@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.model import equipment
 from titere_motion.physics import contacts
@@ -89,8 +90,8 @@ def signed_distance(p, poly: np.ndarray) -> float:
 
 
 def held_props(ctx, i: int) -> list:
-    return sorted({c.prop for c in ctx.motion.active_contacts(i)
-                   if c.prop in ctx.model.props and ctx.model.props[c.prop].movable})
+    return sorted({c.prop for c in ctx.motion.active_contacts(i) if c.prop in ctx.model.props
+                   and ctx.model.props[c.prop].movable and not machines.on_machine(ctx, c)})
 
 
 def system_com(ctx, i: int) -> np.ndarray:
@@ -176,7 +177,10 @@ def run(ctx) -> dict:
                                    residual=w - lim if np.isfinite(w) else None)
     fail = dist < margin
     w, wi = argworst(np.where(np.isnan(dist), np.inf, dist), larger_is_worse=False)
-    if np.isnan(dist).all():
+    if machines.names(ctx):
+        checks["still"] = machines.still(ctx)
+        na.append("com_support: a machine holds part of the body, whose supports are not one polygon on the floor (still)")
+    elif np.isnan(dist).all():
         na.append("com_support: the body hangs from one bar on every frame (com_hang)")
     else:
         checks["com_support"] = check(FAIL if fail.any() else PASS,

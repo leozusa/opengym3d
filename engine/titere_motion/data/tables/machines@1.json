@@ -1,0 +1,690 @@
+{
+  "table": "machines",
+  "version": 1,
+  "description": "Machines with a guided moving part: a lever that turns about a fixed axis and a carriage that slides along a straight rail, with the plates the feet stand on. Kept apart from model_geometry, equipment, collision_allowlist and gate_thresholds so that a motion without a machine is built and judged from the same published tables as before. All dimensions are own estimates of common commercial machines (basis own); a spec may override the ones listed in its prop fields.",
+  "lever": {
+    "basis": "own",
+    "note": "roller: a padded cylinder along the lever's axis, roller_radius_m, as long as what touches it plus roller_margin_m at each end (the legs of one roller) or pad_half_length_m either side of one limb. handle: a bar of handle_radius_m, handle_half_length_m either side of the palm. The beam from the axis to the end runs beam_gap_m beyond the end, on the outer side of a lever that turns in the sagittal plane, behind one that turns in the frontal plane and below one that turns horizontally (beam_drop_m: under the seat)",
+    "roller_radius_m": 0.05,
+    "roller_margin_m": 0.09,
+    "pad_half_length_m": 0.06,
+    "handle_radius_m": 0.016,
+    "handle_half_length_m": 0.06,
+    "beam_radius_m": 0.02,
+    "beam_gap_m": 0.03,
+    "beam_drop_m": 0.12,
+    "hand_half_depth_m": 0.05
+  },
+  "carriage": {
+    "basis": "own",
+    "note": "flat pads of pad_thickness_m. to_rail_deg: the angle between a pad and the rail, 90 across it and facing down the rail (what the feet push and what bears on the shoulders), 0 along it and facing the front (what the back lies on)",
+    "pad_thickness_m": 0.05,
+    "rail_margin_m": 0.15,
+    "pads": {
+      "platform": {
+        "to_rail_deg": 90.0,
+        "width_m": 0.6,
+        "length_m": 0.45
+      },
+      "shoulders": {
+        "to_rail_deg": 90.0,
+        "width_m": 0.5,
+        "length_m": 0.14
+      },
+      "back": {
+        "to_rail_deg": 0.0,
+        "width_m": 0.34,
+        "length_m": 0.75
+      }
+    }
+  },
+  "footplate": {
+    "basis": "own",
+    "note": "a fixed plate the feet stand on, tilt_deg with the toes raised",
+    "height_m": 0.15,
+    "tilt_deg": 0.0,
+    "width_m": 0.6,
+    "length_m": 0.4,
+    "thickness_m": 0.05
+  },
+  "sites": {
+    "basis": "own",
+    "note": "contact sites only machines need, defined as model_geometry contact_sites are: P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored on the right. Own estimates on the surface of the default collision proxies; not calibrated against the meshes yet",
+    "sites": {
+      "shin": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "from": "kjc",
+          "d": [
+            0,
+            -0.0175,
+            0
+          ],
+          "to": "ajc",
+          "t": 0.82
+        },
+        "points": [
+          {
+            "from": "kjc",
+            "d": [
+              -0.008,
+              -0.0175,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.76
+          },
+          {
+            "from": "kjc",
+            "d": [
+              0.008,
+              -0.0175,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.76
+          },
+          {
+            "from": "kjc",
+            "d": [
+              -0.008,
+              -0.0175,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.88
+          },
+          {
+            "from": "kjc",
+            "d": [
+              0.008,
+              -0.0175,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.88
+          }
+        ],
+        "outward": [
+          0,
+          -1,
+          0
+        ],
+        "description": "front of the lower shin; the roller of a knee extension",
+        "basis": "own",
+        "note": "on the shin proxy's anterior surface, a hand's breadth above the ankle"
+      },
+      "shank_back": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "from": "kjc",
+          "d": [
+            0,
+            0.0235,
+            0
+          ],
+          "to": "ajc",
+          "t": 0.84
+        },
+        "points": [
+          {
+            "from": "kjc",
+            "d": [
+              -0.008,
+              0.0235,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.78
+          },
+          {
+            "from": "kjc",
+            "d": [
+              0.008,
+              0.0235,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.78
+          },
+          {
+            "from": "kjc",
+            "d": [
+              -0.008,
+              0.0235,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.9
+          },
+          {
+            "from": "kjc",
+            "d": [
+              0.008,
+              0.0235,
+              0
+            ],
+            "to": "ajc",
+            "t": 0.9
+          }
+        ],
+        "outward": [
+          0,
+          1,
+          0
+        ],
+        "description": "back of the lower leg above the heel; the roller of a leg curl",
+        "basis": "own",
+        "note": "on the shin proxy's posterior surface"
+      },
+      "thigh_inner": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "d": [
+            -0.0315,
+            0,
+            0
+          ],
+          "to": "kjc",
+          "t": 0.82
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "d": [
+              -0.0315,
+              -0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.74
+          },
+          {
+            "from": "hjc",
+            "d": [
+              -0.0315,
+              0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.74
+          },
+          {
+            "from": "hjc",
+            "d": [
+              -0.0315,
+              -0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.9
+          },
+          {
+            "from": "hjc",
+            "d": [
+              -0.0315,
+              0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.9
+          }
+        ],
+        "outward": [
+          -1,
+          0,
+          0
+        ],
+        "description": "inner side of the lower thigh; the pad of a hip adduction",
+        "basis": "own",
+        "note": "on the distal thigh proxy's medial surface"
+      },
+      "thigh_outer": {
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "from": "hjc",
+          "d": [
+            0.0315,
+            0,
+            0
+          ],
+          "to": "kjc",
+          "t": 0.82
+        },
+        "points": [
+          {
+            "from": "hjc",
+            "d": [
+              0.0315,
+              -0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.74
+          },
+          {
+            "from": "hjc",
+            "d": [
+              0.0315,
+              0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.74
+          },
+          {
+            "from": "hjc",
+            "d": [
+              0.0315,
+              -0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.9
+          },
+          {
+            "from": "hjc",
+            "d": [
+              0.0315,
+              0.01,
+              0
+            ],
+            "to": "kjc",
+            "t": 0.9
+          }
+        ],
+        "outward": [
+          1,
+          0,
+          0
+        ],
+        "description": "outer side of the lower thigh; the pad of a hip abduction",
+        "basis": "own",
+        "note": "on the distal thigh proxy's lateral surface"
+      },
+      "arm_outer": {
+        "segment": "humerus",
+        "sided": true,
+        "site": {
+          "from": "sjc",
+          "d": [
+            0.0225,
+            0,
+            0
+          ],
+          "to": "ejc",
+          "t": 0.8
+        },
+        "points": [
+          {
+            "from": "sjc",
+            "d": [
+              0.0225,
+              -0.008,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.7
+          },
+          {
+            "from": "sjc",
+            "d": [
+              0.0225,
+              0.008,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.7
+          },
+          {
+            "from": "sjc",
+            "d": [
+              0.0225,
+              -0.008,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.9
+          },
+          {
+            "from": "sjc",
+            "d": [
+              0.0225,
+              0.008,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.9
+          }
+        ],
+        "outward": [
+          1,
+          0,
+          0
+        ],
+        "description": "outer side of the upper arm above the elbow; the pad of a lateral raise",
+        "basis": "own",
+        "note": "on the upper arm proxy's lateral surface"
+      },
+      "arm_back": {
+        "segment": "humerus",
+        "sided": true,
+        "site": {
+          "from": "sjc",
+          "d": [
+            0,
+            0.0225,
+            0
+          ],
+          "to": "ejc",
+          "t": 0.8
+        },
+        "points": [
+          {
+            "from": "sjc",
+            "d": [
+              -0.008,
+              0.0225,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.62
+          },
+          {
+            "from": "sjc",
+            "d": [
+              0.008,
+              0.0225,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.62
+          },
+          {
+            "from": "sjc",
+            "d": [
+              -0.008,
+              0.0225,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.94
+          },
+          {
+            "from": "sjc",
+            "d": [
+              0.008,
+              0.0225,
+              0
+            ],
+            "to": "ejc",
+            "t": 0.94
+          }
+        ],
+        "outward": [
+          0,
+          1,
+          0
+        ],
+        "description": "back of the upper arm above the elbow; the arm pad of a curl",
+        "basis": "own",
+        "note": "on the upper arm proxy's posterior surface"
+      },
+      "shoulder_top": {
+        "segment": "thorax",
+        "sided": true,
+        "site": {
+          "from": "sjc",
+          "d": [
+            -0.03,
+            0,
+            0.032
+          ]
+        },
+        "points": [
+          {
+            "from": "sjc",
+            "d": [
+              -0.045,
+              -0.015,
+              0.032
+            ]
+          },
+          {
+            "from": "sjc",
+            "d": [
+              -0.045,
+              0.015,
+              0.032
+            ]
+          },
+          {
+            "from": "sjc",
+            "d": [
+              -0.015,
+              -0.015,
+              0.032
+            ]
+          },
+          {
+            "from": "sjc",
+            "d": [
+              -0.015,
+              0.015,
+              0.032
+            ]
+          }
+        ],
+        "outward": [
+          0,
+          0,
+          1
+        ],
+        "description": "top of the shoulder between the neck and the arm; the shoulder pads of a hack squat or a calf raise",
+        "basis": "own",
+        "note": "on the trunk, not on the shoulder blade: a raised blade does not lift the pad"
+      }
+    }
+  },
+  "allow": [
+    {
+      "prop": "lever",
+      "segment": "tibia",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "femur",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "humerus",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "ulna",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "thorax",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "pelvis",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "lumbar",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "head",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on the roller or the pad of a lever: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "tibia",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "femur",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "humerus",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "ulna",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "thorax",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "pelvis",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "lumbar",
+      "contact_of": [
+        "pelvis",
+        "thorax"
+      ],
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "carriage",
+      "segment": "head",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the segment rests on a pad of a carriage: soft tissue and foam give up to 2 cm"
+    },
+    {
+      "prop": "lever",
+      "segment": "hand",
+      "basis": "own",
+      "reason": "the handle sits inside the closed hand"
+    },
+    {
+      "prop": "carriage",
+      "segment": "calcaneus",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the foot stands on the plate"
+    },
+    {
+      "prop": "carriage",
+      "segment": "toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "max_overlap_m": 0.015,
+      "basis": "own",
+      "reason": "the foot stands on the plate"
+    },
+    {
+      "prop": "footplate",
+      "segment": "calcaneus",
+      "max_overlap_m": 0.02,
+      "basis": "own",
+      "reason": "the foot stands on the plate"
+    },
+    {
+      "prop": "footplate",
+      "segment": "toes",
+      "contact_of": [
+        "calcaneus",
+        "toes"
+      ],
+      "max_overlap_m": 0.015,
+      "basis": "own",
+      "reason": "the foot stands on the plate"
+    }
+  ],
+  "thresholds": {
+    "joint_axis_max_m": {
+      "value": 0.03,
+      "basis": "own",
+      "note": "how far the axis of a lever may be, in the plane it turns in, from the joint it is set to on any frame. Farther, the pad has to slide along the limb or pry the joint apart"
+    },
+    "roller_slide_max_m": {
+      "value": 0.03,
+      "basis": "own",
+      "note": "how far a roller may travel along the limb from where it started"
+    },
+    "roller_friction_mu": {
+      "value": 0.3,
+      "basis": "own",
+      "note": "friction of skin or cloth on a padded roller that may turn about its own axis: well under the 0.8 of a foot or a back on a pad"
+    },
+    "track_max_m": {
+      "value": 0.005,
+      "basis": "own",
+      "note": "how far the moving part may be from its axis or its rail: the contact slip"
+    },
+    "handle_room_deg": {
+      "value": 10.0,
+      "basis": "own",
+      "note": "how far from square across the palm the solver lets a rigid handle lie (the contact gate allows 30)"
+    },
+    "weight_margin_m": {
+      "value": 0.02,
+      "basis": "own",
+      "note": "the body on a machine must hold still with its centre of mass moved this far forward, back, left or right: the balance gate's margin for a body whose supports are not one polygon on the floor"
+    }
+  }
+}

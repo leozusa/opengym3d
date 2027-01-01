@@ -1,0 +1,212 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_leg_press_calf_raise",
+  "rev": 1,
+  "$comment": "Public example: a calf raise on the leg press. Shows the balls of the feet alone on the plate of a carriage, the knees nearly straight.",
+  "muscles": {
+    "primary": [
+      "gastrocnemius",
+      "soleus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.38,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.38,
+          "female": 0.38
+        }
+      },
+      "seat_length": {
+        "v": 0.34,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.34,
+          "female": 0.32
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 45,
+        "unit": "deg"
+      }
+    },
+    "handles": {
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.44,
+        "unit": "m"
+      },
+      "forward": {
+        "v": 0.0,
+        "unit": "m"
+      },
+      "spacing": {
+        "v": 0.56,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "sled": {
+      "kind": "carriage",
+      "rail": {
+        "tilt": {
+          "v": 45,
+          "unit": "deg"
+        }
+      },
+      "mass": {
+        "v": 40,
+        "unit": "kg"
+      },
+      "plates_mass": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "sacrum",
+      "on": "prop.seat.back",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "prop.sled.platform",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "stretched": {
+      "targets": {
+        "ankle_dorsi": {
+          "v": 15
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.8
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.3
+        }
+      }
+    },
+    "raised": {
+      "targets": {
+        "ankle_dorsi": {
+          "v": -35
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.8
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stretched",
+      "dur": 0.05
+    },
+    {
+      "to": "raised",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "raised",
+      "dur": 0.075
+    },
+    {
+      "to": "stretched",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "stretched",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

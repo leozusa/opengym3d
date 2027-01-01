@@ -29,7 +29,7 @@ from titere_motion import feet, hands, pointer, skeleton, tables
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates.context import Context
-from titere_motion.model import equipment
+from titere_motion.model import equipment, machines
 from titere_motion.model.build import Model
 from titere_motion.motion.format import CompiledMotion
 
@@ -282,6 +282,10 @@ def _lines(ctx: Context) -> list:
                     e["anchor"] = "feet" if equipment.on_feet(p.data) else ("pulley" if p.kind == "cable" else "point")
                     e["tension_N"] = [_val(s["tension"][k], 2) for s in states]
                 out.append(e)
+        if "rail" in p.data:
+            for side, ends in zip("RL", machines.rail_ends(p.data, ctx.xpos[:, p.body])):
+                out.append({"prop": name, "name": f"rail.{side}", "kind": "rail", "radius": 0.02,
+                            "points": [[_round(v, POS_DECIMALS) for v in ends]] * n})
         if "guide" in p.data:
             ends = [_round(v, POS_DECIMALS) for v in guide_ends(p.data["guide"], ctx.H)]
             out.append({"prop": name, "name": "rail", "kind": "rail", "radius": 0.015, "points": [ends] * n})

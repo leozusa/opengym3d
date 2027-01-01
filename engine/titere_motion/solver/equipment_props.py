@@ -9,7 +9,9 @@
     kettlebell  mass; hold: hang (default) | goblet | rack; ball_radius, window (m). A contact with lock
                 'position' lets a hanging one swing free: it hangs plumb instead of turning with the hand
     fixed_bar   layout: single (default, one bar across the body) | parallel (one per hand, along the
-                body); height, length, radius, spacing (m)
+                body); height, length, radius, spacing (m); forward (m, signed): its middle ahead of the
+                world origin, for the handles beside a machine's seat (a spec without a lever or a carriage
+                keeps it at the origin)
     cable       load (kg on the hand: the constant tension over g), anchor {height, forward, left} (H or
                 m; forward and left signed, from the world origin; left 0 by default),
                 attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
@@ -32,7 +34,7 @@ LENGTH = {"m": 1.0}
 BAR_FIELDS = ("bar_mass", "length", "sleeve_length", "grip_angle", "rail")
 FIELDS = {
     "kettlebell": ("mass", "hold", "ball_radius", "window"),
-    "fixed_bar": ("layout", "height", "length", "radius", "spacing"),
+    "fixed_bar": ("layout", "height", "length", "radius", "spacing", "forward"),
     "cable": ("load", "anchor", "attachment", "mass", "length", "grip_angle"),
     "band": ("rest_length", "stiffness", "anchor", "attachment", "mass", "length", "grip_angle"),
 }

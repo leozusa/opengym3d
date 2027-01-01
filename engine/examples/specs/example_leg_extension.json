@@ -1,0 +1,204 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_leg_extension",
+  "rev": 1,
+  "$comment": "Public example: a knee extension sitting on a machine. Shows a lever set level with the knees, one padded roller on both shins and a stack that pulls the same at any angle.",
+  "muscles": {
+    "primary": [
+      "quadriceps"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.62,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.62,
+          "female": 0.6
+        }
+      },
+      "seat_length": {
+        "v": 0.38,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.38,
+          "female": 0.35
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 80,
+        "unit": "deg"
+      }
+    },
+    "handles": {
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.68,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.68,
+          "female": 0.66
+        }
+      },
+      "forward": {
+        "v": -0.02,
+        "unit": "m"
+      },
+      "spacing": {
+        "v": 0.56,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "arm": {
+      "kind": "lever",
+      "turns": "sagittal",
+      "joint": "knee",
+      "load": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 25
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "thigh_back.L",
+        "thigh_back.R"
+      ],
+      "on": "prop.seat.seat",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shin.L",
+        "shin.R"
+      ],
+      "on": "prop.arm.roller",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bent": {
+      "targets": {
+        "knee_flex": {
+          "v": 95
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        },
+        "hip_abd": {
+          "v": 4,
+          "w": 0.4
+        }
+      }
+    },
+    "straight": {
+      "targets": {
+        "knee_flex": {
+          "v": 5
+        },
+        "ankle_dorsi": {
+          "v": 0,
+          "w": 0.4
+        },
+        "hip_abd": {
+          "v": 4,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bent",
+      "dur": 0.05
+    },
+    {
+      "to": "straight",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "straight",
+      "dur": 0.075
+    },
+    {
+      "to": "bent",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bent",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -30,6 +30,7 @@ from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
 from titere_motion.model import bar_places, equipment
 from titere_motion.physics import contacts
+from titere_motion.physics import machines as machine_physics
 
 SIDES = ("L", "R")
 
@@ -134,12 +135,14 @@ class QuasiStatic:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
                     points.append((body, w, normal, contacts.support_cost(c)))
-        for c in s.active_holds():
+        hands = [(c.site, int(m.site_bodyid[self.model.sites[c.site]]), d.site_xpos[self.model.sites[c.site]].copy())
+                 for c in s.active_holds()] if s.machines else []
+        for c in s.active_holds() if not hands else ():
             data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
             points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
                 d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
-        tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
+        tau = b - machine_physics.distribute(m, d, points, self.mu, b, rail, s.machine_loads(q), hands)["generalized"]
         ang = np.degrees(q[self.qadr])
         lo = self.lo
         if s.sagittal:

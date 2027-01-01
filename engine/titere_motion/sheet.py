@@ -23,6 +23,7 @@ import mujoco
 import numpy as np
 
 from titere_motion.gates.context import Context
+from titere_motion.model import machines
 from titere_motion.motion.format import CompiledMotion
 
 N_FRAMES = 8
@@ -54,6 +55,8 @@ TRACE = (235, 140, 20)
 CABLE = (120, 60, 160)
 BAND = (190, 60, 130)
 RAIL = (150, 150, 170)
+ROLLER = (70, 130, 120)       # what a machine pushes the body with
+BEAM = (150, 155, 165)
 
 VIEWS = (
     # name, horizontal axis (world), depth axis toward the camera's far side (world)
@@ -237,6 +240,10 @@ def _geom_color(name: str):
         part = name.split(".", 2)[2] if name.count(".") >= 2 else ""
         if part.startswith("plate"):
             return PLATE
+        if part in ("roller", "platform", "shoulders"):
+            return ROLLER
+        if part.startswith(("beam", "stub", "brace", "tie")):
+            return BEAM
         if part in ("pad", "seat", "back", "top"):
             return PAD
         if part.startswith("handle") or part.startswith("head"):
@@ -295,6 +302,9 @@ def _line_shapes(ctx: Context, f: int) -> list:
             for part, a, b in s["lines"]:
                 out.append((0.5 * (a + b), "line", (a, b), col, f"prop.{name}.{part}"))
             out += [(q.anchor, "anchor", (q.anchor, q.anchor), col, f"prop.{name}.zanchor") for q in s["pulls"]]
+        if "rail" in p.data:
+            out += [(0.5 * (a + b) + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail")
+                    for a, b in machines.rail_ends(p.data, ctx.xpos[:, p.body])]
         if "guide" in p.data:
             a, b = guide_ends(p.data["guide"], ctx.H)
             out.append((a + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail"))

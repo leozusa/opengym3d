@@ -143,7 +143,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
     sites = {c.site for c in solver.active_supports()}
-    if solver.dumbbells:
+    if solver.dumbbells or solver.handle_contacts():
         # a dumbbell in the hand: the forearm turned as the grip type says
         grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
         kind = (p.params.get("grip") or {}).get("type")
@@ -168,6 +168,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
              if c.on != "floor" and c.site in ("chest", "abdomen", "pelvis_front")]
         if n:
             pitch = float(np.degrees(np.arctan2(n[0][2], n[0][1]))) if abs(n[0][1]) > 1e-9 else 90.0
+    if p.posture in ("machine_seated", "machine_standing"):
+        pitch = solver.back_pitch()
     roll = start["roll"]
     if roll:
         down = lying_side(p)

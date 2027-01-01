@@ -46,7 +46,7 @@ def held_part(ctx, contact):
         return data["radius_m"], BAR_STYLES
     geoms = {g[0]: g for g in data["geoms"]}
     side = contact.site[-1]
-    part = "horn.a" if "horn.a" in geoms and "grips" in data else \
+    part = f"handle.{side}" if f"handle.{side}" in geoms else "horn.a" if "horn.a" in geoms and "grips" in data else \
         f"grip.{side}" if f"grip.{side}" in geoms else data["grip_part"]
     straight = p.kind in ("barbell", "dumbbell") or data.get("attachment") == "bar"
     return float(geoms[part][3]), BAR_STYLES if straight else HANDLE_STYLES

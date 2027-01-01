@@ -149,7 +149,16 @@ def _sites():
     for name, e in contact_sites().items():
         for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
             out.append(Site(name + suffix, e["segment"] + suffix, e["description"]))
+    for name, e in machine_sites().items():
+        for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
+            out.append(Site(name + suffix, e["segment"] + ("" if e["segment"] in _CENTRAL else suffix), e["description"]))
     return {s.name: s for s in out}
+
+
+def machine_sites() -> dict:
+    """The contact sites only machines need (table machines): name (no side) -> entry."""
+    from titere_motion import tables
+    return tables.load("machines")["sites"]["sites"]
 
 
 def contact_sites() -> dict:

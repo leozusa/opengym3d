@@ -260,6 +260,8 @@ def run(ctx) -> dict:
         for a, b in prop_pairs:
             for pa, ga in model.props[a].geoms.items():
                 for pb, gb in model.props[b].geoms.items():
+                    if pa in model.props[a].data.get("structural", ()) or pb in model.props[b].data.get("structural", ()):
+                        continue                 # a machine's beams pass by its own seat; the body is kept off them
                     dist = mujoco.mj_geomDistance(m, d, ga, gb, cutoff, ft)
                     pp_clear[i] = min(pp_clear[i], dist)
                     ex = -dist - pp_max
