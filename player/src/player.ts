@@ -304,7 +304,8 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   function applyMaterials(): void {
     if (!bundle) return;
     const hlSet = hl ? new Set(hl.segments) : null;
-    const muscleSet = muscles ? segmentsOfPhase() : null;
+    // an approximate pose keeps its own colour: the muscles are those of the compiled motion
+    const muscleSet = muscles && !overrides ? segmentsOfPhase() : null;
     const tint = (segment: string, own: THREE.Material): THREE.Material => {
       if (hlSet?.has(segment)) return hl!.status === "FAIL" ? mats.fail : mats.warn;
       const role = muscleSet?.get(segment);
@@ -527,9 +528,10 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     }
   }
 
-  function poseLines(i: number): void {
-    for (const { line, tube, anchor } of lines) {
-      const s = segmentPose(line.points[i][0], line.points[i][1]);
+  function poseLines(i: number, ends: readonly (readonly number[][])[] | null): void {
+    for (const [k, { line, tube, anchor }] of lines.entries()) {
+      const [from, to] = ends?.[k] ?? line.points[i];
+      const s = segmentPose(from, to);
       tube.position.set(...s.pos);
       tube.quaternion.set(...s.quat);
       tube.scale.set(1, Math.max(s.length, 1e-6), 1);
@@ -570,11 +572,13 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     if (!bundle) return;
     let pos: number[][] = bundle.frames.pos[i];
     let quat: number[][] = bundle.frames.quat[i];
+    let ends: number[][][] | null = null;
     if (overrides) {
       try {
         const p = poseFrame(bundle, i, overrides);
         pos = p.geomPos;
         quat = p.geomQuat;
+        ends = p.lines;
       } catch {
         // an angle the motion does not record on this frame: show the exact frame
       }
@@ -585,7 +589,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       meshes[k].position.set(x, y, z);
       meshes[k].quaternion.set(qx, qy, qz, qw);
     }
-    poseLines(i);
+    poseLines(i, ends);
     for (const f of drawnFeet) placeOn(f.mesh, f.at, pos, quat);
     if (poseHands(i, pos, quat)) {
       if (overrides) {
