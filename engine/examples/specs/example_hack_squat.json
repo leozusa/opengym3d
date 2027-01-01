@@ -3,7 +3,7 @@
   "slug": "example_hack_squat",
   "rev": 1,
   "extends": "stance.standing@1",
-  "$comment": "Public example: a squat with the bar held behind the legs (params.bar_position behind_body). It has no fixed bar path: the bar goes down behind the thighs and passes the buttocks. Partial depth: the bar stays above the calves.",
+  "$comment": "Public example: a squat with the bar held behind the legs (params.bar_position behind_body), the arms hanging within 15 deg of plumb on every frame and the trunk nearly upright. The knees travel well forward and the ankles reach the end of their range, as the heels stay on the floor. Partial depth: the bar stays above the knees. It has no fixed bar path: the bar goes down behind the buttocks and the thighs.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -14,22 +14,22 @@
   },
   "params": {
     "rep_duration": {
-      "v": 6.0,
+      "v": 4.4,
       "unit": "s"
     },
     "stance_width": {
-      "v": 1.4,
+      "v": 1.5,
       "unit": "hip_width"
     },
     "toe_out": {
-      "v": 8,
+      "v": 12,
       "unit": "deg"
     },
     "bar_position": "behind_body",
     "grip": {
       "type": "pronated",
       "half_width": {
-        "v": 1.35,
+        "v": 1.25,
         "unit": "shoulder_half"
       }
     }
@@ -38,11 +38,11 @@
     "bar": {
       "kind": "barbell",
       "mass": {
-        "v": 40,
+        "v": 25,
         "unit": "kg",
         "by_profile": {
-          "male": 40,
-          "female": 24
+          "male": 25,
+          "female": 20
         }
       },
       "plate_radius": {
@@ -77,29 +77,38 @@
   "keyposes": {
     "top": {
       "targets": {
+        "forearm_incl": {
+          "min": 171
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 6
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -15,
+          "max": 15
+        },
         "cervical_flex": {
           "v": 0,
-          "w": 0.4,
-          "min": -10,
-          "max": 10
+          "w": 0.3,
+          "min": -12,
+          "max": 12
         },
         "mtp_ext": {
           "min": -3,
           "max": 3
         },
         "trunk_incl": {
-          "v": 4,
-          "w": 0.5,
-          "min": -4,
-          "max": 12
+          "v": 3,
+          "w": 0.6,
+          "min": -2,
+          "max": 8
         },
         "knee_flex": {
           "min": 0,
-          "max": 5
-        },
-        "elbow_flex": {
-          "min": 0,
-          "max": 8
+          "max": 6
         },
         "lumbar_flex": {
           "v": 0,
@@ -117,36 +126,18 @@
     },
     "bottom": {
       "targets": {
-        "prop.bar.z": {
-          "by_profile": {
-            "male": {
-              "v": 0.51,
-              "unit": "m"
-            },
-            "female": {
-              "v": 0.49,
-              "unit": "m"
-            }
-          }
+        "forearm_incl": {
+          "min": 171
         },
-        "trunk_incl": {
-          "v": 26,
-          "w": 0.6,
-          "min": 10,
-          "max": 40
+        "elbow_flex": {
+          "min": 0,
+          "max": 6
         },
-        "knee_flex": {
-          "v": 98,
-          "w": 0.5
-        },
-        "hip_flex": {
-          "v": 90,
+        "wrist_flex": {
+          "v": 0,
           "w": 0.3,
-          "max": 112
-        },
-        "ankle_dorsi": {
-          "v": 34,
-          "w": 0.4
+          "min": -15,
+          "max": 15
         },
         "cervical_flex": {
           "v": 0,
@@ -154,32 +145,47 @@
           "min": -12,
           "max": 12
         },
-        "scap_elev": {
-          "v": -3,
-          "w": 0.3,
-          "min": -8,
-          "max": 5
+        "mtp_ext": {
+          "min": -3,
+          "max": 3
         },
-        "scap_retract": {
-          "v": -10,
-          "w": 0.3,
-          "min": -22,
-          "max": 10
+        "prop.bar.z": {
+          "by_profile": {
+            "male": {
+              "v": 0.5,
+              "unit": "m"
+            },
+            "female": {
+              "v": 0.57,
+              "unit": "m"
+            }
+          }
+        },
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.8,
+          "min": 0,
+          "max": 14
+        },
+        "knee_flex": {
+          "v": 95,
+          "w": 0.2
+        },
+        "ankle_dorsi": {
+          "v": 38,
+          "w": 0.8,
+          "min": 34
         },
         "lumbar_flex": {
-          "v": 3,
+          "v": -3,
           "w": 0.4,
-          "min": -8,
-          "max": 12
+          "min": -10,
+          "max": 8
         },
         "thoracic_flex": {
-          "v": 2,
+          "v": 0,
           "w": 0.4,
-          "min": -6,
-          "max": 10
-        },
-        "elbow_flex": {
-          "min": 0,
+          "min": -8,
           "max": 8
         }
       }

@@ -3,7 +3,7 @@
   "slug": "example_behind_neck_press",
   "rev": 1,
   "extends": "stance.standing@1",
-  "$comment": "Public example: a barbell pressed from behind the head to overhead (params.bar_path around_head: the bar goes round the skull, not through it). The bar comes down to the height of the back of the head, no lower: there the shoulders are already near the end of their outward rotation.",
+  "$comment": "Public example: a barbell pressed from behind the head to overhead (params.bar_path around_head: the bar goes round the skull, not through it). At the bottom it is wholly behind the head, at the height of its middle (bar_path.behind): some 4 cm lower is the last place the arms reach clear of it.",
   "muscles": {
     "primary": [
       "deltoid_anterior",
@@ -13,7 +13,7 @@
   },
   "params": {
     "rep_duration": {
-      "v": 5.0,
+      "v": 4.4,
       "unit": "s"
     },
     "stance_width": {
@@ -23,12 +23,17 @@
     "grip": {
       "type": "pronated",
       "half_width": {
-        "v": 2.1,
+        "v": 2.0,
         "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
       }
     },
     "bar_path": {
-      "kind": "around_head"
+      "kind": "around_head",
+      "behind": "rack"
     }
   },
   "props": {
@@ -71,9 +76,9 @@
     "rack": {
       "targets": {
         "trunk_incl": {
-          "v": 0,
-          "w": 0.6,
-          "min": -5,
+          "v": 1,
+          "w": 0.8,
+          "min": -2,
           "max": 5
         },
         "knee_flex": {
@@ -99,40 +104,40 @@
           "max": 24
         },
         "elbow_flex": {
-          "min": 104,
-          "max": 120
+          "min": 112,
+          "max": 132
         },
         "shoulder_abd": {
-          "min": 62,
-          "max": 78
+          "min": 60,
+          "max": 82
         },
         "shoulder_plane": {
-          "min": -30,
-          "max": 0
+          "min": 0,
+          "max": 28
         },
         "shoulder_rot": {
-          "min": 74,
+          "min": 50,
           "max": 88
         },
         "forearm_incl": {
-          "max": 22
+          "max": 24
         },
         "wrist_flex": {
-          "v": -8,
+          "v": -20,
           "w": 0.3,
-          "min": -25,
+          "min": -35,
           "max": 10
         },
         "scap_retract": {
-          "v": 20,
+          "v": 15,
           "w": 0.4,
-          "min": 12,
+          "min": 0,
           "max": 27
         },
         "scap_elev": {
-          "v": 0,
+          "v": -4,
           "w": 0.3,
-          "min": -6,
+          "min": -9,
           "max": 12
         },
         "ankle_dorsi": {
@@ -149,9 +154,9 @@
     "lockout": {
       "targets": {
         "trunk_incl": {
-          "v": 0,
-          "w": 0.6,
-          "min": -5,
+          "v": 1,
+          "w": 0.8,
+          "min": -2,
           "max": 5
         },
         "knee_flex": {
