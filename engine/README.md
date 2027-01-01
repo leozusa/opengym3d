@@ -132,6 +132,9 @@ touch-down excepted. A limb that rests on a surface or slides over it on purpose
 On a narrow support (one foot, the balls of the feet) the solver keeps the centre of mass near its middle
 and leans against the centre of pressure of the full inverse dynamics.
 
+Two keyposes that would put an arm on either side of a leg are kept on one side: the second is found by
+walking from the first (`solver/sides.py`), for no way between them keeps out of the leg.
+
 A spec whose sides differ (contacts, times, places, targets, or a turned or side-bent spine) is
 asymmetric; nothing has to be declared. Give unequal legs `.L`/`.R` targets.
 

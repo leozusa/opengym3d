@@ -74,6 +74,8 @@ OPEN_ACTIVATION_DEG = 15.0       # a limit that opens with the pose is evaluated
                                  # than MAX_STEP turns a joint)
 KNEE_ACTIVATION_DEG = 10.0       # the knee over its foot gets a row this close to its limits
 FACING_MARGIN_DEG = 3.0          # a contact that pivots faces its surface this far inside what the contact gate allows
+CROSS_DEPTH_M = 0.015            # two keyposes whose blend goes this deep through a limb lie on either side of it
+WALK_STEPS = 8                   # steps from one keypose to the next when the second is found on the side of the first
 CARRY_MISS_DEG = 15.0            # a keypose next to a release is balanced over all its own contacts when that brings its
                                  # farthest target this much nearer (weight_transfer.py)
 CARRY_ROOM_M = 0.01              # and the contact let go once the centre of mass is this far inside the gate's margin

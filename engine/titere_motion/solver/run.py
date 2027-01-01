@@ -28,7 +28,7 @@ from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip,
-                                  poses, settings, weight_transfer)
+                                  poses, settings, sides, weight_transfer)
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -919,6 +919,15 @@ def solve_keyposes(solver: Solver) -> dict:
                     loaded.append(kp)
                 else:
                     q = again
+        before = Q.get(order[k - 1]) if fitted and k else None
+        if before is not None and keypose_active(problem, kp) == keypose_active(problem, order[k - 1]) and \
+                sides.crossing(solver, before, q) > settings.CROSS_DEPTH_M:
+            # an arm on the other side of a leg than in the keypose before: found again from there
+            walked = sides.same_side(solver, before, mode)
+            if sides.crossing(solver, before, walked) <= settings.CROSS_DEPTH_M and \
+                    weight_transfer.worst_miss(solver, walked, targets) < \
+                    weight_transfer.worst_miss(solver, q, targets) + settings.CARRY_MISS_DEG:
+                q = walked
         # the contacts this keypose places (all of them on the first; a contact active only in
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
         if solver.fix_anchors(q, kp):
