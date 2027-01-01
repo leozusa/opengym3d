@@ -498,7 +498,7 @@ def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
 
 def _bar_height_target(solver: Solver, targets: dict):
     """The hard height (m) a keypose sets for a barbell held in the hands only, or None."""
-    if not solver.bar or solver.bearing:
+    if not solver.bar or solver.bearing or bar_head_path.applies(solver):
         return None
     t = targets.get(f"prop.{solver.bar}.z")
     if t is None or not t.hard or t.v is None:

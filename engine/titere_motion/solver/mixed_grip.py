@@ -21,6 +21,7 @@ import numpy as np
 
 from titere_motion import grip, tables
 from titere_motion.gates.common import th
+from titere_motion.model import bar_places
 from titere_motion.solver import geometry
 
 SIDES = ("L", "R")
@@ -33,6 +34,7 @@ LIMIT_ROOM_DEG = 1.0
 WINDOW_ROOM_DEG = 2.0
 # how far (share of the contact gate's slip) the turned hand may roll about the bar against the other one
 ROLL_SHARE = 0.6
+KEEP_FOREARM = 0.03
 
 
 def applies(problem) -> bool:
@@ -105,6 +107,9 @@ class _Fit:
                 if n in ("elbow_flex", f"elbow_flex.{side}") and t.hi is not None]
         self.elbow_max = min(tops) if tops else None
         self.roll0 = None
+        # between open knees the arm hangs so straight and so far from the trunk that the shoulder and the forearm can
+        # share the turn in any way: the forearm keeps the share of the first frame, or it jumps between two
+        self.keep_pro, self.pro0 = bar_places.sumo(solver.p.params), None
         self.roll_max = np.degrees(ROLL_SHARE * th("contact", "slip_max_m") / m.props[solver.bar].data["geoms"][0][3])
         own = {k for k, (_, seg) in enumerate(solver.geoms) if seg in (f"humerus.{side}", f"ulna.{side}", f"hand.{side}")}
         self.pairs = [(a, b, lim) for a, b, lim in solver.self_pairs if (a in own) != (b in own)]
@@ -164,6 +169,8 @@ class _Fit:
             gap = geometry.seg_dist(P1[0, self.ia], P2[0, self.ia], P1[0, self.ib], P2[0, self.ib]) \
                 - s.geom_r[self.ia] - s.geom_r[self.ib]
             out.append([60.0 * float(np.maximum(-gap - self.lim + 0.002, 0.0).max())])
+            if self.keep_pro and self.pro0 is not None:
+                out.append([KEEP_FOREARM * (x[DOFS.index("forearm_pro")] - self.pro0)])
             # near neutral at the wrist and, where the bar leaves it free, raised in the plane of the other arm
             i = [DOFS.index(k) for k in ("wrist_flex", "wrist_dev", "gh_plane_of_elevation")]
             out.append([0.01 * x[i[0]], 0.01 * x[i[1]], 0.01 * (x[i[2]] - like[i[2]])])
@@ -183,6 +190,7 @@ class _Fit:
         b = self.s.kin.batch(self.pose(q, best.x), perturb=False)
         bar = self._palm(b, "L")[0] - self._palm(b, "R")[0]
         self.roll0 = self._roll(b, bar / np.linalg.norm(bar))
+        self.pro0 = float(best.x[DOFS.index("forearm_pro")])
         return best.x
 
     def near(self, q, x) -> np.ndarray:

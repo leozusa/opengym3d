@@ -95,6 +95,11 @@ def problems(doc: dict) -> list:
             out.append(f"params.grip.oblique: expected an angle over 0 and at most {OBLIQUE_MAX_DEG:g} deg, got {v!r}")
         elif not any(set(PALMS) <= {s for s, _ in h} and "grip_angle" not in doc["props"][b] for b, h in bars.items()):
             out.append("params.grip.oblique: it turns a straight bar across both palms; none is held here")
+    if isinstance(g, dict) and grip.differ(params) and (
+            bar_places.arms_behind(params) or (params.get("bar_path") or {}).get("kind") == "around_head"
+            or any(place_of([s for s, _ in h]) not in (None, bar_places.UPPER_BACK) for h in bars.values())):
+        out.append("params.grip.type: a different grip in each hand is solved only for a bar that hangs in front of the "
+                   "body: behind it, on the body or round the head the turned arm runs past the shoulder's limits")
     for name, known in WORDS.items():
         v = params.get(name)
         if v is not None and not _descriptive(v) and v not in known:
