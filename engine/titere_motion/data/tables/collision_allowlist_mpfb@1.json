@@ -669,9 +669,9 @@
       "contact_site": [
         "instep"
       ],
-      "max_overlap_m": 0.015,
+      "max_overlap_m": 0.008,
       "prop": "floor",
-      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it",
+      "reason": "the foot pointed, on its top: the toes lie along the surface with it, their proxy as deep as the foot's own (5 mm) and little more; they bear nothing, so one that is pushed deeper is a toe in the floor: the ball of the foot bends until they lie on it",
       "segment": "toes"
     },
     {
@@ -695,9 +695,48 @@
       "contact_site": [
         "instep"
       ],
-      "max_overlap_m": 0.015,
+      "max_overlap_m": 0.008,
       "prop": "mat",
-      "reason": "the foot pointed, on its top: the instep's patch lies on the foot proxy, and the toes bend flat with it",
+      "reason": "the foot pointed, on its top: the toes lie along the surface with it, their proxy as deep as the foot's own (5 mm) and little more; they bear nothing, so one that is pushed deeper is a toe in the floor: the ball of the foot bends until they lie on it",
+      "segment": "toes"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.008,
+      "prop": "box",
+      "reason": "the foot pointed, on its top: the toes lie along the surface with it, their proxy as deep as the foot's own (5 mm) and little more; they bear nothing, so one that is pushed deeper is a toe in the floor: the ball of the foot bends until they lie on it",
+      "segment": "toes"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.008,
+      "prop": "bench",
+      "reason": "the foot pointed, on its top: the toes lie along the surface with it, their proxy as deep as the foot's own (5 mm) and little more; they bear nothing, so one that is pushed deeper is a toe in the floor: the ball of the foot bends until they lie on it",
+      "segment": "toes"
+    },
+    {
+      "basis": "own",
+      "contact_of": [
+        "calcaneus"
+      ],
+      "contact_site": [
+        "instep"
+      ],
+      "max_overlap_m": 0.008,
+      "prop": "adjustable_bench",
+      "reason": "the foot pointed, on its top: the toes lie along the surface with it, their proxy as deep as the foot's own (5 mm) and little more; they bear nothing, so one that is pushed deeper is a toe in the floor: the ball of the foot bends until they lie on it",
       "segment": "toes"
     }
   ],

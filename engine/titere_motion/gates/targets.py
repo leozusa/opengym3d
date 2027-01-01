@@ -7,8 +7,14 @@ target.<kp>.<name>   on every frame that holds or reaches keypose kp (its hold p
                      within the tolerance of its unit, a bound ({min}/{max}) beyond it by no
                      more than the tolerance. A hard target (a bound, or a value without a
                      weight below 1) beyond it FAILs (P3, INFEASIBLE); a weighted value
-                     (w < 1) the solver traded against other targets WARNs with its residual,
+                     (w < 1) the solver traded against other targets WARNs with its residual, up to
+                     a miss no preference explains (``far``: less the more it weighs), which FAILs,
                      and a bound next to a weighted value is still hard (FAIL beyond it).
+travel.<name>        between every two keyposes that both give the measure a value (deg) at least
+                     ``travel`` asked_min_deg apart: the share of that way the body covers, the
+                     least over them and over both sides. Under fail_below it FAILs (P3) and under
+                     warn_below it WARNs: each keypose alone may miss by little of what a
+                     preference allows, and the joint the exercise is about hardly move
 scapula_set.<dof>.<side>
                      on every frame of a transition between two keyposes that both bound the
                      shoulder-blade set (a min or max on scap_retract or scap_elev), each
@@ -32,6 +38,14 @@ SIDES = ("L", "R")
 def tolerance(unit: str) -> float:
     return {"deg": th("targets", "angle_tolerance_deg"), "H": th("targets", "length_tolerance_H"),
             "m": th("targets", "prop_tolerance_m")}[unit]
+
+
+def far(w: float, unit: str, H: float = 1.0) -> float:
+    """How far a value of weight ``w`` may be missed and still count as a preference (weighted_miss):
+    deg, or ``unit`` H or m with the stature ``H`` in m."""
+    lim = th("targets", "weighted_miss")
+    base, most = (lim["angle_deg"], lim["angle_max_deg"]) if unit == "deg" else (lim["length_H"], lim["length_max_H"])
+    return min(base / max(w, 1e-6), most) * (H if unit == "m" else 1.0)
 
 
 def prop_series(ctx, name: str) -> np.ndarray:
@@ -93,16 +107,51 @@ def run(ctx) -> dict:
                 status = FAIL
             else:
                 status = PASS if not bad.any() else (FAIL if hard else WARN)
+                if not hard:
+                    gone = judged & (excess + tol > far(t["w"], "deg" if name.endswith(".tilt") else unit, ctx.H))
+                    if gone.any():
+                        bad, status = gone, FAIL
             thr = {k: t[k] for k in ("v", "w", "min", "max") if k in t}
             thr.update({"tolerance": tol, "hard": hard})
+            if not hard:
+                thr["far"] = round(far(t["w"], "deg" if name.endswith(".tilt") else unit, ctx.H), 6)
             checks[f"{kp}.{name}"] = check(
                 status, threshold=thr, worst_value=None if wi is None else value[wi], worst_frame=wi,
                 fail_mask=bad if status == FAIL else None, warn_mask=bad if status == WARN else None,
                 unit=t["unit"], target=f"target:{kp}.{name}", priority="P3",
                 residual=None if wi is None else float(excess[wi]),
                 detail={"residual": None if wi is None else round(float(excess[wi] + tol), 6)})
+    checks.update(travel(ctx))
     checks.update(scapula_set(ctx))
     return gate(checks)
+
+
+def travel(ctx) -> dict:
+    """travel.<name> checks (module docstring); none for a measure no two keyposes set that far apart."""
+    mo, kf, lim = ctx.motion, ctx.motion.keypose_frames(), th("targets", "travel")
+    checks = {}
+    for name in sorted({n for t in mo.targets.values() for n in t}):
+        asked = [(kp, t[name]["v"]) for kp, t in sorted(mo.targets.items())
+                 if kf.get(kp) and name in t and "v" in t[name] and t[name]["unit"] == "deg"]
+        pairs = [(a, b) for k, a in enumerate(asked) for b in asked[k + 1:] if abs(b[1] - a[1]) >= lim["asked_min_deg"]]
+        worst = None
+        for _, vals in series(ctx, name) if pairs else ():
+            for (a, va), (b, vb) in pairs:
+                share = float((vals[kf[b][0]] - vals[kf[a][0]]) / (vb - va))
+                if not np.isnan(share) and (worst is None or share < worst[0]):
+                    worst = share, a, b, abs(vb - va)
+        if worst is None:
+            continue
+        share, a, b, ask = worst
+        status = FAIL if share < lim["fail_below"] else WARN if share < lim["warn_below"] else PASS
+        on = np.zeros(mo.n, bool)
+        on[kf[a] + kf[b]] = True
+        checks[f"travel.{name}"] = check(
+            status, threshold={"from": a, "to": b, "asked_deg": round(ask, 6), **lim}, worst_value=share,
+            worst_frame=kf[b][0], fail_mask=on if status == FAIL else None, warn_mask=on if status == WARN else None,
+            unit="fraction", target=f"target:travel.{name}", priority="P3",
+            residual=max(0.0, lim["fail_below"] - share), detail={"covered_deg": round(share * ask, 6)})
+    return checks
 
 
 def scapula_set(ctx) -> dict:

@@ -34,6 +34,16 @@ from titere_motion.physics import arm_rest, contacts
 SIDES = ("L", "R")
 
 
+class _At:
+    """World points of one pose (MjData) in the shape a batch of the kinematics gives them."""
+
+    def __init__(self, d: mujoco.MjData):
+        self.d = d
+
+    def points(self, body: int, local) -> np.ndarray:
+        return (self.d.xpos[body] + self.d.xmat[body].reshape(3, 3) @ np.asarray(local, float))[None]
+
+
 class QuasiStatic:
     def __init__(self, solver):
         self.s = solver
@@ -139,6 +149,9 @@ class QuasiStatic:
                         resting.append((c.site, body, w, normal, None))
                         continue
                     points.append((body, w, normal, contacts.support_cost(c)))
+            roll = s.roll_points(_At(d), c, s.act)
+            if roll is not None and roll[1][0] and points:
+                points += [(patch[0][0], w, normal, contacts.support_cost(c)) for w in roll[0][0]]
         for c in s.active_holds():
             data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
             points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(

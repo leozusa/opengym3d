@@ -242,6 +242,8 @@ class Problem:
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
     step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
+    # (source, keypose) -> {contact key: frames it carries the body into or before that phase} (weight_transfer)
+    carry: dict = dataclasses.field(default_factory=dict)
 
     @property
     def mirrored_arms(self) -> bool:
@@ -272,14 +274,18 @@ class Problem:
         """Whether a contact is active on frame i. A contact listed for some keyposes is active
         on the hold frames of those keyposes, on the last frame of a transition into one of them
         (that frame is the keypose), and on every frame of a transition between two of them; it
-        is released on the first frame of a transition out of them."""
+        is released on the first frame of a transition out of them, unless it still carries the body
+        there (``carry``: so many frames more, and as many before the keypose that puts it down)."""
         if c.keyposes is None:
             return True
         for sp in self.timing.spans:
             if sp.start <= i <= sp.end:
                 if sp.name == "hold" or i == sp.end:
                     return sp.keypose in c.keyposes
-                return sp.keypose in c.keyposes and sp.source in c.keyposes
+                more = self.carry.get((sp.source, sp.keypose), {}).get(c.key, 0)
+                return (sp.keypose in c.keyposes and sp.source in c.keyposes) or \
+                    (sp.source in c.keyposes and i < sp.start + more) or \
+                    (sp.keypose in c.keyposes and i >= sp.end - more)
         raise IndexError(i)
 
     def posture_entry(self) -> dict:
