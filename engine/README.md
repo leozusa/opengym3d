@@ -603,7 +603,7 @@ apply to the spec's contacts, or to a posture with a start of its own, is report
 ```
 
 * **Close to its place, on every frame.** On the places of the table the bar lies within 6 mm of the skin and 15 deg
-  of the place's normal (`rest`; the solver aims at 3 mm): a bar the hands cannot bring there fails the contact gate.
+  of the place's normal where it is placed, 20 deg later (`rest`; the solver aims at 3 mm): a bar the hands cannot bring there fails the contact gate.
   The upper back keeps the wider band of any bar contact. Nowhere may a bar enter the head or the neck, as it may not
   enter the legs, and a bar on the trunk goes at most 2 cm into its proxy.
 * **High elbows in a front rack** need a wide grip and the bar oblique across the palms: with the bar square across

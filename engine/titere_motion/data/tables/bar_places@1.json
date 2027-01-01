@@ -44,8 +44,9 @@
     "gap_min_m": -0.002,
     "gap_max_m": 0.006,
     "tilt_max_deg": 15.0,
+    "tilt_any_frame_deg": 20.0,
     "basis": "own",
-    "note": "how closely the bar lies on these places on every frame: the distance between its surface and the nearest point of the place (the solver aims at 3 mm), and the angle between the place's normal and the direction from the skin to the bar's axis. The upper back keeps the contact gate's wider band (support_height_min_m to support_height_max_m). A bar the hands cannot bring that close does not rest there"
+    "note": "how closely the bar lies on these places on every frame: the distance between its surface and the nearest point of the place (the solver aims at 3 mm), and the angle between the place's normal and the direction from the skin to the bar's axis, across the bar: tilt_max_deg where the bar is placed, tilt_any_frame_deg later, as a bar held in the hands rolls a little on hips that open (12 deg in a bridge). The upper back keeps the contact gate's wider band (support_height_min_m to support_height_max_m). A bar the hands cannot bring that close does not rest there"
   },
   "arm_behind": {
     "extension_min_deg": 25.0,

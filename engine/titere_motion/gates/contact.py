@@ -38,7 +38,7 @@ rest.<site>@body.<part>.<side>  an arm or a hand resting on the lifter's own bod
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface (on a place of table bar_places, within its own
-                        band and its tilt_max_deg of the place's normal); with lock
+                        band and its tilt_any_frame_deg of the normal); with lock
                         'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
 band_foot.<prop>.<side>  a band held down by the feet: the foot of its hand stands (its sole or its
@@ -278,7 +278,7 @@ def _prop_contact(ctx, c) -> dict:
     mo = ctx.motion
     own = c.site != bar_places.UPPER_BACK and c.site in bar_places.names()
     lo, hi = bar_places.gap_band(c.site, th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
-    tilt_max = bar_places.rest()["tilt_max_deg"] if own else None
+    tilt_max = bar_places.rest()["tilt_any_frame_deg"] if own else None
     slip_max = th("contact", "slip_max_m")
     prop = ctx.model.props[c.prop]
     n = mo.n

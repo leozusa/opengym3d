@@ -223,7 +223,7 @@ def zercher_squat(f):
 
 
 def barbell_glute_bridge(f):
-    assert f("hip_flex", "bottom") > 35 and f("hip_flex", "top") < 5 and f.rests("hip_crease") < 15
+    assert f("hip_flex", "bottom") > 35 and f("hip_flex", "top") < 5 and f.rests("hip_crease") < 20
 
 
 def barbell_hip_thrust(f):

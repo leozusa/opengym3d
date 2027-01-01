@@ -775,8 +775,10 @@ class Solver(ArmRestRows, EquipmentRows):
                 lift = np.sum(off * up, axis=1)
                 r = self.model.props[self.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
                 if c.site != bar_places.UPPER_BACK:
-                    # the angle itself: a height alone let a bar too far from its place pass as on top of it
-                    r = np.linalg.norm(off, axis=1)
+                    # the angle itself, across the bar: a height alone let a bar too far from its place pass as on it
+                    ax = self.grip_frame(b)[1]
+                    off, up = (v - np.sum(v * ax, axis=1, keepdims=True) * ax for v in (off, up))
+                    lift, r = np.sum(off * up, axis=1), np.linalg.norm(off, axis=1) * np.linalg.norm(up, axis=1)
                 tilt = self.bearing_tilt(c) - settings.BEARING_TILT_MARGIN_DEG
                 out.append(self._le("P0", b, (np.cos(np.radians(tilt)) * r - lift)[:, None], key + ":on_top"))
             else:

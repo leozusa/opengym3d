@@ -1853,7 +1853,9 @@ def audit(solver: Solver, sol: Solution) -> list:
                 lift = float(off @ up)
                 r = model.props[solver.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
                 if c.site != bar_places.UPPER_BACK:
-                    r = float(np.linalg.norm(off))
+                    ax = solver.grip_frame(b)[1][0]
+                    off, up = off - (off @ ax) * ax, up - (up @ ax) * ax
+                    lift, r = float(off @ up), float(np.linalg.norm(off) * np.linalg.norm(up))
                 need = np.cos(np.radians(solver.bearing_tilt(c) + ORIENT_AUDIT_TOLERANCE_DEG)) * r
                 if lift < need:
                     add(key + ":on_top", "P0", "m", i, need - lift)
