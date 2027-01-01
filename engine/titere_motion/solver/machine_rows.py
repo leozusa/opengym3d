@@ -373,7 +373,9 @@ class MachineRows:
             out = np.full(len(self.geoms), float(th("collision", "prop_overlap_max_m")))
             for k, (_, seg) in enumerate(self.geoms):
                 deep = collision_gate.contact_allowance(self.model, mc.data["kind"], mc.contacts, seg)
-                if deep is not None:
+                if seg.startswith("hand") and part.startswith("handle") and deep is not None:
+                    out[k] = np.inf                        # the grip's own rows put it there, as deep as the gate allows
+                elif deep is not None:
                     out[k] = max(out[k], min(deep, machines_gate.part_limit(mc.data["kind"], part, mc.solid, seg, True)))
             return out
         return self._cached(f"machine:{name}.{part}", compute)
