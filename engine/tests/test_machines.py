@@ -412,7 +412,8 @@ def test_a_pelvis_sunk_in_its_backrest_fails():
     assert not failing(mo, collision)
     p, q = (x.copy() for x in mo.prop_poses["seat"])
     p[:, 1] -= 0.04
-    assert "prop.seat" in failing(dataclasses.replace(mo, prop_poses={**mo.prop_poses, "seat": (p, q)}), collision)
+    c = collision.run(Context(dataclasses.replace(mo, prop_poses={**mo.prop_poses, "seat": (p, q)})))["checks"]["prop.seat"]
+    assert c["status"] == "FAIL" and c["detail"]["worst_pair"].startswith("prop.seat.back|pelvis")
 
 
 def test_a_back_that_moves_the_load_is_warned_about():
