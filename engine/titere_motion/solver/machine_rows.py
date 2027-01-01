@@ -8,7 +8,7 @@ taken it along the rail. What is left of each contact is then the machine's cons
   P0  handle      the palm on it: at the arm's length from the axis, at its place along the axis, level with
                   the other hand's; the handle across the palm within handle_room_deg
       roller      on the skin of the limb, the arm's length from the axis within roller_slide_max_m (it may
-                  travel a little along the limb), level with the other limb's
+                  travel a little along the limb), level with the other limb's, the limb beside the roller's length
       joint       the joint a lever is set to within joint_axis_max_m of its axis
       pad         lock full: every patch point at its place on the carriage, which is free along the rail
                   only; position: the site; none: touching
@@ -16,7 +16,8 @@ taken it along the rail. What is left of each contact is then the machine's cons
 
 THE FIRST KEYPOSE SETS THE MACHINE, as it places the other contacts: until its solve has ended, a lever's
 axis is at its joint and its arm as long as it needs to be (each where the spec does not say), a pad is
-in the plane its contacts share; then they are numbers (fix_machines) for the rest of the rep.
+in the plane its contacts share; then they are numbers (fix_machines) for the rest of the rep. Solved on
+them, a limb may still settle elsewhere: the machine is set to it again until it stays (reset_machines).
 
 The load reaches the joint torques through physics.machines (machine_loads, held still). On the feet
 (a posture that balances its centre of mass) the balance rows take the force a lever needs at the hands
@@ -36,6 +37,8 @@ from titere_motion.solver import geometry, settings
 
 SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
+RESET_M = 0.002                  # a machine is set again while that moves its parts more than this
+RESETS = 4
 AXIS_MARGIN_M = 0.005            # inside what the contact gate allows the joint and the roller
 # a stack's pull within this cosine of the way the handle moves, or the spec names a way it cannot go
 DRIVE_MIN = 0.2
@@ -54,6 +57,13 @@ class Machine:
         self.drive = data["drive"]
         self.pads: dict = {}                         # a carriage's pad -> a point of its plane, at coordinate 0
         self.spots: dict = {}                        # contact key -> its points (k, 3), at coordinate 0
+        self.resets = 0
+
+    def numbers(self) -> np.ndarray:
+        """What setting it decided (m)."""
+        if self.lever:
+            return np.concatenate([self.axis, [self.arm], [self.at[s] for s in sorted(self.at)]])
+        return np.concatenate([np.ravel(x[k]) for x in (self.pads, self.spots) for k in sorted(x)])
 
     @staticmethod
     def side(c) -> str:
@@ -132,6 +142,11 @@ class MachineRows:
             arm = np.full(b.size, mc.cfg["set_arm_m"]) if "set_arm_m" in mc.cfg else None
         return axis, machines.angle_of(mc.data, machines.in_plane(mc.data, mean - axis)), arm, ends
 
+    @staticmethod
+    def _roller_ends(mc) -> tuple:
+        x0, x1 = next(g[2] for g in mc.solid["geoms"] if g[0] == "roller")
+        return x0[2], x1[2]
+
     def _lever_rows(self, b, mc) -> list:
         out = []
         axis, u, arm, ends = self.lever_state(b, mc)
@@ -153,6 +168,10 @@ class MachineRows:
                     most = machines.threshold("roller_slide_max_m") - AXIS_MARGIN_M
                     out.append(self._le("P0", b, np.stack([off - most, -off - most], axis=1), key + ":slide"))
             if not handle:
+                if mc.placed:
+                    lo, hi = self._roller_ends(mc)
+                    z = (ends[s][1] - axis) @ k
+                    out.append(self._le("P0", b, np.stack([lo + AXIS_MARGIN_M - z, z - hi + AXIS_MARGIN_M], axis=1), key + ":beside"))
                 continue
             if mc.placed:
                 out.append(self._eq("P0", b, (v @ k - mc.at[s])[:, None], key))
@@ -276,6 +295,23 @@ class MachineRows:
         best = least_squares(off, x0, bounds=(np.concatenate([-wide, lim[:, 0]]), np.concatenate([wide, lim[:, 1]])), max_nfev=200)
         return pose(np.round(best.x, 9))
 
+    def nearest_arms(self, q: np.ndarray, before: np.ndarray) -> bool:
+        """Write the shoulders of ``q`` the way nearest the keypose before, in place; True when one changed. A
+        plane of elevation p, an elevation e and a rotation a are the same arm as p + 180, -e, a - 180. With the
+        arm hanging (the end of a row) the solve may end on either, and the blend between two keyposes that
+        write it differently swings the arm round."""
+        changed = False
+        for c in self.handle_contacts():
+            cols = [self.model.qadr[f"{d}.{c.site[-1]}"] for d in ("gh_plane_of_elevation", "gh_elevation", "gh_axial_rot")]
+            lim = np.radians([self.model.range_deg[f"{d}.{c.site[-1]}"] for d in ("gh_plane_of_elevation", "gh_elevation", "gh_axial_rot")])
+            p, e, a = q[cols]
+            turn = np.pi if p < before[cols[0]] else -np.pi
+            other = np.array([p + turn, -e, a - turn])
+            if np.all(other >= lim[:, 0]) and np.all(other <= lim[:, 1]) and \
+                    np.abs(other - before[cols]).sum() < np.abs(q[cols] - before[cols]).sum():
+                q[cols], changed = other, True
+        return changed
+
     # ------------------------------------------------------------ rows, collisions
 
     def _machine_rows(self, b) -> list:
@@ -347,6 +383,21 @@ class MachineRows:
             mc.placed, new = True, True
             mc.solid = machines.geometry(mc.name, self.machine_config(mc))
         return new
+
+    def reset_machines(self, q) -> bool:
+        """Set the machines again to the pose the first keypose has settled on; True while that moves them."""
+        b, moved = self.kin.batch(q, perturb=False), False
+        for mc in self.machines.values():
+            if mc.resets >= RESETS:
+                continue
+            was = mc.numbers()
+            mc.placed, mc.pads, mc.spots, mc.drive = False, {}, {}, mc.data["drive"]
+            (self._set_lever if mc.lever else self._set_carriage)(b, mc)
+            mc.placed = True
+            mc.solid = machines.geometry(mc.name, self.machine_config(mc))
+            mc.resets += 1
+            moved = moved or float(np.abs(mc.numbers() - was).max()) > RESET_M
+        return moved
 
     def _set_lever(self, b, mc) -> None:
         from titere_motion.solver.problem import ProblemError
@@ -507,6 +558,9 @@ class MachineRows:
                     continue
                 if level > reach:
                     add(key, "P0", "m", i, level - reach)
+                z, (lo, hi) = float((ends[s][1][0] - axis[0]) @ R[:, 2]), self._roller_ends(mc)
+                if max(lo - z, z - hi) > 0:
+                    add(key + ":beside", "P0", "m", i, max(lo - z, z - hi))
                 if abs(out) > machines.threshold("roller_slide_max_m"):
                     add(key + ":slide", "P0", "m", i, abs(out) - machines.threshold("roller_slide_max_m"))
             if mc.data["joint"]:

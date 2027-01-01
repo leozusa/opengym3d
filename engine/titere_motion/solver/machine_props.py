@@ -20,7 +20,7 @@
                pads {name: {to_rail, width, length}}: platform, shoulders and back have defaults; the contacts
                name the ones it has
     pad        a fixed flat pad or plate: height (of its middle), tilt (deg, its front edge raised: 0 faces up, 90
-               back toward the lifter, -90 front), width, length, and forward, lateral: a plate for the feet,
+               back toward the lifter, 180 down onto the thighs, -90 front), width, length, and forward, lateral: a plate for the feet,
                a pad for the chest or the back of the arms. Its contacts are on prop.<name>.top
 
 One lever serves both sides (its contacts name both), or one each: two props, one per side. Contacts on a

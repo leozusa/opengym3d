@@ -161,7 +161,7 @@
         [
           "palm_center"
         ]
-      ], "machine_seated": [["ischia", "sacrum", "tailbone"]], "machine_standing": [["sole", "forefoot", "heel", "mt1_head", "mt5_head"]]
+      ], "machine_seated": [["ischia", "sacrum", "tailbone"]], "machine_standing": [["sole", "forefoot", "heel", "mt1_head", "mt5_head", "knee"]]
     }
   },
   "postures": {

@@ -542,11 +542,11 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
 |---|---|
 | `lever` | `turns`: `sagittal`, `frontal` or `horizontal`, the plane of its arm. `axis`: the two of `{height, forward, lateral}` its plane needs (`H` or m from the world origin, `lateral` toward the lever's own side), or `joint`: `knee`, `hip`, `ankle`, `shoulder`, `elbow`, `lumbar`, the joint the axis is set level with; both: the axis is where `axis` says and the joint is judged against it. `arm` (`H` or m). `load` (kg, a stack, the same at the end of the arm at any angle) or `plates_mass` (kg hung `plates_arm` from the axis, `plates_angle` round from the arm: the torque changes with the angle). On a handle: `handle`, how it lies at the start (`across`, `upright`, `lengthwise`), and with a stack `drives`, the way it pulls it (`forward`, `back`, `up`, `down`, `out`, `in`). On a roller: `radius` |
 | `carriage` | `rail {tilt, height, forward}`: deg from the horizontal, rising toward the front (over 90, toward the back) and, optional, a point of its first pad. `mass` (its own) and `plates_mass`, or `load` (a stack) with `drives`. `pads {name: {to_rail, width, length}}`: `platform`, `shoulders` and `back` have defaults (90 deg across the rail and facing down it, 0 along it and facing the front) |
-| `pad` | `height` of its middle, `tilt` (its front edge raised: 0 faces up, 90 back toward the lifter), `width`, `length`, `forward`, `lateral`; contacts on `prop.<name>.top` |
+| `pad` | `height` of its middle, `tilt` (its front edge raised: 0 faces up, 90 back toward the lifter, 180 down, to hold the thighs), `width`, `length`, `forward`, `lateral`; contacts on `prop.<name>.top` |
 | `fixed_bar` | beside a machine also `forward` and `tilt`: the handles of its seat (layout `parallel`), which hold either way |
 
 * **Set to the lifter.** What the spec leaves out (the axis of a `joint`, the `arm`, where a pad lies) the first keypose
-  decides, as a lifter sets a machine before the first repetition; the compiled motion's `props` carry the numbers.
+  decides, as a lifter sets a machine before the first repetition (again until the pose stays); the compiled motion's `props` carry the numbers.
 * **Contacts.** A palm on `prop.<lever>.handle` (lock `full`; it may turn in the hand and lie up to 20 deg oblique); any
   other site on `prop.<lever>.roller` (lock `none`); soles, forefeet, back or shoulders on `prop.<carriage>.<pad>`. They
   last the whole rep. One lever takes both limbs (`sagittal` only) or there is one prop per side. Sites only machines
@@ -555,6 +555,9 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
 * **Coordinate.** The solver adds no variable: the angle or the travel follows from the contacts, and what is left of each
   contact is a P0 row (`solver/machine_rows.py`). A keypose of a leg press or a hack squat starts from the pose
   before it slid along its rail.
+* **One hard target per limb.** A limb on a lever has one way to move: make the joint that drives it hard (the elbow
+  of a row) and weigh the rest. Two hard ones ask for two different paths, and the limb twists between the keyposes.
+  A row whose elbow ends well behind the trunk (the upper arm passing the vertical outside the body) is not solved yet.
 * **Forces** (`physics/machines.py`). The contact forces on the body satisfy `sum f . g = Q - I u''`, `g` the way each
   point moves with the part, `Q` the load, next to the six equations of the free root: one equation per machine, no load
   counted twice, and the axis or the rail answers for the rest. A pad pushes in a friction pyramid (0.8), a roller in a

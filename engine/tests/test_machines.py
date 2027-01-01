@@ -18,6 +18,7 @@ from titere_motion.model.mjcf import prop_geometry
 from titere_motion.physics import machines as physics
 from titere_motion.physics.dynamics import point_acc
 from titere_motion.solver import problem as pm
+from titere_motion.solver.solve import Solver
 
 ROOTS = paths.discover(None, env={})
 PROFILES = ("male", "female")
@@ -106,6 +107,14 @@ def test_a_roller_only_pushes_and_a_hand_goes_either_way():
     along = [(round(float(e @ way) / 0.3, 9), c) for e, c in zip(units, cost)]
     assert (1.0, 1.0) in along and (-1.0, 1.0) in along
     assert all(c > 1.0 for a, c in along if a == 0.0)                          # off its way, no more than balance needs
+
+
+def test_a_fixed_pad_may_face_down_to_hold_the_thighs():
+    for tilt, normal in ((0.0, [0, 0, 1]), (90.0, [0, 1, 0]), (180.0, [0, 0, -1])):
+        data = prop_geometry("hold", {"kind": "pad", "height_m": 0.6, "tilt_deg": tilt})
+        assert np.allclose(np.asarray(data["pads"]["top"]["R"])[:, 2], normal, atol=1e-9)
+    with pytest.raises(ValueError, match="180"):
+        prop_geometry("hold", {"kind": "pad", "tilt_deg": 200.0})
 
 
 def test_shoulder_pads_leave_room_for_the_neck():
@@ -237,6 +246,33 @@ def test_the_example_is_green_and_its_forces_add_up(slug, profile):
         assert up == pytest.approx(weight + ctx.model.body_mass * acc[i], abs=0.02 * weight)
 
 
+# example -> what holds still while the part moves: (joints, sites)
+STILL = {"example_leg_extension": (("hip_flex", "hip_add"), ("ischia", "upper_back", "palm_center.L")),
+         "example_lying_leg_curl": (("hip_flex", "hip_add"), ("pelvis_front", "chest", "palm_center.L")),
+         "example_leg_press": (("lumbar_flex",), ("sacrum", "upper_back", "palm_center.L")),
+         "example_leg_press_calf_raise": (("hip_flex", "lumbar_flex"), ("sacrum", "upper_back", "palm_center.L")),
+         "example_machine_hack_squat": (("lumbar_flex",), ("sole.L",)),
+         "example_machine_chest_press": (("knee_flex", "lumbar_flex"), ("ischia", "upper_back", "sole.L")),
+         "example_machine_row": (("knee_flex", "lumbar_flex"), ("ischia", "chest", "sole.L")),
+         "example_machine_lateral_raise": (("elbow_flex", "lumbar_flex"), ("ischia", "upper_back", "sole.L")),
+         "example_machine_hip_abduction": (("knee_flex", "hip_flex"), ("ischia", "upper_back", "palm_center.L"))}
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", sorted(EXAMPLES))
+def test_only_what_the_machine_moves_moves(slug, profile):
+    """Green is not good form: a hip abduction passed every gate with its knees swinging 48 deg round the seat."""
+    ctx = Context(compiled(slug, profile).motion)
+    joints, sites = STILL[slug]
+    for j in joints:
+        for name in [n for n in ctx.motion.joints if n.split(".")[0] == j]:
+            assert np.ptp(ctx.motion.joints[name]) < 2.0, name
+    for s in sites:
+        assert np.ptp(ctx.site(s), axis=0).max() < 0.005, s
+    assert ctx.motion.symmetric and max(np.abs(x - ctx.motion.joints[n[:-1] + "R"]).max()
+                                        for n, x in ctx.motion.joints.items() if n.endswith(".L")) < 0.5
+
+
 def test_the_stack_loads_the_knee_by_its_own_moment():
     """A knee extension: with nearly no stack the knees hold little but the shins; the difference is the load
     times the arm, shared by two knees."""
@@ -249,6 +285,31 @@ def test_the_stack_loads_the_knee_by_its_own_moment():
     got = (dynamics_gate.inverse(full)["tau"][0, k] - dynamics_gate.inverse(half)["tau"][0, k])
     arm = full.model.props["arm"].data["arm_m"]
     assert abs(got) == pytest.approx(0.5 * 20.0 * G * arm, rel=0.15)
+
+
+@pytest.mark.parametrize("slug, site", [(LEG, "shin"), ("example_lying_leg_curl", "shank_back")])
+def test_the_roller_is_set_to_where_the_legs_end_up(slug, site):
+    """Set from a first solve that had not settled, the roller was 9 cm short of the shins it is for."""
+    for profile in PROFILES:
+        ctx = Context(compiled(slug, profile).motion)
+        p = ctx.model.props["arm"]
+        for side in "LR":
+            z = (ctx.site(f"{site}.{side}") - ctx.xpos[:, p.body])[:, 0]
+            assert abs(z[0] - ctx.motion.props["arm"][f"at.{side}"]) < 0.005
+
+
+def test_a_hanging_arm_is_written_the_way_nearest_the_keypose_before():
+    s = Solver(pm.build(spec(ROW), "male"))
+    cols = [s.model.qadr[f"{d}.L"] for d in ("gh_plane_of_elevation", "gh_elevation", "gh_axial_rot")]
+    humerus = lambda q: s.kin.batch(q, perturb=False).xmat[0, s.model.segments["humerus.L"]].copy()
+    q = np.zeros(s.model.mj.nq)
+    q[3] = 1.0
+    before = q.copy()
+    before[cols], q[cols] = np.radians([86.0, 60.0, -94.0]), np.radians([-62.0, -5.0, 65.0])
+    was = humerus(q)
+    assert s.nearest_arms(q, before)
+    assert np.allclose(np.degrees(q[cols]), [118.0, 5.0, -115.0]) and np.allclose(humerus(q), was)
+    assert not s.nearest_arms(q, before)
 
 
 def moved(mo, name, pos=(0, 0, 0), turn=None):

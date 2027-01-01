@@ -49,15 +49,15 @@
       "kind": "fixed_bar",
       "layout": "parallel",
       "height": {
-        "v": 0.42,
+        "v": 0.38,
         "unit": "m"
       },
       "forward": {
-        "v": 0.6,
+        "v": 0.55,
         "unit": "m",
         "by_profile": {
-          "male": 0.6,
-          "female": 0.56
+          "male": 0.55,
+          "female": 0.52
         }
       },
       "spacing": {
@@ -149,11 +149,11 @@
           "w": 0.4
         },
         "elbow_flex": {
-          "v": 70,
+          "v": 100,
           "w": 0.3
         },
         "lumbar_flex": {
-          "v": -8,
+          "v": -12,
           "w": 0.4
         },
         "scap_elev": {
@@ -183,8 +183,12 @@
           "v": 3,
           "w": 0.4
         },
+        "elbow_flex": {
+          "v": 100,
+          "w": 0.3
+        },
         "lumbar_flex": {
-          "v": -8,
+          "v": -12,
           "w": 0.4
         },
         "scap_elev": {

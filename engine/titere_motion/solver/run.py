@@ -898,11 +898,15 @@ def solve_keyposes(solver: Solver) -> dict:
         # later keyposes on the first of those) are anchored here, and the keypose settles on them
         if solver.fix_anchors(q, kp):
             q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
+            while solver.machines and solver.reset_machines(q):
+                q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
         # polish with the frames' gains, so the keypose meets its equalities as exactly as the
         # transition frames will: a keypose left a few mm off its bar path or contact made the
         # last transition frame snap onto it (a knee 0.4 deg jump in one frame of a loaded squat,
         # a residual moment over the Hicks limit there)
         q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
+        if Q and solver.machines and solver.nearest_arms(q, Q[next(reversed(Q))]):
+            q = solver.solve_pose(q, {**mode, "prior": q.copy(), "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
         if "supinated" in grip_mod.types(problem.params).values():
             solver.held_arms = {n: float(np.degrees(q[solver.model.qadr[n]])) for n in solver.model.dof_names}
@@ -1607,6 +1611,7 @@ ROW_AUDIT = {
     "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
     "contact:slide": "contact:<site>@prop.<lever>.roller:slide: a roller that travels too far along the limb",
+    "contact:beside": "contact:<site>@prop.<lever>.roller:beside: a limb past the end of its roller",
     "collision:machine": "collision:prop.<machine>|<segment>: a body proxy into the moving part of a machine",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",

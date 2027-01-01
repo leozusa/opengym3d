@@ -81,11 +81,11 @@
       },
       "handle": "across",
       "load": {
-        "v": 40,
+        "v": 32,
         "unit": "kg",
         "by_profile": {
-          "male": 40,
-          "female": 20
+          "male": 32,
+          "female": 18
         }
       },
       "drives": "back"

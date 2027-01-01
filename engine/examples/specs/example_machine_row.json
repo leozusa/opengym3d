@@ -162,14 +162,14 @@
     "in": {
       "targets": {
         "elbow_flex": {
-          "v": 100,
-          "w": 0.5
+          "v": 100
         },
         "shoulder_flex": {
-          "v": -8
+          "v": 0,
+          "w": 0.5
         },
         "scap_elev": {
-          "max": 6
+          "max": 8
         },
         "scap_retract": {
           "v": 15,

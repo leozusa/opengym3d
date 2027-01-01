@@ -317,8 +317,8 @@ def _pad_prop(name: str, cfg: dict) -> dict:
 
     p = {k: float(cfg.get(k, v)) for k, v in table()["pad"].items() if k not in ("basis", "note")}
     _positive(name, height=p["height_m"], width=p["width_m"], length=p["length_m"])
-    if not -90.0 <= p["tilt_deg"] <= 135.0:
-        raise ValueError(f"prop {name}: a pad's tilt is from -90 (facing the front) to 135 deg, got {p['tilt_deg']}")
+    if not -90.0 <= p["tilt_deg"] <= 180.0:
+        raise ValueError(f"prop {name}: a pad's tilt is from -90 (facing the front) to 180 deg (facing down), got {p['tilt_deg']}")
     pads = {"top": _pad((0.0, 0.0, 0.0), -p["tilt_deg"], p["width_m"], p["length_m"], p["thickness_m"])}
     return {"kind": "pad", "mass_kg": 0.0, "movable": False, "geoms": _boxes(pads), "support_part": "top",
             "pad_height_m": p["height_m"], "pads": pads, "geom_quat": {"top": pads["top"]["quat"]}}
