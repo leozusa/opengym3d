@@ -114,6 +114,8 @@ LOW_LEVEL_STEP = 0.05
 # an upper arm given a shoulder flexion and neither its elevation nor its plane stays this near the sagittal plane
 # of the trunk (deg), inside the geometry gate's arm_out_warn_deg; the examples go 41 deg out at most
 ARM_OUT_DEG = 42.0
+# a keypose that misses a shoulder target by this much (deg) is solved again from the targets
+ARM_MISS_DEG = 20.0
 
 
 def identity() -> dict:

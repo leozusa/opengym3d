@@ -871,6 +871,7 @@ def solve_keyposes(solver: Solver) -> dict:
     fitted = poses.fitted(problem)            # a posture with a start of its own: poses.py
     q = None if fitted else seed(solver)
     loaded = []                               # keyposes balanced over contacts the next phase still leaves loaded
+    moved = False                             # the arms of a keypose were solved again from its own targets
     for k, kp in enumerate(order):
         if kp in neighbours:
             continue
@@ -905,6 +906,7 @@ def solve_keyposes(solver: Solver) -> dict:
                 "prior_weight": prior_weight}
         q0 = q
         q = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
+        q, mode, moved = _arms_in(solver, mode, targets, q, moved)
         if fitted and solver.next_supports:
             solver.set_active(keypose_active(problem, kp))
             own = solver.solve_pose(q0, mode, settings.KEYPOSE_ITERS)
@@ -974,6 +976,29 @@ def _bar_ends(solver: Solver, Q: dict):
         solver.set_active(keypose_active(solver.p, kp))
         out[kp] = solver.grip_frame(solver.kin.batch(Q[kp], perturb=False))[0][0]
     return out
+
+
+def _arms_in(solver: Solver, mode: dict, targets: dict, q: np.ndarray, moved: bool) -> tuple:
+    """A keypose whose arms stayed where the keypose before had them is solved again from its own shoulder targets,
+    and near them: one it gives a flexion alone and that came out far to the side (the bottom of a fly had it
+    there), or one that misses a shoulder target by more than settings.ARM_MISS_DEG. Once one is (``moved``), so are the
+    ones after it: taken from there, an open arm went back with the shoulder blade and not with the arm. The pose, its
+    mode and ``moved``; they stay as they were when that leaves the arms no nearer."""
+    shoulder = {n: t for n, t in targets.items() if n.startswith("shoulder_")}
+
+    def off(x):
+        out = solver.arms_out(solver.kin.batch(x, perturb=False), mode).values()
+        far = max((abs(float(v[0])) for v in out), default=0.0) / np.sin(np.radians(settings.ARM_OUT_DEG))
+        return max(far, weight_transfer.worst_miss(solver, x, shoulder) / settings.ARM_MISS_DEG)
+
+    miss = off(q) if shoulder else 0.0
+    if not shoulder or miss <= 0.95 and not moved:
+        return q, mode, moved
+    j = {n: float(np.degrees(q[solver.model.qadr[n]])) for n in solver.model.dof_names}
+    start = solver.model.qpos(q[:3], q[3:7], poses.with_targets(solver.model, j, shoulder, solver.sagittal))
+    near = {**mode, "prior": start}
+    again = solver.solve_pose(start, near, settings.KEYPOSE_ITERS)
+    return (again, near, True) if off(again) < max(0.5 * miss, 0.5 if moved else 0.0) else (q, mode, moved)
 
 
 def _own_bar_target(solver: Solver, kp: str) -> bool:

@@ -245,6 +245,14 @@ def flexed_only(names) -> tuple:
     return tuple(out)
 
 
+def flexed_between(targets: dict, a: str, b: str) -> tuple:
+    """The sides whose arm is given by its flexion alone from keypose ``a`` to ``b`` (the same one for a hold):
+    ``targets`` (keypose -> its target names) say no more of it in either of the two, or in any keypose at all."""
+    whole = flexed_only({n for t in targets.values() for n in t})
+    here = set(flexed_only(set(targets.get(a, ())))) & set(flexed_only(set(targets.get(b, ()))))
+    return tuple(s for s in ("L", "R") if s in whole or s in here)
+
+
 SPINE_TURNS = ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_lat_bend", "thoracic_axial_rot",
                "cervical_lat_bend", "cervical_axial_rot")
 

@@ -208,7 +208,6 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
         # arms that swing from in front of the body to behind it: their elevation goes on below its end stop
         from titere_motion.solver import poses
         self.sagittal = poses.sagittal_arms(problem)
-        self.flexed_only = skeleton.flexed_only({n for t in problem.keyposes.values() for n in t})
         behind = tables.load("model_geometry").get("sagittal_extension")
         for k, n in enumerate(self.model.dof_names):
             if behind and n[-1] in self.sagittal and n[:-2] == behind["dof"]:
@@ -1508,6 +1507,22 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
         out.append(self._prior_row(q, mode))
         return out
 
+    def flexed_only(self, mode) -> tuple:
+        """The sides whose arm the keypose being solved, or the two a frame goes between, give a flexion alone."""
+        span = mode.get("span")
+        a, c = (span.source, span.keypose) if span is not None else [str(mode.get("kp")).split(":")[0]] * 2
+        return self._cached(f"flexed:{a}:{c}", lambda: skeleton.flexed_between(self.p.keyposes, a, c))
+
+    def arms_out(self, b, mode) -> dict:
+        """side -> (batch,) sine of the angle the upper arm goes out of the sagittal plane of the trunk, for the arms
+        the spec gives a flexion alone here: that angle does not see them going out to the side."""
+        out = {}
+        for s in self.flexed_only(mode):
+            arm = b.xpos[:, self.model.segments[f"ulna.{s}"]] - b.xpos[:, self.model.segments[f"humerus.{s}"]]
+            across = b.xmat[:, self.model.segments["thorax"]][:, [0, 3, 6]]
+            out[s] = np.sum(arm * across, axis=1) / np.linalg.norm(arm, axis=1)
+        return out
+
     def _posture_style(self, b, meas, mode) -> list:
         """P4: what the posture looks like when the spec does not say otherwise (postures ``style``:
         a range per measure, dropped for a measure the keypose names) and, for a posture that faces
@@ -1522,11 +1537,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
                     rows += [meas[nm] - w["max"], w["min"] - meas[nm]]
         if rows:
             out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), "style:posture"))
-        for s in self.flexed_only:
-            # an arm the spec gives a flexion alone: that angle does not see it going out to the side
-            arm = b.xpos[:, self.model.segments[f"ulna.{s}"]] - b.xpos[:, self.model.segments[f"humerus.{s}"]]
-            across = b.xmat[:, self.model.segments["thorax"]][:, [0, 3, 6]]
-            out_ = np.sum(arm * across, axis=1) / np.linalg.norm(arm, axis=1)
+        for s, out_ in self.arms_out(b, mode).items():
             most = np.sin(np.radians(settings.ARM_OUT_DEG))
             if self._pick(f"arm_out.{s}", lambda o=out_: bool(abs(o[0]) > 0.95 * most)):
                 out.append(self._le("P4", b, ANG * np.stack([out_ - most, -out_ - most], axis=1), "style:arm_out"))

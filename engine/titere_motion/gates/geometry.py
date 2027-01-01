@@ -20,7 +20,8 @@ arm_path.<side>       between two keyposes the upper arm goes the way there: see
 arm_out.<side>        an arm the spec gives a shoulder flexion and neither its elevation nor its plane stays
                       near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3). Judged on
                       every frame when no keypose says more of it, else on the frames of each keypose that gives the
-                      flexion alone: a fly whose top asked only for its flexion was green with the arms at the sides
+                      flexion alone and of the movements between two that do: a fly whose top asked only for its flexion
+                      was green with the arms at the sides
 twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
                       turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
@@ -111,11 +112,18 @@ def arm_path_check(ctx, side: str) -> dict:
 
 def arms_by_flexion(mo) -> dict:
     """side -> (n,) the frames on which the spec names an arm's flexion and nothing else of where it goes."""
-    out = {s: np.ones(mo.n, bool) for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})}
-    for kp, frames in mo.keypose_frames().items():
-        for s in skeleton.flexed_only(set(mo.targets.get(kp, {}))):
-            out.setdefault(s, np.zeros(mo.n, bool))[frames] = True
-    return dict(sorted(out.items()))
+    out = {}
+    frames = mo.keypose_frames()
+    for s in ("L", "R"):
+        on = np.zeros(mo.n, bool)
+        for kp, idx in frames.items():
+            on[idx] |= s in skeleton.flexed_between(mo.targets, kp, kp)
+        for k, ph in enumerate(mo.phases):
+            if ph.name == "to" and s in skeleton.flexed_between(mo.targets, mo.phases[k - 1].keypose, ph.keypose):
+                on[ph.frames[0]:ph.frames[1] + 1] = True
+        if on.any():
+            out[s] = on
+    return out
 
 
 def arm_out_check(ctx, side: str, on) -> dict:
