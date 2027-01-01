@@ -1,0 +1,46 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_preacher_curl",
+  "rev": 1,
+  "extends": "curl.preacher@1",
+  "$comment": "Public example: a dumbbell curl sitting at a preacher bench, the template's values with a moderate load per profile, at the controlled tempo of every spec. Shows an arm pad set to the lifter and arms resting on it.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

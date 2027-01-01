@@ -12,6 +12,8 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
                         its own grip line. A rope or a band held in the hand bends over it: only
                         its distance and place are judged. An attachment on its swivel, or a load
                         swinging free under the hand, turns about its grip: only its slip along it
+palms_face.<prop>      a dumbbell held in both hands by its end: each palm faces the head it carries, within
+                        equipment dumbbell_hold end_facing_max_deg
 static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
                         place on the bar, angle and slip (along the bar, and the hand's roll about it as
                         an arc on the bar's surface)
@@ -32,6 +34,7 @@ support.<site>@<surf>  lowest support point of the patch (sole: heel medial and 
                         drifts <= 5 mm along the surface, and the side of the body the site is on
                         (Model.outward) faces the surface within 60 deg: the top of a foot whose
                         toes point into a box is not on it. Lock 'none' only touches
+rest.<site>@body.<part>.<side>  an arm or a hand resting on the lifter's own body (gates.arm_rest)
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
                         part's surface; with lock 'full', each patch point drifts <= 5 mm on
@@ -50,9 +53,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from titere_motion.gates import free_limbs
+from titere_motion.gates import arm_rest, free_limbs
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 
 def _grip(ctx, c) -> dict:
@@ -353,6 +356,24 @@ def _band_foot(ctx, name: str, side: str) -> dict:
                  residual=float(pull.max()), detail={"per_frame_is": "the band's pull on the frames without the foot"})
 
 
+def _palms_face(ctx, name: str) -> dict:
+    """How far (deg) the palms under a dumbbell's head are turned from facing it, the worse hand of each frame
+    that holds it."""
+    p, m = ctx.model.props[name], ctx.model
+    most = p.data["palms_face"]
+    held = np.array([all(any(c.site == f"palm_center.{s}" and c.prop == name for c in ctx.motion.active_contacts(i))
+                         for s in "LR") for i in range(ctx.motion.n)])
+    z = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 2]
+    n = [equipment.palm_normal(s, ctx.site_xmat[:, m.sites[f"grip_axis.{s}"]][:, [2, 5, 8]],
+                               ctx.xmat[:, m.segments[f"hand.{s}"]][:, [2, 5, 8]]) for s in "LR"]
+    off = np.degrees(np.arccos(np.clip([np.sum(v * z, axis=1) for v in n], -1.0, 1.0))).max(axis=0)
+    bad = held & (off > most + 0.5)
+    w, wi = argworst(np.where(held, off, -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"palm_to_head_max_deg": most}, values=np.where(held, off, np.nan),
+                 worst_value=w, worst_frame=wi, fail_mask=bad, unit="deg", target=f"contact:grip@prop.{name}:facing",
+                 priority="P0", residual=w - most)
+
+
 def _hang_clearance(ctx):
     """Height (m) of the lowest body proxy over the floor on the frames whose only support is a static bar:
     within the contact band the body touches the floor, which carries it in part though no contact says so
@@ -386,6 +407,7 @@ def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
     checks.update({f"band_foot.{n}.{s}": _band_foot(ctx, n, s) for n, p in sorted(ctx.model.props.items())
                    if "anchor" in p.data and equipment.on_feet(p.data) for s in p.data["hands"]})
+    checks.update({f"palms_face.{n}": _palms_face(ctx, n) for n, p in sorted(ctx.model.props.items()) if "palms_face" in p.data})
     clear = _hang_clearance(ctx)
     if clear is not None:
         checks["hang_clearance"] = clear
@@ -397,6 +419,8 @@ def run(ctx) -> dict:
             key += f"#{seen[key]}"           # the same site on the same surface again, somewhere else
         if not any(c.active(i) for i in range(ctx.motion.n)):
             checks[f"never_active.{key}"] = _never_active(ctx, c)
+        elif arm_supports.on_body(c.on):
+            checks[f"rest.{key}"] = arm_rest.run(ctx, c)
         elif ctx.is_static_grip(c):
             checks[f"static_grip.{key}"] = _static_grip(ctx, c)
         elif ctx.is_support(c):

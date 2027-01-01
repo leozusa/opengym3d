@@ -26,7 +26,7 @@ from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings
+from titere_motion.solver import arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip, poses, settings
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -122,6 +122,9 @@ def _posture_seed(solver: Solver) -> np.ndarray:
     j = compose.zero_joints()
     first = p.timing.keypose_order()[0]
     targets = p.keyposes.get(first, {})
+    own = arm_rest_seeds.seed(solver, first, targets)
+    if own is not None:
+        return own
     if p.posture == "prone_plank":
         t = targets.get("body_incl")
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
@@ -881,6 +884,9 @@ def solve_keyposes(solver: Solver) -> dict:
         elif k > 0 and not fitted and equipment_seeds.reseeds(solver):
             # hanging from a bar or on dip bars: from its own fit
             q, prior_weight = equipment_seeds.seed(solver, targets), settings.SEED_PRIOR_WEIGHT
+        elif k > 0 and not fitted and arm_rest_seeds.resting(solver):
+            # the arms lie where they lay; what moves past them starts where the keypose wants it
+            q, prior_weight = arm_rest_seeds.next_pose(solver, targets, q), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and not fitted and _deep_squat(solver, targets, q):
             # the bottom of a squat: from its own seed, not from standing
             under = not solver.bearing and bar_body_seeds.overhead(solver, q)
@@ -1587,6 +1593,8 @@ ROW_AUDIT = {
     "contact": "contact:<site>@<on>: a locked point beyond the slip from its anchor, a patch point "
                "below the height band, a full lock's patch not flat",
     "contact:above": "contact:<site>@<on>: a patch point below the height band",
+    "contact:along": "contact:<site>@body.<part>: a forearm leaning too steeply off what it lies along",
+    "contact:upper_side": "contact:<site>@body.<part>:upper_side: a forearm or a hand not on top of what it rests on",
     "contact:x": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:y": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:orient": "contact:<site>@<on>:orient: fingers or toes turned beyond 30 deg on the first keypose",
@@ -1606,6 +1614,7 @@ ROW_AUDIT = {
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
+    "contact:grip:facing": "contact:grip@prop.<p>:facing: a palm turned away from the dumbbell's head it carries",
     "contact:grip:width": "contact:grip@prop.<bar>: the hands off the declared grip width",
     "contact:grip:centre": "contact:grip@prop.<bar>:centre: the bar off centre on the first keypose",
     "collision:props": "collision:prop.<p>.<part>|<segment>: a held prop into a body proxy",
@@ -1650,6 +1659,7 @@ NOT_BLOCKING = {
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
     "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
              "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
+    "style:elbow_hinge": "P4 style: elbows laid down for a curl of one bar hinge across the body",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
     "prior": "objective: the posture prior is the solver's, not a requirement of the spec",
@@ -1938,6 +1948,7 @@ def audit(solver: Solver, sol: Solution) -> list:
             if seg not in floor_allowed and ex > 0:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
+        solver.audit_rests(b, i, add)
         for box in solver.pad_boxes:
             # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
             allow = solver.pad_allowance(model.props[box[0]].kind)

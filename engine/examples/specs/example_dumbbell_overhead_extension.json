@@ -1,0 +1,201 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dumbbell_overhead_extension",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a standing triceps extension overhead with one dumbbell in both hands, the palms under its upper head and the dumbbell hanging plumb from them, upper arms beside the head and still, at the controlled tempo of every spec. Shows hold end of a dumbbell.",
+  "muscles": {
+    "primary": [
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.4,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "db": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 5
+        }
+      },
+      "hold": "end"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.db.head",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 106,
+          "w": 0.9
+        },
+        "shoulder_abd": {
+          "v": 160,
+          "w": 0.7
+        },
+        "shoulder_plane": {
+          "v": 75,
+          "w": 0.5
+        },
+        "shoulder_rot": {
+          "v": 72,
+          "w": 0.5
+        },
+        "wrist_ulnar_dev": {
+          "v": 15,
+          "w": 0.2,
+          "max": 27
+        },
+        "scap_elev": {
+          "v": 12,
+          "w": 0.5,
+          "max": 28
+        },
+        "scap_retract": {
+          "v": -4,
+          "w": 0.5,
+          "min": -15
+        },
+        "cervical_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -8,
+          "max": 8
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.5,
+          "min": -8,
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -5,
+          "max": 5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 16,
+          "w": 0.9
+        },
+        "shoulder_abd": {
+          "v": 168,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 82,
+          "w": 0.4
+        },
+        "wrist_ulnar_dev": {
+          "v": 15,
+          "w": 0.2,
+          "max": 27
+        },
+        "scap_elev": {
+          "v": 12,
+          "w": 0.5,
+          "max": 28
+        },
+        "scap_retract": {
+          "v": -4,
+          "w": 0.5,
+          "min": -15
+        },
+        "cervical_flex": {
+          "v": 5,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -8,
+          "max": 8
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.5,
+          "min": -8,
+          "max": 8
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -5,
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

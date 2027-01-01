@@ -1,0 +1,35 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_concentration_curl",
+  "rev": 1,
+  "extends": "curl.concentration@1",
+  "$comment": "Public example: a one-arm dumbbell curl sitting bent forward, the template's values with a moderate load per profile, at the controlled tempo of every spec. Shows an arm and a hand resting on the lifter's own body.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    }
+  },
+  "props": {
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

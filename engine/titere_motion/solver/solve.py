@@ -88,7 +88,7 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
-from titere_motion.model import bar_places, equipment
+from titere_motion.model import arm_supports, bar_places, equipment
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
@@ -96,7 +96,8 @@ from titere_motion.gates.common import th
 from titere_motion.solver import bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
-from titere_motion.solver.problem import ARM_MEASURES, Problem
+from titere_motion.solver.arm_rest_rows import ArmRestRows
+from titere_motion.solver.problem import ARM_MEASURES, STATIC_PAD_KINDS, Problem
 from titere_motion.solver.torque import QuasiStatic
 
 LEVEL = {name: i for i, name in enumerate(settings.LEVELS)}
@@ -106,7 +107,7 @@ ANG = settings.ANGLE_SCALE_M_PER_RAD
 # the lower bounds (deg) anatomical_limits version 3 opened: far above them a row keeps the old value, so a
 # motion they never held is solved to the same numbers
 LOW_BEFORE = {"shoulder_plane": -45.0, "knee_valgus": -20.0}
-SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box")
+SURFACE_KINDS = ("floor",) + STATIC_PAD_KINDS
 
 
 @dataclasses.dataclass
@@ -129,7 +130,7 @@ class Solution:
     diagnostics: dict
 
 
-class Solver(EquipmentRows):
+class Solver(ArmRestRows, EquipmentRows):
     def __init__(self, problem: Problem):
         self.p = problem
         self.model = problem.model
@@ -162,23 +163,25 @@ class Solver(EquipmentRows):
         # load-bearing contacts on a movable prop without a grip (the bar on the upper back)
         # (and palms gripping a static bar that carries the body, equipment_rows)
         self.holds = [c for c in problem.contacts if c.prop is not None and "holds" in self.model.props[c.prop].data]
+        # (and arms or hands resting on the body itself, arm_rest_rows)
+        self.rests = [c for c in problem.contacts if arm_supports.on_body(c.on)]
         self.supports = [c for c in problem.contacts if self._is_support(c) and c not in self.holds]
-        self.grips = [c for c in problem.contacts if not self._is_support(c) and c.site.startswith("palm_center.")]
-        self.bearing = [c for c in problem.contacts if not self._is_support(c) and not c.site.startswith("palm_center.")]
+        self.grips = [c for c in problem.contacts if c.prop is not None and not self._is_support(c) and c.site.startswith("palm_center.")]
+        self.bearing = [c for c in problem.contacts if c.prop is not None and not self._is_support(c) and not c.site.startswith("palm_center.")]
         # the prop held between both palms, and those held in one palm
         self.bar = next((pn for pn, cfg in problem.props.items() if cfg["kind"] == "barbell"
                          or two_handed(self.model.props[pn].data)), None)
         # what the bar is placed by: the palms, the crooks of the elbows or the place that bears it
         self.bar_holder = bar_places.holder(self.model, bar_places.bar_sites(problem.contacts, self.bar), self.bar) \
             if self.bar else None
-        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if cfg["kind"] == "dumbbell"
-                                or self.model.props[pn].data.get("hands") in SIDES)
+        self.dumbbells = sorted(pn for pn, cfg in problem.props.items() if pn != self.bar and (
+            cfg["kind"] == "dumbbell" or self.model.props[pn].data.get("hands") in SIDES))
         # every pad of a bench-like static prop (a flat bench's pad, an adjustable bench's seat and
         # backrest, a box, solid down to the floor): (prop, part, pad, world origin, world axes); a mat is a floor for the proxies
         self.pad_boxes = []
         for pn in sorted(problem.static_poses):
             pi = self.model.props[pn]
-            if pi.kind not in ("bench", "adjustable_bench", "box"):
+            if pi.kind not in STATIC_PAD_KINDS or pi.kind == "mat":
                 continue
             pos, quat = problem.static_poses[pn]
             R = np.zeros(9)
@@ -213,6 +216,9 @@ class Solver(EquipmentRows):
             elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip",
                                              "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
+        if problem.wrist_moves or self.bar and any(arm_supports.rests(c) for c in problem.contacts):
+            # the wrist moves the load, or the arms rest: with both hands on one bar the forearms turn with it
+            shaped |= {f"{d}.{s}" for d in ("wrist_flex", "wrist_dev", "forearm_pro") for s in SIDES}
         loop = set()
         if self.bearing and (self.bar_holder.palms or self.bearing[0].site.startswith("elbow_crook.")):
             # a bar resting on the body and held in both hands closes a loop through the arms:
@@ -288,7 +294,7 @@ class Solver(EquipmentRows):
     # ------------------------------------------------------------ setup helpers
 
     def _is_support(self, c) -> bool:
-        return c.on == "floor" or not self.model.props[c.prop].movable
+        return c.on == "floor" or not arm_supports.on_body(c.on) and not self.model.props[c.prop].movable
 
     def _allowed_segments(self, kind: str, depth: bool = False):
         """The segments an active support on a surface of this kind lets in (gates.collision.
@@ -531,6 +537,11 @@ class Solver(EquipmentRows):
         if own:
             d[:, own] = geometry.seg_dist_any(pa[:, own, None], pb[:, own, None], P1[:, None], P2[:, None]) \
                 - pr[None, own, None] - self.geom_r[None, None]
+            S = None
+            for k in own:                    # a dumbbell held in both hands: its heads as the cylinders they are
+                if parts[k][6] == "cylinder":
+                    S = P1[:, :, None] + (P2 - P1)[:, :, None] * np.linspace(0.0, 1.0, 33)[:, None] if S is None else S
+                    d[:, k] = geometry.cylinder_sdf(S, pa[:, k], pb[:, k], pr[k]).min(axis=2) - self.geom_r[None]
         t = np.linspace(0.0, 1.0, 33)
         for k, p in enumerate(parts):
             if p[6] != "cylinder" or p[5] is None:
@@ -691,12 +702,17 @@ class Solver(EquipmentRows):
                     most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
                     out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
                     continue
+                if self.p.wrist_moves or self.rests or self.pad_rests():     # it slants across the fingers (settings)
+                    off = np.linalg.norm(np.cross(g, a), axis=1)[:, None]
+                    out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.RESTING_ARMS_SLANT_DEG))), name))
+                    continue
                 out.append(self._eq("P0", b, ANG * np.cross(g, a), name))
             if self.centred_bar and f"grip@prop.{self.bar}" not in self.anchors:
                 out.append(self._eq("P0", b, c[:, 0:1], key + ":centre"))
         out += self._bearing_rows(b)
         out += self._held_rows(b)
         out += self._hold_rows(b)
+        out += self._rest_rows(b)
         return out
 
     @property
@@ -816,6 +832,7 @@ class Solver(EquipmentRows):
                 if near.any():
                     allow = th("collision", "prop_pair_overlap_max_m") - margin
                     out.append(self._le("P0", b, -dd[:, near] - allow, "collision:prop_pair"))
+            out += self._pad_prop_rows(b, parts)
         if self.bar_held():
             c = self.grip_frame(b)[0]
             pr = self.model.props[self.bar].data.get("plate_radius_m")
@@ -1101,6 +1118,8 @@ class Solver(EquipmentRows):
             return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []
         for c in self.active_supports():
+            if arm_supports.rests(c):
+                continue                     # an arm pad: an outside force (arm_rest_rows)
             if c.anchor in self.anchors:
                 a = self.anchors[c.anchor]
                 pts.append(a.reshape(-1, 3))
@@ -1370,8 +1389,8 @@ class Solver(EquipmentRows):
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
             elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
-                nw = cpl["neutral_wrist_under_load"]
-                for m in ("wrist_flex", "wrist_ulnar_dev"):
+                nw = self.wrist_windows()
+                for m in nw:
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]
                 gt = grip.types(self.p.params)[s]
@@ -1567,4 +1586,5 @@ class Solver(EquipmentRows):
             self.anchors[f"grip@prop.{self.bar}"] = self.grip_frame(b)[0][0].copy()
             self.anchored_at[f"grip@prop.{self.bar}"] = kp
             new = True
+        new = self.fix_rest_anchors(b, kp) or new
         return self.fix_equipment_anchors(b, kp) or new
