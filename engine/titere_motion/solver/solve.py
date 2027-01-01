@@ -594,6 +594,9 @@ class Solver(ArmRestRows, EquipmentRows):
                     lim[i, k] = np.inf
                 elif kind == "barbell" and seg in borne:
                     lim[i, k] = np.inf
+                elif kind == "dumbbell":
+                    never = collision_gate.dumbbell_limit(self.model.props[name.split(".")[1]].data, seg)
+                    lim[i, k] = lim[i, k] if never is None else never
         return lim
 
     def measures(self, b) -> dict:

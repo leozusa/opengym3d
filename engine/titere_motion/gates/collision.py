@@ -9,6 +9,8 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
               when it has one). The bar can never pass through
               the legs: a barbell part may not overlap a thigh or shank proxy at all
               (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
+              Nor a dumbbell the head (dumbbell_head_overlap_max_m = 0), or, held in both hands, a
+              forearm (table equipment dumbbell_hold)
 line.<name>   a cable, a band or a rope of a held prop, as the straight line it is, entering a body
               proxy by more than 1 cm fails (it would run through the body); the hands holding it
               and, for a band anchored under the feet, the feet are left out
@@ -115,6 +117,15 @@ def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
     if kind == "barbell" and leg_segment(seg):
         return th("collision", "barbell_leg_overlap_max_m"), False
     return th("collision", "prop_overlap_max_m"), True
+
+
+def dumbbell_limit(data: dict, seg: str) -> float | None:
+    """Overlap (m) of a body segment with a dumbbell that nothing waives: the head, and for one held in both hands
+    the forearms; None for the others, judged as with any prop."""
+    base = _base(seg)[0]
+    if base in tables.load("gate_thresholds")["collision"]["dumbbell_head_overlap_max_m"]["segments"]:
+        return th("collision", "dumbbell_head_overlap_max_m")
+    return data.get("forearm_overlap_max_m") if base == "ulna" else None
 
 
 def line_exempt(data: dict, seg: str) -> bool:
@@ -227,6 +238,9 @@ def run(ctx) -> dict:
             for part, pg in p.geoms.items():
                 for g, seg in bg:
                     lim, waivable = prop_overlap_limit(p.kind, seg)
+                    never = dumbbell_limit(p.data, seg) if p.kind == "dumbbell" else None
+                    if never is not None:
+                        lim, waivable = never, False
                     dist = mujoco.mj_geomDistance(m, d, pg, g, cutoff, ft)
                     if -dist <= lim:
                         continue

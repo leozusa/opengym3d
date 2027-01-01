@@ -184,7 +184,7 @@ def dumbbell_in_both_hands(name: str, cfg: dict, d: dict, head_width: float, hea
     hold = cfg["hold"]
     if hold not in DUMBBELL_HOLDS[1:]:
         raise ValueError(f"prop {name}: hold must be one of {', '.join(DUMBBELL_HOLDS)}, got {hold!r}")
-    out = {**d, "hands": "LR", "hold": hold}
+    out = {**d, "hands": "LR", "hold": hold, "forearm_overlap_max_m": p["forearm_overlap_max_m"]}
     if hold == "end":
         w, face = p["end_half_width_m"], 0.0                      # the head's inner face on the palms
         out.update(roll="plumb" if cfg.get("swings") else "palm", palms_face=p["end_facing_max_deg"])
