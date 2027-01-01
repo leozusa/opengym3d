@@ -37,7 +37,9 @@ def on_a_machine(model) -> bool:
     return any(p.kind in machines.MOVING for p in model.props.values())
 
 
-def friction(contact, mu: float, machine: bool) -> float:
+def friction(model, contact, mu: float, machine: bool) -> float:
+    prop = model.props.get(contact.prop)
+    mu = supports.pad_friction(None if prop is None else prop.kind, contact.on, mu)
     return machine_physics.grounded(contact, mu)[1] if machine else mu
 
 
@@ -65,7 +67,7 @@ def points(ctx, i: int) -> list:
     plain, out = th("dynamics", "friction_mu"), []
     machine = on_a_machine(ctx.model)
     for c in ctx.motion.active_contacts(i):
-        mu = friction(c, plain, machine)
+        mu = friction(ctx.model, c, plain, machine)
         if ctx.is_static_grip(c):
             out += [] if machine else [physics.Point(body, w, n, 1.0, mu) for body, w, n in ctx.hold_contacts(c, i)]
             continue

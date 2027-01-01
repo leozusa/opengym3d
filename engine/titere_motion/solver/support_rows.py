@@ -82,6 +82,32 @@ class SupportRows:
             self.lengths[c.site] = float(np.mean(ways)) if self.p.symmetric else w
         return bool(todo) or bool(loose)
 
+    def _even_rows(self, b) -> list:
+        """P0: a roller that no keypose has set yet will lie straight across both legs, so they wait for it side by side. Left
+        1 cm uneven by a spec that is not the same on both sides, one shin ended inside it and the other off it, and the
+        body swung round to make them fit."""
+        if self.p.symmetric:
+            return []                        # the symmetry rows have them so
+        todo: dict = {}
+        for c in self.active_supports():
+            if self.unset(c):
+                todo.setdefault(c.on, []).append(b.site_xpos[:, self.model.sites[c.site]])
+        return [self._eq("P0", b, (v[0] - v[1])[:, 1:], "contact:" + on.split(".")[-1] + f"@{on}:even") for on, v in sorted(todo.items()) if len(v) == 2]
+
+    def _middle_rows(self, b) -> list:
+        """P4: with the legs under a roller, a trunk that slides on what it lies on stays on the middle of it. The
+        symmetry rows hold it there when both sides move alike; a motion that turns had nothing to, and lay 7 cm off
+        its bench and was pulled 2 cm farther in one frame when the upper back came off it."""
+        if not self.special or self.p.symmetric:
+            return []
+        props = {c.prop for c in self.active_supports() if (s := self.shape(c)) is not None and s["kind"] == "cylinder"}
+        if not props:
+            return []
+        mid = float(np.mean([self.p.static_poses[n][0][0] for n in props]))
+        xs = [b.site_xpos[:, self.model.sites[c.site], 0] - mid for c in self.active_supports()
+              if c.lock == "none" and c.site[-2:] not in (".L", ".R")]
+        return [self._eq("P4", b, np.stack(xs, axis=1), "style:middle")] if xs else []
+
     def _ball_side(self, b, c, site, key) -> list:
         """P0: what lies on a ball is on its upper half: the underside is as near to it."""
         on = self.rounded(c)
@@ -191,10 +217,10 @@ class SupportRows:
         for c in self.supports:
             if c.key not in act or arm_supports.rests(c, self.p.contacts):
                 continue
-            mu = supports_gate.friction(c, self.torque.mu, machine)
-            pts = np.stack([at(body, local) for body, local in self.model.patch(c.site)])
-            bodies = [body for body, _ in self.model.patch(c.site)]
+            mu = supports_gate.friction(self.model, c, self.torque.mu, machine)
             on = self.rounded(c)
+            patch = supports.touching(self.model, c.site, on is not None)
+            pts, bodies = np.stack([at(body, local) for body, local in patch]), [body for body, _ in patch]
             if self.unset(c):
                 body, way = self.model.outward(c.site)
                 n = -(at(body, way) - at(body, np.zeros(3))) * np.array([0.0, 1.0, 1.0])

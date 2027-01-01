@@ -76,6 +76,9 @@ def problems(doc: dict) -> list:
             sites = sorted(s for s, _ in held)
             if len(sites) != 2 or {s[-2:] for s in sites} != {".L", ".R"} or sites[0][:-2] != sites[1][:-2]:
                 out.append(f"{where}.{part}: one roller lies across both legs: the same site of each, got {', '.join(sites)}")
+        if kind == "decline_bench" and "feet" not in on:
+            out.append(f"{where}: nothing holds the lifter on a pad that drops toward the head: lay the shins or the insteps "
+                       f"under its roller, a contact on prop.{name}.feet")
         if kind == "foot_hold" and not on:
             out.append(f"{where}: a foot_hold with no contact on prop.{name}.roller holds nothing")
     return out

@@ -205,12 +205,12 @@
     },
     {
       "to": "curl",
-      "dur": 0.17,
+      "dur": 0.15,
       "ease": "smooth"
     },
     {
       "to": "roll",
-      "dur": 0.12,
+      "dur": 0.17,
       "ease": "concentric_drive"
     },
     {
@@ -229,12 +229,12 @@
     },
     {
       "to": "curl",
-      "dur": 0.16,
+      "dur": 0.14,
       "ease": "eccentric_ctl"
     },
     {
       "to": "down",
-      "dur": 0.13,
+      "dur": 0.12,
       "ease": "smooth"
     },
     {

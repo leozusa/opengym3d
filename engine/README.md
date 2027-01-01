@@ -606,7 +606,7 @@ is built and judged as before.
 | What | Declared as |
 |---|---|
 | Feet held down | prop `foot_hold` (`radius`, `length`): a padded roller fixed to the ground, or a partner's hands. Contacts on `prop.<name>.roller`: `instep.L/.R` (feet flat under it), `shin`, `shank_back` or `heel_back` (face down, or kneeling) |
-| Decline bench | prop `decline_bench` (`angle`: how far the head end drops, up to 45 deg; `pad_height` of its middle, `pad_length`, `pad_width`, `roller_radius`). The back on `prop.<name>.pad` as on any bench, `knee_back.L/.R` over `prop.<name>.knees`, `shin` or `instep` under `prop.<name>.feet`. It takes the place of the flat bench in `posture: supine_bench` (and in `press.bench@1`), with a barbell, dumbbells, a cable or a guided bar; a sit-up on it is `supine_free` |
+| Decline bench | prop `decline_bench` (`angle`: how far the head end drops, up to 45 deg; `pad_height` of its middle, `pad_length`, `pad_width`, `roller_radius`). The back on `prop.<name>.pad` as on any bench, `knee_back.L/.R` over `prop.<name>.knees`, `shin` or `instep` under `prop.<name>.feet` (required: nothing else holds the lifter on it). It takes the place of the flat bench in `posture: supine_bench` (and in `press.bench@1`), with a barbell, dumbbells, a cable or a guided bar; a sit-up on it is `supine_free` |
 | Straps | prop `straps` (`height` and `forward` of where they are tied, `spacing` between the two, `length`): suspension straps, or a towel over a bar with the spacing of its ends. Contacts `palm_center.L/.R` on `prop.<name>.handles`, or a foot, `instep` or `heel_back`, on `prop.<name>.loops`; one strap a side |
 | Stability ball | prop `ball` (`diameter`, 0.45 to 0.85 m; `forward` and `lateral`, where it stands). Any contact site on `prop.<name>.shell`, where `at` places it over the ball's middle |
 
@@ -640,6 +640,8 @@ is built and judged as before.
   piece and the pelvis has no way to turn; lock `none` on the thighs and on the pelvis's contacts.
   With dumbbells or a cable on it bound `shoulder_flex` and `shoulder_plane` where the arms are up, as
   `example_decline_dumbbell_fly` does: a weighted flexion alone may leave the arms at the sides (`arm_out` then FAILs).
+  The back holds on that pad with a friction of 0.5 (own; 0.8 under a sole), so past some 26 deg it is the rollers that
+  hold the lifter. The roller and its post are drawn; the post (a `rail` line) is not a solid.
 * **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds

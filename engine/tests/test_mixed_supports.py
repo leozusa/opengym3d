@@ -128,10 +128,9 @@ def sit_up_against_cables(doc):
         doc["props"][f"c_{s}"] = {"kind": "cable", "attachment": "handle", "load": {"v": 4, "unit": "kg", "by_profile": {"male": 4, "female": 2.5}},
                                   "anchor": {"height": m(0.3), "forward": m(-1.5), "left": m(0.35 * side)}}
         doc["contacts"].append({"site": f"palm_center.{s.upper()}", "on": f"prop.c_{s}.handle", "lock": "full", "phase": "all"})
+    doc["params"]["rep_duration"]["v"] = 7.0
     for k in doc["keyposes"].values():
         k["targets"].update(shoulder_flex=w(35, 0.6), shoulder_plane=w(80, 0.4), elbow_flex=w(125, 0.6))
-    for i, dur in ((1, 0.165), (2, 0.133), (3, 0.112)):
-        doc["phases"][i]["dur"] = dur
 
 
 @pytest.mark.parametrize("profile", PROFILES)
@@ -164,3 +163,10 @@ def test_every_kind_of_support_is_in_each_list():
     assert set(problem.STATIC_PAD_KINDS) == set(gate_context.SUPPORT_KINDS) == {
         "mat", "bench", "adjustable_bench", "box", "preacher_bench", "decline_bench", "pad"}
     assert {"pad", "ball"} <= semantic.SUPPORT_PROP_KINDS and {"lever", "plate"} <= set(gate_context.GRIP_KINDS)
+
+
+def test_on_a_machine_the_trunk_sinks_as_little_into_a_decline_bench():
+    from titere_motion.model import machines as machine_model
+    most = machine_model.threshold("trunk_overlap_max_m")
+    assert machines.part_limit("decline_bench", "pad", {}, "pelvis", True) == machines.part_limit("bench", "pad", {}, "pelvis", True) == most
+    assert machines.part_limit("decline_bench", "pad", {}, "pelvis", False) == np.inf

@@ -1712,6 +1712,7 @@ ROW_AUDIT = {
     "contact:centred": "contact:<site>@prop.<bar>.shaft:centred: a bar whose middle is not on the middle of the back",
     "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
+    "contact:even": "contact:<site>@<on>: legs uneven where a roller was to be laid across both, so one is inside it or off it",
     "contact:across": "contact:<site>@prop.<straps>.handles:across: a hand turned on the handle of its strap",
     "collision:strap": "collision:prop.<straps>.strap.<side>|<segment>: a strap through the body",
     "collision:roller": "collision:prop.<p>.<part>|<segment>: a body proxy into a roller",

@@ -749,7 +749,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
         out += self._bearing_rows(b)
         out += self._held_rows(b)
         out += self._hold_rows(b)
-        out += self._tether_rows(b)
+        out += self._tether_rows(b) + self._even_rows(b)
         out += self._machine_rows(b)
         out += self._rest_rows(b)
         return out
@@ -1460,7 +1460,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
                 rows += [v - w["max"], w["min"] - v]
             if rows:
                 out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), f"technique:{kp}"))
-        out += self._posture_style(b, meas, mode)
+        out += self._posture_style(b, meas, mode) + self._middle_rows(b)
         rows = []
         cpl = tables.load("couplings")["couplings"]
         for s in SIDES:
