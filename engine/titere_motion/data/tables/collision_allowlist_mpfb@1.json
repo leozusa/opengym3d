@@ -197,8 +197,8 @@
     },
     {
       "basis": "own",
-      "prop": "barbell",
       "max_overlap_m": 0.02,
+      "prop": "barbell",
       "reason": "a bar resting on the back or the front of the shoulders (upper_back, rear_shoulders, front_shoulders) or brought to the chest, while that contact is scheduled. At most 2 cm into the proxy, about what the skin and the trapezius give under a loaded bar: own estimate, no public example uses any of it",
       "segment": "thorax"
     },

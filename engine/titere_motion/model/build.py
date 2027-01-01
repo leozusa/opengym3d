@@ -227,7 +227,6 @@ class Model:
         g = tables.load("model_geometry")
         table = {**{k: e["outward"] for k, e in arm_supports.contact_sites().items()}, **g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
         table["mid_back"] = table["upper_back"]                 # lower on the same side of the trunk (bar_places)
-        table["hip_crease"] = [0.0, -1.0, 0.0]                  # the front of the hips
         rest = self.forward(self.rest_qpos())
         out = {}
         for name in self.sites:
@@ -236,6 +235,10 @@ class Model:
                 d = np.asarray(self.anth.hand["palm_normal"], float)
             elif base in table:
                 d = np.asarray(table[base], float)
+            elif name in self._bar_normals:                 # where a bar lies: out of the body toward its axis
+                n = np.asarray(self._bar_normals[name], float)
+                out[name] = (int(self.mj.site_bodyid[self.sites[name]]), n / np.linalg.norm(n))
+                continue
             else:
                 continue
             if side == "R":
