@@ -242,7 +242,7 @@ class Problem:
     # their neighbours in the phase sequence, their own targets as hard rows on top
     interpolate: frozenset = frozenset()
     step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
-    # (source, keypose) -> {contact key: frames it carries the body into or before that phase} (weight_transfer)
+    # first frame of a transition -> {contact key: frames it carries the body into or before it} (weight_transfer)
     carry: dict = dataclasses.field(default_factory=dict)
 
     @property
@@ -282,7 +282,7 @@ class Problem:
             if sp.start <= i <= sp.end:
                 if sp.name == "hold" or i == sp.end:
                     return sp.keypose in c.keyposes
-                more = self.carry.get((sp.source, sp.keypose), {}).get(c.key, 0)
+                more = self.carry.get(sp.start, {}).get(c.key, 0)
                 return (sp.keypose in c.keyposes and sp.source in c.keyposes) or \
                     (sp.source in c.keyposes and i < sp.start + more) or \
                     (sp.keypose in c.keyposes and i >= sp.end - more)

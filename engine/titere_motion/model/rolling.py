@@ -53,5 +53,10 @@ def points(model, entry: dict, at, height, normal) -> tuple:
     bend = first + second
     share = first / np.maximum(bend, 1e-9)
     out = a1 + share[:, None, None] * (b0 - a1)
+    # how high the lowest place of that arc is over the surface, from each of its ends
+    chord = np.linalg.norm(b0.mean(axis=1) - a1.mean(axis=1), axis=1)
+    radius = chord / (2.0 * np.sin(np.radians(np.maximum(bend, 1.0)) / 2.0))
+    gap = 0.5 * (height(a1).mean(axis=1) - radius * (1.0 - np.cos(np.radians(first)))
+                 + height(b0).mean(axis=1) - radius * (1.0 - np.cos(np.radians(second))))
     out = out - height(out)[..., None] * normal
-    return out, (first >= 0.0) & (bend >= entry["min_bend_deg"]), bend
+    return out, (first >= 0.0) & (bend >= entry["min_bend_deg"]) & (gap <= entry["max_gap_m"]), bend

@@ -52,3 +52,57 @@ def test_a_spec_can_hold_the_upper_back_square_against_a_pull_on_one_side():
     checks = res.qa["gates"]["geometry"]["checks"]
     for name in square:
         assert checks[f"twist.{name}"]["status"] == "PASS" and abs(checks[f"twist.{name}"]["worst"]) < 6, name
+
+
+def test_half_a_limit_in_each_level_is_a_bent_trunk():
+    mo = loads(dumps(hb.squat("male")))
+    mo.symmetric = False
+    for level in ("lumbar", "thoracic"):
+        mo.joints[f"{level}_lat_bend"] = np.full(mo.n, 14.0)
+    mo.targets = {"bottom": {"knee_flex": {"unit": "deg", "v": 100.0}}}
+    c = geometry.run(Context(mo))["checks"]
+    assert c["twist.lumbar_lat_bend"]["status"] == "WARN" and c["twist.trunk_lat_bend"]["status"] == "FAIL"
+    # asked of the two levels in one keypose, the sum is asked too
+    mo.targets["bottom"].update({f"{level}_lat_bend": {"unit": "deg", "v": 14.0} for level in ("lumbar", "thoracic")})
+    assert geometry.run(Context(mo))["checks"]["twist.trunk_lat_bend"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize("joint, deg, status", [("cervical_lat_bend", 20.0, "WARN"), ("cervical_lat_bend", 40.0, "FAIL"),
+                                                ("cervical_axial_rot", -40.0, "FAIL"), ("cervical_axial_rot", 8.0, "PASS")])
+def test_an_unasked_turn_of_the_neck_is_seen(joint, deg, status):
+    assert squat_with(joint, deg)[f"twist.{joint}"]["status"] == status
+    asked = {joint: {"unit": "deg", "v": deg}}
+    assert squat_with(joint, deg, asked)[f"twist.{joint}"]["status"] == "PASS"
+
+
+@pytest.mark.parametrize("asked, turns", [({"v": 0.0, "min": -3.0, "max": 3.0}, False), ({"v": 0.0}, False),
+                                          ({"v": 20.0}, True), ({"min": 5.0}, True)])
+def test_a_trunk_asked_to_stay_square_keeps_the_bar_square(asked, turns):
+    """Any target on the trunk's turn, zero too, took the bar's own check away: it turned 5 deg, green."""
+    from titere_motion.gates import balance
+    from titere_motion.solver.equipment_rows import turned_on_purpose
+    from titere_motion.solver.problem import Target
+    t = Target("thoracic_axial_rot", "deg", v=asked.get("v"), lo=asked.get("min"), hi=asked.get("max"))
+    assert turned_on_purpose({"bottom": {"thoracic_axial_rot": t}}) is turns
+    assert not turned_on_purpose({"bottom": {"cervical_axial_rot": Target("cervical_axial_rot", "deg", v=30.0)}})
+    mo = loads(dumps(hb.hang("male")))
+    mo.targets = {"bottom": {"thoracic_axial_rot": {"unit": "deg", **asked}}}
+    checks = balance.run(Context(mo))["checks"]
+    assert any(k.startswith("bar_turn.") for k in checks) is not turns
+
+
+def test_an_arm_given_a_flexion_alone_does_not_work_out_to_the_side():
+    """Shoulder flexion is an angle in the sagittal plane: a row at 75 deg of it had the arm 59 deg out."""
+    from titere_motion import skeleton
+    assert skeleton.flexed_only({"shoulder_flex.L", "elbow_flex"}) == ("L",)
+    assert skeleton.flexed_only({"shoulder_flex", "shoulder_plane.R"}) == ("L",)
+    assert skeleton.flexed_only({"elbow_flex"}) == ()
+    mo = loads(dumps(hb.squat("male")))
+    mo.targets = {"bottom": {"shoulder_flex": {"unit": "deg", "v": 0.0}}}
+    for s in ("L", "R"):
+        mo.joints[f"gh_plane_of_elevation.{s}"] = np.zeros(mo.n)
+        mo.joints[f"gh_elevation.{s}"] = np.full(mo.n, 70.0)
+    c = geometry.run(Context(mo))["checks"]
+    assert c["arm_out.L"]["status"] == c["arm_out.R"]["status"] == "FAIL"
+    mo.targets["bottom"]["shoulder_abd"] = {"unit": "deg", "v": 70.0}
+    assert not any(k.startswith("arm_out") for k in geometry.run(Context(mo))["checks"])

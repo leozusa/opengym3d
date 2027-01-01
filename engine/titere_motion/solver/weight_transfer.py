@@ -85,7 +85,7 @@ def handover(solver, Q: dict) -> dict:
     full = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
     out = {}
     for sp in p.timing.spans:
-        held = p.carry.get((sp.source, sp.keypose), {})
+        held = p.carry.get(sp.start, {})
         stay = frozenset(c.key for c in p.contacts if c.active_in(sp.source) and c.active_in(sp.keypose))
         for kp, leaving in ((sp.source, True), (sp.keypose, False)) if held and sp.name == "to" else ():
             k = max([held.get(c.key, 0) for c in p.contacts if c.active_in(kp) and c.key not in stay] or [0])
@@ -103,8 +103,8 @@ def handover(solver, Q: dict) -> dict:
 
 
 def schedule(solver, Q: dict, keyposes) -> dict:
-    """(source, keypose) -> {contact key: frames} for the transitions next to ``keyposes``: over how many
-    frames after the source (the contact it leaves) or before the keypose (the one it puts down) the
+    """first frame -> {contact key: frames} for every transition next to ``keyposes`` (the same two keyposes may
+    come again at another pace): over how many frames after the source (the contact it leaves) or before the keypose (the one it puts down) the
     contact still carries. The blend of the two keyposes gives the centre of mass of each frame; the
     contact is let go at the first from which it stays over the others by the gate's margin and
     settings.CARRY_ROOM_M more."""
@@ -114,7 +114,7 @@ def schedule(solver, Q: dict, keyposes) -> dict:
     out = {}
     for sp in p.timing.spans:
         a, b = sp.source, sp.keypose
-        if sp.name != "to" or (a, b) in out or not {a, b} & set(keyposes):
+        if sp.name != "to" or not {a, b} & set(keyposes):
             continue
         stay = [c.key for c in p.contacts if c.active_in(a) and c.active_in(b)]
         leaving = [c.key for c in p.contacts if c.active_in(a) and not c.active_in(b)] if a in keyposes else []
@@ -132,5 +132,5 @@ def schedule(solver, Q: dict, keyposes) -> dict:
         n = len(over)
         after = next((k for k in range(n) if all(over[k:])), n)
         before = next((k for k in range(n) if all(over[:n - k])), n)
-        out[(a, b)] = {**{key: after for key in leaving}, **{key: before for key in landing}}
+        out[sp.start] = {**{key: after for key in leaving}, **{key: before for key in landing}}
     return out

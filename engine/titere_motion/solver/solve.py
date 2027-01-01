@@ -206,6 +206,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows):
         # arms that swing from in front of the body to behind it: their elevation goes on below its end stop
         from titere_motion.solver import poses
         self.sagittal = poses.sagittal_arms(problem)
+        self.flexed_only = skeleton.flexed_only({n for t in problem.keyposes.values() for n in t})
         behind = tables.load("model_geometry").get("sagittal_extension")
         for k, n in enumerate(self.model.dof_names):
             if behind and n[-1] in self.sagittal and n[:-2] == behind["dof"]:
@@ -1496,6 +1497,14 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows):
                     rows += [meas[nm] - w["max"], w["min"] - meas[nm]]
         if rows:
             out.append(self._le("P4", b, ANG * DEG * np.stack(rows, axis=1), "style:posture"))
+        for s in self.flexed_only:
+            # an arm the spec gives a flexion alone: that angle does not see it going out to the side
+            arm = b.xpos[:, self.model.segments[f"ulna.{s}"]] - b.xpos[:, self.model.segments[f"humerus.{s}"]]
+            across = b.xmat[:, self.model.segments["thorax"]][:, [0, 3, 6]]
+            out_ = np.sum(arm * across, axis=1) / np.linalg.norm(arm, axis=1)
+            most = np.sin(np.radians(settings.ARM_OUT_DEG))
+            if self._pick(f"arm_out.{s}", lambda o=out_: bool(abs(o[0]) > 0.95 * most)):
+                out.append(self._le("P4", b, ANG * np.stack([out_ - most, -out_ - most], axis=1), "style:arm_out"))
         off = []
         for s in SIDES if e.get("knee_over_foot_H") else ():
             if any(c.site in (f"sole.{s}", f"forefoot.{s}") for c in self.active_supports()) and "knee_valgus" not in named:

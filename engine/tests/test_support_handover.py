@@ -82,12 +82,14 @@ def test_a_bent_back_rolls_between_its_patches_and_a_straight_one_does_not():
     c = next(c for c in s.supports if c.site == "lower_back")
     stay = [x.key for x in s.supports if x.site != "sacrum"]
 
-    def roll(pelvis, lumbar):
+    def roll(pelvis, lumbar, lift=0.0):
         """Lying with the chest level, the pelvis tilted back and the lumbar segment the rest of the bend."""
         x = np.array(s.model.mj.qpos0, float)
         half = np.radians(-90.0 - pelvis) / 2.0
         x[3:7] = np.cos(half), np.sin(half), 0.0, 0.0
         x[at["lumbar_flex"]], x[at["thoracic_flex"]] = np.radians(lumbar), np.radians(pelvis - lumbar)
+        b = s.kin.batch(x, perturb=False)              # laid on the floor: out of reach of it nothing bears
+        x[2] -= min(b.points(bd, lc)[0, 2] for site in ("sacrum", "lower_back") for bd, lc in s.model.patch(site)) - lift
         b = s.kin.batch(x, perturb=False)
         pts, on, bend = s.roll_points(b, c, stay)
         edges = [np.stack([b.points(bd, lc)[0] for bd, lc in s.model.patch(site)]) for site in ("sacrum", "lower_back")]
@@ -97,6 +99,7 @@ def test_a_bent_back_rolls_between_its_patches_and_a_straight_one_does_not():
 
     assert not roll(0.0, 0.0)[0] and not roll(5.0, 10.0)[0]
     on, bend, share = roll(15.0, 30.0)
+    assert not roll(15.0, 30.0, lift=0.05)[0]           # 5 cm over the floor the arc touches nothing
     assert on and bend == pytest.approx(30.0, abs=0.5) and share == pytest.approx(0.5, abs=0.02)
     assert roll(25.0, 30.0)[2] > 0.8 and roll(5.0, 30.0)[2] < 0.2
     # with the sacrum's own contact active the two patches bear and the roll adds nothing
@@ -131,14 +134,29 @@ def test_a_contact_carries_until_the_body_balances_without_it():
     out = next(sp for sp in p.timing.spans if sp.name == "to" and sp.source == "lean")
     back = next(sp for sp in p.timing.spans if sp.name == "to" and sp.keypose == "lean")
     for c in palms:
-        k = p.carry[("lean", "upright")][c.key]
+        k = p.carry[out.start][c.key]
         assert 0.3 * (out.end - out.start) < k < out.end - out.start
         assert p.contact_active(c, out.start + k - 1) and not p.contact_active(c, out.start + k)
-        k = p.carry[("upright", "lean")][c.key]
+        k = p.carry[back.start][c.key]
         assert p.contact_active(c, back.end - k) and not p.contact_active(c, back.end - k - 1)
     # the centre of mass is asked over the seat and the feet little by little, all of it at the release
     lack = [v[1] for _, v in sorted(weight_transfer.handover(s, Q).items()) if _ <= out.end]
     assert lack == sorted(lack, reverse=True) and lack[0] > 0.02 and lack[-1] < 0.002
+
+
+def test_the_same_two_keyposes_at_another_pace_carry_their_own_frames():
+    """The frames of the first transition were used for every one between the same keyposes."""
+    doc = lean_back()
+    doc["phases"] = [{"hold": "lean", "dur": 0.05}] + [x for up, back, rest in ((0.25, 0.2, 0.05), (0.15, 0.2, 0.05)) for x in (
+        {"to": "upright", "dur": up, "ease": "smooth"}, {"hold": "upright", "dur": 0.025},
+        {"to": "lean", "dur": back, "ease": "smooth"}, {"hold": "lean", "dur": rest - 0.025})]
+    doc["phases"][-1]["dur"] = 0.05
+    p = build(doc, "female")
+    run.solve_keyposes(Solver(p))
+    spans = [sp for sp in p.timing.spans if sp.name == "to" and sp.source == "lean"]
+    assert len(spans) == 2
+    share = [max(p.carry[sp.start].values()) / (sp.end - sp.start) for sp in spans]
+    assert share[0] == pytest.approx(share[1], abs=0.1) and share[1] < 1.0
 
 
 def test_a_step_that_costs_no_target_is_released_at_once():
@@ -201,5 +219,5 @@ def test_a_joint_that_covers_little_of_the_way_it_is_asked_fails(v, status):
                   "bottom": {"knee_flex": {"unit": "deg", "v": v, "w": 0.1}}}
     c = targets.run(Context(mo))["checks"]["travel.knee_flex"]
     assert c["status"] == status and c["detail"]["covered_deg"] == pytest.approx(100.0, abs=3.0)
-    mo.targets["bottom"]["knee_flex"]["v"] = 20.0          # a small way is not judged
+    mo.targets["bottom"]["knee_flex"]["v"] = 10.0          # a small way is not judged
     assert "travel.knee_flex" not in targets.run(Context(mo))["checks"]

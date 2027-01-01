@@ -43,6 +43,7 @@ import numpy as np
 from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.gates import trunk
 from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 
@@ -235,7 +236,7 @@ def run(ctx) -> dict:
                                              target=f"prop.{p.name}.tilt", priority="P3",
                                              residual=None if w is None else w - tilt_max)
         held = [c for c in mo.contacts if c.prop == p.name and c.site.startswith("palm_center.")]
-        if len(held) < 2 or any(n.endswith("_axial_rot") for t in mo.targets.values() for n in t):
+        if len(held) < 2 or trunk.asked(mo.targets, "axial_rot") != (0.0, 0.0):
             na.append(f"bar_turn.{p.name}: not in both hands, or a target turns the trunk")
         else:
             on = np.array([all(c.active(i) for c in held) for i in range(n)])

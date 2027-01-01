@@ -232,6 +232,18 @@ MEASURES = {
 # older target used, and the upper back). They equal the model's own DOFs, so the gates' range for them is the model's
 # end stop (model_geometry joint_ranges); the tables, and with them every motion_key, stay as they
 # were, and a motion that never targets them is measured, judged and exported exactly as before.
+def flexed_only(names) -> tuple:
+    """The sides ("L", "R") whose arm the target names give a shoulder flexion (or extension) and neither its
+    elevation nor its plane: that angle lies in the sagittal plane of the trunk and does not see how far out to
+    the side the arm goes."""
+    out = []
+    for s in ("L", "R"):
+        own = {measure_of(n) for n in names if n[-2:] not in (".L", ".R") or n[-1] == s}
+        if own & {"shoulder_flex", "shoulder_ext"} and not own & {"shoulder_abd", "shoulder_plane"}:
+            out.append(s)
+    return tuple(out)
+
+
 SPINE_TURNS = ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_lat_bend", "thoracic_axial_rot",
                "cervical_lat_bend", "cervical_axial_rot")
 
