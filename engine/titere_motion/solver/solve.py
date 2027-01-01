@@ -686,6 +686,8 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
             site = b.site_xpos[:, self.model.sites[c.site]]
             if c.lock == "none":
                 # touching only: no point below the surface, the lowest one on it (no anchor)
+                if self.rounded(c) is not None:
+                    hgt = np.concatenate([hgt, self.support_heights(c, site[:, None])], axis=1)
                 low = self._pick(f"lowest:{c.site}", lambda: int(np.argmin(hgt[0])))
                 out.append(self._eq("P0", b, hgt[:, low:low + 1], key))
             elif self.is_placing(c):

@@ -660,7 +660,9 @@ is built and judged as before.
   keypose sets it. The scene bundle draws each strap as a `rope` line.
 * **A ball is not a bench.** What the ball gives the body it has to pass on to the floor over a patch of 4 cm under its middle,
   so it is kept in equilibrium as a body of its own beside the lifter, in the inverse dynamics and in `com_support`:
-  alone on top of it there are 3 cm each way to be over, and its side holds nobody. The feet are what steadies a body on it.
+  alone on top of it there are 3 cm each way to be over, and its side holds nobody. The feet are what steadies a body on it. A patch is flat and a ball is not, so on a round surface the
+  contact's own site bears too. On these supports `steady.lumbar_flex` and `steady.thoracic_flex` (geometry gate) warn of a
+  spine that bends 6 deg more than the targets ask: a bridge that goes up with the small of the back.
   **Simplification:** the ball stands still, the body rolls over it, and it gives 2 cm where it is pressed, the same everywhere
   (it does not widen or flatten). Exercises in which the ball itself travels, a hamstring curl or a rollout, are not
   covered.

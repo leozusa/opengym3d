@@ -183,8 +183,8 @@ class SupportRows:
 
     def support_set(self, at, act=None) -> list:
         """[physics.supports.Point] of the contacts ``act`` (default: the pose's own) at a pose; ``at(body, local)`` gives a
-        world point. A contact the pose has not reached yet counts with its whole patch, a roller that is not set
-        yet with the way its limb faces."""
+        world point. A contact the pose has not reached yet counts with its whole patch, one already placed on a
+        round surface with the point nearest to it, a roller that is not set yet with the way its limb faces."""
         act = self.act if act is None else act
         machine, out = bool(self.machines), []
         lo, hi = self.torque.band
@@ -205,7 +205,8 @@ class SupportRows:
                 site = at(int(self.model.mj.site_bodyid[sid]), self.model.mj.site_pos[sid])
                 normal = self.torque.patches[c.key][1] if on is None else supports.normal(*on, site)
                 touch = (h >= lo) & (h <= hi)
-                touch = touch if touch.any() else np.ones(len(pts), bool)
+                if not touch.any():
+                    touch[slice(None) if on is None or self.is_placing(c) else int(np.argmin(np.abs(h)))] = True
             if on is not None and on[0]["kind"] == "sphere":
                 out += [physics.Point(body, p, supports.normal(*on, p), contacts.support_cost(c), mu, "", c.prop)
                         for body, p, t in zip(bodies, pts, touch) if t]

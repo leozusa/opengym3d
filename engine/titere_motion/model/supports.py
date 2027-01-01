@@ -113,6 +113,23 @@ def overhang(shape: dict, centre, points):
     return np.abs(np.asarray(points, float)[..., 0] - centre[0]) - shape["half_m"]
 
 
+def touching(model, site: str, round_: bool) -> list:
+    """[(body, local point)] a contact may bear on: the patch of its site, and on a round surface the site too. A patch is
+    flat and a ball is not: 10 cm from the middle of the back it is 2 cm off one of 0.5 m, with the back lying on it."""
+    patch = model.patch(site)
+    if not round_:
+        return patch
+    sid = model.sites[site]
+    own = (int(model.mj.site_bodyid[sid]), model.mj.site_pos[sid].copy())
+    return patch if any(b == own[0] and np.allclose(p, own[1]) for b, p in patch) else [*patch, own]
+
+
+def pad_friction(kind: str | None, on: str, mu: float) -> float:
+    """Friction of a contact on ``on`` of a prop of ``kind``: a pad that leans the head down holds the back less than the
+    floor holds a sole, so that what keeps the lifter on it is the rollers."""
+    return min(mu, threshold("leaning_pad_friction_mu")) if kind == "decline_bench" and on.endswith(".pad") else mu
+
+
 def set_against(shape: dict, points, outward):
     """Centre (3,) of a roller set against the limbs at ``points`` [(3,)], each facing ``outward`` [(3,)]: square
     to them in the plane the legs bend in, its surface on the skin."""

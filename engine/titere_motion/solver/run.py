@@ -1913,6 +1913,8 @@ def audit(solver: Solver, sol: Solution) -> list:
             pts = np.stack([b.points(body, local)[0] for body, local in model.patch(c.site)])
             site = b.site_xpos[0, model.sites[c.site]]
             h = solver.support_heights(c, pts)
+            if solver.rounded(c) is not None:
+                h = np.append(h, solver.support_heights(c, site))
             if c.lock == "none":
                 if h.min() > hi_band:
                     add(key, "P0", "m", i, h.min() - hi_band)          # touching only: it must touch

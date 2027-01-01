@@ -266,7 +266,7 @@ class Context:
         lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
         edge = _th("contact", "support_pad_edge_tolerance_m")
         out = []
-        for body, local in self.model.patch(contact.site):
+        for body, local in supports.touching(self.model, contact.site, self.round_shape(contact, i) is not None):
             w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
             if lo <= self.surface_height(contact, i, w) <= hi and self.pad_overhang(contact, i, w) <= edge:
                 out.append((body, local, w))

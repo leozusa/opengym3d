@@ -130,3 +130,51 @@ def test_drawn_in_the_scene_and_on_the_sheet():
     assert sum(1 for g in doc["geoms"] if g["role"] == "prop" and g["kind"] == "sphere") == 1
     assert gate.balls(ctx, 0) and sheet._geom_color("prop.ball.shell") == sheet.ROLLER
     assert sheet.render(ctx.motion, frames=[0]).startswith(b"\x89PNG")
+
+
+# ------------------------------------------------------------------ what bears on a round surface
+
+
+def test_the_back_bears_on_the_ball_where_it_touches_it():
+    """The patch of the upper back is flat and 18 cm wide: its corners leave a ball of 0.55 m by 2 cm while the back lies on
+    it, and both judges count the site between them."""
+    ctx = context("example_ball_dumbbell_press", "male")
+    c = next(c for c in ctx.motion.contacts if c.site == "upper_back")
+    site = ctx.site("upper_back")
+    for i in range(0, ctx.motion.n, 10):
+        pts = np.array([w for _, _, w in ctx.support_points(c, i)])
+        assert np.linalg.norm(pts - site[i], axis=1).min() < 1e-9
+    got = contact.run(ctx)["checks"]["support.upper_back@prop.ball.shell"]
+    assert abs(got["worst"]) < 0.005
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_solver_and_the_gate_count_the_same_points(profile):
+    from titere_motion.solver import problem as pm
+    from titere_motion.solver.solve import Solver
+    from titere_motion import resolve
+    from supported import ROOTS
+    ctx = context("example_ball_dumbbell_press", profile)
+    solver = Solver(pm.build(resolve.resolve_slug("example_ball_dumbbell_press", ROOTS), profile))
+    solver.set_active({c.key for c in solver.p.contacts})
+    b = solver.kin.batch(ctx.qpos[0], perturb=False)
+    ours = sorted(tuple(np.round(p.at, 4)) for p in solver.support_set(lambda body, local: b.points(body, local)[0]))
+    theirs = sorted(tuple(np.round(p.at, 4)) for p in gate.points(ctx, 0))
+    assert np.allclose(ours, theirs, atol=2e-4)
+
+
+def test_a_press_on_a_small_ball_is_green():
+    """On 0.48 m no corner of the patch was on the ball: the contact, the balance and the residual were red for it."""
+    def small(doc):
+        doc["props"]["ball"]["diameter"] = {"v": 0.48, "unit": "m"}
+    res = changed("example_ball_dumbbell_press", small)
+    assert res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
+
+
+def test_a_back_that_bends_unasked_is_warned():
+    """A bridge off the ball that goes up with the small of the back and not with the hips."""
+    from titere_motion.gates import machines
+    mo = copy.deepcopy(context("example_ball_dumbbell_press", "male").motion)
+    assert {k: c["status"] for k, c in machines.steady(Context(mo)).items()} == {"steady.lumbar_flex": "PASS", "steady.thoracic_flex": "PASS"}
+    mo.joints["lumbar_flex"] = mo.joints["lumbar_flex"] - np.linspace(0.0, 20.0, mo.n)
+    assert machines.steady(Context(mo))["steady.lumbar_flex"]["status"] == "WARN"

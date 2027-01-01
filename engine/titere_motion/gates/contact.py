@@ -212,8 +212,8 @@ def _support(ctx, c) -> dict:
         turned[i] = np.degrees(np.arccos(np.clip(-(ctx.xmat[i, body].reshape(3, 3) @ out) @ ctx.support_normal(c, i),
                                                  -1.0, 1.0)))
         hs = [ctx.surface_height(c, i, p) for p in pts]
-        height[i] = min(hs)
         top[i] = max(hs)
+        height[i] = min(hs if ctx.round_shape(c, i) is None else [*hs, ctx.surface_height(c, i, ctx.site_xpos[i, site])])
         overhang[i] = max(ctx.pad_overhang(c, i, p) for p in pts)
         normal = ctx.support_normal(c, i)
         if c.lock == "full":
