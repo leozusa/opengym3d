@@ -462,9 +462,10 @@ def _together(a: ContactSpec, b: ContactSpec) -> bool:
 
 
 def check_posture(doc: dict) -> None:
-    """Refuse a posture the engine does not know (its bands and its start would be dropped in silence)
-    and one without the contacts that define it (postures table, ``defining_contacts``)."""
-    for msg in semantic.posture_problems(doc):
+    """Refuse a posture the engine does not know (its bands and its start would be dropped in silence),
+    one without the contacts that define it (postures table, ``defining_contacts``), and a muscle ``validate`` would
+    refuse: what one of the two accepts the other does too."""
+    for msg in semantic.posture_problems(doc) + semantic.muscle_problems(doc):
         raise ProblemError(msg)
 
 

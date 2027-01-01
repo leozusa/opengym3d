@@ -58,17 +58,19 @@ def _lookup(obj, dotted: str):
     return node
 
 
-def _check_muscles(doc, rep):
+def muscle_problems(doc) -> list:
+    """Why the muscle lists of a spec cannot stand: a name the vocabulary does not know, one in two roles."""
     m = doc.get("muscles", {})
-    seen = {}
+    seen, out = {}, []
     for role in ("primary", "secondary", "stabilizer"):
         for name in m.get(role, []):
             if not muscle_vocab.is_muscle(name):
-                rep.errors.append(f"unknown muscle {name!r}")
+                out.append(f"unknown muscle {name!r}")
             if name in seen:
-                rep.errors.append(f"muscle {name!r} is listed as both {seen[name]} and {role}")
+                out.append(f"muscle {name!r} is listed as both {seen[name]} and {role}")
             else:
                 seen[name] = role
+    return out
 
 
 def _prop_of(on: str):
@@ -441,7 +443,7 @@ def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
     rep = Report()
-    _check_muscles(doc, rep)
+    rep.errors += muscle_problems(doc)
     _check_contacts(doc, rep)
     _check_phases(doc, rep)
     _check_keyposes(doc, families, rep)
