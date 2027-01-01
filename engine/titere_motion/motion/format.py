@@ -19,7 +19,8 @@ One rep of one exercise for one profile, sampled at a fixed rate:
                  {"name": "to", "keypose": "floor", "frames": [7, 40]}, ...],
       "targets": {"floor": {"trunk_incl": {"unit": "deg", "v": 58, "w": 0.6}, ...}},  # optional
       "calibration": "mpfb2@1",                                  # optional, see below
-      "arms_behind": true, "sumo": true                          # optional, see below
+      "arms_behind": true, "sumo": true,                         # optional, see below
+      "wrist_moves": ["wrist_flex.L", "wrist_flex.R"]            # optional, see below
     }
 
 `on` is "floor" or "prop.<name>.<part>" (part: shaft, handle, pad). Contact and
@@ -37,6 +38,8 @@ gates refuse to judge a motion on a model built under another set (``Calibration
 params.bar_position; solver.bar_props), so the ROM gate lets a low arm extend straight back.
 ``sumo`` (written only when true): params.stance sumo, the knees out over turned-out toes; the ROM gate does
 not take their angle seen from the front for a varus.
+``wrist_moves`` (written only when there are any): the wrist measures that move the load (params.moving_joint), for which
+the neutral wrist of a closed grip does not hold; whoever shows the hands' windows leaves them out (scene).
 
 save() writes canonical JSON (sorted keys, no whitespace, floats as Python
 repr), so equal motions give equal bytes; load() validates the shape.
@@ -112,6 +115,8 @@ class CompiledMotion:
     arms_behind: bool = False       # optional: the spec takes the arms behind the trunk
     sumo: bool = False              # optional: a wide stance with the hips open and the knees over the toes
 
+    wrist_moves: list = dataclasses.field(default_factory=list)   # optional: the wrist measures that move the load
+
     @property
     def arms_differ(self) -> bool:
         """The hands hold with a different grip type each: symmetric but for the arms (titere_motion.grip)."""
@@ -168,6 +173,7 @@ class CompiledMotion:
             **({"grip": self.grip} if self.grip else {}),
             **({"arms_behind": True} if self.arms_behind else {}),
             **({"sumo": True} if self.sumo else {}),
+            **({"wrist_moves": list(self.wrist_moves)} if self.wrist_moves else {}),
         }
 
     @classmethod
@@ -223,7 +229,19 @@ class CompiledMotion:
                    bar_path=doc.get("bar_path"), balance=_balance(doc.get("balance")),
                    targets=_targets(doc.get("targets") or {}, phases), dumbbell_path=_dumbbell_path(doc, props),
                    calibration=_calibration(doc.get("calibration")), grip=_grip(doc.get("grip")),
-                   arms_behind=_flag(doc, "arms_behind"), sumo=_flag(doc, "sumo"))
+                   arms_behind=_flag(doc, "arms_behind"), sumo=_flag(doc, "sumo"),
+                   wrist_moves=_wrist_moves(doc.get("wrist_moves")))
+
+
+WRIST_MOVES = tuple(f"{m}.{s}" for m in ("wrist_flex", "wrist_ulnar_dev") for s in ("L", "R"))
+
+
+def _wrist_moves(w) -> list:
+    if w is None:
+        return []
+    if not isinstance(w, list) or not w or any(m not in WRIST_MOVES for m in w) or len(set(w)) < len(w):
+        raise MotionFormatError(f"wrist_moves: expected some of {', '.join(WRIST_MOVES)}, got {w!r}")
+    return list(w)
 
 
 def _flag(doc: dict, name: str) -> bool:

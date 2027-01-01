@@ -1389,7 +1389,7 @@ class Solver(ArmRestRows, EquipmentRows):
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
             elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
-                nw = self.wrist_windows()
+                nw = self.wrist_windows(s)
                 for m in nw:
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]

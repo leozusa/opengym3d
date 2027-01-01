@@ -145,7 +145,14 @@ def dumbbell_config(doc: dict, name: str, p: dict, error) -> dict:
                     f"{where}.hold: {hold} takes both hands on the dumbbell")
     if not both:
         return {}
-    swings = any(c.get("lock") == "position" for c in doc["contacts"] if c["on"].startswith(f"prop.{name}."))
+    mine = [c for c in doc["contacts"] if c["on"].startswith("prop.") and c["on"].split(".")[1] == name]
+    for c in mine:
+        if c["on"] != f"prop.{name}.head":
+            raise error(f"{where}.hold: {hold} holds the dumbbell by its upper head: both palms on prop.{name}.head, not {c['on']}")
+    if len({c.get("lock", "full") for c in mine}) > 1:
+        raise error(f"{where}.hold: one dumbbell either hangs from both palms (lock position) or turns with them (lock full); "
+                    "its two contacts have different locks")
+    swings = any(c.get("lock") == "position" for c in mine)
     if swings and hold == "goblet":
         raise error(f"{where}.hold: a goblet hold cannot swing in the hands; its contacts are locked 'full'")
     return {"hold": hold, "hands": "LR", **({"swings": True} if swings else {})}

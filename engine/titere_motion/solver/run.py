@@ -2167,7 +2167,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
                           grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
-                          sumo=bar_places.sumo(problem.params))
+                          sumo=bar_places.sumo(problem.params), wrist_moves=sorted(problem.wrist_moves))
 
 
 def _balance_of(problem: Problem):

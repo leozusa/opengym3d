@@ -23,6 +23,16 @@ CHAIN = {"humerus": ("scap_", "gh_"), "ulna": ("scap_", "gh_", "elbow_"),
          "hand": ("scap_", "gh_", "elbow_", "forearm_", "wrist_")}
 
 
+def spared(model, sites) -> set:
+    """The DOFs whose torque the supports of arms resting at these sites leave as small as they can: what the
+    inverse dynamics gives there is a lower bound of what the lifter's muscles do."""
+    out = set()
+    for site in sites:
+        seg, side = model.site_segment(site).split(".")
+        out |= {n for n in model.dof_names if n.endswith(f".{side}") and n.startswith(CHAIN[seg])}
+    return out
+
+
 def relax(model, d, points: list, mu: float, b: np.ndarray) -> dict:
     """``points``: [(key, arm body id, world point, normal toward the arm, body id it rests on or None)];
     ``b``: generalized force the joints and all supports must supply (kinematics in ``d``). Returns
