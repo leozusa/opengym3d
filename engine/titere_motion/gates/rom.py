@@ -39,10 +39,12 @@ def _bounds(ctx, name: str, i: int):
     lim = tables.limit(base, cond)
     if lim is not None:
         if base in ("knee_valgus", "knee_over_foot") and declared.stands_wide(ctx)[i]:
-            # the knees out over turned-out toes: judged over the foot, not from the front
+            # the knees out over turned-out toes: a bent one is judged over its foot, not from the front
             wide = bar_places.sumo_table()
-            return (min(wide["knee_valgus_min_deg"], lim["min"]), lim["max"]) if base == "knee_valgus" else \
-                (lim["min"], wide["knee_in_max_deg"])
+            if base == "knee_valgus":
+                return min(wide["knee_valgus_min_deg"], lim["min"]), lim["max"]
+            if ctx.measures()[f"knee_flex.{side}"][i] >= wide["knee_bent_deg"]:
+                return lim["min"], wide["knee_in_max_deg"]
         return lim["min"], lim["max"]
     own = tables.own_range(base)
     if own is not None:

@@ -316,8 +316,7 @@ class Solver(ArmRestRows, EquipmentRows):
         def rows():
             lim = tables.limit("knee_over_foot")
             on = {c.site for c in self.active_supports()}
-            top = bar_places.sumo_table()["knee_in_max_deg"] if bar_places.sumo(self.p.params) else lim["max"]
-            return [(f"knee_over_foot.{s}", float(lim["min"]), float(top)) for s in SIDES
+            return [(f"knee_over_foot.{s}", float(lim["min"]), float(lim["max"])) for s in SIDES
                     if on & {f"sole.{s}", f"forefoot.{s}"}]
         return self._cached("foot_limits", rows)
 
@@ -361,7 +360,7 @@ class Solver(ArmRestRows, EquipmentRows):
                     # Only for the specs that start from bar_seeds: the others keep the curves they have
                     continue
                 if base == "knee_valgus" and bar_places.sumo(self.p.params):
-                    lim = {"min": bar_places.valgus_min(lim["min"]), "max": lim["max"]}
+                    lim = {"min": min(bar_places.sumo_table()["knee_valgus_min_deg"], lim["min"]), "max": lim["max"]}
                 rng = spec.get("range")
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row
