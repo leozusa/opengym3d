@@ -9,8 +9,6 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
               when it has one). The bar can never pass through
               the legs: a barbell part may not overlap a thigh or shank proxy at all
               (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
-              Nor a dumbbell the head (dumbbell_head_overlap_max_m = 0), or, held in both hands, a
-              forearm (table equipment dumbbell_hold)
 line.<name>   a cable, a band or a rope of a held prop, as the straight line it is, entering a body
               proxy by more than 1 cm fails (it would run through the body); the hands holding it
               and, for a band anchored under the feet, the feet are left out
@@ -21,6 +19,8 @@ prop_pair     any overlap of a part of a movable prop with a part of another pro
               dumbbells converging over the head), solid to solid, fails on every frame
               (prop_pair_overlap_max_m = 0, project QA policy); no contact or allow-list waives it.
               Its detail carries the closest approach on each frame (clearance_m)
+dumbbells     prop.<name> again: a dumbbell may not overlap the head at all (dumbbell_head_overlap_max_m = 0,
+              project QA policy), nor, held in both hands, a forearm (table equipment dumbbell_hold)
 allowance     what the allow-list waived, never hidden: for each (prop or floor, segment) that
               entered deeper than the plain limit (1 cm) because an entry allowed it, the depth
               used against the entry's max_overlap_m (none: any depth) on each frame, the worst

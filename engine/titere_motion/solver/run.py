@@ -2165,10 +2165,10 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           prop_poses=prop_poses, props={k: dict(v) for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
-                          symmetric=problem.symmetric, bar_path=bp, targets=targets,
+                          symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
                           grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
-                          sumo=bar_places.sumo(problem.params), wrist_moves=sorted(problem.wrist_moves))
+                          sumo=bar_places.sumo(problem.params))
 
 
 def _balance_of(problem: Problem):

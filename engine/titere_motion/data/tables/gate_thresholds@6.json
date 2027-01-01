@@ -182,6 +182,14 @@
       "basis": "own",
       "note": "body proxy into a prop or the floor without a scheduled contact; same as the self threshold"
     },
+    "dumbbell_head_overlap_max_m": {
+      "value": 0.0,
+      "basis": "policy",
+      "segments": [
+        "head"
+      ],
+      "note": "project QA policy: a dumbbell never passes through the head or the neck, in one hand or in two, whatever contact is scheduled"
+    },
     "distance_cutoff_m": {
       "value": 0.05,
       "basis": "own",
@@ -195,14 +203,6 @@
         "tibia"
       ],
       "note": "project QA policy: the bar can never pass through the knees, shins or thighs; any overlap of a barbell part with a thigh or shank proxy fails, whatever contact is scheduled. Other props keep prop_overlap_max_m"
-    },
-    "dumbbell_head_overlap_max_m": {
-      "value": 0.0,
-      "basis": "policy",
-      "segments": [
-        "head"
-      ],
-      "note": "project QA policy: a dumbbell never passes through the head or the neck, in one hand or in two, whatever contact is scheduled"
     },
     "prop_pair_overlap_max_m": {
       "value": 0.0,
