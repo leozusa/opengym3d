@@ -24,6 +24,10 @@
   "props": {
     "bench": {
       "kind": "bench",
+      "forward": {
+        "v": 0.12,
+        "unit": "m"
+      },
       "pad_height": {
         "v": 0.6,
         "unit": "m"
@@ -49,11 +53,11 @@
         "unit": "m"
       },
       "forward": {
-        "v": 0.5,
+        "v": 0.58,
         "unit": "m",
         "by_profile": {
-          "male": 0.5,
-          "female": 0.46
+          "male": 0.58,
+          "female": 0.54
         }
       },
       "spacing": {

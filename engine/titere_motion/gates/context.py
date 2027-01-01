@@ -17,7 +17,7 @@ from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
-SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box", "footplate")
+SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box", "pad")
 GRIP_KINDS = ("barbell", "dumbbell", "lever") + equipment.HELD_KINDS
 VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6

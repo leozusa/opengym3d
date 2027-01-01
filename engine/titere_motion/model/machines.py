@@ -6,7 +6,7 @@
                 that turns in the sagittal or the horizontal plane) or down (in the frontal plane)
     carriage    pads on a straight rail. Coordinate: how far (m) it is along the rail from where the
                 first keypose puts it
-    footplate   a fixed plate the feet stand on, its front edge raised by ``tilt``
+    pad         a fixed flat pad or plate, its front edge raised by ``tilt``
 
 A machine is set to its user, as in a gym: where a spec does not say where the axis is, how long the arm
 is or where a pad lies, the first keypose decides it (solver.machine_rows) and the compiled motion's prop
@@ -35,7 +35,7 @@ from titere_motion import tables
 
 G = 9.81
 SIDES = ("L", "R")
-KINDS = ("lever", "carriage", "footplate")
+KINDS = ("lever", "carriage", "pad")
 MOVING = ("lever", "carriage")
 X, Y, Z = np.eye(3)
 # plane an arm turns in -> (its axis, where the arm points at angle 0)
@@ -135,7 +135,24 @@ def _pads(name: str, cfg: dict) -> dict:
             raise ValueError(f"prop {name}: pad {p}'s width and length must be positive")
         tilt = 180.0 - float(cfg["rail_tilt_deg"]) + float(cfg[f"pad.{p}.to_rail_deg"])
         origin = (0.0, float(cfg.get(f"pad.{p}.y_m", 0.0)), float(cfg.get(f"pad.{p}.z_m", 0.0)))
-        out[p] = {**_pad(origin, tilt, w, ln, table()["carriage"]["pad_thickness_m"]), "tilt_deg": tilt}
+        out[p] = {**_pad(origin, tilt, w, ln, table()["carriage"]["pad_thickness_m"]), "tilt_deg": tilt,
+                  "gap_m": float(cfg.get(f"pad.{p}.gap_m", 0.0))}
+        if out[p]["gap_m"] >= w:
+            raise ValueError(f"prop {name}: pad {p} is {w:g} m wide with a gap of {out[p]['gap_m']:g} m")
+    return out
+
+
+def solids(pads: dict) -> dict:
+    """Part name -> pad box: the pads themselves, one with a gap as the two it is (<pad>.L, <pad>.R)."""
+    out = {}
+    for p, pd in sorted(pads.items()):
+        g = pd.get("gap_m", 0.0)
+        if not g:
+            out[p] = pd
+            continue
+        w = 0.5 * (pd["width_m"] - g)
+        for s, sg in (("L", 1.0), ("R", -1.0)):
+            out[f"{p}.{s}"] = {**pd, "width_m": w, "origin": tuple(np.asarray(pd["origin"]) + sg * 0.5 * (g + w) * X)}
     return out
 
 
@@ -201,7 +218,7 @@ def inertia(data: dict, arm: float) -> float:
 
 def geometry(name: str, cfg: dict) -> dict:
     """prop_geometry of the kinds in KINDS."""
-    return {"lever": _lever, "carriage": _carriage, "footplate": _footplate}[cfg["kind"]](name, cfg)
+    return {"lever": _lever, "carriage": _carriage, "pad": _pad_prop}[cfg["kind"]](name, cfg)
 
 
 def _positive(name: str, **values) -> None:
@@ -284,8 +301,9 @@ def _carriage(name: str, cfg: dict) -> dict:
            "support_part": min(pads), **_resistance(name, cfg)}
     if out["sled_kg"] < 0:
         raise ValueError(f"prop {name}: its mass is negative")
-    out["geoms"] = _boxes(pads)
-    out["geom_quat"] = {p: pd["quat"] for p, pd in pads.items()}
+    out["solids"] = solids(pads)
+    out["geoms"] = _boxes(out["solids"])
+    out["geom_quat"] = {p: pd["quat"] for p, pd in out["solids"].items()}
     return out
 
 
@@ -294,15 +312,15 @@ def _boxes(pads: dict) -> list:
              (0.5 * pd["width_m"], 0.5 * pd["length_m"], 0.5 * pd["thickness_m"])) for p, pd in sorted(pads.items())]
 
 
-def _footplate(name: str, cfg: dict) -> dict:
+def _pad_prop(name: str, cfg: dict) -> dict:
     from titere_motion.model.mjcf import _pad
 
-    p = {k: float(cfg.get(k, v)) for k, v in table()["footplate"].items() if k not in ("basis", "note")}
+    p = {k: float(cfg.get(k, v)) for k, v in table()["pad"].items() if k not in ("basis", "note")}
     _positive(name, height=p["height_m"], width=p["width_m"], length=p["length_m"])
-    if not -60.0 <= p["tilt_deg"] <= 60.0:
-        raise ValueError(f"prop {name}: a plate the feet stand on is tilted at most 60 deg, got {p['tilt_deg']}")
+    if not -90.0 <= p["tilt_deg"] <= 135.0:
+        raise ValueError(f"prop {name}: a pad's tilt is from -90 (facing the front) to 135 deg, got {p['tilt_deg']}")
     pads = {"top": _pad((0.0, 0.0, 0.0), -p["tilt_deg"], p["width_m"], p["length_m"], p["thickness_m"])}
-    return {"kind": "footplate", "mass_kg": 0.0, "movable": False, "geoms": _boxes(pads), "support_part": "top",
+    return {"kind": "pad", "mass_kg": 0.0, "movable": False, "geoms": _boxes(pads), "support_part": "top",
             "pad_height_m": p["height_m"], "pads": pads, "geom_quat": {"top": pads["top"]["quat"]}}
 
 

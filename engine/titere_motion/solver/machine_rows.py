@@ -237,6 +237,45 @@ class MachineRows:
                     out.append(self._eq("P0", b, off[:, None], key))
         return out
 
+    def slid(self, q: np.ndarray, targets: dict) -> np.ndarray | None:
+        """A start for the next keypose of a leg press or a hack squat: the pose ``q`` (its knees already at their
+        new targets) with the hips and the ankles turned, the carriage slid and the body moved in the sagittal
+        plane so that every contact is where its floor, its pad or its carriage has it, by least squares. From
+        the pose before alone, the feet on their plate with the knees bent under straight hips, the fit
+        never found the way back onto the pads. None without a carriage that is set."""
+        from scipy.optimize import least_squares
+
+        from titere_motion.motion import compose
+
+        cars = [mc for mc in self.machines.values() if not mc.lever and mc.placed]
+        fixed = [c for c in self.active_supports() if c.anchor in self.anchors]
+        if not cars:
+            return None
+        sides = [s for s in SIDES if any(c.site in (f"sole.{s}", f"forefoot.{s}") for c in self.pad_contacts() + fixed)]
+        named = {n for t in targets for n in ([t] if t[-2:] in (".L", ".R") else [f"{t}.{s}" for s in SIDES])}
+        cols = [self.model.qadr[f"{d}.{s}"] for d in ("hip_flex", "ankle_dorsi") for s in sides if f"{d}.{s}" not in named
+                or not targets.get(d, targets.get(f"{d}.{s}")).hard]
+        lim = np.radians([self.model.range_deg[n] for c in cols for n in self.model.dof_names if self.model.qadr[n] == c]).reshape(-1, 2)
+
+        def pose(x):
+            out = q.copy()
+            out[1:3] += x[:2]
+            out[3:7] = compose.quat_mul(compose.axis_angle_quat((1.0, 0.0, 0.0), float(np.degrees(x[2]))), q[3:7])
+            out[cols] = x[3 + len(cars):]
+            return out
+
+        def off(x):
+            b = self.kin.batch(pose(x), perturb=False)
+            out = [(self._spot(b, c)[0] - np.reshape(self.anchors[c.anchor], (-1, 3))).ravel() for c in fixed]
+            for mc, u in zip(cars, x[3:]):
+                out += [(self._spot(b, c)[0] - mc.spots[c.key] - u * mc.data["rail"]).ravel() for c in mc.contacts if c.key in mc.spots]
+            return np.concatenate([*out, 1e-3 * x[3 + len(cars):]])
+
+        x0 = np.concatenate([np.zeros(3 + len(cars)), np.clip(q[cols], lim[:, 0] + 0.02, lim[:, 1] - 0.02)])
+        wide = np.full(3 + len(cars), 1.5)
+        best = least_squares(off, x0, bounds=(np.concatenate([-wide, lim[:, 0]]), np.concatenate([wide, lim[:, 1]])), max_nfev=200)
+        return pose(np.round(best.x, 9))
+
     # ------------------------------------------------------------ rows, collisions
 
     def _machine_rows(self, b) -> list:
@@ -270,7 +309,7 @@ class MachineRows:
                 continue
             t = np.linspace(0.0, 1.0, 17)
             S = P1[:, :, None] + (P2 - P1)[:, :, None] * t[None, None, :, None] - (o - self._origin(mc))[:, None, None]
-            for part, pad in sorted(mc.solid["pads"].items()):
+            for part, pad in sorted(mc.solid["solids"].items()):
                 out.append((mc.name, part, self.geom_r[None] - pads_mod.box_sdf(
                     S, self._origin(mc) + np.asarray(pad["origin"]), np.asarray(pad["R"]), pad).min(axis=2)))
         return out

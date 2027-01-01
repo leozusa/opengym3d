@@ -5,8 +5,8 @@
                toward the lever's own side): the two its plane needs, or ``joint`` (knee, hip, ankle, shoulder,
                elbow, lumbar): the axis is set level with that joint of the first keypose. With both, the axis
                is where ``axis`` says and the contact gate judges how far the joint is from it
-               arm (H or m): from the axis to the centre of the roller or the handle; without ``axis`` it may be
-               left out, and the pad is set where the limb is
+               arm (H or m): from the axis to the centre of the roller or the handle; left out, the end is set
+               where the first keypose has the limb or the hands
                load (kg): a stack, felt the same at the end of the arm at any angle; or plates_mass (kg) hung on
                the arm, plates_arm (H or m, default arm) from the axis and plates_angle (deg, default 0) round
                from it: their torque changes with the angle
@@ -19,7 +19,9 @@
                mass (kg): the carriage's own; plates_mass (kg): its discs; load (kg): a stack, with ``drives``
                pads {name: {to_rail, width, length}}: platform, shoulders and back have defaults; the contacts
                name the ones it has
-    footplate  height (of its middle), tilt (deg, toes raised), width, length, and forward, lateral
+    pad        a fixed flat pad or plate: height (of its middle), tilt (deg, its front edge raised: 0 faces up, 90
+               back toward the lifter, -90 front), width, length, and forward, lateral: a plate for the feet,
+               a pad for the chest or the back of the arms. Its contacts are on prop.<name>.top
 
 One lever serves both sides (its contacts name both), or one each: two props, one per side. Contacts on a
 moving part last the whole rep. A handle is held with lock ``full`` and may turn in the hand; a roller is
@@ -34,7 +36,7 @@ from titere_motion.model import machines
 FIELDS = {
     "lever": ("turns", "axis", "joint", "arm", "load", "plates_mass", "plates_arm", "plates_angle", "drives", "handle", "radius"),
     "carriage": ("rail", "mass", "plates_mass", "load", "drives", "pads"),
-    "footplate": ("height", "tilt", "width", "length", "forward", "lateral"),
+    "pad": ("height", "tilt", "width", "length", "forward", "lateral"),
 }
 PAD_FIELDS = ("to_rail", "width", "length")
 AXIS_NEEDS = {"sagittal": ("height", "forward"), "frontal": ("height", "lateral"), "horizontal": ("forward", "lateral")}
@@ -69,7 +71,7 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
     def num(k, units, key, node=p, at=where):
         return {key: q(node[k], units, f"{at}.{k}")} if k in node else {}
 
-    if kind == "footplate":
+    if kind == "pad":
         return {"kind": kind, **num("height", length, "height_m"), **num("tilt", {"deg": 1.0}, "tilt_deg"),
                 **num("width", {"m": 1.0}, "width_m"), **num("length", {"m": 1.0}, "length_m")}
     on = contacts_on(doc, name)
@@ -159,8 +161,6 @@ def _lever(doc, p, where, on, cfg, num, length, error) -> dict:
                 cfg[key] = sg * num(k, length, "v", a, f"{where}.axis")["v"]
         if "C" in sides and turns != "sagittal":
             cfg["set_x_m"] = 0.0
-        if "arm" not in p:
-            raise error(f"{where}: an axis of its own needs arm, how far from it the {end} is")
     elif "joint" not in p:
         raise error(f"{where}: a lever needs its axis, or the joint it is set to")
     cfg.update(num("arm", length, "set_arm_m"))
@@ -257,9 +257,9 @@ def posture_problems(doc: dict) -> list:
     from titere_motion import tables
 
     if not machine_names(doc):
-        return [f"props.{n}.forward: only the handles of a machine stand off the origin; a body that hangs from a bar or "
-                "dips on two is placed under or between them" for n, p in sorted((doc.get("props") or {}).items())
-                if (p or {}).get("kind") == "fixed_bar" and "forward" in p]
+        return [f"props.{n}.{k}: only the handles of a machine stand off the origin or tilt; a body that hangs from a "
+                "bar or dips on two is placed under or between them" for n, p in sorted((doc.get("props") or {}).items())
+                if (p or {}).get("kind") == "fixed_bar" for k in ("forward", "tilt") if k in p]
     table = tables.load("postures")["postures"]
     name = doc.get("params", {}).get("posture")
     out = []

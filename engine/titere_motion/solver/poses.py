@@ -227,6 +227,9 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
     j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     out = model.qpos(q[0:3], q[3:7], j)
+    slid = solver.slid(out, targets)
+    if slid is not None:                           # a body or its feet on a carriage
+        return slid
     b = solver.kin.batch(out, perturb=False)
     now, want = [], []
     for c in solver.active_supports():

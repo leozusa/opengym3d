@@ -29,13 +29,13 @@
   },
   "props": {
     "plate": {
-      "kind": "footplate",
+      "kind": "pad",
       "height": {
         "v": 0.15,
         "unit": "m"
       },
       "tilt": {
-        "v": 15,
+        "v": 10,
         "unit": "deg"
       },
       "forward": {
@@ -107,9 +107,25 @@
         "knee_flex": {
           "v": 10
         },
+        "hip_flex": {
+          "v": 20,
+          "w": 0.8
+        },
         "hip_abd": {
           "v": 6,
           "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.4
+        },
+        "shoulder_abd": {
+          "v": 15,
+          "w": 0.3
         }
       }
     },
@@ -121,6 +137,18 @@
         "hip_abd": {
           "v": 10,
           "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.4
+        },
+        "shoulder_abd": {
+          "v": 15,
+          "w": 0.3
         }
       }
     }

@@ -42,11 +42,11 @@
         }
       },
       "seat_length": {
-        "v": 0.34,
+        "v": 0.3,
         "unit": "m",
         "by_profile": {
-          "male": 0.34,
-          "female": 0.32
+          "male": 0.3,
+          "female": 0.28
         }
       },
       "seat_width": {
@@ -62,19 +62,27 @@
         "unit": "m"
       },
       "back_angle": {
-        "v": 45,
+        "v": 30,
         "unit": "deg"
       }
     },
     "handles": {
+      "tilt": {
+        "v": 50,
+        "unit": "deg"
+      },
       "kind": "fixed_bar",
       "layout": "parallel",
       "height": {
-        "v": 0.44,
-        "unit": "m"
+        "v": 0.47,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.47,
+          "female": 0.46
+        }
       },
       "forward": {
-        "v": 0.0,
+        "v": 0.02,
         "unit": "m"
       },
       "spacing": {
@@ -94,6 +102,14 @@
           "unit": "deg"
         }
       },
+      "pads": {
+        "platform": {
+          "to_rail": {
+            "v": 115,
+            "unit": "deg"
+          }
+        }
+      },
       "mass": {
         "v": 40,
         "unit": "kg"
@@ -110,8 +126,8 @@
   },
   "contacts": [
     {
-      "site": "ischia",
-      "on": "prop.seat.seat",
+      "site": "sacrum",
+      "on": "prop.seat.back",
       "lock": "full",
       "phase": "all"
     },
@@ -119,12 +135,6 @@
       "site": "upper_back",
       "on": "prop.seat.back",
       "lock": "full",
-      "phase": "all"
-    },
-    {
-      "site": "sacrum",
-      "on": "prop.seat.back",
-      "lock": "none",
       "phase": "all"
     },
     {
@@ -152,6 +162,10 @@
         "knee_flex": {
           "v": 15
         },
+        "ankle_dorsi": {
+          "v": -15,
+          "w": 0.6
+        },
         "hip_abd": {
           "v": 6,
           "w": 0.4
@@ -165,7 +179,7 @@
     "deep": {
       "targets": {
         "knee_flex": {
-          "v": 95
+          "v": 90
         },
         "hip_abd": {
           "v": 10,

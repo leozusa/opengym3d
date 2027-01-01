@@ -380,7 +380,7 @@ BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "footplate")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "pad")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
 

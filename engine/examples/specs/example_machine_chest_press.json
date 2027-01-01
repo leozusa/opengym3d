@@ -1,0 +1,208 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_machine_chest_press",
+  "rev": 1,
+  "$comment": "Public example: a seated chest press. Shows one lever for both hands on an axis of its own above the head, level handles across the body and a stack that pulls them back.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "triceps_brachii"
+    ],
+    "secondary": [
+      "deltoid_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.9,
+        "unit": "shoulder_half"
+      }
+    },
+    "stance_width": {
+      "v": 2.0,
+      "unit": "hip_width"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.46,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.46,
+          "female": 0.43
+        }
+      },
+      "seat_length": {
+        "v": 0.42,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.42,
+          "female": 0.4
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 80,
+        "unit": "deg"
+      }
+    },
+    "arm": {
+      "kind": "lever",
+      "turns": "sagittal",
+      "axis": {
+        "height": {
+          "v": 1.08,
+          "unit": "H"
+        },
+        "forward": {
+          "v": 0.27,
+          "unit": "m"
+        }
+      },
+      "handle": "across",
+      "load": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 20
+        }
+      },
+      "drives": "back"
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.seat.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.arm.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "in": {
+      "targets": {
+        "elbow_flex": {
+          "v": 105
+        },
+        "shoulder_abd": {
+          "v": 50,
+          "w": 0.5
+        },
+        "forearm_incl": {
+          "v": 85,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "scap_retract": {
+          "v": 8,
+          "w": 0.4
+        },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.3
+        }
+      }
+    },
+    "out": {
+      "targets": {
+        "elbow_flex": {
+          "v": 15
+        },
+        "shoulder_flex": {
+          "v": 80,
+          "w": 0.3
+        },
+        "scap_elev": {
+          "max": 8
+        },
+        "knee_flex": {
+          "v": 85,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "in",
+      "dur": 0.05
+    },
+    {
+      "to": "out",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "out",
+      "dur": 0.075
+    },
+    {
+      "to": "in",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "in",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

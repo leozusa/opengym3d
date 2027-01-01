@@ -107,7 +107,7 @@ ANG = settings.ANGLE_SCALE_M_PER_RAD
 # the lower bounds (deg) anatomical_limits version 3 opened: far above them a row keeps the old value, so a
 # motion they never held is solved to the same numbers
 LOW_BEFORE = {"shoulder_plane": -45.0, "knee_valgus": -20.0}
-SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box", "footplate")
+SURFACE_KINDS = ("floor", "mat", "bench", "adjustable_bench", "box", "pad")
 
 
 @dataclasses.dataclass
@@ -182,7 +182,7 @@ class Solver(EquipmentRows, MachineRows):
         self.pad_boxes = []
         for pn in sorted(problem.static_poses):
             pi = self.model.props[pn]
-            if pi.kind not in ("bench", "adjustable_bench", "box", "footplate"):
+            if pi.kind not in ("bench", "adjustable_bench", "box", "pad"):
                 continue
             pos, quat = problem.static_poses[pn]
             R = np.zeros(9)
