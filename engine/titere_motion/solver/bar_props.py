@@ -24,7 +24,7 @@
 from __future__ import annotations
 
 from titere_motion import grip, tables
-from titere_motion.model import bar_places
+from titere_motion.model import arm_supports, bar_places
 
 OBLIQUE_MAX_DEG = 25.0          # the contact gate allows 30 (grip_axis_angle_max_deg)
 PALMS = ("palm_center.L", "palm_center.R")
@@ -153,8 +153,9 @@ def used(params: dict, contacts, props: dict) -> set:
     if bar is None:
         return set()
     sites = bar_places.bar_sites(contacts, bar)
-    # a bar that rests on the body keeps the arms where they reach it
-    held = set(PALMS) <= set(sites) and place_of(sites) is None and not own_start(params)
+    # a bar that rests on the body keeps the arms where they reach it, arms at rest lie where their support is
+    held = set(PALMS) <= set(sites) and place_of(sites) is None and not own_start(params) and \
+        not any(arm_supports.rests(c) for c in contacts)
     out = set()
     pos = params.get("bar_position")
     if isinstance(pos, str) and pos in bar_places.POSITIONS:
