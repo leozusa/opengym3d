@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_leg_press_calf_raise",
   "rev": 1,
-  "$comment": "Public example: a calf raise on the leg press. Shows the balls of the feet alone on the plate of a carriage, the knees nearly straight.",
+  "$comment": "Public example: a calf raise on the leg press. Shows the balls of the feet alone on the plate of a carriage, the knees nearly straight. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "gastrocnemius",
@@ -226,9 +226,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

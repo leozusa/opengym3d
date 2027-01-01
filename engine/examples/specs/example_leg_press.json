@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_leg_press",
   "rev": 1,
-  "$comment": "Public example: a leg press on a rail at 45 deg. Shows a carriage: a plate across the rail under the feet, its own weight and its discs, and a body that lies still on a reclined seat.",
+  "$comment": "Public example: a leg press on a rail at 45 deg. Shows a carriage: a plate across the rail under the feet, its own weight and its discs, and a body that lies still on a reclined seat. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -231,9 +231,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

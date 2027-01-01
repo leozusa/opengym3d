@@ -389,9 +389,8 @@ def test_the_scene_carries_the_parts_and_the_rails(slug, rails):
     jsonschema.validate(sc, json.loads((paths.SCHEMA_DIR / "titere.scene-1.schema.json").read_text()))
     lines = [e for e in sc.get("lines", []) if e["kind"] == "rail"]
     assert len(lines) == rails
-    drawn = {g["name"] for g in sc["geoms"]}
     part = "sled" if slug == PRESS else "arm"
-    assert any(part in n for n in drawn), sorted(drawn)[:20]
+    assert [g for g in sc["geoms"] if g["segment"] == f"prop.{part}"]
 
 
 def test_the_same_spec_gives_the_same_curves():

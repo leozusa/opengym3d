@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_machine_hip_abduction",
   "rev": 1,
-  "$comment": "Public example: a hip abduction sitting down. Shows a lever per side that turns level about the hip, its pad on the outer thigh.",
+  "$comment": "Public example: a hip abduction sitting down. Shows a lever per side that turns level about the hip, its pad on the outer thigh. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "gluteus_medius"
@@ -233,9 +233,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

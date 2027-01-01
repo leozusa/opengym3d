@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_lying_leg_curl",
   "rev": 1,
-  "$comment": "Public example: a leg curl lying face down. Shows a roller behind the heels on a lever set level with the knees, and the hands on the machine's fixed handles.",
+  "$comment": "Public example: a leg curl lying face down. Shows a roller behind the heels on a lever set level with the knees, and the hands on the machine's fixed handles. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "hamstrings"
@@ -233,9 +233,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

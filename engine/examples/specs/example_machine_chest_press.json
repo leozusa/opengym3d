@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_machine_chest_press",
   "rev": 1,
-  "$comment": "Public example: a seated chest press. Shows one lever for both hands on an axis of its own above the head, level handles across the body and a stack that pulls them back.",
+  "$comment": "Public example: a seated chest press. Shows one lever for both hands on an axis of its own above the head, level handles across the body and a stack that pulls them back. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "pectoralis_major_sternal",
@@ -200,9 +200,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_machine_row",
   "rev": 1,
-  "$comment": "Public example: a seated row with the chest on a pad. Shows one lever on a low axis ahead of the seat, upright handles and a stack that pulls them forward.",
+  "$comment": "Public example: a seated row with the chest on a pad. Shows one lever on a low axis ahead of the seat, upright handles and a stack that pulls them forward. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "latissimus_dorsi",
@@ -213,9 +213,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

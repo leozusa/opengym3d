@@ -899,7 +899,8 @@ def solve_keyposes(solver: Solver) -> dict:
         if solver.fix_anchors(q, kp):
             q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
             while solver.machines and solver.reset_machines(q):
-                q = solver.solve_pose(q, mode, settings.FRAME_ITERS)
+                # with the frames' gains: the keypose's own swing a limb nothing else holds from side to side
+                q = solver.solve_pose(q, {**mode, "polish": True}, settings.FRAME_ITERS)
         # polish with the frames' gains, so the keypose meets its equalities as exactly as the
         # transition frames will: a keypose left a few mm off its bar path or contact made the
         # last transition frame snap onto it (a knee 0.4 deg jump in one frame of a loaded squat,

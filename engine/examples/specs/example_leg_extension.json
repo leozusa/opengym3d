@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_leg_extension",
   "rev": 1,
-  "$comment": "Public example: a knee extension sitting on a machine. Shows a lever set level with the knees, one padded roller on both shins and a stack that pulls the same at any angle.",
+  "$comment": "Public example: a knee extension sitting on a machine. Shows a lever set level with the knees, one padded roller on both shins and a stack that pulls the same at any angle. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "quadriceps"
@@ -220,9 +220,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }

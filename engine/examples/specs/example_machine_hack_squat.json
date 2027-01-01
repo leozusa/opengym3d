@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_machine_hack_squat",
   "rev": 1,
-  "$comment": "Public example: a hack squat on a carriage. Shows the body riding the carriage, its back along the rail and the shoulders under pads, over feet that stand still on a fixed plate.",
+  "$comment": "Public example: a hack squat on a carriage. Shows the body riding the carriage, its back along the rail and the shoulders under pads, over feet that stand still on a fixed plate. The loads, the dimensions and the joint angles are own estimates.",
   "muscles": {
     "primary": [
       "quadriceps",
@@ -184,9 +184,6 @@
     "status": "draft"
   },
   "provenance": {
-    "authored_by": "opengym3d",
-    "sources": [
-      "Neumann 2017"
-    ]
+    "authored_by": "opengym3d"
   }
 }
