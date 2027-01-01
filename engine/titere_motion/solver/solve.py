@@ -1513,7 +1513,10 @@ class Solver(EquipmentRows, MachineRows):
     def step(self, q, mode) -> np.ndarray:
         rows = self.rows(q, mode)
         gains = settings.FRAME_GAINS if mode.get("prev") is not None or mode.get("polish") else settings.GAINS
-        levels = [hqp.Level.empty(self.nv, settings.LOW_LEVEL_STEP if lv == "objective" else np.inf)
+        # on a machine the style's step is short as well: with the seat, the back, the hands and the limbs all held, what
+        # style is left to ask for lies along nearly singular directions, and one step of it straightened both knees
+        short = ("P4", "objective") if self.machines else ("objective",)
+        levels = [hqp.Level.empty(self.nv, settings.LOW_LEVEL_STEP if lv in short else np.inf)
                   for lv in settings.LEVELS]
         acc = {lv: {"A": [], "b": [], "G": [], "h": []} for lv in settings.LEVELS}
         for r in rows:

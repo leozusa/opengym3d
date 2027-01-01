@@ -230,9 +230,9 @@ class MachineRows:
                                         key + ":orient"))
                     if "yaw" in pl:
                         out.append(self._eq("P0", b, ANG * (way[:, 0:1] - np.sin(np.radians(pl["yaw"]))), key + ":yaw"))
-                mate = next((x for x in mc.contacts if x.on == c.on and x is not c and x.lock != "none"), None)
+                mate = next((x for x in mc.contacts if c.site.endswith(".L") and x.site == c.site[:-1] + "R" and x.on == c.on), None)
                 if mate is not None and self.p.symmetric:
-                    # level with the other foot along the pad
+                    # level with the other foot (or shoulder) along the pad
                     off = (b.site_xpos[:, self.model.sites[c.site]] - b.site_xpos[:, self.model.sites[mate.site]]) @ np.asarray(pad["R"])[:, 1]
                     out.append(self._eq("P0", b, off[:, None], key))
         return out

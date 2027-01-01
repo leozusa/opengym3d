@@ -68,26 +68,34 @@
     },
     "handles": {
       "tilt": {
-        "v": 50,
+        "v": 70,
         "unit": "deg"
       },
       "kind": "fixed_bar",
       "layout": "parallel",
       "height": {
-        "v": 0.47,
+        "v": 0.58,
         "unit": "m",
         "by_profile": {
-          "male": 0.47,
-          "female": 0.46
+          "male": 0.58,
+          "female": 0.59
         }
       },
       "forward": {
-        "v": 0.02,
-        "unit": "m"
+        "v": -0.05,
+        "unit": "m",
+        "by_profile": {
+          "male": -0.05,
+          "female": -0.095
+        }
       },
       "spacing": {
-        "v": 0.56,
-        "unit": "m"
+        "v": 0.55,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.55,
+          "female": 0.5
+        }
       },
       "length": {
         "v": 0.16,
@@ -171,7 +179,7 @@
           "w": 0.4
         },
         "hip_rot": {
-          "v": -8,
+          "v": -6,
           "w": 0.3
         }
       }
@@ -186,7 +194,7 @@
           "w": 0.4
         },
         "hip_rot": {
-          "v": -10,
+          "v": -4,
           "w": 0.3
         }
       }

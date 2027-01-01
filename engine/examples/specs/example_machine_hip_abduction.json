@@ -33,15 +33,15 @@
         }
       },
       "seat_length": {
-        "v": 0.34,
+        "v": 0.36,
         "unit": "m",
         "by_profile": {
-          "male": 0.34,
-          "female": 0.32
+          "male": 0.36,
+          "female": 0.335
         }
       },
       "seat_width": {
-        "v": 0.4,
+        "v": 0.5,
         "unit": "m"
       },
       "back_width": {
@@ -65,16 +65,20 @@
         "unit": "m",
         "by_profile": {
           "male": 0.58,
-          "female": 0.55
+          "female": 0.585
         }
       },
       "forward": {
-        "v": -0.12,
+        "v": -0.1,
         "unit": "m"
       },
       "spacing": {
         "v": 0.56,
-        "unit": "m"
+        "unit": "m",
+        "by_profile": {
+          "male": 0.56,
+          "female": 0.52
+        }
       },
       "length": {
         "v": 0.16,
@@ -86,11 +90,11 @@
       "turns": "horizontal",
       "joint": "hip",
       "load": {
-        "v": 30,
+        "v": 18,
         "unit": "kg",
         "by_profile": {
-          "male": 30,
-          "female": 20
+          "male": 18,
+          "female": 11
         }
       }
     },
@@ -99,11 +103,11 @@
       "turns": "horizontal",
       "joint": "hip",
       "load": {
-        "v": 30,
+        "v": 18,
         "unit": "kg",
         "by_profile": {
-          "male": 30,
-          "female": 20
+          "male": 18,
+          "female": 11
         }
       }
     }
@@ -119,6 +123,15 @@
       "site": "upper_back",
       "on": "prop.seat.back",
       "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "thigh_back.L",
+        "thigh_back.R"
+      ],
+      "on": "prop.seat.seat",
+      "lock": "none",
       "phase": "all"
     },
     {

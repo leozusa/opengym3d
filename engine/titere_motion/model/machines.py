@@ -252,7 +252,7 @@ def _lever(name: str, cfg: dict) -> dict:
     b, gap = t["beam_radius_m"], t["beam_gap_m"]
     geoms = []
     if end == "roller":
-        m = t["roller_margin_m"] if len(at) > 1 else t["pad_half_length_m"]
+        m = t["roller_margin_m"] if len(at) > 1 else t["trunk_half_length_m"] if cfg["sides"] == "C" else t["pad_half_length_m"]
         lo, hi = lo - m, hi + m
         geoms.append(("roller", "cylinder", ((L, 0.0, lo), (L, 0.0, hi)), r))
     else:

@@ -130,11 +130,11 @@
           "v": 105
         },
         "shoulder_abd": {
-          "v": 50,
+          "v": 62,
           "w": 0.5
         },
         "forearm_incl": {
-          "v": 85,
+          "v": 90,
           "w": 0.5
         },
         "scap_elev": {

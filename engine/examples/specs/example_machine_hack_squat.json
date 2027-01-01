@@ -88,7 +88,7 @@
     {
       "site": "sacrum",
       "on": "prop.sled.back",
-      "lock": "none",
+      "lock": "full",
       "phase": "all"
     },
     {
@@ -135,7 +135,7 @@
           "v": 95
         },
         "hip_abd": {
-          "v": 10,
+          "v": 8,
           "w": 0.4
         },
         "shoulder_flex": {
