@@ -144,7 +144,7 @@ def test_a_dumbbell_in_the_head_fails_whatever_holds_it():
     assert collision.run(Context(mo))["checks"]["prop.db"]["status"] == "PASS"
     bent = dataclasses.replace(mo, joints={**mo.joints, "cervical_flex": np.asarray(mo.joints["cervical_flex"]) - 4.0})
     d = collision.run(Context(bent))["checks"]["prop.db"]
-    assert d["status"] == "FAIL" and "skull" in d["detail"]["worst_pair"] and d["residual"] < 0.0099       # the plain limit let it in
+    assert d["status"] == "FAIL" and "skull" in d["detail"]["worst_pair"] and d["worst"] < 0.0099       # the plain limit let it in
     assert collision.dumbbell_limit({}, "head") == 0.0 and collision.dumbbell_limit({}, "ulna.L") is None
 
 

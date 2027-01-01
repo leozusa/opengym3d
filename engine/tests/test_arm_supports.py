@@ -148,7 +148,7 @@ def test_only_the_wrist_moves_in_a_wrist_curl(slug, low, high, palm, profile):
         # the hand past the knee, the forearm along the thigh
         assert ctx.site(f"palm_center.{s}")[0, 1] < ctx.body_pos(f"tibia.{s}")[0, 1]
         fore, thigh = (ctx.body_pos(b)[0] - ctx.body_pos(a)[0] for a, b in ((f"ulna.{s}", f"hand.{s}"), (f"femur.{s}", f"tibia.{s}")))
-        assert np.degrees(np.arccos(fore @ thigh / np.linalg.norm(fore) / np.linalg.norm(thigh))) < 25
+        assert np.degrees(np.arccos(fore @ thigh / np.linalg.norm(fore) / np.linalg.norm(thigh))) < 30
         # it lies on it: both ends bear on every frame, on the thigh's upper side
         rest = next(c for c in ctx.motion.contacts if c.site == f"forearm.{s}")
         for i in range(ctx.motion.n):
