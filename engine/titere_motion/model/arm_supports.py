@@ -18,6 +18,7 @@ from titere_motion import tables
 SIDES = ("L", "R")
 ARM_SITES = ("forearm", "upper_arm_back")
 KIND = "preacher_bench"
+HELD_PARTS = ("shaft", "handle", "head", "horns", "rope", "loop", "grip")       # what a hand holds of a load, as contacts name it
 SEAT_FIELDS = ("seat_height", "seat_length", "seat_width")
 ARM_FIELDS = ("arm_height", "arm_forward", "arm_length", "arm_width")
 
@@ -50,9 +51,33 @@ def surface_length(model, on: str) -> float:
 
 
 def upright_min(site: str) -> float | None:
-    """Least vertical part of the surface's normal under a site that lies on it; None for one that may lean."""
+    """Least vertical part of the surface's normal under a site that lies on it; None for one that leans."""
     t = table()["body_surfaces"]
     return math.cos(math.radians(t["from_above_max_deg"])) if site.split(".")[0] in t["from_above"] else None
+
+
+def inward_min(site: str) -> float | None:
+    """Least part toward the other hip (``inward``) of the surface's normal at a site that braces against the
+    inner face of a thigh; None for one that lies on it."""
+    t = table()["body_surfaces"]
+    return math.cos(math.radians(t["from_inside_max_deg"])) if site.split(".")[0] in t["from_inside"] else None
+
+
+def inward(model, xpos, segment: str) -> np.ndarray:
+    """Unit direction (..., 3) from a thigh's hip joint to the other one; ``xpos`` (..., nbody, 3)."""
+    base, side = segment.split(".")
+    d = xpos[..., model.segments[f"{base}.{'R' if side == 'L' else 'L'}"], :] - xpos[..., model.segments[segment], :]
+    return d / np.linalg.norm(d, axis=-1, keepdims=True)
+
+
+def overlap_limits(contacts) -> dict:
+    """{frozenset of two segments: deepest overlap (m)} of the arms that rest on a thigh with that thigh."""
+    out = {}
+    for c in contacts:
+        if on_body(c.on) and c.site.split(".")[0] in ARM_SITES:
+            for seg in ("humerus", "ulna"):
+                out[frozenset((f"{seg}.{c.site[-1]}", surface_segment(c.on)))] = float(table()["body_surfaces"]["arm_overlap_max_m"])
+    return out
 
 
 def contact_problem(site: str, on: str) -> str | None:
@@ -66,12 +91,17 @@ def contact_problem(site: str, on: str) -> str | None:
     return None
 
 
-def rests(contact) -> bool:
+def rests(contact, contacts=()) -> bool:
     """An arm (or a hand on the body) resting on a pad or on the body: its support spares its joints. A forearm rests
-    only on a pad for the arms: on a mat, a bench or a box it bears the body's weight (a forearm plank)."""
-    site = contact.site.split(".")[0]
-    return on_body(contact.on) or contact.prop is not None and (
-        site == "upper_arm_back" or site in ARM_SITES and contact.on.split(".")[-1] == "arms")
+    on a pad for the arms; on a mat, a bench or a box it bears the body's weight (a forearm plank) unless, among the
+    motion's ``contacts``, its own hand holds a load (a wrist curl over a bench)."""
+    site, _, side = contact.site.partition(".")
+    if on_body(contact.on):
+        return True
+    if contact.prop is None or site not in ARM_SITES:
+        return False
+    return site == "upper_arm_back" or contact.on.split(".")[-1] == "arms" or any(
+        c.site == f"palm_center.{side}" and c.prop not in (None, contact.prop) and c.on.split(".")[-1] in HELD_PARTS for c in contacts)
 
 
 def body_points(model, site: str) -> tuple[list, float | None]:

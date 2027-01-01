@@ -184,7 +184,7 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
               if skeleton.measure_of(name) in ARM_MEASURES and not name.endswith(".R" if side == "L" else ".L")]
     central = [(name, t) for name, t in sorted(targets.items()) if name in ("trunk_incl", "pelvis_tilt")] if pitch else []
     cpl = tables.load("couplings")["couplings"]
-    wrist = solver.wrist_windows()
+    wrist = solver.wrist_windows(side)
     windows = [(m, wrist[m]["min"], wrist[m]["max"]) for m in wrist]
     by_grip = equipment.table()["fixed_bar"]["forearm_pro_by_grip"] if solver.holds else cpl["pronation_by_grip"]["grips"]
     g_win = by_grip.get(grip.types(solver.p.params)[side])

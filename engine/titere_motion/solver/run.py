@@ -1596,6 +1596,7 @@ ROW_AUDIT = {
     "contact:above": "contact:<site>@<on>: a patch point below the height band",
     "contact:along": "contact:<site>@body.<part>: a forearm leaning too steeply off what it lies along",
     "contact:upper_side": "contact:<site>@body.<part>:upper_side: a forearm or a hand not on top of what it rests on",
+    "contact:inner_side": "contact:<site>@body.<part>:inner_side: an upper arm not against the inner face of the thigh",
     "contact:x": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:y": "contact:<site>@<on>:placement: off the params' offsets on the first keypose",
     "contact:orient": "contact:<site>@<on>:orient: fingers or toes turned beyond 30 deg on the first keypose",
@@ -1660,6 +1661,8 @@ NOT_BLOCKING = {
     "couplings": "P4 style: couplings shape what the contacts leave free; not a gate yet",
     "style": "P4 style: the posture's own look (postures style, square) where the spec does not say otherwise; a "
              "pelvis turned or tipped beyond square is listed (posture:<posture>.square.turned | tipped), not blocking",
+    "style:rest_along": "P4 style: the whole forearm drawn to the thigh it lies along; the bound is contact:along (P0)",
+    "style:rest_twist": "P4 style: the trunk not folded to one side to lay an arm on the thigh; the spec's own targets say otherwise",
     "style:elbow_hinge": "P4 style: elbows laid down for a curl of one bar hinge across the body",
     "comfort": "P4 style: hinges kept out of the outer 10 % of their range when nothing needs them there",
     "target:weighted": "objective: a weighted P3 target; unmet, it is a weighted item that does not block",
@@ -2174,7 +2177,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           prop_poses=prop_poses, props={k: dict(v) for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
-                          symmetric=problem.symmetric, bar_path=bp, targets=targets,
+                          symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
                           grip=grip_mod.carried(problem.params), declared=bar_places.declared(problem.params, problem.unused_params))
 

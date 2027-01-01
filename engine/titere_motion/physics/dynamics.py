@@ -180,12 +180,12 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
                 points += ctx.hold_contacts(c, i)
                 continue
             normal = ctx.support_normal(c, i)
-            if normal is None or arm_supports.rests(c):
+            if normal is None or arm_supports.rests(c, motion.contacts):
                 continue
             for body, _, w in ctx.support_points(c, i):
                 points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
-        resting = [p for c in active if arm_supports.rests(c) for p in arm_rest_gate.bearing(ctx, c, i)]
+        resting = [p for c in active if arm_supports.rests(c, motion.contacts) for p in arm_rest_gate.bearing(ctx, c, i)]
         if resting:
             rest = arm_rest.relax(model, d, resting, mu, b)
             b = b - rest["generalized"]

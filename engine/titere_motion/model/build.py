@@ -227,6 +227,7 @@ class Model:
         g = tables.load("model_geometry")
         table = {**{k: e["outward"] for k, e in arm_supports.contact_sites().items()}, **g["contact_outward"]["sites"], **{k: e["outward"] for k, e in g["contact_sites"]["sites"].items()}}
         table["mid_back"] = table["upper_back"]                 # lower on the same side of the trunk (bar_places)
+        table["hip_crease"] = [0.0, -1.0, 0.0]                  # the front of the hips
         rest = self.forward(self.rest_qpos())
         out = {}
         for name in self.sites:

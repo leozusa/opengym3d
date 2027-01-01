@@ -128,11 +128,11 @@ class EquipmentRows:
                 out.append((f"prop.{name}.{part}", u, v, p.data["line_radius_m"], "line", side, "capsule"))
         return out
 
-    def wrist_windows(self) -> dict:
-        """The wrist's windows of a loaded grip (measure -> {min, max}): neutral, except under a dumbbell's
+    def wrist_windows(self, side: str) -> dict:
+        """One wrist's windows of a loaded grip (measure -> {min, max}): neutral, except under a dumbbell's
         head, and none for what the keyposes move the load with (params.moving_joint)."""
         out = self._grip_wrist()
-        return {m: out[m] for m in ("wrist_flex", "wrist_ulnar_dev") if m not in self.p.wrist_moves}
+        return {m: out[m] for m in ("wrist_flex", "wrist_ulnar_dev") if f"{m}.{side}" not in self.p.wrist_moves}
 
     def _grip_wrist(self) -> dict:
         if any("palms_face" in self.model.props[n].data for n in self.held_general()):
@@ -199,7 +199,7 @@ class EquipmentRows:
     def support_level(self, b, com, mass: float, forces: list):
         """contacts.support_level of the first pose of the batch, as the balance gate's: (0, 0) on the floor alone.
         A contact the pose has not reached yet counts with its whole patch."""
-        act = [c for c in self.active_supports() if not arm_supports.rests(c)]
+        act = [c for c in self.active_supports() if not arm_supports.rests(c, self.p.contacts)]
         if all(c.on == "floor" for c in act):
             return 0.0, np.zeros(2)
         points = []
@@ -234,9 +234,11 @@ class EquipmentRows:
                 for s in SIDES:
                     g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
                     a = np.einsum("bij,j->bi", R, equipment.grip_line(data, s)[1])
-                    if "palms_face" in data:             # flat under the head, a hand may turn on it
+                    turn = PALM_TURN_DEG if "palms_face" in data else \
+                        settings.RESTING_ARMS_SLANT_DEG if self.slants() else None
+                    if turn is not None:                 # flat under a head, or with the arms at rest, a hand may turn on it
                         out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1)[:, None]
-                                                            - np.sin(np.radians(PALM_TURN_DEG))), f"contact:palm_center.{s}@prop.{n}:axis"))
+                                                            - np.sin(np.radians(turn))), f"contact:palm_center.{s}@prop.{n}:axis"))
                         continue
                     out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{n}:axis"))
             off = self.palms_off(b, n)

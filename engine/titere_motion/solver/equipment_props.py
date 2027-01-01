@@ -143,9 +143,18 @@ def dumbbell_config(doc: dict, name: str, p: dict, error) -> dict:
     if both == (hold == "handle"):
         raise error(f"{where}: both palms hold this dumbbell; say how with hold, end or goblet" if both else
                     f"{where}.hold: {hold} takes both hands on the dumbbell")
+    if not hands_on(doc, name):
+        raise error(f"{where}: no palm holds this dumbbell; the solver places it in the hands")
     if not both:
         return {}
-    swings = any(c.get("lock") == "position" for c in doc["contacts"] if c["on"].startswith(f"prop.{name}."))
+    mine = [c for c in doc["contacts"] if c["on"].startswith("prop.") and c["on"].split(".")[1] == name]
+    for c in mine:
+        if c["on"] != f"prop.{name}.head":
+            raise error(f"{where}.hold: {hold} holds the dumbbell by its upper head: both palms on prop.{name}.head, not {c['on']}")
+    if len({c.get("lock", "full") for c in mine}) > 1:
+        raise error(f"{where}.hold: one dumbbell either hangs from both palms (lock position) or turns with them (lock full); "
+                    "its two contacts have different locks")
+    swings = any(c.get("lock") == "position" for c in mine)
     if swings and hold == "goblet":
         raise error(f"{where}.hold: a goblet hold cannot swing in the hands; its contacts are locked 'full'")
     return {"hold": hold, "hands": "LR", **({"swings": True} if swings else {})}
@@ -167,7 +176,7 @@ def problems(doc: dict) -> list:
 
     own = {n: p for n, p in (doc.get("props") or {}).items()
            if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))
-           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) == "LR"))
+           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) in ("", "LR")))
            or p.get("kind") == arm_supports.KIND}
     out = []
     for prof in ("male", "female") if own else ():

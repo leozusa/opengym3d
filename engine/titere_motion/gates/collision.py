@@ -1,7 +1,8 @@
 """Collision gate: capsule proxies against each other, the props and the floor (mj_geomDistance).
 
 self          proxy pairs on different segments overlapping more than 1 cm fail, unless
-              the pair is in collision_allowlist.self (then up to its own max_overlap_m)
+              the pair is in collision_allowlist.self (then up to its own max_overlap_m); an arm that
+              rests on a thigh enters that thigh no deeper than arm_supports arm_overlap_max_m
 prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless the
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame (then up to the entry's max_overlap_m,
@@ -19,6 +20,8 @@ prop_pair     any overlap of a part of a movable prop with a part of another pro
               dumbbells converging over the head), solid to solid, fails on every frame
               (prop_pair_overlap_max_m = 0, project QA policy); no contact or allow-list waives it.
               Its detail carries the closest approach on each frame (clearance_m)
+dumbbells     prop.<name> again: a dumbbell may not overlap the head at all (dumbbell_head_overlap_max_m = 0,
+              project QA policy), nor, held in both hands, a forearm (table equipment dumbbell_hold)
 allowance     what the allow-list waived, never hidden: for each (prop or floor, segment) that
               entered deeper than the plain limit (1 cm) because an entry allowed it, the depth
               used against the entry's max_overlap_m (none: any depth) on each frame, the worst
@@ -35,7 +38,7 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 
 BARBELL_POLICIES = ("barbell_leg_overlap_max_m", "barbell_head_overlap_max_m")
@@ -46,8 +49,12 @@ def _base(seg: str) -> tuple[str, str | None]:
     return b, (s[0] if s else None)
 
 
-def self_allowance(seg1: str, seg2: str):
-    """(allowed, max_overlap_m) for a pair of model segments."""
+def self_allowance(seg1: str, seg2: str, contacts=()):
+    """(allowed, max_overlap_m) for a pair of model segments; an arm that one of the ``contacts`` rests on a
+    thigh has a limit of its own there (arm_supports.overlap_limits)."""
+    own = arm_supports.overlap_limits(contacts).get(frozenset((seg1, seg2)))
+    if own is not None:
+        return True, own
     (b1, s1), (b2, s2) = _base(seg1), _base(seg2)
     for e in tables.load("collision_allowlist")["self"]:
         if sorted(e["pair"]) == sorted([b1, b2]):
@@ -116,6 +123,15 @@ def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
     if policy is not None:
         return th("collision", policy), False
     return th("collision", "prop_overlap_max_m"), True
+
+
+def dumbbell_limit(data: dict, seg: str) -> float | None:
+    """Overlap (m) of a body segment with a dumbbell that nothing waives: the head, and for one held in both hands
+    the forearms; None for the others, judged as with any prop."""
+    base = _base(seg)[0]
+    if base in tables.load("gate_thresholds")["collision"]["dumbbell_head_overlap_max_m"]["segments"]:
+        return th("collision", "dumbbell_head_overlap_max_m")
+    return data.get("forearm_overlap_max_m") if base == "ulna" else None
 
 
 def line_exempt(data: dict, seg: str) -> bool:
@@ -190,7 +206,7 @@ def run(ctx) -> dict:
             (g1, s1), (g2, s2) = bg[a], bg[b]
             if s1 == s2:
                 continue
-            allowed, mx = self_allowance(s1, s2)
+            allowed, mx = self_allowance(s1, s2, ctx.motion.contacts)
             limit = (np.inf if mx is None else mx) if allowed else self_max
             if np.isfinite(limit):
                 pairs.append((g1, g2, s1, s2, limit))
@@ -228,6 +244,9 @@ def run(ctx) -> dict:
             for part, pg in p.geoms.items():
                 for g, seg in bg:
                     lim, waivable = prop_overlap_limit(p.kind, seg)
+                    never = dumbbell_limit(p.data, seg) if p.kind == "dumbbell" else None
+                    if never is not None:
+                        lim, waivable = never, False
                     dist = mujoco.mj_geomDistance(m, d, pg, g, cutoff, ft)
                     if -dist <= lim:
                         continue

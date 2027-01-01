@@ -153,7 +153,7 @@ class Solver(ArmRestRows, EquipmentRows):
                 s1, s2 = self.geoms[a][1], self.geoms[b][1]
                 if s1 == s2:
                     continue
-                allowed, mx = collision_gate.self_allowance(s1, s2)
+                allowed, mx = collision_gate.self_allowance(s1, s2, problem.contacts)
                 lim = th("collision", "self_overlap_max_m") if not allowed else mx
                 if lim is not None:
                     self.self_pairs.append((a, b, float(lim)))
@@ -216,7 +216,7 @@ class Solver(ArmRestRows, EquipmentRows):
             elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip",
                                              "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
-        if problem.wrist_moves or self.bar and any(arm_supports.rests(c) for c in problem.contacts):
+        if problem.wrist_moves or self.bar and any(arm_supports.rests(c, problem.contacts) for c in problem.contacts):
             # the wrist moves the load, or the arms rest: with both hands on one bar the forearms turn with it
             shaped |= {f"{d}.{s}" for d in ("wrist_flex", "wrist_dev", "forearm_pro") for s in SIDES}
         loop = set()
@@ -594,6 +594,9 @@ class Solver(ArmRestRows, EquipmentRows):
                 elif kind == "barbell" and seg in borne:
                     most = collision_gate.contact_allowance(self.model, "barbell", own, seg) if own else np.inf
                     lim[i, k] = np.inf if most is None else most
+                elif kind == "dumbbell":
+                    never = collision_gate.dumbbell_limit(self.model.props[name.split(".")[1]].data, seg)
+                    lim[i, k] = lim[i, k] if never is None else never
         return lim
 
     def measures(self, b) -> dict:
@@ -702,7 +705,7 @@ class Solver(ArmRestRows, EquipmentRows):
                     most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
                     out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
                     continue
-                if self.p.wrist_moves or self.rests or self.pad_rests():     # it slants across the fingers (settings)
+                if self.slants():
                     off = np.linalg.norm(np.cross(g, a), axis=1)[:, None]
                     out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.RESTING_ARMS_SLANT_DEG))), name))
                     continue
@@ -714,6 +717,10 @@ class Solver(ArmRestRows, EquipmentRows):
         out += self._hold_rows(b)
         out += self._rest_rows(b)
         return out
+
+    def slants(self) -> bool:
+        """Whether what both hands hold may slant across the palms (settings.RESTING_ARMS_SLANT_DEG)."""
+        return bool(self.p.wrist_moves or self.rests or self.pad_rests())
 
     @property
     def centred_bar(self) -> bool:
@@ -1129,7 +1136,7 @@ class Solver(ArmRestRows, EquipmentRows):
             return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []
         for c in self.active_supports():
-            if arm_supports.rests(c):
+            if arm_supports.rests(c, self.p.contacts):
                 continue                     # an arm pad: an outside force (arm_rest_rows)
             if c.anchor in self.anchors:
                 a = self.anchors[c.anchor]
@@ -1402,7 +1409,7 @@ class Solver(ArmRestRows, EquipmentRows):
                 v = meas[f"wrist_ext.{s}"]
                 rows += [v - wnd["max"], wnd["min"] - v]
             elif any(c.site == f"palm_center.{s}" for c in self.active_grips() + self.active_holds()):
-                nw = self.wrist_windows()
+                nw = self.wrist_windows(s)
                 for m in nw:
                     v = meas[f"{m}.{s}"]
                     rows += [v - nw[m]["max"], nw[m]["min"] - v]

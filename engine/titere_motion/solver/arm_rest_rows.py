@@ -5,9 +5,11 @@ own body:
 
   P0  placed, the nearest point of the site lies on the surface of the segment's proxies, the others not inside
       it nor farther off than the table lets them, between the segment's joints and, for a forearm or a hand, on its upper
-      side; locked, every point ('full') or the site ('position') keeps its place on that
+      side, for an upper arm on its inner face; locked, every point ('full') or the site ('position') keeps its place on that
       segment, wherever the segment goes
   P0  held props stay out of the pads (_pad_prop_rows): dumbbells curled at the end of a pad meet it first
+  P4  the whole of a forearm drawn to the thigh it lies along, not only its nearest point
+  P4  the spine's side bends and turns that no target names kept small
   P4  upper arms being laid down for a curl of one bar in both hands: the elbows' hinges across the body, so that
       the forearms swing in parallel planes and the hands keep their width all the way
 
@@ -19,12 +21,16 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion import skeleton
 from titere_motion.gates.common import th
 from titere_motion.model import arm_supports
 from titere_motion.model import pads as pads_mod
 from titere_motion.solver import geometry, settings
 
 HINGE_SCALE = 5.0            # the elbow hinges' row against the others of its level: a quarter turned, the bar stops half way
+ALONG_SCALE = 2.0            # a forearm's ends drawn to the thigh they lie along, against the others of that level
+TWIST_DEG = 6.0              # side bend or turn of each part of the spine that a spec does not name, with an arm on the thigh
+TWIST_SCALE = 3.0            # and its row against the others of its level
 CLEARANCE_M = 0.002          # a placed point this far off the surface, inside the contact band
 
 
@@ -59,7 +65,7 @@ class ArmRestRows:
         return np.einsum("bij,bi->bj", b.xmat[:, body].reshape(-1, 3, 3), rel)[:, None]
 
     def _rest_rows(self, b) -> list:
-        out = self._elbow_rows(b)
+        out = self._elbow_rows(b) + self._twist_rows(b)
         for c in self.active_rests():
             key = f"contact:{c.site}@{c.on}"
             _, dist, nrm, loc = self.rest_points(b, c)
@@ -71,17 +77,22 @@ class ArmRestRows:
             out.append(self._eq("P0", b, dist[:, k] - CLEARANCE_M, key))
             out.append(self._le("P0", b, -dist, key + ":above"))
             if within is not None:
-                out.append(self._le("P0", b, dist - within, key + ":along"))
+                out.append(self._le("P0", b, dist - within + CLEARANCE_M, key + ":along"))
+                out.append(self._eq("P4", b, ALONG_SCALE * (dist - CLEARANCE_M), "style:rest_along"))
             long = arm_supports.surface_length(self.model, c.on)
             out.append(self._le("P0", b, np.concatenate([loc[:, k, 2], -loc[:, k, 2] - long], axis=1), key + ":on_pad"))
             up = arm_supports.upright_min(c.site)
             if up is not None:
-                out.append(self._le("P0", b, 0.1 * (up + 0.02 - nrm[:, k, 2]), key + ":upper_side"))
+                out.append(self._le("P0", b, 0.1 * (up + 0.02 - nrm[:, k if within is None else slice(None), 2]), key + ":upper_side"))
+            inner = arm_supports.inward_min(c.site)
+            if inner is not None:
+                into = arm_supports.inward(self.model, b.xpos, arm_supports.surface_segment(c.on))
+                out.append(self._le("P0", b, 0.1 * (inner + 0.02 - np.einsum("bkj,bj->bk", nrm[:, k], into)), key + ":inner_side"))
         return out
 
     def pad_rests(self) -> list:
         """Active supports that are pads under a resting arm."""
-        return [c for c in self.active_supports() if arm_supports.rests(c)]
+        return [c for c in self.active_supports() if arm_supports.rests(c, self.p.contacts)]
 
     def pad_forces(self, b) -> list:
         """[(point (1, 3), force (1, 3))] of the pads under the arms at the pose, held still."""
@@ -100,6 +111,16 @@ class ArmRestRows:
             return []
         hinge = [b.xmat[:, self.model.segments[f"ulna.{c.site[-1]}"]].reshape(-1, 3, 3)[:, 1:, 0] for c in arms]
         return [self._eq("P4", b, HINGE_SCALE * settings.ANGLE_SCALE_M_PER_RAD * np.concatenate(hinge, axis=1), "style:elbow_hinge")]
+
+    def _twist_rows(self, b) -> list:
+        """The spine's side bends and turns no target names, within TWIST_DEG while an arm is being laid on the
+        lifter's own thigh: a trunk too upright to reach it folded to that side instead, with every gate green."""
+        if self.p.symmetric or not any(self.is_placing(c) for c in self.active_rests()):
+            return []
+        named = {n for targets in self.p.keyposes.values() for n in targets}
+        v = np.stack([b.joints[n] for n in skeleton.SPINE_TURNS[:4] if n not in named] or [np.zeros(b.size)], axis=1)
+        return [self._le("P4", b, TWIST_SCALE * settings.ANGLE_SCALE_M_PER_RAD * np.radians(
+            np.concatenate([v - TWIST_DEG, -v - TWIST_DEG], axis=1)), "style:rest_twist")]
 
     def pad_prop_depths(self, parts) -> list:
         """[(held part's name, pad's prop, (B,) overlap)] of the held solids with the pads of the static props."""
@@ -159,13 +180,19 @@ class ArmRestRows:
             h = dist[0]
             k = [int(np.argmin(h))]
             within = arm_supports.body_points(self.model, c.site)[1]
-            far = h.min() if within is None else max(float(h.min()), float(h.max()) - within)
+            far = h.min() if within is None else max(float(h.min()), float(h.max()) - within + hi)
             over = float(np.maximum(loc[0, k, 2], -loc[0, k, 2] - arm_supports.surface_length(self.model, c.on)).max())
             if over > th("contact", "support_pad_edge_tolerance_m"):
                 add(key + ":on_pad", "P0", "m", i, over - th("contact", "support_pad_edge_tolerance_m"))
             up = arm_supports.upright_min(c.site)
-            if up is not None and nrm[0, k, 2].min() < up - 0.01:
-                add(key + ":upper_side", "P0", "deg", i, float(np.degrees(np.arccos(nrm[0, k, 2].min()) - np.arccos(up))))
+            least = float(nrm[0, k if within is None else slice(None), 2].min())
+            if up is not None and least < up - 0.01:
+                add(key + ":upper_side", "P0", "deg", i, float(np.degrees(np.arccos(least) - np.arccos(up))))
+            inner = arm_supports.inward_min(c.site)
+            if inner is not None:
+                got = float((nrm[0, k] @ arm_supports.inward(self.model, b.xpos[0], arm_supports.surface_segment(c.on))).min())
+                if got < inner - 0.01:
+                    add(key + ":inner_side", "P0", "deg", i, float(np.degrees(np.arccos(got) - np.arccos(inner))))
             off = max(lo - float(h.min()), float(far) - hi)
             if off > 0:
                 add(key, "P0", "m", i, off)

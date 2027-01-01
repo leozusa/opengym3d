@@ -2,10 +2,11 @@
 
 rest.<site>@body.<part>.<side>  the nearest point of the site (table arm_supports) within the contact band
                         [-1.0, +1.5] cm of the proxies' surface, the other end of a forearm lying along it within
-                        others_within_m more; locked, they keep their place on the
+                        others_within_m; locked, they keep their place on the
                         segment they rest on within the contact slip (lock 'full' every point, 'position' the
                         site). They lie on the surface between its joints (within the pad edge's tolerance), not
-                        round its end, and a forearm or a hand on its upper side
+                        round its end, a forearm or a hand on its upper side (from_above_max_deg) and an
+                        upper arm against its inner face (from_inside_max_deg)
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ def run(ctx, c) -> dict:
     within = arm_supports.body_points(ctx.model, c.site)[1]
     dist, off, slip = (np.full(n, np.nan) for _ in range(3))
     edge, up = th("contact", "support_pad_edge_tolerance_m"), arm_supports.upright_min(c.site)
+    inner, seg = arm_supports.inward_min(c.site), arm_supports.surface_segment(c.on)
     long = arm_supports.surface_length(ctx.model, c.on)
     bad_o = np.zeros(n, bool)
     anchor = None
@@ -53,8 +55,9 @@ def run(ctx, c) -> dict:
         h = np.array([p[2] for p in pts])
         k = [int(np.argmin(h))]
         along = np.array([(pts[j][1] - ctx.xpos[i, pts[j][4]]) @ ctx.xmat[i, pts[j][4]].reshape(3, 3)[:, 2] for j in k])
-        bad_o[i] = max(along.max(), -along.min() - long) > edge or (up is not None and min(pts[j][3][2] for j in k) < up - 0.01)
-        off[i] = max(lo - h.min(), h.min() - hi, -np.inf if within is None else h.max() - within - hi)
+        bad_o[i] = max(along.max(), -along.min() - long) > edge or (up is not None and min(p[3][2] for p in (pts if within is not None else [pts[k[0]]])) < up - 0.01) \
+            or (inner is not None and min(pts[j][3] @ arm_supports.inward(ctx.model, ctx.xpos[i], seg) for j in k) < inner - 0.01)
+        off[i] = max(lo - h.min(), h.min() - hi, -np.inf if within is None else h.max() - within)
         dist[i] = h.min()
         if c.lock == "none":
             continue

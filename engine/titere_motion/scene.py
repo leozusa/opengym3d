@@ -180,7 +180,7 @@ def _skeleton_joints(model: Model) -> list:
 def _hand_windows(ctx: Context, frame: int) -> dict:
     """{measure.side: [lo, hi]} of the wrists and forearms on a frame, by what each palm does (table couplings):
     a loaded grip keeps the wrist near neutral and turns the forearm as its type says, a flat palm under the
-    body bends the wrist back. The type is the motion's, else the one whose window the forearm is nearest."""
+    body bends the wrist back; a wrist that moves the load (wrist_moves) has none of its own. The type is the motion's, else the one whose window the forearm is nearest."""
     cpl = tables.load("couplings")["couplings"]
     pro = {k: w for k, w in cpl["pronation_by_grip"]["grips"].items() if "min" in w}
     out = {}
@@ -191,7 +191,8 @@ def _hand_windows(ctx: Context, frame: int) -> dict:
         if ctx.is_grip(c) or ctx.is_static_grip(c):
             under_head = "palms_face" in ctx.model.props[c.prop].data
             w = equipment.table()["dumbbell_hold"]["end_wrist"] if under_head else cpl["neutral_wrist_under_load"]
-            out.update({f"{m}.{s}": [w[m]["min"], w[m]["max"]] for m in ("wrist_flex", "wrist_ulnar_dev")})
+            out.update({f"{m}.{s}": [w[m]["min"], w[m]["max"]] for m in ("wrist_flex", "wrist_ulnar_dev")
+                        if f"{m}.{s}" not in ctx.motion.wrist_moves})
             if ctx.is_static_grip(c):
                 pro_ = {k: w for k, w in equipment.table()["fixed_bar"]["forearm_pro_by_grip"].items() if "min" in w}
             else:

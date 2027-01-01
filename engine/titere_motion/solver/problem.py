@@ -139,8 +139,10 @@ def keypose_targets(doc: dict, scale: dict) -> dict:
 
 
 def wrist_moves(params: dict, keyposes: dict) -> frozenset:
-    """The wrist's measures ``params.moving_joint`` hands over to the keyposes; empty without the param. Refused
-    when nothing would come of it: another joint, or no wrist target that changes from one keypose to another."""
+    """The wrist measures, with their side, ``params.moving_joint`` hands over to the keyposes; empty without the
+    param. A target without a side moves both wrists, one with it only its own: the other hand keeps the neutral
+    wrist of its grip. Refused when nothing would come of it: another joint, or no wrist target that changes from
+    one keypose to another."""
     joint = params.get("moving_joint")
     if joint is None or is_descriptive(joint):
         return frozenset()
@@ -155,8 +157,10 @@ def wrist_moves(params: dict, keyposes: dict) -> frozenset:
                     raise ProblemError(f"params.moving_joint: wrist, so {name} is what the exercise does; in keypose {kp!r} give it "
                                        "without a weight (a weighted value may be traded away and the wrist left still)")
                 sign = -1.0 if m == "wrist_ext" else 1.0
-                said.setdefault((WRIST_DOF_OF[m], name[len(m):]), {})[kp] = tuple(None if v is None else sign * v for v in (t.v, t.lo, t.hi))
-    out = frozenset(m for (m, _), by in said.items() if len(set(by.values())) > 1 or 0 < len(by) < len(keyposes))
+                for side in (name[-1],) if name[len(m):] else ("L", "R"):
+                    said.setdefault(f"{WRIST_DOF_OF[m]}.{side}", {}).setdefault(kp, []).append(
+                        tuple(None if v is None else sign * v for v in (t.v, t.lo, t.hi)))
+    out = frozenset(m for m, by in said.items() if len({tuple(v) for v in by.values()}) > 1 or len(by) < len(keyposes))
     if not out:
         raise ProblemError("params.moving_joint: wrist, but no keypose moves it; give wrist_flex, wrist_ext or wrist_ulnar_dev "
                            "a different target in each keypose")
@@ -257,7 +261,7 @@ class Problem:
         return True
     # how far (deg) from square across the palms the bar may lie (params.grip.oblique); 0: exactly square
     grip_oblique_deg: float = 0.0
-    wrist_moves: frozenset = frozenset()   # params.moving_joint: the wrist DOFs the keyposes move (WRIST_DOF_OF)
+    wrist_moves: frozenset = frozenset()   # params.moving_joint: the wrist measures the keyposes move, with their side (wrist_flex.L)
 
     @property
     def arms_differ(self) -> bool:
@@ -687,7 +691,7 @@ def build(resolved, profile: str) -> Problem:
         pos, _ = static[bench]
         place("mid_back", x=float(pos[0]), y=float(pos[1]) - 0.5 * model.props[bench].data["pad_length_m"] + d)
     seat = next((n for n, cfg in props.items() if cfg["kind"] in ("adjustable_bench", arm_supports.KIND)), None)
-    if seat is None and any(arm_supports.rests(c) for c in contacts):
+    if seat is None and any(arm_supports.rests(c, contacts) for c in contacts):
         seat = next((c.prop for c in contacts if c.site == "ischia"), None)     # one arm on the thigh pulls the body sideways
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)
