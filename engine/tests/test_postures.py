@@ -517,6 +517,25 @@ class _On:
         self.site, self.on = site, on
 
 
+@pytest.mark.parametrize("slug, profile", [("example_prone_back_extension", "male"), ("example_prone_back_extension", "female"),
+                                           ("example_rear_foot_elevated_split_squat", "male")])
+def test_the_toes_of_a_foot_on_its_top_lie_on_the_surface_and_not_in_it(slug, profile):
+    """Nothing said how the ball of the foot bends and the toes hung 12 to 13 mm into the floor or the box."""
+    from titere_motion.gates.collision import contact_allowance
+    for kind in ("floor", "mat", "box", "bench", "adjustable_bench"):
+        assert contact_allowance(build_model("male", {}), kind, [_On("instep.R")], "toes.R") <= 0.008, kind
+    res = assert_green(slug, profile)
+    ctx = Context(res.motion)
+    c = next(c for c in res.motion.contacts if c.site == "instep.R")
+    top = ctx.surface_height(c, 0, np.zeros(3))                                     # minus the surface's height
+    body, mj = ctx.model.segments["toes.R"], ctx.model.mj
+    for g in (g for g in range(mj.ngeom) if mj.geom_bodyid[g] == body):
+        for i in range(0, res.motion.n, 5):
+            d = ctx.model.forward(ctx.qpos[i])
+            end = mj.geom_size[g][1] * d.geom_xmat[g].reshape(3, 3)[2, 2]
+            assert d.geom_xpos[g][2] - abs(end) - mj.geom_size[g][0] + top > -0.0085, (slug, i)
+
+
 def test_the_foot_on_its_top_may_not_go_through_what_it_lies_on():
     from titere_motion.gates.collision import contact_allowance
     m = build_model("male", {})
