@@ -645,7 +645,9 @@ is built and judged as before.
 * **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds
-  the body. `hold.<prop>.<part>.<side>` (dynamics gate) FAILs one leg held with more than 0.6 of the body's weight.
+  the body. `hold.<prop>.<part>.<side>` (dynamics gate) FAILs one leg pressed, square to the roller, with more
+  than 0.6 of the body's weight. A `foot_hold` is over what it holds (`over.<site>@<prop>.<part>`, contact gate): laid against the
+  front of the shins of a body lying face down it is under them, and FAILs.
 * **Balance.** With the feet held the ground reaction may act far outside the ground the body touches, so `com_support`
   judges another set than the supports' polygon: the places the centre of mass may stand over with the body held
   still by contact forces inside their friction pyramids and that cap (Bretl & Lall 2008, IEEE Transactions on Robotics 24(4),

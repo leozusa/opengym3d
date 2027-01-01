@@ -80,7 +80,8 @@ def _ball_rows(points: list, balls: dict, mu: float, scale: float = 1.0) -> tupl
 
 def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None = None, balls: dict | None = None,
                loads=(), hands=()) -> dict:
-    """contacts.distribute over ``points`` [Point], plus ``holds`` {name: force (N) on the body}. ``loads``, ``hands``: of a
+    """contacts.distribute over ``points`` [Point], plus ``holds`` {name: force (N) on the body} and ``pressed`` {name: N
+    along the normals, what ``region`` caps}. ``loads``, ``hands``: of a
     machine, as physics.machines.distribute takes them, and ``machines`` and ``hands`` as it gives them."""
     rd = contacts.root_dofs(m)
     cols, units, cost = [], [], []
@@ -99,7 +100,7 @@ def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None =
         cols.append(contacts.point_jacobian(m, d, x.body, x.at).T @ x.way)
         cost.append(x.cost)
     if not cols:
-        return {**contacts.distribute(m, d, [], mu, b), "holds": {}, "hands": [],
+        return {**contacts.distribute(m, d, [], mu, b), "holds": {}, "pressed": {}, "hands": [],
                 "machines": {ld.prop: machines._share(ld, abs(ld.need) / ld.scale) for ld in loads}}
     A, k = np.array(cols).T, len(cols)
     Ar, br, cost = A[rd], b[rd], np.array(cost)
@@ -128,10 +129,12 @@ def distribute(m, d, points: list, mu: float, b: np.ndarray, free: list | None =
     k0 = 4 * len(points)
     out = {"forces": F, "generalized": supplied, "residual": r,
            "residual_force": float(np.linalg.norm(r[:3]) + np.linalg.norm(short[:, :3], axis=1).sum()),
-           "residual_moment": float(np.linalg.norm(r[3:]) + np.linalg.norm(short[:, 3:], axis=1).sum()), "required_force": float(np.linalg.norm(b[rd][:3])), "holds": {}}
+           "residual_moment": float(np.linalg.norm(r[3:]) + np.linalg.norm(short[:, 3:], axis=1).sum()), "required_force": float(np.linalg.norm(b[rd][:3])),
+           "holds": {}, "pressed": {}}
     for p, f in zip(points, F):
         if p.hold:
             out["holds"][p.hold] = out["holds"].get(p.hold, np.zeros(3)) + f
+            out["pressed"][p.hold] = out["pressed"].get(p.hold, 0.0) + float(f @ p.normal)
     if free:
         out["free"] = [float(beta[k0 + 2 * i] - beta[k0 + 2 * i + 1]) for i in range(len(free))]
     out["machines"] = {ld.prop: machines._share(ld, abs(float(off[j]))) for j, ld in enumerate(loads)}

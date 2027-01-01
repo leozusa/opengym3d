@@ -15,7 +15,8 @@ dynamics  machine.<prop>.force    the contacts give the part exactly the force i
                                   the residual fraction the whole body has, and that force is never the other way from
                                   the load's: a stack's cable goes slack, plates are thrown; the peak in the detail
           machine.hands           on the machine's own fixed handles no hand holds more than hand_force_max_W
-geometry  steady.<measure>        the spine bends, or the trunk tips, no farther than the targets ask (steady_warn_deg, WARN)
+geometry  steady.<measure>        the spine bends, or the trunk tips, no farther than the targets ask (steady_warn_deg, WARN); on
+                                the supports of model.supports too, the spine alone
 collision                         the trunk no deeper in a seat, a backrest or a pad than trunk_overlap_max_m; a hand
                                   enters a handle, no beam
 balance   still                   in place of com_support for a body a seat, a back pad or a plate holds: held still
@@ -30,7 +31,7 @@ import numpy as np
 
 from titere_motion.gates import arm_rest as arm_rest_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, num, th
-from titere_motion.model import arm_supports, machines
+from titere_motion.model import arm_supports, machines, supports
 from titere_motion.physics import arm_rest, contacts
 from titere_motion.physics import machines as physics
 
@@ -208,25 +209,34 @@ def hands(ctx, res: dict) -> dict | None:
 
 def steady(ctx) -> dict:
     """steady.<measure> of a motion on a machine: a lumbar or thoracic spine that bends, or a trunk that tips, farther
-    than the targets ask moves the load with what should hold still. WARN only: a squat's trunk may tip as it must."""
+    than the targets ask moves the load with what should hold still. WARN only: a squat's trunk may tip as it must. On the
+    supports of model.supports the spine alone: a bridge off a ball went up with the small of the back and was green."""
     mo = ctx.motion
-    if not names(ctx) or not mo.targets:
+    on_machine = bool(names(ctx))
+    if not (on_machine or any(p.kind in supports.KINDS for p in ctx.model.props.values())) or not mo.targets:
         return {}
     meas, warn = ctx.measures(), machines.threshold("steady_warn_deg")
 
+    def series(name):
+        return np.asarray(ctx.joint_deg(name) if name in mo.joints else meas[name], float)
+
     def asked(*measures) -> float:
-        total = 0.0
+        total, first = 0.0, mo.targets.get(mo.phases[0].keypose, {})
         for m in measures:
             v = [x for t in mo.targets.values() for k, tg in t.items() if k.split(".")[0] == m
                  for x in ([tg["v"]] if "v" in tg else [tg[b] for b in ("min", "max") if b in tg])]
+            if v and m not in first:
+                v.append(float(series(m)[0]))              # from where the motion starts to what it asks later
             total += max(v) - min(v) if v else 0.0
         return total
 
     want = {"lumbar_flex": ("lumbar_flex",), "thoracic_flex": ("thoracic_flex", "lumbar_flex"),
             "trunk_incl": ("trunk_incl", "lumbar_flex", "thoracic_flex", "hip_flex")}
+    if not on_machine:
+        del want["trunk_incl"]
     out = {}
     for name, by in want.items():
-        v = np.asarray(ctx.joint_deg(name) if name in mo.joints else meas[name], float)
+        v = series(name)
         most = asked(*by)
         over = np.abs(v - v[0]) - most
         w, wi = argworst(over)

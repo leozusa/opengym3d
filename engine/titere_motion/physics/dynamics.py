@@ -114,7 +114,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
     hi = {name: model.range_deg[name][1] for name in model.dof_names}
     special = supports_gate.uses(ctx)
     if special:
-        out["holds"] = []
+        out["holds"], out["pressed"] = [], []
     for i in range(n):
         model.forward(ctx.qpos[i], motion.prop_pose(i), d=d)
         qfrc = contacts.inverse_dynamics(m, d, ctx.qpos[i], qvel[i], qacc[i])  # kinematics stay in d
@@ -202,6 +202,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
             points = supports_gate.points(ctx, i)
             sol = supports.distribute(m, d, points, mu, b, [col for _, col in rail], supports_gate.balls(ctx, i), guided, hands)
             out["holds"].append(sol["holds"])
+            out["pressed"].append(sol["pressed"])
             points = [(p.body, p.at) for p in points]
         else:
             sol = machines.distribute(m, d, points, mu, b, [col for _, col in rail], guided, hands)

@@ -1,12 +1,15 @@
 """What the gates ask of the supports of model.supports: the forces they give, where the body they hold may
 stand, and how hard the feet are held down.
 
-hold.<prop>.<part>.<side>  (dynamics gate) the force a roller holds one foot or shin down with, the least that
+hold.<prop>.<part>.<side>  (dynamics gate) the force a roller presses one foot or shin with, the least that
                     explains the motion, at most hold_force_max_W of the body's weight: more needs another
-                    exercise, or a lighter one
+                    exercise, or a lighter one. Square to the roller, as the region caps it; its detail has it with
+                    the friction along it
 strap.<site>@<prop> (contact gate) the strap taut, its end at its length from where it is tied within the contact slip: a
                     shorter way leaves it slack, and a slack strap holds nothing; a hand's grip across it
-line.<prop>         (collision gate) the straps, straight lines, off the body but for the limb that holds their end
+line.<prop>         (collision gate) the straps, straight lines, off every other prop and off the body but for the limb that
+                    holds their end
+over.<site>@<prop>  (contact gate) a foot_hold is over what it holds: where its roller touches, it pushes down
 com_support         (balance gate) of a motion with one of these supports: the centre of mass inside the places the
                     supports can hold the body still at (physics.supports.region), by the same margin as inside the polygon
                     on flat ground. Without what holds the feet the region shrinks to what the rest can do. A
@@ -226,11 +229,13 @@ def force_checks(ctx, res: dict) -> dict:
     cap = force_cap(ctx.model)
     for name in sorted({hold_name(c) for c in ctx.motion.contacts if c.prop is not None
                         and holds_down(ctx.model.props[c.prop].data, c.part)}):
-        f = np.array([float(np.linalg.norm(h.get(name, np.zeros(3)))) for h in res["holds"]])
+        f = np.array([h.get(name, 0.0) for h in res["pressed"]])
+        whole = [float(np.linalg.norm(h.get(name, np.zeros(3)))) for h in res["holds"]]
         bad = f > cap
         w, wi = argworst(f)
         out[f"hold.{name}"] = check(FAIL if bad.any() else PASS, threshold={"force_max_N": cap}, values=f, worst_value=w,
                                     worst_frame=wi, fail_mask=bad, unit="N", target=f"physics:hold.{name}", priority="P2",
                                     residual=None if w is None else w - cap,
-                                    detail={"frames_it_holds": int((f > 1.0).sum()), "share_of_weight": num(f.max() / (ctx.model.body_mass * G)) if n else None})
+                                    detail={"frames_it_holds": int((f > 1.0).sum()), "with_friction_max_N": num(max(whole, default=0.0)),
+                                            "share_of_weight": num(f.max() / (ctx.model.body_mass * G)) if n else None})
     return out

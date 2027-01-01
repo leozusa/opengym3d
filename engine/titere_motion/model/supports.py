@@ -220,6 +220,8 @@ def _straps(name: str, cfg: dict) -> dict:
 
 
 def stands(data: dict) -> list:
-    """[(top, foot)] in the prop frame of the post that carries each roller, drawn only."""
-    return [(s["centre"], np.array([0.0, s["centre"][1], -data["base_m"]])) for _, s in sorted((data.get("shapes") or {}).items())
-            if s["placed"]]
+    """[(part, top, foot)] in the prop frame of the post that carries each roller, on the midline, drawn only."""
+    if data["kind"] not in KINDS:
+        return []
+    return [(part, s["centre"], np.array([0.0, s["centre"][1], -data["base_m"]]))
+            for part, s in sorted((data.get("shapes") or {}).items()) if s["placed"] and s["kind"] == "cylinder"]

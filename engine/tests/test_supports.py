@@ -137,6 +137,8 @@ def test_drawn_in_the_scene_and_on_the_sheet():
     rollers = [p for prop in ctx.model.props.values() for p in prop.data.get("shapes", {})]
     assert n >= len(rollers) > 0
     assert sheet.ROLLER in {sheet._geom_color(f"prop.x.{p}") for p in rollers}
+    posts = [e for e in doc["lines"] if e["name"] == "post.roller"]
+    assert len(posts) == 1 and posts[0]["points"][0][1][2] == 0.0 < posts[0]["points"][0][0][2]
     assert sheet.render(ctx.motion, frames=[0]).startswith(b"\x89PNG")
 
 

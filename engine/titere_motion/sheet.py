@@ -24,7 +24,7 @@ import numpy as np
 
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.context import Context
-from titere_motion.model import machines
+from titere_motion.model import machines, supports
 from titere_motion.motion.format import CompiledMotion
 
 N_FRAMES = 8
@@ -307,6 +307,9 @@ def _line_shapes(ctx: Context, f: int) -> list:
             for prop, side, a, b in supports_gate.strap_lines(ctx, f):
                 if prop == name:
                     out += [(0.5 * (a + b), "line", (a, b), CABLE, f"prop.{name}.strap.{side}"), (b, "anchor", (b, b), CABLE, f"prop.{name}.zanchor")]
+        for part, a, b in supports.stands(p.data):
+            a, b = a + ctx.xpos[f, p.body], b + ctx.xpos[f, p.body]
+            out.append((0.5 * (a + b) + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.post.{part}"))
         if "rail" in p.data:
             out += [(0.5 * (a + b) + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail")
                     for a, b in machines.rail_ends(p.data, ctx.xpos[:, p.body])]

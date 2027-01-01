@@ -6,7 +6,7 @@ position (m) and quaternion (w, x, y, z). World axes are the engine's (Z up). Th
 canonical: sorted keys, compact separators, positions rounded to 5 decimals, quaternions to 6,
 so the same motion gives the same bytes in any process.
 
-A held cable or band, a rope's strands and a guided bar's rail are not solids of the model: the bundle
+A held cable or band, a rope's strands, a guided bar's rail and the post of a roller are not solids of the model: the bundle
 lists them as ``lines`` (only when the motion has any), each with its end points per frame, and for a
 cable or a band what it is anchored to and its tension.
 
@@ -30,7 +30,7 @@ from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import rom
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.context import Context
-from titere_motion.model import equipment, machines
+from titere_motion.model import equipment, machines, supports
 from titere_motion.model.build import Model
 from titere_motion.motion.format import CompiledMotion
 
@@ -296,6 +296,9 @@ def _lines(ctx: Context) -> list:
                 if all(e is not None for e in ends):
                     out.append({"prop": name, "name": f"strap.{s}", "kind": "rope", "radius": p.data["line_radius_m"],
                                 "points": [[_round(a, POS_DECIMALS), _round(b, POS_DECIMALS)] for a, b in ends]})
+        for part, *ends in supports.stands(p.data):
+            out.append({"prop": name, "name": f"post.{part}", "kind": "rail", "radius": 0.02,
+                        "points": [[_round(ctx.xpos[0, p.body] + v, POS_DECIMALS) for v in ends]] * n})
         if "rail" in p.data:
             for side, ends in zip("RL", machines.rail_ends(p.data, ctx.xpos[:, p.body])):
                 out.append({"prop": name, "name": f"rail.{side}", "kind": "rail", "radius": 0.02,
