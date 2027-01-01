@@ -19,7 +19,7 @@ from titere_motion.solver.solve import Solver
 
 ROOTS = paths.discover(None, env={})
 PROFILES = ("male", "female")
-EXAMPLES = ("example_push_press", "example_thruster", "example_kettlebell_swing", "example_hang_clean",
+EXAMPLES = ("example_push_press", "example_thruster", "example_kettlebell_swing", "example_hang_clean", "example_hang_snatch",
             "example_march")
 
 
