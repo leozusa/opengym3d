@@ -1,0 +1,182 @@
+{
+  "schema": "titere.motion/1.0",
+  "template": "curl.preacher",
+  "version": 1,
+  "$comment": "Elbow-flexion curl sitting at a preacher bench with a dumbbell in each hand, the backs of the upper arms still on its inclined pad. Muscles: the prime movers of its concentric joint actions, from functional anatomy (Neumann 2017); secondary and stabilizer roles are left to each spec.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 3.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "stance_width": {
+      "v": 2.0,
+      "unit": "hip_width"
+    },
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "scott": {
+      "kind": "preacher_bench"
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg"
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.scott.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "upper_arm_back.L",
+        "upper_arm_back.R"
+      ],
+      "on": "prop.scott.arms",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 20,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 10,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 88,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 5,
+          "w": 0.4,
+          "min": -8,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.4,
+          "max": 18
+        },
+        "cervical_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 10,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 88,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 5,
+          "w": 0.4,
+          "min": -8,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.4,
+          "max": 18
+        },
+        "cervical_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Morrey et al. 1981",
+      "Neumann 2017"
+    ]
+  }
+}

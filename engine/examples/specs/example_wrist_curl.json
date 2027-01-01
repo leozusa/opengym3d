@@ -1,0 +1,47 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_wrist_curl",
+  "rev": 1,
+  "extends": "curl.wrist@1",
+  "$comment": "Public example: a barbell wrist curl, palms up, the template's values with a load per profile, at the controlled tempo of every spec. Shows forearms resting on the lifter's own thighs and the wrist as the joint that moves the load.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 10
+        }
+      },
+      "bar_mass": {
+        "v": 10,
+        "unit": "kg"
+      },
+      "length": {
+        "v": 1.5,
+        "unit": "m"
+      },
+      "plate_radius": {
+        "v": 0.11,
+        "unit": "m"
+      }
+    }
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

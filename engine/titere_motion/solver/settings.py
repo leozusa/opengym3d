@@ -36,6 +36,10 @@ MIDFOOT_BUFFER_M = 0.015        # CoM this far inside the spec's tol_H of the mi
 SELF_ACTIVATION_M = 0.03         # proxy pairs closer than this get a non-penetration row
 ORIENT_TOLERANCE_DEG = 30.0      # a flat palm's fingers (a foot's toes) point forward within this
 COMFORT_FRACTION = 0.1           # P4 style: each hinge stays out of the outer 10 % of its range
+RESTING_ARMS_SLANT_DEG = 18.0    # a bar in two hands whose arms rest on something slants across the palms by up to
+                                 # this (the contact gate allows 30): with the arms fixed and the hands square on
+                                 # it, neither the wrists nor the elbows could turn past the end of the forearms'
+                                 # rotation
 BENCH_SACRUM_FROM_END_M = 0.10   # lying on a bench: the sacrum this far from the pad's foot end
 BENCH_BACK_FROM_END_M = 0.03     # the back across a bench's edge: the line it bears on this far in from it
 BEARING_CLEARANCE_M = 0.003      # a load-bearing patch point this far above the bar's surface (inside the band)

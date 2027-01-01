@@ -51,6 +51,7 @@ from pathlib import Path
 import numpy as np
 
 from titere_motion import grip
+from titere_motion.model import arm_supports
 from titere_motion.model.build import hinge_dofs
 
 FORMAT = "titere.compiled/1"
@@ -202,7 +203,11 @@ class CompiledMotion:
                 if not (0 <= a <= b < n):
                     raise MotionFormatError(f"contact {c['site']} on {c['on']}: frame range {[a, b]} outside 0..{n - 1}")
             on = c["on"]
-            if on != "floor" and not (on.startswith("prop.") and on.split(".")[1] in props):
+            if on != "floor" and arm_supports.on_body(on):
+                why = arm_supports.contact_problem(c["site"], on)
+                if why:
+                    raise MotionFormatError(f"contact {c['site']}: {why}")
+            elif on != "floor" and not (on.startswith("prop.") and on.split(".")[1] in props):
                 raise MotionFormatError(f"contact {c['site']}: unknown surface {on!r}")
             contacts.append(Contact(c["site"], on, c.get("lock", "full"), [tuple(f) for f in c["frames"]]))
         phases = []

@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip, skeleton, tables
-from titere_motion.model import bar_places
+from titere_motion.model import arm_supports, bar_places
 from titere_motion.solver import geometry, settings
 
 SIDES = ("L", "R")
@@ -72,6 +72,8 @@ def reseeds(solver) -> bool:
     """Whether the arms start from their own targets (module docstring)."""
     if not in_both_hands(solver) or solver.bearing or grip.differ(solver.p.params):
         return False
+    if any(arm_supports.rests(c) for c in solver.p.contacts):
+        return False                                     # arms at rest lie where their support is (arm_rest_seeds)
     params = solver.p.params
     if params.get("arm_start") == "targets" or bar_places.arms_behind(params) or \
             (solver.p.bar_path or {}).get("kind") == "around_head":
