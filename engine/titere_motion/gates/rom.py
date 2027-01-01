@@ -2,9 +2,8 @@
 
 anatomical.<measure>   every frame, every degree measure (both sides), against
                        anatomical_limits: a joint limit (with the palm_support condition on
-                       frames where that palm bears weight on the floor or a pad; on the frames
-                       of a sumo that stand wide with the feet turned out, the knee over the
-                       foot by table bar_places sumo and not from the front), else the
+                       frames where that palm bears weight on the floor or a pad; a bent knee of
+                       a declared sumo keeps closer over its foot, table bar_places sumo), else the
                        sanity range of the motion's posture; > tolerance outside is FAIL
 technique.<kp>.<m>     technique_windows of the motion's template families (nearest first) as
                        corridors over every frame of the phases that hold or reach keypose
@@ -38,11 +37,8 @@ def _bounds(ctx, name: str, i: int):
     cond = "palm_support" if base in ("wrist_flex", "wrist_ext") and side and ctx.palm_support(side, i) else None
     lim = tables.limit(base, cond)
     if lim is not None:
-        if base in ("knee_valgus", "knee_over_foot") and declared.stands_wide(ctx)[i]:
-            # the knees out over turned-out toes: a bent one is judged over its foot, not from the front
-            wide = bar_places.sumo_table()
-            if base == "knee_valgus":
-                return min(wide["knee_valgus_min_deg"], lim["min"]), lim["max"]
+        if base == "knee_over_foot" and (ctx.motion.declared or {}).get("stance") == "sumo":
+            wide = bar_places.sumo_table()                   # a bent knee stays over the turned-out foot
             if ctx.measures()[f"knee_flex.{side}"][i] >= wide["knee_bent_deg"]:
                 return lim["min"], wide["knee_in_max_deg"]
         return lim["min"], lim["max"]

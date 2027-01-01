@@ -19,10 +19,8 @@ SIDES = ("L", "R")
 TURN_ROOM_DEG, WIDTH_ROOM = 1.0, 0.01
 
 
-def stands_wide(ctx) -> np.ndarray:
-    """(n,) the frames of a declared sumo whose feet are wide apart and turned out."""
-    if (ctx.motion.declared or {}).get("stance") != "sumo":
-        return np.zeros(ctx.motion.n, bool)
+def _stands_wide(ctx) -> np.ndarray:
+    """(n,) the frames whose feet are as wide apart and turned out as a sumo's."""
     t = bar_places.sumo_table()
     width, turn = _stance(ctx)
     return (width >= t["stance_min_hip_widths"] * (1.0 - WIDTH_ROOM)) & (turn >= t["toe_out_min_deg"] - TURN_ROOM_DEG)
@@ -76,7 +74,7 @@ def checks(ctx, meas: dict) -> dict:
     if "stance" in said:
         t = bar_places.sumo_table()
         width, turn = _stance(ctx)
-        bad = ~stands_wide(ctx)
+        bad = ~_stands_wide(ctx)
         between = None
         if bar is not None:
             low = int(np.argmin(ctx.xpos[:, ctx.model.props[bar].body, 2]))

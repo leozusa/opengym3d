@@ -359,8 +359,6 @@ class Solver(ArmRestRows, EquipmentRows):
                     # bound can bind: it kept an upright body 0.25 deg off the vertical, and with it the balance.
                     # Only for the specs that start from bar_seeds: the others keep the curves they have
                     continue
-                if base == "knee_valgus" and bar_places.sumo(self.p.params):
-                    lim = {"min": min(bar_places.sumo_table()["knee_valgus_min_deg"], lim["min"]), "max": lim["max"]}
                 rng = spec.get("range")
                 if rng is not None and lim["min"] <= rng[0] and lim["max"] >= rng[1]:
                     # a sanity range spanning everything the measure can take cannot bind: no row

@@ -337,7 +337,9 @@ motion_key = sha256(canonical JSON of {spec, templates, compiler, profile, asset
 `spec` is the resolved spec without `review`, `provenance` and `x_*` blocks;
 `templates` lists every template in the chain with the sha256 of its content;
 `compiler` is the engine version plus the identity of every table; canonical
-JSON is UTF-8, sorted keys, no whitespace, integral floats as integers.
+JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when a table or the
+version does, whether or not the motion it names moves: an unchanged curve under a new key still needs its sign-off
+carried over (`golden` compares the curves).
 
 ## Spec roots
 
@@ -583,7 +585,7 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
 Where a barbell rests and how the arms meet it (`solver/bar_props.py` reads it, table `bar_places`; dimensions
 are our own estimates from the model's proxies, to be checked against people). A word the table does not know, a
 bar on two places, one palm on a borne bar and the like are refused, by `validate` too; a word that does not
-apply to the spec's contacts is reported as a parameter not used.
+apply to the spec's contacts, or to a posture with a start of its own, is reported as a parameter not used.
 
 | Place | Spec | Hands |
 |---|---|---|
@@ -595,11 +597,18 @@ apply to the spec's contacts is reported as a parameter not used.
 | Behind the legs | no contact on the body; `behind_body` | both palms |
 
 ```json
-"params": {"bar_position": "front_rack", "grip": {"half_width": {"v": 1.8, "unit": "shoulder_half"}},
+"params": {"bar_position": "front_rack", "grip": {"half_width": {"v": 2.0, "unit": "shoulder_half"}, "oblique": {"v": 25, "unit": "deg"}},
            "bar_path": {"kind": "vertical", "over": "midfoot", "forward_of_midfoot": {"v": 0.018, "unit": "H"}}},
 "contacts": [{"site": "front_shoulders", "on": "prop.bar.shaft", "lock": "full", "phase": "all"}]
 ```
 
+* **Close to its place, on every frame.** On the places of the table the bar lies within 6 mm of the skin and 15 deg
+  of the place's normal (`rest`; the solver aims at 3 mm): a bar the hands cannot bring there fails the contact gate.
+  The upper back keeps the wider band of any bar contact. Nowhere may a bar enter the head or the neck, as it may not
+  enter the legs, and a bar on the trunk goes at most 2 cm into its proxy.
+* **High elbows in a front rack** need a wide grip and the bar oblique across the palms: with the bar square across
+  them, its place reached, the upper arm stops about 45 deg to the front at 1.9 shoulder halves (the elbow closes at
+  150 deg, the shoulder turns out 90). With `oblique` 25 and 2.0 halves it reaches 70.
 * **A bar no hand holds** is placed by what bears it (`model/bar_places.py`): over both crooks, or fixed to the
   trunk or the pelvis. Its weight enters the joint torques there. Every contact on a borne bar lasts the whole rep.
 * **The back across a bench** (`example_barbell_hip_thrust`): a contact of `mid_back` on the pad with lock
@@ -611,14 +620,20 @@ apply to the spec's contacts is reported as a parameter not used.
 * **`bar_path: {kind: around_head}`**: between keyposes a bar in both hands goes the shortest way over or behind the
   head instead of through it (`solver/bar_head_path.py`: via poses 2.5 cm clear of the head, or as clear as the
   nearer keypose), or in a straight line when nothing is in the way, instead of swinging forward as a blend of the
-  joints does. The keyposes say on which side it starts and ends.
-* **`params.elbows: behind_trunk`**: the arms may extend straight back past the trunk; `behind_body` implies it. A low
-  arm's `shoulder_plane` is then bounded at -110 deg instead of -45 (an arm straight back is at -90).
+  joints does. `behind` and `in_front` name the keypose on each side: there the bar is wholly past the skull and,
+  behind it, no higher than its middle (judged by the balance gate). Say them: a keypose's arm angles alone fit either side.
+* **`params.elbows: behind_trunk`** and **`bar_position: behind_body`**: the arms start drawn back or behind the
+  legs. They open no limit (a low arm's plane is free for every spec, `anatomical_limits` `shoulder_plane`).
 * **`params.grip.oblique`** (deg, at most 25): how far from square a straight bar may lie across the palms. An
   underhand bar brought to the body otherwise asks for more supination than a forearm has.
-* **`params.stance: sumo`**: a pull with the feet wide and turned out starts from open hips
-  (`solver/bar_body_seeds.py`), and `knee_valgus` is not read as a varus down to -75 deg (seen from the front, a bent
-  knee over a turned-out foot points outward).
+* **`params.stance: sumo`**: a pull with the feet at least 2.5 hip widths apart and turned out at least 15 deg starts
+  from open hips (`solver/bar_body_seeds.py`). Bent 60 deg or more, each knee stays over its own foot: at most 8 deg to
+  the inside of it (`knee_over_foot`). Wider feet than the thighs reach leave the knees inside them; narrow the stance.
+* **Said and shown.** What `elbows`, `behind_body` and `stance` say is checked on the frames (`declared.<word>` of the
+  ROM gate, `gates/declared.py`): both upper arms reach 25 deg of extension; the bar is behind the line of the legs on
+  every frame; the feet are as wide and turned out as above and the hands between the knees.
+* **One palm each way** works on a bar that hangs in front of the body, sumo included. Behind the body, on it or round
+  the head it is refused: the turned arm would run past the shoulder's rotation (161 deg behind the legs).
 * **Starting arms.** The arms of the first keypose, and of each later one that sets them, are fitted to its own
   arm targets with both palms on the bar (`solver/bar_seeds.py`): always sitting up with a bar, lying or reclined
   with an underhand one, with a bar on one of the places above, with the arms behind the trunk or round the head;

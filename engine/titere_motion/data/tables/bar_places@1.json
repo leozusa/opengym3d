@@ -55,11 +55,10 @@
   "sumo": {
     "stance_min_hip_widths": 2.5,
     "toe_out_min_deg": 15.0,
-    "knee_valgus_min_deg": -75.0,
     "knee_bent_deg": 60.0,
     "knee_in_max_deg": 8.0,
     "basis": "own",
-    "note": "params.stance sumo: the feet at least this far apart and turned out at least this much, or it is not one. knee_valgus is the hip-knee-ankle angle seen from the front, and with the thigh pointing outward over the toes it reads tens of degrees of varus on a knee that is a pure hinge: past the -20 deg limit half way down, with nothing wrong at the knee. On the frames that stand so, its lower bound is this one and a knee bent knee_bent_deg or more is judged over its own foot instead: knee_over_foot at most knee_in_max_deg to the inside (8 deg is about 6 cm at the knee). A straighter one is not: with the feet wide and the hips between them the whole leg slants inward, 13 deg at the lockout"
+    "note": "params.stance sumo: the feet at least this far apart and turned out at least this much, or it is not one. A knee bent knee_bent_deg or more stays over its own foot: knee_over_foot at most knee_in_max_deg to the inside (8 deg is about 6 cm at the knee), closer than the limit every posture has. A straighter one is not judged so: with the feet wide and the hips between them the whole leg slants inward, 8 to 12 deg at the lockout"
   },
   "references": {}
 }
