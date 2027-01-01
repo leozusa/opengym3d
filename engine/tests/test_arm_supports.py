@@ -269,3 +269,26 @@ def test_the_sites_are_the_tables_and_mirror_each_other():
     for site in ("forearm", "upper_arm_back"):
         left, right = (np.array([p for _, p in m.patch(f"{site}.{s}")]) for s in "LR")
         assert np.allclose(left * [-1, 1, 1], right) and np.all(left[:, 1] > 0)
+
+
+@pytest.mark.parametrize("slug", ["example_wrist_curl", "example_reverse_wrist_curl", "example_preacher_curl"])
+def test_both_arms_on_their_own_support_are_mirror_images(slug):
+    """Each forearm on its own thigh is the same on both sides: taken for two different surfaces, the lifter was
+    solved as crooked and bent 24 deg to one side with every gate green."""
+    assert pm.build(resolve.resolve_slug(slug, ROOTS), "female").symmetric
+
+
+@pytest.mark.parametrize("slug", ["example_wrist_curl", "example_reverse_wrist_curl"])
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_wrist_curl_with_both_hands_keeps_the_trunk_square(slug, profile):
+    joints = compiled(slug, profile).motion.joints
+    assert max(float(np.abs(joints[k]).max()) for k in ("lumbar_lat_bend", "thoracic_lat_bend", "lumbar_axial_rot", "thoracic_axial_rot")) < 0.1
+
+
+@pytest.mark.parametrize("site, on, rests", [("forearm.L", "prop.scott.arms", True), ("forearm.L", "body.thigh.L", True),
+                                             ("upper_arm_back.L", "prop.b.back", True), ("forearm.L", "prop.mat.surface", False),
+                                             ("forearm.L", "prop.b.pad", False), ("forearm.L", "prop.box.top", False)])
+def test_a_forearm_that_bears_the_body_is_no_arm_at_rest(site, on, rests):
+    """Counted as an arm at rest, the forearms of a plank on a mat held nothing and the body had no support."""
+    c = pm.ContactSpec(site=site, on=on, lock="full", orient={})
+    assert arm_supports.rests(c) == rests
