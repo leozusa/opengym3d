@@ -611,7 +611,12 @@ def test_older_postures_are_as_they_were():
         assert g[k] == g3[k], k
     assert {k: g["props"][k] for k in g3["props"]} == g3["props"]
     c, c3 = tables.load("collision_allowlist"), tables.load("collision_allowlist", 3)
-    assert c["self"] == c3["self"] and c["prop"][:len(c3["prop"])] == c3["prop"]
+    assert c["self"] == c3["self"]
+    for now, then in zip(c["prop"], c3["prop"]):
+        if (then["prop"], then["segment"]) == ("barbell", "thorax"):       # the bar's new places, with a depth of its own
+            assert now["prop"] == "barbell" and now["segment"] == "thorax" and now["max_overlap_m"] == 0.02
+        else:
+            assert now == then
 
 
 @pytest.mark.parametrize("profile", PROFILES)
