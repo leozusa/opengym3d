@@ -1,0 +1,338 @@
+"""Machines: a lever about a fixed axis, a carriage on a rail, and the fixed pads beside them."""
+
+import copy
+import dataclasses
+import json
+from functools import lru_cache
+
+import jsonschema
+import numpy as np
+import pytest
+
+from titere_motion import compile as compile_mod
+from titere_motion import paths, resolve, scene, semantic
+from titere_motion.gates import Context, balance, collision, contact
+from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.model import machines
+from titere_motion.model.mjcf import prop_geometry
+from titere_motion.physics import machines as physics
+from titere_motion.physics.dynamics import point_acc
+from titere_motion.solver import problem as pm
+
+ROOTS = paths.discover(None, env={})
+PROFILES = ("male", "female")
+G = 9.81
+# example -> its moving parts
+EXAMPLES = {"example_leg_extension": ("arm",), "example_lying_leg_curl": ("arm",), "example_leg_press": ("sled",),
+            "example_leg_press_calf_raise": ("sled",), "example_machine_hack_squat": ("sled",),
+            "example_machine_chest_press": ("arm",), "example_machine_row": ("arm",),
+            "example_machine_lateral_raise": ("arm_l", "arm_r"), "example_machine_hip_abduction": ("arm_l", "arm_r")}
+
+
+@lru_cache(maxsize=None)
+def compiled(slug, profile="male"):
+    return compile_mod.compile_target(slug, profile)
+
+
+@lru_cache(maxsize=None)
+def _resolved(slug):
+    return resolve.resolve_slug(slug, ROOTS)
+
+
+def spec(slug):
+    return copy.deepcopy(_resolved(slug))
+
+
+def v(x, unit):
+    return {"v": x, "unit": unit}
+
+
+def lever(turns="sagittal", **cfg):
+    return prop_geometry("arm", {"kind": "lever", "turns": turns, "end": "roller", "sides": "LR", "axis_x_m": 0.0, "axis_y_m": 0.2,
+                                 "axis_z_m": 0.6, "arm_m": 0.4, "at.L": 0.1, "at.R": -0.1, "load_kg": 30.0, "drive_sign": 1.0, **cfg})
+
+
+def carriage(tilt=45.0, **cfg):
+    pad = machines.table()["carriage"]["pads"]["platform"]
+    return prop_geometry("sled", {"kind": "carriage", "rail_tilt_deg": tilt, "rail_y_m": 0.0, "rail_z_m": 0.5, "pad.platform.y_m": 0.0,
+                                  "pad.platform.z_m": 0.0, **{f"pad.platform.{k}": x for k, x in pad.items()}, "sled_kg": 30.0, **cfg})
+
+
+# ------------------------------------------------------------------ geometry and load
+
+
+@pytest.mark.parametrize("data", [lever("sagittal"), lever("frontal", sides="L"), lever("horizontal", sides="R"), carriage(45.0), carriage(110.0)],
+                         ids=["sagittal", "frontal", "horizontal", "carriage", "carriage_back"])
+def test_a_part_has_one_coordinate_and_off_track_sees_anything_else(data):
+    u = np.linspace(-0.6, 0.9, 7)
+    pos, R = machines.pose(data, u)
+    assert np.allclose(machines.coordinate(data, pos, R), u)
+    assert np.allclose(machines.off_track(data, pos, R), 0.0, atol=1e-12)
+    across = np.array([1.0, 0.0, 0.0])
+    assert np.all(machines.off_track(data, pos + 0.01 * across, R) > 0.0099)
+    # how a point moves with the coordinate is the derivative of where it is
+    point = np.array([0.31, 0.04, 0.02])
+    at = lambda x: machines.pose(data, np.array(x))[0] + machines.pose(data, np.array(x))[1] @ point
+    step = (at(0.3 + 1e-6) - at(0.3 - 1e-6)) / 2e-6
+    assert np.allclose(machines.motion_direction(data, data.get("axis"), at(0.3)), step, atol=1e-7)
+
+
+def test_a_stack_resists_the_same_at_any_angle_and_plates_do_not():
+    stack, plates = lever(), lever(load_kg=0.0, plates_kg=30.0, plates_arm_m=0.3)
+    angles = np.radians([-60.0, 0.0, 45.0, 90.0])
+    assert [machines.load_force(stack, a, 0.4, 1.0) for a in angles] == pytest.approx([30 * G * 0.4] * 4)
+    got = np.array([machines.load_force(plates, a, 0.4, 0.0) for a in angles])
+    assert np.allclose(np.abs(got), 30 * G * 0.3 * np.abs(np.cos(angles)))
+    # the weight's work is what the plates lose in height
+    h = lambda a: 0.3 * machines.arm_direction(plates, np.array(a))[2]
+    assert got[2] == pytest.approx(-30 * G * (h(angles[2] + 1e-6) - h(angles[2] - 1e-6)) / 2e-6, rel=1e-6)
+    turned = lever(load_kg=0.0, plates_kg=30.0, plates_arm_m=0.3, plates_angle_deg=90.0)
+    assert machines.load_force(turned, 0.0, 0.4, 0.0) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_carriage_weighs_by_the_slope_of_its_rail():
+    for tilt in (30.0, 45.0, 90.0, 135.0):
+        data = carriage(tilt, plates_kg=50.0)
+        assert machines.load_force(data, 0.2, 1.0, 0.0) == pytest.approx(-80 * G * np.sin(np.radians(tilt)))
+    assert machines.load_force(carriage(0.0, sled_kg=0.0, load_kg=60.0), 0.2, 1.0, -1.0) == pytest.approx(-60 * G)
+
+
+def test_a_roller_only_pushes_and_a_hand_goes_either_way():
+    """The unit forces a contact may use: a roller's all lean away from its axis, a hand's span every way."""
+    n, way = np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.3, 0.0])
+    units, _ = physics._columns(physics.Push("shin.L", 1, np.zeros(3), n, 0.3, way))
+    assert all(e @ n > 0 for e in units)
+    units, cost = physics._columns(physics.Push("palm_center.L", 1, np.zeros(3), None, 0.0, way))
+    along = [(round(float(e @ way) / 0.3, 9), c) for e, c in zip(units, cost)]
+    assert (1.0, 1.0) in along and (-1.0, 1.0) in along
+    assert all(c > 1.0 for a, c in along if a == 0.0)                          # off its way, no more than balance needs
+
+
+def test_shoulder_pads_leave_room_for_the_neck():
+    pad = machines.table()["carriage"]["pads"]["shoulders"]
+    data = prop_geometry("sled", {"kind": "carriage", "rail_tilt_deg": 110.0, "sled_kg": 30.0, **{f"pad.shoulders.{k}": x for k, x in pad.items()}})
+    assert sorted(g[0] for g in data["geoms"]) == ["shoulders.L", "shoulders.R"]
+    inner = data["geoms"][0][2][0] - data["geoms"][0][3][0]
+    assert 2 * inner == pytest.approx(pad["gap_m"])
+
+
+# ------------------------------------------------------------------ what a spec may say
+
+
+def change(path, value):
+    def do(doc):
+        *way, last = path.split(".")
+        node = doc
+        for k in way:
+            node = node[int(k) if isinstance(node, list) else k]
+        if value is None:
+            del node[last]
+        else:
+            node[last] = value
+    return do
+
+
+def both(*steps):
+    return lambda doc: [s(doc) for s in steps]
+
+
+def contact_on(part, **fields):
+    def do(doc):
+        for c in doc["contacts"]:
+            if c["on"] == part:
+                c.update(fields)
+    return do
+
+
+LEG, ROW, PRESS, RAISE, SQUAT = (
+    "example_leg_extension", "example_machine_row", "example_leg_press", "example_machine_lateral_raise", "example_machine_hack_squat")
+REFUSED = {
+    "unknown_field": (LEG, change("props.arm.cam", v(3, "deg")), "cam"),
+    "no_plane": (LEG, change("props.arm.turns", None), "needs turns"),
+    "plane_word": (LEG, change("props.arm.turns", "oblique"), "turns"),
+    "no_resistance": (LEG, change("props.arm.load", None), "resistance"),
+    "zero_load": (LEG, change("props.arm.load", v(0, "kg")), "positive"),
+    "stack_and_plates": (LEG, change("props.arm.plates_mass", v(10, "kg")), "not both"),
+    "plates_arm_on_a_stack": (LEG, change("props.arm.plates_arm", v(0.3, "m")), "plates_arm"),
+    "roller_driven": (LEG, change("props.arm.drives", "back"), "drives"),
+    "roller_with_handle": (LEG, change("props.arm.handle", "across"), "handle"),
+    "no_axis": (LEG, change("props.arm.joint", None), "axis"),
+    "axis_out_of_plane": (ROW, change("props.arm.axis.lateral", v(0.1, "m")), "axis"),
+    "handle_without_drives": (ROW, change("props.arm.drives", None), "drives"),
+    "handle_lie_unsaid": (ROW, change("props.arm.handle", None), "lies"),
+    "handle_radius": (ROW, change("props.arm.radius", v(0.05, "m")), "radius"),
+    "handle_let_slide": (ROW, contact_on("prop.arm.handle", lock="none"), "lock full"),
+    "roller_locked": (LEG, contact_on("prop.arm.roller", lock="full"), "lock none"),
+    "released_mid_rep": (LEG, contact_on("prop.arm.roller", phase=["bent"]), "whole rep"),
+    "palm_on_a_roller": (ROW, contact_on("prop.arm.handle", on="prop.arm.roller", lock="none"), "palm"),
+    "both_sides_frontal": (LEG, change("props.arm.turns", "frontal"), "a lever of its own"),
+    "horizontal_plates": ("example_machine_hip_abduction", both(change("props.arm_l.load", None), change("props.arm_l.plates_mass", v(10, "kg"))),
+                          "resist nothing"),
+    "level_rail_weight": (PRESS, change("props.sled.rail.tilt", v(0, "deg")), "resists nothing"),
+    "no_rail": (PRESS, change("props.sled.rail", None), "rail"),
+    "sled_stack_and_mass": (PRESS, change("props.sled.load", v(60, "kg")), "not both"),
+    "sled_drives_without_stack": (PRESS, change("props.sled.drives", "down"), "drives"),
+    "idle_pad": (PRESS, change("props.sled.pads.back", {"to_rail": v(0, "deg")}), "no contact"),
+    "sled_orient": (PRESS, contact_on("prop.sled.platform", orient={"toes": "forward"}), None),
+    "posture_without_a_fit": (RAISE, change("params.posture", "seated"), "fit"),
+    "free_weight_too": (RAISE, change("props.bar", {"kind": "barbell", "mass": v(20, "kg")}), None),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFUSED))
+def test_what_a_machine_cannot_do_is_refused_by_validate_and_by_the_solver(name):
+    slug, do, words = REFUSED[name]
+    res = spec(slug)
+    do(res.doc)
+    said = [str(e) for e in semantic.check(res.doc).errors]
+    assert said, "validate accepts it"
+    with pytest.raises(pm.ProblemError) as err:
+        pm.build(res, "male")
+    if words:
+        assert any(words in e for e in said), said
+        assert words in str(err.value), str(err.value)
+
+
+def test_a_bar_without_a_machine_keeps_refusing_what_it_cannot_apply():
+    doc = spec("example_leg_extension").doc
+    del doc["props"]["arm"]
+    doc["contacts"] = [c for c in doc["contacts"] if "prop.arm" not in c["on"]]
+    assert any("props.handles.forward" in str(e) for e in semantic.check(doc).errors)
+
+
+@pytest.mark.parametrize("slug", sorted(EXAMPLES))
+def test_the_examples_validate_and_build_for_both_profiles(slug):
+    rep = semantic.check(spec(slug).doc)
+    assert not rep.errors, rep.errors
+    for profile in PROFILES:
+        prob = pm.build(spec(slug), profile)
+        assert all(prob.model.props[n].kind in machines.MOVING for n in EXAMPLES[slug])
+
+
+# ------------------------------------------------------------------ the compiled examples
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", sorted(EXAMPLES))
+def test_the_example_is_green_and_its_forces_add_up(slug, profile):
+    res = compiled(slug, profile)
+    assert res.exit_code == 0 and res.qa["qa_green"], [it["target"] for it in res.infeasible["items"]][:6]
+    gates = res.qa["gates"]
+    assert gates["balance"]["checks"]["still"]["status"] == "PASS" and "com_support" not in gates["balance"]["checks"]
+    ctx = Context(res.motion)
+    r = dynamics_gate.inverse(ctx)
+    weight = ctx.model.body_mass * G
+    assert r["residual_force"].max() < 0.01 * weight
+    acc = point_acc(ctx.com, 1.0 / ctx.motion.fps)[:, 2]
+    for i in range(0, ctx.motion.n, 5):
+        for name in EXAMPLES[slug]:
+            assert gates["contact"]["checks"][f"track.{name}"]["status"] == "PASS"
+            data, got = ctx.model.props[name].data, r["machines"][i][name]
+            # the contacts give the part what its load needs: the load is counted once, whoever carries it
+            work = sum(f @ machines.motion_direction(data, ctx.xpos[i, ctx.model.props[name].body], p) for s, p, f in got["forces"])
+            arm = data["arm_m"] if data["kind"] == "lever" else 1.0
+            assert work / arm == pytest.approx(got["need_N"], abs=0.02 * abs(got["need_N"]))
+        up = r["support_vertical"][i] + sum(f[2] for g in r["machines"][i].values() for _, _, f in g["forces"]) + \
+            sum(f[2] for _, _, f in r["hands"][i])
+        assert up == pytest.approx(weight + ctx.model.body_mass * acc[i], abs=0.02 * weight)
+
+
+def test_the_stack_loads_the_knee_by_its_own_moment():
+    """A knee extension: with nearly no stack the knees hold little but the shins; the difference is the load
+    times the arm, shared by two knees."""
+    mo = compiled(LEG).motion
+    k = Context(mo).model.dof_names.index("knee_flex.L") + 6
+    props = copy.deepcopy(mo.props)
+    props["arm"]["load_kg"] = 20.0
+    half = Context(dataclasses.replace(mo, props=props))
+    full = Context(mo)
+    got = (dynamics_gate.inverse(full)["tau"][0, k] - dynamics_gate.inverse(half)["tau"][0, k])
+    arm = full.model.props["arm"].data["arm_m"]
+    assert abs(got) == pytest.approx(0.5 * 20.0 * G * arm, rel=0.15)
+
+
+def moved(mo, name, pos=(0, 0, 0), turn=None):
+    """The motion with a part's poses shifted (m), or turned (rad) about its axis."""
+    data = Context(mo).model.props[name].data
+    p, q = (x.copy() for x in mo.prop_poses[name])
+    if turn is not None:
+        from titere_motion.motion import compose
+        k = machines.PLANES[data["turns"]][0]
+        dq = compose.axis_angle_quat(k, float(np.degrees(turn)))
+        q = np.array([compose.quat_mul(dq, x) for x in q])
+    return dataclasses.replace(mo, prop_poses={**mo.prop_poses, name: (p + np.asarray(pos, float), q)})
+
+
+def failing(mo, gate=contact):
+    return {k for k, c in gate.run(Context(mo))["checks"].items() if c["status"] == "FAIL"}
+
+
+def test_an_arm_off_its_axis_fails_the_track():
+    mo = compiled(LEG).motion
+    assert not failing(mo)
+    assert "track.arm" in failing(moved(mo, "arm", (0.0, 0.01, 0.0)))
+
+
+def test_an_arm_that_leaves_the_shins_fails_the_roller_and_gives_no_force():
+    mo = moved(compiled(LEG).motion, "arm", turn=-0.15)
+    bad = failing(mo) | failing(moved(compiled(LEG).motion, "arm", turn=0.15))
+    assert {"roller.shin.L@prop.arm.roller", "roller.shin.R@prop.arm.roller"} <= bad and "track.arm" not in bad
+    away = [m for m in (mo, moved(compiled(LEG).motion, "arm", turn=0.15)) if not physics.pushes(Context(m), "arm", 0)]
+    assert away and all("machine.arm.force" in failing(m, dynamics_gate) for m in away)
+
+
+def test_an_axis_far_from_the_joint_fails():
+    mo = compiled(LEG).motion
+    props = copy.deepcopy(mo.props)
+    props["arm"]["axis_z_m"] += 0.06
+    far = dataclasses.replace(mo, props=props, prop_poses=moved(mo, "arm", (0, 0, 0.06)).prop_poses)
+    bad = failing(far)
+    assert "joint_axis.arm" in bad and "track.arm" not in bad
+
+
+def test_feet_off_the_platform_fail_the_pad():
+    mo = compiled(PRESS).motion
+    assert not failing(mo)
+    rail = Context(mo).model.props["sled"].data["rail"]
+    bad = failing(moved(mo, "sled", 0.03 * rail))
+    assert "pad.sole.L@prop.sled.platform" in bad and "track.sled" not in bad
+
+
+def test_a_platform_through_the_feet_fails_collision():
+    mo = compiled(PRESS).motion
+    rail = Context(mo).model.props["sled"].data["rail"]
+    assert "prop.sled" in failing(moved(mo, "sled", -0.06 * rail), collision)
+
+
+def test_a_body_on_a_machine_is_held_still_or_fails():
+    """A straight-legged knee extension tips the lifter forward off the seat: the side handles keep them on
+    it, and without the handles nothing does."""
+    mo = compiled(LEG).motion
+    assert balance.run(Context(mo))["checks"]["still"]["status"] == "PASS"
+    loose = dataclasses.replace(mo, contacts=[c for c in mo.contacts if not c.site.startswith("palm_center.")])
+    assert balance.run(Context(loose))["checks"]["still"]["status"] == "FAIL"
+
+
+def test_the_part_moves_with_the_limb_and_the_lifter_does_not():
+    ctx = Context(compiled(LEG).motion)
+    u = np.degrees(np.ptp(physics.coordinates(ctx, "arm")))
+    knee = np.ptp(compiled(LEG).motion.joints["knee_flex.L"])
+    assert knee > 85.0 and abs(u - knee) < 5.0
+    assert np.ptp(ctx.site("upper_back"), axis=0).max() < 0.01 and np.ptp(ctx.site("ischia"), axis=0).max() < 0.01
+
+
+@pytest.mark.parametrize("slug, rails", [(PRESS, 2), (LEG, 0)])
+def test_the_scene_carries_the_parts_and_the_rails(slug, rails):
+    mo = compiled(slug).motion
+    sc = scene.export_scene(mo)
+    jsonschema.validate(sc, json.loads((paths.SCHEMA_DIR / "titere.scene-1.schema.json").read_text()))
+    lines = [e for e in sc.get("lines", []) if e["kind"] == "rail"]
+    assert len(lines) == rails
+    drawn = {g["name"] for g in sc["geoms"]}
+    part = "sled" if slug == PRESS else "arm"
+    assert any(part in n for n in drawn), sorted(drawn)[:20]
+
+
+def test_the_same_spec_gives_the_same_curves():
+    a, b = compiled(SQUAT).motion, compile_mod.compile_target(SQUAT, "male").motion
+    assert all(np.array_equal(a.joints[k], b.joints[k]) for k in a.joints)

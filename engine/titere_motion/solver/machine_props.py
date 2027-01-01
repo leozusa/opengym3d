@@ -121,6 +121,8 @@ def _lever(doc, p, where, on, cfg, num, length, error) -> dict:
         raise error(f"{where}: a lever needs its resistance: load (a stack) or plates_mass (plates on the arm)")
     if not (cfg.get("load_kg", 0.0) > 0 or cfg.get("plates_kg", 0.0) > 0):
         raise error(f"{where}: its load must be positive")
+    if turns == "horizontal" and "plates_mass" in p:
+        raise error(f"{where}: plates on an arm that turns horizontally resist nothing; give it a stack (load)")
     for k in ("plates_arm", "plates_angle"):
         if k in p and "plates_mass" not in p:
             raise error(f"{where}.{k}: not applied without plates_mass: a stack pulls the same wherever it hangs")
