@@ -142,7 +142,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     for k, v in start["joints"].items():
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
-    sites = {c.site for c in solver.active_supports() if solver.rounded(c) is None}
+    sites = {c.site for c in solver.active_supports() if solver.rounded(c) is None or solver.rounded(c)[0]["kind"] == "sphere"}
     if solver.dumbbells:
         # a dumbbell in the hand: the forearm turned as the grip type says
         grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
@@ -190,7 +190,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     quat = compose.axis_angle_quat((0.0, 1.0, 0.0), roll) if roll else \
         compose.axis_angle_quat((1.0, 0.0, 0.0), pitch)
-    return put_down(solver, model.qpos(model.anth.landmarks["midh"], quat, j))
+    q = model.qpos(model.anth.landmarks["midh"], quat, j)
+    return put_down(solver, support_seeds.levelled(solver, q))
 
 
 def lean(solver, j: dict, targets: dict) -> dict:
@@ -262,7 +263,8 @@ def put_down(solver, q: np.ndarray) -> np.ndarray:
         if solver.unset(c):
             continue
         pts = np.stack([b.points(bd, lc)[0] for bd, lc in solver.model.patch(c.site)])
-        dz.append(-float(solver.support_heights(c, pts).min()))
+        dz.append(-float(solver.support_heights(c, pts).min()) if not support_seeds.on_ball(solver, c) else
+                  float(solver.support_frame(c)[1][2] - b.site_xpos[0, solver.model.sites[c.site], 2]))     # onto its top
         site = b.site_xpos[0, solver.model.sites[c.site]]
         pl = solver.p.placement.get(c.anchor, {})
         f = solver.support_frame(c)

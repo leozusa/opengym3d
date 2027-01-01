@@ -502,7 +502,8 @@ def build(resolved, profile: str) -> Problem:
         elif cfg["kind"] in supports.KINDS:
             # where its rollers are is the first keypose's to say (solver.support_rows)
             ahead = _q(doc["props"][name].get("forward", 0.0), {"m": 1.0}, f"props.{name}.forward")
-            static[name] = (np.array([0.0, -ahead if ahead else 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+            aside = _q(doc["props"][name].get("lateral", 0.0), {"m": 1.0}, f"props.{name}.lateral")
+            static[name] = (np.array([aside, -ahead if ahead else 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
         elif cfg["kind"] == "fixed_bar":
             # its bars centred on the world origin, at its height
             static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
@@ -582,7 +583,7 @@ def build(resolved, profile: str) -> Problem:
     own_place = {c.anchor: at for c, at in own_at}
 
     def on_support(c) -> bool:
-        return c.prop is None or bool(model.props[c.prop].data.get("pads"))
+        return c.prop is None or bool(model.props[c.prop].data.get("pads")) or model.props[c.prop].kind == "ball"
 
     def placed(param: str, bases: tuple, segments: tuple, axis: str) -> bool:
         """Whether a placement param places some contact (then it is used). A foot or hand on a support

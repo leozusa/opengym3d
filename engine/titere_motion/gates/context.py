@@ -367,7 +367,7 @@ class Context:
     def palm_support(self, side: str, i: int) -> bool:
         for c in self.motion.active_contacts(i):
             if c.site == f"palm_center.{side}" and (c.on == "floor" or (
-                    c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS)):
+                    c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS + ("ball",))):
                 return True
         return False
 

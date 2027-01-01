@@ -1,15 +1,21 @@
 """Supports that are not a flat pad under the body: what holds the feet down, the benches that lean the head
-down and the straps a body hangs from (table ``supports``).
+down, the straps a body hangs from and the ball (table ``supports``).
 
     foot_hold       a padded roller across the feet or the ankles, fixed to the ground
     decline_bench   a pad whose head end is the low one, a roller under the knees and one over the shins
+    ball            a stability ball on the floor, under any part of the body
     straps          two straps from a high point, one to each hand or foot (suspension straps, a towel over a bar)
 
 A ROUND SURFACE is described by a shape of its prop (``data["shapes"][part]``): a cylinder across the body (along
-the prop's x axis). Heights over it are radial, and its normal is the radius at the point that touches, so a
+the prop's x axis) or a sphere. Heights over it are radial, and its normal is the radius at the point that touches, so a
 support contact on it is judged, solved and loaded as one on a pad is, with these two functions in place of the pad's
 plane (``height``, ``normal``). It pushes and never pulls: a roller over the shins holds them down because
 it is over them.
+
+THE BALL STAYS WHERE IT IS: it does not roll away under the body, which rolls over it. That is a simplification of its
+motion, not of what it can hold: a ball stands on the floor on a small patch, so the force it gives the body has to pass
+through that patch, and physics.supports keeps it in equilibrium as a body of its own. A body that leans on
+its side gets nothing to lean on. It gives way by ``give_m``: the body lies on a sphere that much smaller than the one drawn.
 
 A STRAP (``data["tethers"][side]``: where it is tied) pulls what holds its end toward that point, along itself and no other
 way, and only while it is taut. It has a length, and the end goes where that length lets it: a contact on it is
@@ -30,9 +36,9 @@ import numpy as np
 from titere_motion import tables
 
 SIDES = ("L", "R")
-KINDS = ("foot_hold", "decline_bench", "straps")
+KINDS = ("foot_hold", "decline_bench", "straps", "ball")
 # kind -> the round parts a contact may name, and the sites each takes
-ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet"), "straps": ()}
+ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet"), "straps": (), "ball": ("shell",)}
 STRAP_ENDS = ("handles", "loops")          # what a hand closes on, what a foot goes through
 # parts that hold the body down: their force is capped (holds.force_max_W)
 HOLDS = {("foot_hold", "roller"), ("decline_bench", "feet")}
@@ -86,7 +92,7 @@ def shape_of(data: dict, part: str | None) -> dict | None:
 def _radial(shape: dict, centre, points):
     """Vector (..., 3) from a shape's axis to world points."""
     v = np.asarray(points, float) - centre
-    return v * np.array([0.0, 1.0, 1.0])
+    return v if shape["kind"] == "sphere" else v * np.array([0.0, 1.0, 1.0])
 
 
 def height(shape: dict, centre, points):
@@ -102,6 +108,8 @@ def normal(shape: dict, centre, points):
 
 def overhang(shape: dict, centre, points):
     """How far (m) points lie past the end of a round surface (<= 0 on it)."""
+    if shape["kind"] == "sphere":
+        return np.full(np.shape(points)[:-1], -shape["radius_m"])
     return np.abs(np.asarray(points, float)[..., 0] - centre[0]) - shape["half_m"]
 
 
@@ -118,7 +126,7 @@ def set_against(shape: dict, points, outward):
 
 def geometry(name: str, cfg: dict) -> dict:
     """prop_geometry of the kinds in KINDS."""
-    return {"foot_hold": _foot_hold, "decline_bench": _decline_bench, "straps": _straps}[cfg["kind"]](name, cfg)
+    return {"foot_hold": _foot_hold, "decline_bench": _decline_bench, "straps": _straps, "ball": _ball}[cfg["kind"]](name, cfg)
 
 
 def _positive(name: str, **values) -> None:
@@ -168,6 +176,19 @@ def _decline_bench(name: str, cfg: dict) -> dict:
             "shapes": shapes, "support_part": "pad", "geom_quat": {part: pd["quat"] for part, pd in pads.items()},
             "angle_deg": p["angle_deg"], "pad_height_m": p["pad_height_m"], "pad_length_m": p["pad_length_m"],
             "pad_width_m": p["pad_width_m"], "base_m": p["pad_height_m"]}
+
+
+def _ball(name: str, cfg: dict) -> dict:
+    t = table()["ball"]
+    d = float(cfg.get("diameter_m", t["diameter_m"]))
+    lo, hi = t["diameter_range_m"]
+    if not lo <= d <= hi:
+        raise ValueError(f"prop {name}: a stability ball is {lo:g} to {hi:g} m across, got {d:g}")
+    r = 0.5 * d
+    return {"kind": "ball", "mass_kg": 0.0, "movable": False, "geoms": [("shell", "sphere", (0.0, 0.0, 0.0), r)], "base_m": r,
+            "ball_kg": t["mass_kg"],
+            "shapes": {"shell": {"kind": "sphere", "radius_m": r - t["give_m"], "solid_m": r, "half_m": 0.0, "placed": True,
+                                   "holds": False, "centre": np.zeros(3)}}}
 
 
 def _straps(name: str, cfg: dict) -> dict:

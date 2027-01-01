@@ -80,3 +80,32 @@ def hands_at(solver, anchored: bool = False) -> list:
         out += [(c, solver.tied(c) + solver.lengths[c.site] * np.array([0.0, np.sin(a), -np.cos(a)]))
                 for c in solver.active_tethers() if c.site in solver.lengths]
     return out
+
+
+def on_ball(solver, c) -> bool:
+    on = solver.rounded(c)
+    return on is not None and on[0]["kind"] == "sphere"
+
+
+def levelled(solver, q: np.ndarray) -> np.ndarray:
+    """A starting pose of a body partly on a ball, tipped (whole steps of 5 deg about x) until what lies on the
+    ball and what stands on the floor are as far apart in height as the ball is high: laid down as the
+    posture starts, level, the feet hung half a metre over the floor and the fit turned the body over to reach it. Any
+    other pose comes back as it is."""
+    cs = [c for c in solver.active_supports() if not solver.unset(c)]
+    if not any(on_ball(solver, c) for c in cs) or all(on_ball(solver, c) for c in cs):
+        return q
+    model = solver.model
+
+    def tipped(a):
+        out = q.copy()
+        out[3:7] = compose.quat_mul(compose.axis_angle_quat((1.0, 0.0, 0.0), float(a)), q[3:7])
+        return out
+
+    def spread(a):
+        b = solver.kin.batch(tipped(a), perturb=False)
+        z = [float(b.site_xpos[0, model.sites[c.site], 2]) - (float(solver.support_frame(c)[1][2]) if on_ball(solver, c) else 0.0)
+             for c in cs]
+        return round(float(np.ptp(z)), 4) + 1e-4 * abs(a)
+
+    return tipped(min(range(-75, 80, 5), key=spread))

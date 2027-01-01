@@ -377,7 +377,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
     def surface_z(self, c) -> float:
         """Height of the prop a support contact is on (its origin: a pad's top, an adjustable
         bench's seat top), 0 on the floor: the support surface the measures use."""
-        if c.on == "floor":
+        if c.on == "floor" or self.rounded(c) is not None and self.model.props[c.prop].kind == "ball":
             return 0.0
         return float(self.p.static_poses[c.prop][0][2])
 
@@ -387,8 +387,9 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
         if c.on == "floor":
             return None
         on = self.rounded(c)
-        if on is not None:                   # a round support: its middle, level
-            return {"origin": (0.0, 0.0, 0.0), "R": np.eye(3), "width_m": np.inf, "length_m": np.inf}, on[1], np.eye(3)
+        if on is not None:                   # a round support: its top, level
+            top = on[1] + (np.array([0.0, 0.0, on[0]["radius_m"]]) if on[0]["kind"] == "sphere" else 0.0)
+            return {"origin": (0.0, 0.0, 0.0), "R": np.eye(3), "width_m": np.inf, "length_m": np.inf}, top, np.eye(3)
         key = ("frame", c.on)
         if key not in self._per_act:
             pi = self.model.props[c.prop]
@@ -710,6 +711,7 @@ class Solver(ArmRestRows, EquipmentRows, SupportRows):
                     out.append(self._eq("P0", b, site - a[None], key))
             if c.lock != "full":
                 out.append(self._le("P0", b, -hgt, key + ":above"))
+                out += self._ball_side(b, c, site, key)
                 if c.lock == "position" and self.p.posture_entry().get("start"):
                     # the side of the body the site is on faces the surface (the contact gate's facing)
                     out.append(self._le("P0", b, ANG * (np.cos(np.radians(

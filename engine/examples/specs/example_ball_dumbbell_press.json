@@ -1,0 +1,213 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ball_dumbbell_press",
+  "rev": 1,
+  "$comment": "Public example: a dumbbell press with the upper back on a stability ball and the hips held up in a bridge, the shins vertical.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "triceps_brachii"
+    ],
+    "secondary": [
+      "deltoid_anterior"
+    ],
+    "stabilizer": [
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_free",
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "ball": {
+      "kind": "ball",
+      "diameter": {
+        "v": 0.55,
+        "unit": "m"
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 14,
+        "unit": "kg",
+        "by_profile": {
+          "male": 14,
+          "female": 7
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 14,
+        "unit": "kg",
+        "by_profile": {
+          "male": 14,
+          "female": 7
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.9,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.ball.shell",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "v": 90,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "min": 90,
+          "max": 102
+        },
+        "shoulder_plane": {
+          "min": 88,
+          "max": 104
+        },
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "min": 8
+        },
+        "scap_elev": {
+          "min": -5,
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 90,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 60,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 0,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 95,
+          "w": 0.6
+        },
+        "forearm_incl": {
+          "max": 14
+        },
+        "scap_retract": {
+          "min": 8
+        },
+        "scap_elev": {
+          "min": -5,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

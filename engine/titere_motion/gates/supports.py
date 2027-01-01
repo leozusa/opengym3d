@@ -60,10 +60,25 @@ def points(ctx, i: int) -> list:
         if ctx.tether(c, i) is not None:
             out += [physics.Point(body, w, normal, 1.0, 0.0) for body, _, w in ctx.support_points(c, i)]
             continue
+        on = ctx.round_shape(c, i)
+        if on is not None and on[0]["kind"] == "sphere":
+            out += [physics.Point(body, w, supports.normal(*on, w), contacts.support_cost(c), mu, "", c.prop)
+                    for body, _, w in ctx.support_points(c, i)]
+            continue
         down = c.prop is not None and holds_down(ctx.model.props[c.prop].data, c.part)
         cost = roller_cost(ctx.model.props.get(c.prop), c.part) or contacts.support_cost(c)
         out += [physics.Point(body, w, normal, cost, mu, hold_name(c) if down else "") for body, _, w in ctx.support_points(c, i)]
     return out
+
+
+def ball_of(data: dict, centre) -> physics.Ball:
+    return physics.Ball(np.array([centre[0], centre[1], 0.0]), data["ball_kg"] * G, supports.table()["ball"]["floor_patch_m"])
+
+
+def balls(ctx, i: int) -> dict:
+    """name -> physics.supports.Ball of every ball the body touches on frame i."""
+    used = {c.prop for c in ctx.motion.active_contacts(i)}
+    return {k: ball_of(p.data, ctx.xpos[i, p.body]) for k, p in ctx.model.props.items() if p.kind == "ball" and k in used}
 
 
 def force_cap(model) -> float:
@@ -77,7 +92,7 @@ def region(ctx, i: int, mass: float, forces: list, guided=None) -> np.ndarray:
     if guided is not None:
         rails = [(ctx.xpos[i, guided.body], guided.data["guide"][1],
                   equipment.threshold("guide_reaction_max_fraction") * mass * G)]
-    return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails)
+    return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails, balls=balls(ctx, i), mu=th("dynamics", "friction_mu"))
 
 
 def strap_check(ctx, c) -> dict:

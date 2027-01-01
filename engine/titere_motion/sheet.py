@@ -239,7 +239,7 @@ def _geom_color(name: str):
         part = name.split(".", 2)[2] if name.count(".") >= 2 else ""
         if part.startswith("plate"):
             return PLATE
-        if part in ("roller", "knees", "feet"):
+        if part in ("roller", "knees", "feet", "shell"):
             return ROLLER
         if part in ("pad", "seat", "back", "top"):
             return PAD

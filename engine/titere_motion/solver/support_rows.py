@@ -27,6 +27,7 @@ from titere_motion.solver import geometry, settings
 WAYS = 8                           # directions in which the solver looks for the edge of the region
 ACROSS_ROOM_DEG = 5.0              # a strap's handle this far inside what the gate lets it turn in the palm
 ANG = settings.ANGLE_SCALE_M_PER_RAD
+BALL_SIDE = 0.2                    # a contact on a ball is at least this much of its radius over its middle
 GRID_M = 0.0025                    # on a keypose, whose every iteration asks for it, the region of the points rounded to this
 
 
@@ -81,6 +82,13 @@ class SupportRows:
             self.lengths[c.site] = float(np.mean(ways)) if self.p.symmetric else w
         return bool(todo) or bool(loose)
 
+    def _ball_side(self, b, c, site, key) -> list:
+        """P0: what lies on a ball is on its upper half: the underside is as near to it."""
+        on = self.rounded(c)
+        if on is None or on[0]["kind"] != "sphere":
+            return []
+        return [self._le("P0", b, (on[1][2] + BALL_SIDE * on[0]["radius_m"] - site[:, 2])[:, None], key + ":above")]
+
     # ------------------------------------------------------------ straps
 
     def active_tethers(self) -> list:
@@ -133,15 +141,26 @@ class SupportRows:
         """[(contact.on, (B, g) overlap, (g,) allowed)] of every body proxy with each roller that is set, as the capsule
         that holds it."""
         out = []
-        for on, c in sorted(self.centres.items()):
+        for on, c in sorted({**self.ball_centres(), **self.centres}.items()):
             _, prop, part = on.split(".", 2)
             s = self.model.props[prop].data["shapes"][part]
             half = np.array([s["half_m"], 0.0, 0.0])
-            d = s["radius_m"] + self.geom_r[None] - geometry.seg_dist_any((c - half)[None, None], (c + half)[None, None], P1, P2)
+            d = s.get("solid_m", s["radius_m"]) + self.geom_r[None] - geometry.seg_dist_any((c - half)[None, None], (c + half)[None, None], P1, P2)
             mine = [x for x in self.active_supports() if x.prop == prop]
             allow = np.array([self._roller_room(prop, mine, seg) for _, seg in self.geoms])
             out.append((on, d, allow))
         return out
+
+    def ball_centres(self) -> dict:
+        """contact.on -> world centre of every ball, used on this pose or not."""
+        return {f"prop.{n}.shell": self.p.static_poses[n][0] for n, cfg in self.p.props.items() if cfg["kind"] == "ball"}
+
+    def balls(self, act=None) -> dict:
+        """name -> physics.supports.Ball of the balls the contacts ``act`` are on."""
+        act = self.act if act is None else act
+        used = {c.prop for c in self.supports if c.key in act}
+        return {n: supports_gate.ball_of(self.model.props[n].data, self.p.static_poses[n][0]) for n, cfg in sorted(self.p.props.items())
+                if cfg["kind"] == "ball" and n in used}
 
     def _roller_room(self, prop: str, mine: list, seg: str) -> float:
         got = collision_gate.contact_allowance(self.model, self.model.props[prop].kind, mine, seg)
@@ -186,6 +205,10 @@ class SupportRows:
                 normal = self.torque.patches[c.key][1] if on is None else supports.normal(*on, site)
                 touch = (h >= lo) & (h <= hi)
                 touch = touch if touch.any() else np.ones(len(pts), bool)
+            if on is not None and on[0]["kind"] == "sphere":
+                out += [physics.Point(body, p, supports.normal(*on, p), contacts.support_cost(c), mu, "", c.prop)
+                        for body, p, t in zip(bodies, pts, touch) if t]
+                continue
             down = on is not None and on[0]["holds"]
             cost = contacts.REST_COST if on is not None else contacts.support_cost(c)
             out += [physics.Point(body, p, normal, cost, mu, supports_gate.hold_name(_On(c)) if down else "")
@@ -216,7 +239,7 @@ class SupportRows:
         if guide is not None:
             rails = [(self.grip_frame(b)[0][0], guide[1], equipment.threshold("guide_reaction_max_fraction") * W)]
         poly = physics.region(pts, W, supports_gate.force_cap(self.model), [(p[0], f[0]) for p, f in self.outside_forces(b)],
-                              rails, WAYS)
+                              rails, WAYS, self.balls(act), self.torque.mu)
         return geometry.hull(poly) if len(poly) else poly
 
     def _frame_region(self, b, act) -> tuple:

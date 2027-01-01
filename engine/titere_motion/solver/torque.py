@@ -162,7 +162,10 @@ class QuasiStatic:
             b, self.pad_forces = b - rest["generalized"], rest["outside"]
         if s.special:
             points = s.support_set(lambda body, local: _At(d).points(body, local)[0])
-        tau = b - (supports if s.special else contacts).distribute(m, d, points, self.mu, b, rail)["generalized"]
+            sol = supports.distribute(m, d, points, self.mu, b, rail, s.balls())
+        else:
+            sol = contacts.distribute(m, d, points, self.mu, b, rail)
+        tau = b - sol["generalized"]
         ang = np.degrees(q[self.qadr])
         lo = self.lo
         if s.sagittal:

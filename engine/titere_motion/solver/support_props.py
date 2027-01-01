@@ -3,6 +3,7 @@
     foot_hold      radius, length (m). Contacts on ``prop.<name>.roller``: instep, shin, shank_back or heel_back
     decline_bench  angle (deg the pad drops toward the head), pad_height (of its middle), pad_length, pad_width,
                    roller_radius (m). Contacts on ``.pad`` as on any bench, knee_back on ``.knees``, shin or instep on ``.feet``
+    ball           diameter, forward, lateral (m: where it stands, ahead of the origin and toward the left). Any site on ``.shell``
     straps         height (m, where they are tied), forward (m, of that point), spacing (m, between the two), length (m; the
                    first keypose sets it when the spec does not). palm_center on ``.handles``, instep or heel_back on ``.loops``
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 from titere_motion.model import supports
 
 LENGTHS = {"foot_hold": ("radius", "length"), "decline_bench": ("pad_height", "pad_length", "pad_width", "roller_radius"),
-           "straps": ("height", "spacing", "length")}
+           "straps": ("height", "spacing", "length"), "ball": ("diameter",)}
 SITES = {("foot_hold", "roller"): ("instep", "shin", "shank_back", "heel_back"), ("decline_bench", "knees"): ("knee_back",),
          ("decline_bench", "feet"): ("shin", "instep"), ("straps", "handles"): ("palm_center",),
          ("straps", "loops"): ("instep", "heel_back")}
@@ -44,13 +45,16 @@ def problems(doc: dict) -> list:
         if kind not in supports.KINDS:
             continue
         where = f"props.{name}"
-        known = LENGTHS[kind] + {"decline_bench": ("angle",), "straps": ("forward",)}.get(kind, ())
+        known = LENGTHS[kind] + {"decline_bench": ("angle",), "straps": ("forward",), "ball": ("forward", "lateral")}.get(kind, ())
         extra = sorted(set(p) - {"kind"} - set(known))
         if extra:
             out.append(f"{where}: field(s) {', '.join(extra)} of a {kind} are not applied by the solver (it takes {', '.join(known)})")
         on, parts = _on(doc, name), supports.ROUND_PARTS[kind]
         if kind == "straps":
             out += _strap_problems(where, kind, on)
+            continue
+        if kind == "ball":
+            out += _ball_problems(where, on)
             continue
         for part, held in sorted(on.items(), key=str):
             if kind == "decline_bench" and part == "pad":
@@ -74,6 +78,20 @@ def problems(doc: dict) -> list:
                 out.append(f"{where}.{part}: one roller lies across both legs: the same site of each, got {', '.join(sites)}")
         if kind == "foot_hold" and not on:
             out.append(f"{where}: a foot_hold with no contact on prop.{name}.roller holds nothing")
+    return out
+
+
+def _ball_problems(where: str, on: dict) -> list:
+    out = [] if on else [f"{where}: a ball with no contact on its .shell carries nothing"]
+    for part, held in sorted(on.items(), key=str):
+        if part != "shell":
+            out.append(f"{where}: a ball has no part {part!r} (part: shell)")
+        for site, c in held:
+            if c.get("lock", "full") == "full":
+                out.append(f"contact {site} on {c['on']}: nothing lies flat on a ball: lock 'position' (the place stays, the "
+                           "body rolls over it) or 'none' (it may slide)")
+            if c.get("orient") or "turn_out" in c.get("at", {}):
+                out.append(f"contact {site} on {c['on']}: on a ball only at.forward and at.lateral place a contact")
     return out
 
 

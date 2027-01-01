@@ -197,7 +197,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
             out.setdefault("arm_rests", [{} for _ in range(n)])[i] = {k: v.tolist() for k, v in sorted(rest["forces"].items())}
         if special:
             points = supports_gate.points(ctx, i)
-            sol = supports.distribute(m, d, points, mu, b, [col for _, col in rail])
+            sol = supports.distribute(m, d, points, mu, b, [col for _, col in rail], supports_gate.balls(ctx, i))
             out["holds"].append(sol["holds"])
             points = [(p.body, p.at) for p in points]
         else:

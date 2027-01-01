@@ -28,7 +28,7 @@ MIN_PHASE_S = 0.1
 RESIDUAL_MAX_DEG = 10.0
 
 # Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
-SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box"})
+SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box", "ball"})
 WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")

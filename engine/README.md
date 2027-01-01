@@ -327,7 +327,7 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
 * `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
   collision allow-list and the thresholds only they need (`hang_tolerance_H`,
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
-* `supports` — what holds the feet down, the decline bench and the straps (section Supports that hold or lean): dimensions, contact
+* `supports` — what holds the feet down, the decline bench, the straps and the stability ball (section Supports that hold or lean): dimensions, contact
   sites, allow-list entries and thresholds of their own.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
@@ -600,6 +600,7 @@ is built and judged as before.
 | Feet held down | prop `foot_hold` (`radius`, `length`): a padded roller fixed to the ground, or a partner's hands. Contacts on `prop.<name>.roller`: `instep.L/.R` (feet flat under it), `shin`, `shank_back` or `heel_back` (face down, or kneeling) |
 | Decline bench | prop `decline_bench` (`angle`: how far the head end drops, up to 45 deg; `pad_height` of its middle, `pad_length`, `pad_width`, `roller_radius`). The back on `prop.<name>.pad` as on any bench, `knee_back.L/.R` over `prop.<name>.knees`, `shin` or `instep` under `prop.<name>.feet`. It takes the place of the flat bench in `posture: supine_bench` (and in `press.bench@1`), with a barbell, dumbbells, a cable or a guided bar; a sit-up on it is `supine_free` |
 | Straps | prop `straps` (`height` and `forward` of where they are tied, `spacing` between the two, `length`): suspension straps, or a towel over a bar with the spacing of its ends. Contacts `palm_center.L/.R` on `prop.<name>.handles`, or a foot, `instep` or `heel_back`, on `prop.<name>.loops`; one strap a side |
+| Stability ball | prop `ball` (`diameter`, 0.45 to 0.85 m; `forward` and `lateral`, where it stands). Any contact site on `prop.<name>.shell`, where `at` places it over the ball's middle |
 
 ```json
 "props": {"anchor": {"kind": "foot_hold"}},
@@ -616,6 +617,11 @@ is built and judged as before.
 "props": {"straps": {"kind": "straps", "height": {"v": 2.3, "unit": "m"}, "length": {"v": 1.25, "unit": "m"}}},
 "contacts": [{"site": ["palm_center.L", "palm_center.R"], "on": "prop.straps.handles", "lock": "position", "phase": "all"},
              {"site": ["heel_back.L", "heel_back.R"], "on": "floor", "lock": "position", "phase": "all"}]
+```
+```json
+"props": {"ball": {"kind": "ball", "diameter": {"v": 0.65, "unit": "m"}}},
+"contacts": [{"site": "upper_back", "on": "prop.ball.shell", "lock": "position", "phase": "all"},
+             {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"}]
 ```
 
 * **Set to the lifter.** A spec does not say where a roller is: the first keypose that uses it puts the legs where its
@@ -644,13 +650,21 @@ is built and judged as before.
   it is slack and FAILs, and tied where it would have to push it does not count in `com_support`. A hand's grip hangs
   across it within 30 deg, and its line stays off the body (`line.<prop>`, collision gate). Without a `length` the first
   keypose sets it. The scene bundle draws each strap as a `rope` line.
+* **A ball is not a bench.** What the ball gives the body it has to pass on to the floor over a patch of 4 cm under its middle,
+  so it is kept in equilibrium as a body of its own beside the lifter, in the inverse dynamics and in `com_support`:
+  alone on top of it there are 3 cm each way to be over, and its side holds nobody. The feet are what steadies a body on it.
+  **Simplification:** the ball stands still, the body rolls over it, and it gives 2 cm where it is pressed, the same everywhere
+  (it does not widen or flatten). Exercises in which the ball itself travels, a hamstring curl or a rollout, are not
+  covered.
 * **Not covered.** One foot held alone, a roller that gives, a strap let go or caught during the rep. The tempo of a lean on
   the knees is limited by the knee flexors: past some 20 to 25 deg from the vertical their torque passes the reference population.
 
 Examples: `example_anchored_sit_up`, `example_kneeling_nordic_lean`, `example_bench_back_extension`;
 `example_decline_bench_press`, `example_decline_dumbbell_fly`, `example_decline_guided_press`, `example_decline_sit_up`;
 `example_inverted_row`, `example_inverted_row_heels_raised`, `example_suspended_row`, `example_suspended_pushup`,
-`example_suspended_split_squat` (`tests/test_supports.py`, `test_decline_bench.py`, `test_straps.py`).
+`example_suspended_split_squat`; `example_ball_seated_lateral_raise`, `example_ball_dumbbell_press`, `example_ball_crunch`,
+`example_ball_back_extension`, `example_ball_feet_raised_pushup`, `example_ball_hands_raised_pushup` (`tests/test_supports.py`,
+`test_decline_bench.py`, `test_straps.py`, `test_ball.py`).
 
 ## Grip
 
