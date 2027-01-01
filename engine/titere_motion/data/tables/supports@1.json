@@ -1,12 +1,24 @@
 {
   "table": "supports",
   "version": 1,
-  "description": "Supports that are not a flat pad under the body (model/supports.py): rollers that hold the feet down. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Dimensions are own estimates of common commercial equipment (basis own).",
+  "description": "Supports that are not a flat pad under the body (model/supports.py): rollers that hold the feet down and decline benches. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Dimensions are own estimates of common commercial equipment (basis own).",
   "foot_hold": {
     "basis": "own",
     "note": "a padded roller across both feet or ankles, fixed to the ground (a foot anchor, the roller of a back extension bench, the hands of a partner): its padding's radius and its length across the body",
     "radius_m": 0.045,
     "length_m": 0.6
+  },
+  "decline_bench": {
+    "basis": "own",
+    "note": "a bench whose head end is the low one. pad_height_m: of the middle of its pad's surface; angle_deg: how far it drops toward the head. The two rollers go where the lifter's knees and shins are",
+    "angle_deg": 20.0,
+    "angle_max_deg": 45.0,
+    "pad_height_m": 0.62,
+    "pad_length_m": 1.1,
+    "pad_width_m": 0.3,
+    "pad_thickness_m": 0.06,
+    "roller_radius_m": 0.05,
+    "roller_length_m": 0.56
   },
   "sites": {
     "basis": "own",
@@ -23,7 +35,7 @@
           {"from": "kjc", "d": [0.008, -0.0175, 0], "to": "ajc", "t": 0.85}
         ],
         "outward": [0, -1, 0],
-        "description": "front of the lower shin; under a roller that holds the legs down",
+        "description": "front of the lower shin; under the roller that holds the legs of a decline bench",
         "basis": "own",
         "note": "on the shin proxy's anterior surface, a hand's breadth above the ankle"
       },
@@ -41,6 +53,19 @@
         "description": "back of the lower leg above the heel; under the roller that holds the legs of a back extension or of a kneeling lean",
         "basis": "own",
         "note": "on the shin proxy's posterior surface"
+      },
+      "knee_back": {
+        "segment": "femur",
+        "sided": true,
+        "site": {"from": "hjc", "d": [0, 0.031, 0], "to": "kjc", "t": 0.72},
+        "points": [
+          {"from": "hjc", "d": [-0.01, 0.031, 0], "to": "kjc", "t": 0.72},
+          {"from": "hjc", "d": [0.01, 0.031, 0], "to": "kjc", "t": 0.72}
+        ],
+        "outward": [0, 1, 0],
+        "description": "back of the thigh above the bend of the knee; over the knee roller of a decline bench",
+        "basis": "own",
+        "note": "on the distal thigh proxy's posterior surface, a roller's breadth and a calf's from the knee: with the knee bent square the roller fits behind the calf"
       }
     }
   },

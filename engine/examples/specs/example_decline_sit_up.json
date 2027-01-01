@@ -1,0 +1,257 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_decline_sit_up",
+  "rev": 1,
+  "$comment": "Public example: a sit-up on a decline bench, the knees over one roller and the shins held down by the other, the arms bent in front. The trunk peels off the pad from the shoulders down and comes up over the sitting bones; the legs stay, so the pelvis turns about the hips and slides a little on the pad.",
+  "muscles": {
+    "primary": [
+      "rectus_abdominis",
+      "iliopsoas"
+    ],
+    "secondary": [
+      "obliques"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 6.0,
+      "unit": "s"
+    },
+    "posture": "supine_free"
+  },
+  "props": {
+    "bench": {
+      "kind": "decline_bench",
+      "angle": {
+        "v": 20,
+        "unit": "deg"
+      },
+      "pad_height": {
+        "v": 0.62,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "knee_back.L",
+        "knee_back.R"
+      ],
+      "on": "prop.bench.knees",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shin.L",
+        "shin.R"
+      ],
+      "on": "prop.bench.feet",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "sacrum",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": [
+        "down",
+        "curl"
+      ]
+    },
+    {
+      "site": "tailbone",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": [
+        "down",
+        "curl",
+        "roll"
+      ]
+    },
+    {
+      "site": "ischia",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": [
+        "roll",
+        "up"
+      ]
+    },
+    {
+      "site": "lower_back",
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": [
+        "down",
+        "curl"
+      ]
+    },
+    {
+      "site": [
+        "upper_back",
+        "head_back"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 75,
+          "w": 0.9
+        },
+        "hip_flex": {
+          "v": 30,
+          "w": 0.9
+        }
+      }
+    },
+    "curl": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": 32,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 15,
+          "w": 0.6
+        },
+        "cervical_flex": {
+          "v": 25,
+          "w": 0.5
+        }
+      }
+    },
+    "roll": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": 28,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "cervical_flex": {
+          "v": 15,
+          "w": 0.5
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 20,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": 12,
+          "w": 0.5
+        },
+        "cervical_flex": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.04
+    },
+    {
+      "to": "curl",
+      "dur": 0.17,
+      "ease": "smooth"
+    },
+    {
+      "to": "roll",
+      "dur": 0.12,
+      "ease": "concentric_drive"
+    },
+    {
+      "to": "up",
+      "dur": 0.12,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.06
+    },
+    {
+      "to": "roll",
+      "dur": 0.16,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "to": "curl",
+      "dur": 0.16,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "to": "down",
+      "dur": 0.13,
+      "ease": "smooth"
+    },
+    {
+      "hold": "down",
+      "dur": 0.04
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

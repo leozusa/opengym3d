@@ -2,6 +2,7 @@
 down (table ``supports``).
 
     foot_hold       a padded roller across the feet or the ankles, fixed to the ground
+    decline_bench   a pad whose head end is the low one, a roller under the knees and one over the shins
 
 A ROUND SURFACE is described by a shape of its prop (``data["shapes"][part]``): a cylinder across the body (along
 the prop's x axis). Heights over it are radial, and its normal is the radius at the point that touches, so a
@@ -17,16 +18,18 @@ roller yet.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from titere_motion import tables
 
 SIDES = ("L", "R")
-KINDS = ("foot_hold",)
+KINDS = ("foot_hold", "decline_bench")
 # kind -> the round parts a contact may name, and the sites each takes
-ROUND_PARTS = {"foot_hold": ("roller",)}
+ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet")}
 # parts that hold the body down: their force is capped (holds.force_max_W)
-HOLDS = {("foot_hold", "roller")}
+HOLDS = {("foot_hold", "roller"), ("decline_bench", "feet")}
 
 
 def table() -> dict:
@@ -38,8 +41,9 @@ def threshold(key: str) -> float:
 
 
 def allow_entries() -> list:
-    """Collision allow-list entries of these kinds."""
-    return table()["allow"]
+    """Collision allow-list entries of these kinds. The pad of a decline bench allows what a flat bench's does."""
+    bench = [{**e, "prop": "decline_bench"} for e in tables.load("collision_allowlist")["prop"] if e["prop"] == "bench"]
+    return bench + table()["allow"]
 
 
 # ------------------------------------------------------------------ contact sites
@@ -108,7 +112,7 @@ def set_against(shape: dict, points, outward):
 
 def geometry(name: str, cfg: dict) -> dict:
     """prop_geometry of the kinds in KINDS."""
-    return {"foot_hold": _foot_hold}[cfg["kind"]](name, cfg)
+    return {"foot_hold": _foot_hold, "decline_bench": _decline_bench}[cfg["kind"]](name, cfg)
 
 
 def _positive(name: str, **values) -> None:
@@ -134,6 +138,30 @@ def _foot_hold(name: str, cfg: dict) -> dict:
     _positive(name, radius=r, length=ln)
     shapes = {"roller": _roller(cfg, "roller", r, 0.5 * ln)}
     return {"kind": "foot_hold", "mass_kg": 0.0, "movable": False, "geoms": _geoms(shapes), "shapes": shapes, "base_m": 0.0}
+
+
+def _decline_bench(name: str, cfg: dict) -> dict:
+    from titere_motion.model.mjcf import _pad
+
+    t = table()["decline_bench"]
+    p = {k: float(cfg.get(k, t[k])) for k in ("angle_deg", "pad_height_m", "pad_length_m", "pad_width_m", "roller_radius_m")}
+    _positive(name, **{k[:-2]: v for k, v in p.items() if k.endswith("_m")})
+    if not 0.0 < p["angle_deg"] <= t["angle_max_deg"]:
+        raise ValueError(f"prop {name}: angle is how far the head end drops, above 0 and at most {t['angle_max_deg']:g} deg, "
+                         f"got {p['angle_deg']:g}")
+    pads = {"pad": _pad((0.0, 0.0, 0.0), -p["angle_deg"], p["pad_width_m"], p["pad_length_m"], t["pad_thickness_m"])}
+    low = p["pad_height_m"] - 0.5 * p["pad_length_m"] * math.sin(math.radians(p["angle_deg"])) - t["pad_thickness_m"]
+    if low <= 0.0:
+        raise ValueError(f"prop {name}: at {p['angle_deg']:g} deg the head end of the pad would be {-low:.2f} m under the "
+                         "floor; raise pad_height (its middle)")
+    shapes = {part: _roller(cfg, part, p["roller_radius_m"], 0.5 * t["roller_length_m"])
+              for part in str(cfg.get("rollers", "")).split("+") if part}
+    boxes = [(part, "box", tuple(float(v) for v in -0.5 * pd["thickness_m"] * np.asarray(pd["R"])[:, 2]),
+              (0.5 * pd["width_m"], 0.5 * pd["length_m"], 0.5 * pd["thickness_m"])) for part, pd in pads.items()]
+    return {"kind": "decline_bench", "mass_kg": 0.0, "movable": False, "geoms": boxes + _geoms(shapes), "pads": pads,
+            "shapes": shapes, "support_part": "pad", "geom_quat": {part: pd["quat"] for part, pd in pads.items()},
+            "angle_deg": p["angle_deg"], "pad_height_m": p["pad_height_m"], "pad_length_m": p["pad_length_m"],
+            "pad_width_m": p["pad_width_m"], "base_m": p["pad_height_m"]}
 
 
 def stands(data: dict) -> list:

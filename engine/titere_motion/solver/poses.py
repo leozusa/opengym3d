@@ -20,7 +20,7 @@ import numpy as np
 
 from titere_motion import skeleton, tables
 from titere_motion.motion import compose
-from titere_motion.solver import settings
+from titere_motion.solver import settings, support_seeds
 
 SIDES = ("L", "R")
 # measure -> (model DOF, sign), for the measures that are one hinge of the model
@@ -168,6 +168,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
              if c.on != "floor" and c.site in ("chest", "abdomen", "pelvis_front")]
         if n:
             pitch = float(np.degrees(np.arctan2(n[0][2], n[0][1]))) if abs(n[0][1]) > 1e-9 else 90.0
+    if p.posture == "supine_free" and support_seeds.back_pad(solver) is not None:
+        pitch = support_seeds.pitch_on(support_seeds.back_pad(solver)[2])
     roll = start["roll"]
     if roll:
         down = lying_side(p)

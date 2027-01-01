@@ -1,0 +1,142 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_decline_bench_press",
+  "rev": 1,
+  "$comment": "Public example: a barbell press lying head down on a decline bench, the knees over one roller and the shins under the other. The flat press's template with another bench.",
+  "extends": "press.bench@1",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "bar_path": {
+      "kind": "j_curve",
+      "bottom": "lower_sternum",
+      "top": "over_shoulder",
+      "horizontal_exponent": {
+        "v": 0.75,
+        "unit": "ratio"
+      }
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "decline_bench",
+      "angle": {
+        "v": 18,
+        "unit": "deg"
+      },
+      "pad_height": {
+        "v": 0.62,
+        "unit": "m"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 50,
+        "unit": "kg",
+        "by_profile": {
+          "male": 50,
+          "female": 30
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "upper_back",
+        "sacrum"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "knee_back.L",
+        "knee_back.R"
+      ],
+      "on": "prop.bench.knees",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shin.L",
+        "shin.R"
+      ],
+      "on": "prop.bench.feet",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

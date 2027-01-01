@@ -326,7 +326,7 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
 * `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
   collision allow-list and the thresholds only they need (`hang_tolerance_H`,
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
-* `supports` — what holds the feet down (section Supports that hold or lean): dimensions, contact
+* `supports` — what holds the feet down and the decline bench (section Supports that hold or lean): dimensions, contact
   sites, allow-list entries and thresholds of their own.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
@@ -597,17 +597,28 @@ is built and judged as before.
 | What | Declared as |
 |---|---|
 | Feet held down | prop `foot_hold` (`radius`, `length`): a padded roller fixed to the ground, or a partner's hands. Contacts on `prop.<name>.roller`: `instep.L/.R` (feet flat under it), `shin`, `shank_back` or `heel_back` (face down, or kneeling) |
+| Decline bench | prop `decline_bench` (`angle`: how far the head end drops, up to 45 deg; `pad_height` of its middle, `pad_length`, `pad_width`, `roller_radius`). The back on `prop.<name>.pad` as on any bench, `knee_back.L/.R` over `prop.<name>.knees`, `shin` or `instep` under `prop.<name>.feet`. It takes the place of the flat bench in `posture: supine_bench` (and in `press.bench@1`), with a barbell, dumbbells, a cable or a guided bar; a sit-up on it is `supine_free` |
 
 ```json
 "props": {"anchor": {"kind": "foot_hold"}},
 "contacts": [{"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
              {"site": ["instep.L", "instep.R"], "on": "prop.anchor.roller", "lock": "position", "phase": "all"}]
 ```
+```json
+"props": {"bench": {"kind": "decline_bench", "angle": {"v": 20, "unit": "deg"}}},
+"contacts": [{"site": ["upper_back", "sacrum"], "on": "prop.bench.pad", "lock": "full", "phase": "all"},
+             {"site": ["knee_back.L", "knee_back.R"], "on": "prop.bench.knees", "lock": "position", "phase": "all"},
+             {"site": ["shin.L", "shin.R"], "on": "prop.bench.feet", "lock": "position", "phase": "all"}]
+```
 
 * **Set to the lifter.** A spec does not say where a roller is: the first keypose that uses it puts the legs where its
   targets say (`hip_flex`, `knee_flex`) and the roller is laid against them. The compiled motion's `props` carry the place.
   One roller lies across both legs, so both take the same contact. Its lock is `position` (the limb stays and may turn) or
-  `none` (it may slide). What holds the legs down does so for the whole rep.
+  `none` (it may slide). What holds the legs down does so for the whole rep; the thighs may come off the knee roller.
+  In a sit-up on a decline bench lock the shins alone: with the thighs locked on their roller too the legs are one rigid
+  piece and the pelvis has no way to turn; lock `none` on the thighs and on the pelvis's contacts.
+  With dumbbells or a cable on it bound `shoulder_flex` and `shoulder_plane` where the arms are up, as
+  `example_decline_dumbbell_fly` does: a weighted flexion alone may leave the arms at the sides, and no gate sees it.
 * **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds
@@ -620,8 +631,9 @@ is built and judged as before.
 * **Not covered.** One foot held alone, a roller that gives. The tempo of a lean on
   the knees is limited by the knee flexors: past some 20 to 25 deg from the vertical their torque passes the reference population.
 
-Examples: `example_anchored_sit_up`, `example_kneeling_nordic_lean`, `example_bench_back_extension`
-(`tests/test_supports.py`).
+Examples: `example_anchored_sit_up`, `example_kneeling_nordic_lean`, `example_bench_back_extension`;
+`example_decline_bench_press`, `example_decline_dumbbell_fly`, `example_decline_guided_press`, `example_decline_sit_up`
+(`tests/test_supports.py`, `test_decline_bench.py`).
 
 ## Grip
 

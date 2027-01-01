@@ -1,9 +1,11 @@
 """The spec fields of the supports of model.supports, as the model's prop configs.
 
     foot_hold      radius, length (m). Contacts on ``prop.<name>.roller``: instep, shin, shank_back or heel_back
+    decline_bench  angle (deg the pad drops toward the head), pad_height (of its middle), pad_length, pad_width,
+                   roller_radius (m). Contacts on ``.pad`` as on any bench, knee_back on ``.knees``, shin or instep on ``.feet``
 
 A roller is there when a contact is on it, both sides alike; the first keypose that uses it sets its place
-(solver.support_rows). It holds the legs down for the whole rep. Its contacts are locked ``position`` (the limb stays where it is under it and may turn) or
+(solver.support_rows). One that holds the legs down does so for the whole rep; the thighs may come off the knee roller. Its contacts are locked ``position`` (the limb stays where it is under it and may turn) or
 ``none`` (it may slide): nothing flat rests on a roller.
 """
 
@@ -11,8 +13,9 @@ from __future__ import annotations
 
 from titere_motion.model import supports
 
-LENGTHS = {"foot_hold": ("radius", "length")}
-SITES = {("foot_hold", "roller"): ("instep", "shin", "shank_back", "heel_back")}
+LENGTHS = {"foot_hold": ("radius", "length"), "decline_bench": ("pad_height", "pad_length", "pad_width", "roller_radius")}
+SITES = {("foot_hold", "roller"): ("instep", "shin", "shank_back", "heel_back"), ("decline_bench", "knees"): ("knee_back",),
+         ("decline_bench", "feet"): ("shin", "instep")}
 
 
 def _sites(c) -> list:
@@ -37,14 +40,16 @@ def problems(doc: dict) -> list:
         if kind not in supports.KINDS:
             continue
         where = f"props.{name}"
-        known = LENGTHS[kind]
+        known = LENGTHS[kind] + (("angle",) if kind == "decline_bench" else ())
         extra = sorted(set(p) - {"kind"} - set(known))
         if extra:
             out.append(f"{where}: field(s) {', '.join(extra)} of a {kind} are not applied by the solver (it takes {', '.join(known)})")
         on, parts = _on(doc, name), supports.ROUND_PARTS[kind]
         for part, held in sorted(on.items(), key=str):
+            if kind == "decline_bench" and part == "pad":
+                continue
             if part not in parts:
-                out.append(f"{where}: a {kind} has no part {part!r} (parts: {', '.join(parts)})")
+                out.append(f"{where}: a {kind} has no part {part!r} (parts: {', '.join(parts + (('pad',) if kind == 'decline_bench' else ()))})")
                 continue
             for site, c in held:
                 base = site.split(".")[0]
@@ -72,4 +77,8 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
         raise error("; ".join(mine))
     kind = p["kind"]
     cfg = {"kind": kind, **{f"{k}_m": q(p[k], {"m": 1.0}, f"props.{name}.{k}") for k in LENGTHS[kind] if k in p}}
+    if "angle" in p:
+        cfg["angle_deg"] = q(p["angle"], {"deg": 1.0}, f"props.{name}.angle")
+    if kind == "decline_bench":
+        cfg["rollers"] = "+".join(part for part in supports.ROUND_PARTS[kind] if part in _on(doc, name))
     return cfg

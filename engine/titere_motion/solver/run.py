@@ -28,7 +28,7 @@ from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip,
-                                  poses, settings, sides, weight_transfer)
+                                  poses, settings, sides, support_seeds, weight_transfer)
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -131,7 +131,7 @@ def _posture_seed(solver: Solver) -> np.ndarray:
         t = targets.get("body_incl")
         return _plank_seed(solver, t.v if t is not None and t.v is not None else 15.0)
     if p.posture in ("supine", "supine_bench"):
-        return equipment_seeds.with_arms(solver, targets, _supine_seed(solver, targets))
+        return equipment_seeds.with_arms(solver, targets, support_seeds.tilted(solver, _supine_seed(solver, targets)))
     if p.posture == "seated":
         return equipment_seeds.with_arms(solver, targets, _seated_seed(solver, targets))
     own = equipment_seeds.seed(solver, targets)

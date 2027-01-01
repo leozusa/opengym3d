@@ -437,7 +437,7 @@ BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "preacher_bench")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "preacher_bench", "decline_bench")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
 
@@ -670,7 +670,7 @@ def build(resolved, profile: str) -> Problem:
                 raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "
                                    "hands are; drop it")
             grip_hw = own
-    benches = [n for n, cfg in props.items() if cfg["kind"] == "bench"]
+    benches = [n for n, cfg in props.items() if cfg["kind"] in ("bench", "decline_bench")]
     bench = next((c.prop for c in contacts if c.site == "sacrum" and c.prop in benches), next(iter(benches), None))
     for c in contacts:
         if c.prop in static and c.site in ("sacrum", "upper_back", "mid_back", "ischia") and \
@@ -682,7 +682,8 @@ def build(resolved, profile: str) -> Problem:
                     raise ProblemError(f"props.{c.prop}.{k}: a body in posture {params.get('posture') or 'supine_bench'} "
                                        "lies along the midline; its bench moves only forward")
     from titere_motion.solver import settings
-    if bench is not None and "sacrum" in sites:
+    if bench is not None and "sacrum" in sites and (props[bench]["kind"] == "bench" or any(
+            c.site == "sacrum" and c.lock != "none" for c in contacts)):
         d = settings.BENCH_SACRUM_FROM_END_M
         if "sacrum_from_pad_end" in params:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
@@ -690,6 +691,8 @@ def build(resolved, profile: str) -> Problem:
         # near the pad's foot end, wherever the bench stands
         pos, quat = static[bench]
         along = -0.5 * model.props[bench].data["pad_length_m"] + d
+        if "angle_deg" in model.props[bench].data:          # the pad leans: how far along the floor
+            along *= np.cos(np.radians(model.props[bench].data["angle_deg"]))
         turn = 2.0 * np.arctan2(quat[3], quat[0])
         place("sacrum", x=float(pos[0]) - np.sin(turn) * along if turn or pos[0] else 0.0,
               y=float(pos[1]) + np.cos(turn) * along if turn else float(pos[1]) + along)
