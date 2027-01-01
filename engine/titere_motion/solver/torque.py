@@ -29,7 +29,7 @@ from titere_motion import tables
 from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
 from titere_motion.model import arm_supports, bar_places, equipment
-from titere_motion.physics import arm_rest, contacts
+from titere_motion.physics import arm_rest, contacts, supports
 
 SIDES = ("L", "R")
 
@@ -160,7 +160,9 @@ class QuasiStatic:
         if resting:
             rest = arm_rest.relax(self.model, d, resting, self.mu, b)
             b, self.pad_forces = b - rest["generalized"], rest["outside"]
-        tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
+        if s.special:
+            points = s.support_set(lambda body, local: _At(d).points(body, local)[0])
+        tau = b - (supports if s.special else contacts).distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
         lo = self.lo
         if s.sagittal:

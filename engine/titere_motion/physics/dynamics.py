@@ -40,8 +40,9 @@ import mujoco
 import numpy as np
 
 from titere_motion.gates import arm_rest as arm_rest_gate
+from titere_motion.gates import supports as supports_gate
 from titere_motion.model import arm_supports, equipment
-from titere_motion.physics import arm_rest, contacts
+from titere_motion.physics import arm_rest, contacts, supports
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
 FLOOR_NORMAL = np.array([0.0, 0.0, 1.0])
@@ -108,6 +109,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
     dof_idx = {name: model.dadr[name] for name in model.dof_names}
     low = model.low_stops(lambda name: np.degrees(ctx.qpos[:, model.qadr[name]]))
     hi = {name: model.range_deg[name][1] for name in model.dof_names}
+    special = supports_gate.uses(ctx)
+    if special:
+        out["holds"] = []
     for i in range(n):
         model.forward(ctx.qpos[i], motion.prop_pose(i), d=d)
         qfrc = contacts.inverse_dynamics(m, d, ctx.qpos[i], qvel[i], qacc[i])  # kinematics stay in d
@@ -191,7 +195,13 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
             b = b - rest["generalized"]
             out.setdefault("pad_forces", [[] for _ in range(n)])[i] = rest["outside"]
             out.setdefault("arm_rests", [{} for _ in range(n)])[i] = {k: v.tolist() for k, v in sorted(rest["forces"].items())}
-        sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
+        if special:
+            points = supports_gate.points(ctx, i)
+            sol = supports.distribute(m, d, points, mu, b, [col for _, col in rail])
+            out["holds"].append(sol["holds"])
+            points = [(p.body, p.at) for p in points]
+        else:
+            sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
         for (pname, _), f in zip(rail, sol.get("free", ())):
             loads[pname]["guide_N"] = float(f)
         tau = b - sol["generalized"]

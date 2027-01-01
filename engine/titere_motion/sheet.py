@@ -54,6 +54,7 @@ TRACE = (235, 140, 20)
 CABLE = (120, 60, 160)
 BAND = (190, 60, 130)
 RAIL = (150, 150, 170)
+ROLLER = (70, 130, 120)       # what holds the legs of model.supports
 
 VIEWS = (
     # name, horizontal axis (world), depth axis toward the camera's far side (world)
@@ -237,6 +238,8 @@ def _geom_color(name: str):
         part = name.split(".", 2)[2] if name.count(".") >= 2 else ""
         if part.startswith("plate"):
             return PLATE
+        if part == "roller":
+            return ROLLER
         if part in ("pad", "seat", "back", "top"):
             return PAD
         if part.startswith("handle") or part.startswith("head"):

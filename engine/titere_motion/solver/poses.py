@@ -142,7 +142,7 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     for k, v in start["joints"].items():
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
-    sites = {c.site for c in solver.active_supports()}
+    sites = {c.site for c in solver.active_supports() if solver.rounded(c) is None}
     if solver.dumbbells:
         # a dumbbell in the hand: the forearm turned as the grip type says
         grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
@@ -254,6 +254,8 @@ def put_down(solver, q: np.ndarray) -> np.ndarray:
     b = solver.kin.batch(q, perturb=False)
     dz, dxy = [], {0: [], 1: []}
     for c in solver.active_supports():
+        if solver.unset(c):
+            continue
         pts = np.stack([b.points(bd, lc)[0] for bd, lc in solver.model.patch(c.site)])
         dz.append(-float(solver.support_heights(c, pts).min()))
         site = b.site_xpos[0, solver.model.sites[c.site]]

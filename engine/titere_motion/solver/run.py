@@ -1088,6 +1088,7 @@ def solve(problem: Problem) -> Solution:
                                 "anchored_at": dict(solver.anchored_at), "frame_priors": frame_priors,
                                 "vias": {f"{a}>{b}": (al, qs) for (a, b), (al, qs, _) in solver.vias.items()}})
     sol.items = audit(solver, sol)
+    sol.diagnostics["props"] = {k: solver.placed_config(k, v) for k, v in solver.model.props_config.items()} if solver.special else {}
     return sol
 
 
@@ -1584,7 +1585,8 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     # against the dynamic centre of pressure the first pass would have put outside the feet
     fitted = poses.fitted(solver.p)
     margin = th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M
-    shift = poses.balance_shifts(solver, first, modes, margin) if fitted else \
+    shift = {i: np.zeros(2) for i in modes} if solver.special else \
+        poses.balance_shifts(solver, first, modes, margin) if fitted else \
         com_shift(solver, modes, *zmp_shifts(solver, first, modes))
     for i, md in modes.items():
         if md["com"] is None or (md["span"].source, md["span"].keypose) in getattr(solver, "carried", {}):
@@ -1595,7 +1597,7 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
     for _ in range(settings.LOOK_AHEAD_EXTRA_PASSES):
         # look further ahead: the departures of the pass before, fitted again
         priors = look_ahead_priors(solver, frames, modes)
-        if fitted:
+        if fitted and not solver.special:
             # on small supports the centre of pressure is corrected again, from this pass's motion
             more = poses.balance_shifts(solver, frames, modes, margin)
             for i, md in modes.items():
@@ -1646,6 +1648,7 @@ ROW_AUDIT = {
     "contact:centred": "contact:<site>@prop.<bar>.shaft:centred: a bar whose middle is not on the middle of the back",
     "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
+    "collision:roller": "collision:prop.<p>.<part>|<segment>: a body proxy into a roller",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",
     "contact:grip:facing": "contact:grip@prop.<p>:facing: a palm turned away from the dumbbell's head it carries",
@@ -1998,6 +2001,7 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(f"collision:{where[k]}|{seg}", "P0", "m", i, ex)
         solver.audit_equipment(b, i, add, placing, P1, P2)
         solver.audit_rests(b, i, add)
+        solver.audit_supports(i, add, P1, P2)
         for box in solver.pad_boxes:
             # bench-like pads: a flat bench's, an adjustable bench's seat and backrest
             allow = solver.pad_allowance(model.props[box[0]].kind)
@@ -2050,7 +2054,11 @@ def audit(solver: Solver, sol: Solution) -> list:
                 add(label, "P2", "N m", i, v - line)
         com = solver.balance_com(b)[0, :2]
         sp = solver.support_points(b)
-        if len(sp) >= 3 and not solver.hangs():
+        if solver.special:
+            dist = solver.held_still(b)
+            if dist < margin:
+                add("balance:com_over_support", "P2", "m", i, margin - dist)
+        elif len(sp) >= 3 and not solver.hangs():
             dist = signed_distance(solver.guided(b, com[None], sp[:, :2].mean(axis=0))[0], geometry.hull(sp[:, :2]))
             if dist < margin:
                 add("balance:com_over_support", "P2", "m", i, margin - dist)
@@ -2210,7 +2218,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
     bp = problem.bar_path if isinstance(problem.bar_path, dict) else None
     dp = {k: v for k, v in problem.dumbbell_path.items()} if problem.dumbbell_path else None
     return CompiledMotion(fps=float(problem.timing.fps), root_pos=root_pos, root_quat=root_quat, joints=joints,
-                          prop_poses=prop_poses, props={k: dict(v) for k, v in model.props_config.items()},
+                          prop_poses=prop_poses, props={k: dict(sol.diagnostics.get("props", {}).get(k, v)) for k, v in model.props_config.items()},
                           contacts=contacts, phases=phases, motion_key=problem.motion_key, slug=problem.slug,
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),

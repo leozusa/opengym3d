@@ -88,7 +88,7 @@ from mujoco import mju_quat2Mat as mujoco_quat2mat
 from titere_motion import grip
 from titere_motion import measures as measures_mod
 from titere_motion import skeleton, tables
-from titere_motion.model import arm_supports, bar_places, equipment, rolling
+from titere_motion.model import arm_supports, bar_places, equipment, rolling, supports
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
@@ -97,6 +97,7 @@ from titere_motion.solver import bar_head_path, bar_seeds, geometry, hqp, settin
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
 from titere_motion.solver.kin import Kinematics
 from titere_motion.solver.arm_rest_rows import ArmRestRows
+from titere_motion.solver.support_rows import SupportRows
 from titere_motion.solver.problem import ARM_MEASURES, STATIC_PAD_KINDS, Problem
 from titere_motion.solver.torque import QuasiStatic
 
@@ -130,7 +131,7 @@ class Solution:
     diagnostics: dict
 
 
-class Solver(ArmRestRows, EquipmentRows):
+class Solver(ArmRestRows, EquipmentRows, SupportRows):
     def __init__(self, problem: Problem):
         self.p = problem
         self.model = problem.model
@@ -142,6 +143,8 @@ class Solver(ArmRestRows, EquipmentRows):
         self.extra_measures = skeleton.targeted_opt_in(problem.keyposes)
         self.anchors: dict = {}
         self._sel: dict = {}
+        self._per_act: dict = {}
+        self.init_supports()
         # proxies
         self.geoms = [(g, seg) for g, seg in self.model.body_geoms]
         self.geom_ids = np.array([g for g, _ in self.geoms], int)
@@ -193,7 +196,6 @@ class Solver(ArmRestRows, EquipmentRows):
         self.anchored_at: dict = {}            # contact site -> keypose whose solve fixed its anchor
         self.act = frozenset(c.key for c in problem.contacts)     # contacts active on the pose being solved
         self.next_supports: list = []
-        self._per_act: dict = {}
         self.hinge_dof = np.array([self.model.dadr[n] for n in self.model.dof_names], int)
         self.hinge_q = np.array([self.model.qadr[n] for n in self.model.dof_names], int)
         rng = np.array([self.model.range_deg[n] for n in self.model.dof_names], float)
@@ -384,6 +386,9 @@ class Solver(ArmRestRows, EquipmentRows):
         floor."""
         if c.on == "floor":
             return None
+        on = self.rounded(c)
+        if on is not None:                   # a round support: its middle, level
+            return {"origin": (0.0, 0.0, 0.0), "R": np.eye(3), "width_m": np.inf, "length_m": np.inf}, on[1], np.eye(3)
         key = ("frame", c.on)
         if key not in self._per_act:
             pi = self.model.props[c.prop]
@@ -397,6 +402,9 @@ class Solver(ArmRestRows, EquipmentRows):
 
     def support_heights(self, c, pts) -> np.ndarray:
         """Height (m) of world points (..., 3) above a support contact's surface, along its normal."""
+        on = self.rounded(c)
+        if on is not None:
+            return supports.height(*on, pts)
         f = self.support_frame(c)
         if f is None:
             return pts[..., 2]
@@ -418,6 +426,9 @@ class Solver(ArmRestRows, EquipmentRows):
     def pad_excess(self, c, pts) -> np.ndarray:
         """(..., 2k) how far world points (..., k, 3) lie outside the rectangle of the pad a
         support contact is on, across and along it (<= 0 on the pad)."""
+        on = self.rounded(c)
+        if on is not None:
+            return supports.overhang(*on, pts)
         pad, o, R = self.support_frame(c)
         if pads_mod.is_identity(pad) and np.array_equal(R, np.eye(3)):
             cx, cy = o[:2]
@@ -631,6 +642,7 @@ class Solver(ArmRestRows, EquipmentRows):
     def rows(self, q, mode: dict) -> list:
         self._mode_com, self._mode_kp = mode.get("com"), mode.get("kp")
         self._handover = mode.get("handover")
+        self._mode_prior = mode.get("prior")
         b = self.kin.batch(q)
         meas = self.measures(b)
         out = []
@@ -660,6 +672,8 @@ class Solver(ArmRestRows, EquipmentRows):
     def _contact_rows(self, b) -> list:
         out = []
         for c in self.active_supports():
+            if self.unset(c):
+                continue                     # a roller goes where the legs are, once they are there
             key = f"contact:{c.site}@{c.on}"
             patch = self.model.patch(c.site)
             pts = np.stack([b.points(body, local) for body, local in patch], axis=1)     # (B, k, 3)
@@ -823,6 +837,10 @@ class Solver(ArmRestRows, EquipmentRows):
     def facing(self, b, c) -> np.ndarray:
         """(B,) cosine of the angle between a support contact's outward side and its surface: 1 flat on it."""
         body, out = self.model.outward(c.site)
+        on = self.rounded(c)
+        if on is not None:
+            n = supports.normal(*on, b.site_xpos[:, self.model.sites[c.site]])
+            return -np.sum((b.xmat[:, body].reshape(-1, 3, 3) @ out) * n, axis=1)
         f = self.support_frame(c)
         n = np.array([0.0, 0.0, 1.0]) if f is None else f[2][:, 2]
         return -(b.xmat[:, body].reshape(-1, 3, 3) @ out) @ n
@@ -897,6 +915,7 @@ class Solver(ArmRestRows, EquipmentRows):
             out.append(self._le("P0", b, surf[sel][None] - low[:, sel] - (deep - margin)[None], "collision:floor"))
         out += self._bench_rows(b, P1, P2, margin)
         out += self._static_bar_rows(b, P1, P2, margin)
+        out += self._roller_rows(b, P1, P2, margin)
         # self overlap within the allow-list
         if len(self.self_pairs_arr):
             ia, ib = self.self_pairs_arr[:, 0], self.self_pairs_arr[:, 1]
@@ -1171,6 +1190,8 @@ class Solver(ArmRestRows, EquipmentRows):
         return np.concatenate(pts) if pts else np.zeros((0, 3))
 
     def _balance_rows(self, b) -> list:
+        if self.special:
+            return self._region_rows(b)
         out = []
         poly = self._pick("hull", lambda: geometry.hull(self.support_points(b)[:, :2])
                           if len(self.support_points(b)) >= 3 else np.zeros((0, 2)))
@@ -1619,7 +1640,7 @@ class Solver(ArmRestRows, EquipmentRows):
         a load-bearing patch in the bar's frame, the bar's centre between the grips). True when
         any anchor was fixed."""
         b = self.kin.batch(q, perturb=False)
-        new = False
+        new = self.set_rollers(b)
         for c in self.active_supports():
             if c.anchor in self.anchors or c.lock == "none":
                 continue

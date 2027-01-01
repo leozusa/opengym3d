@@ -84,11 +84,11 @@ from titere_motion import grip as grip_mod
 from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import arm_supports, bar_places, build_model, equipment
+from titere_motion.model import arm_supports, bar_places, build_model, equipment, supports
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.model.mjcf import site_table
 from titere_motion.quantities import for_profile
-from titere_motion.solver import bar_props, equipment_props
+from titere_motion.solver import bar_props, equipment_props, support_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -419,6 +419,8 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
             out[name] = arm_supports.bench_config(doc, name, p, _q, scale, ProblemError)
         elif kind in equipment_props.FIELDS:
             out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
+        elif kind in supports.KINDS:
+            out[name] = support_props.config(doc, name, p, _q, scale, ProblemError)
         else:
             raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
     return out
@@ -497,6 +499,9 @@ def build(resolved, profile: str) -> Problem:
             # a static pad centred on the world origin, long axis along Y, top at its height (an
             # adjustable bench: its seat's top, the backrest rising behind it toward +Y)
             static[name] = static_pose(name, doc["props"][name], p.data["pad_height_m"])
+        elif cfg["kind"] in supports.KINDS:
+            # where its rollers are is the first keypose's to say (solver.support_rows)
+            static[name] = (np.array([0.0, 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
         elif cfg["kind"] == "fixed_bar":
             # its bars centred on the world origin, at its height
             static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
@@ -557,7 +562,7 @@ def build(resolved, profile: str) -> Problem:
                                    "of a body carried by its hands (equipment_seeds.CarryPath) is fitted for two mirrored arms")
         elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
-            pads = model.props[prop].data.get("pads") or {}
+            pads = {**(model.props[prop].data.get("pads") or {}), **(model.props[prop].data.get("shapes") or {})}
             if part is not None and part not in pads:
                 raise ProblemError(f"contact {c.site} on {c.on}: {prop} has no support pad {part!r} "
                                    f"(pads: {', '.join(sorted(pads))})")

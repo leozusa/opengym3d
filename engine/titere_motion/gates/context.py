@@ -12,7 +12,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import measures, skeleton
-from titere_motion.model import equipment, pads, rolling
+from titere_motion.model import equipment, pads, rolling, supports
 from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
@@ -187,6 +187,12 @@ class Context:
         o, R = pads.frame(pad, self.xpos[i, p.body], self.xmat[i, p.body])
         return pad, o, R
 
+    def round_shape(self, contact, i: int):
+        """(shape, world centre) of the round support (model.supports) a contact is on, on frame i; None otherwise."""
+        p = self.model.props.get(contact.prop)
+        s = None if p is None else supports.shape_of(p.data, contact.part)
+        return None if s is None else (s, self.xpos[i, p.body] + self.xmat[i, p.body].reshape(3, 3) @ s["centre"])
+
     def support_normal(self, contact, i: int):
         """Surface normal of a support contact (floor or a static prop's pad) on frame i; None
         for a contact with a movable prop."""
@@ -197,12 +203,18 @@ class Context:
             return None
         if self.is_static_grip(contact):
             return np.array([0.0, 0.0, 1.0])            # the bar carries the hand from below
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return supports.normal(*on, self.site_xpos[i, self.model.sites[contact.site]])
         return self.pad_frame(contact, i)[2][:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
         """Signed height of a world point above the contact's support surface (along its normal)."""
         if contact.on == "floor":
             return float(point[2])
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return float(supports.height(*on, point))
         _, o, R = self.pad_frame(contact, i)
         return float((np.asarray(point) - o) @ R[:, 2])
 
@@ -211,6 +223,9 @@ class Context:
         rectangle (its width x length in the pad's frame); 0 on the pad or the floor."""
         if contact.on == "floor":
             return 0.0
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return float(max(supports.overhang(*on, point), 0.0))
         pad, o, R = self.pad_frame(contact, i)
         loc = R.T @ (np.asarray(point, float) - o)
         dx = max(abs(loc[0]) - 0.5 * pad["width_m"], 0.0)

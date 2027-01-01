@@ -10,7 +10,7 @@ import mujoco
 import numpy as np
 
 from titere_motion import skeleton, tables
-from titere_motion.model import arm_supports, bar_places, equipment, mjcf
+from titere_motion.model import arm_supports, bar_places, equipment, mjcf, supports
 from titere_motion.model.anthropometry import Profile, anthropometry, mirror, profile as make_profile
 
 ROOT = "root"
@@ -204,6 +204,9 @@ class Model:
             origin = mjcf.body_origin(self.anth, *(seg.split(".") + [None])[:2])
             out[f"{site}:bearing"] = [(self.segments[seg], p - origin) for p in pts]
             self._bar_normals[site] = normal
+        for site, (seg, _, pts, _) in supports.site_points(self.anth).items():
+            origin = mjcf.body_origin(self.anth, *(seg.split(".") + [None])[:2])
+            out.setdefault(site, [(self.segments[seg], p - origin) for p in pts])
         return out
 
     def low_stop(self, name: str, deg, plane_deg):
@@ -229,6 +232,9 @@ class Model:
         table["mid_back"] = table["upper_back"]                 # lower on the same side of the trunk (bar_places)
         rest = self.forward(self.rest_qpos())
         out = {}
+        for name, (seg, _, _, way) in supports.site_points(self.anth).items():
+            body = self.segments[seg]
+            out[name] = (body, rest.xmat[body].reshape(3, 3).T @ (way / np.linalg.norm(way)))
         for name in self.sites:
             base, _, side = name.partition(".")
             if base == "palm_center":

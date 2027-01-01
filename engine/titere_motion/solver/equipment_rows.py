@@ -184,7 +184,7 @@ class EquipmentRows:
     def balance_com(self, b) -> np.ndarray:
         """system_com with its x, y moved to the static centre of pressure where outside forces pull."""
         com = self.system_com(b)
-        forces = self.outside_forces(b)
+        forces = self.outside_forces(b) if not self.special else []      # in the region itself (support_rows)
         if not forces:
             return com
         mass = self.held_mass()

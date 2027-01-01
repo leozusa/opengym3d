@@ -211,8 +211,8 @@ keyposes where it still lies on the floor; the pelvis carries the lock:
 
 A sit-up peels off in steps (`example_sit_up`): shoulders, lower back, then the pelvis over `tailbone` onto
 `ischia`, with a keypose where both touch. Every step is balanced over the contacts that stay, so with free
-feet the legs (long, or a light load held in front) have to outweigh the trunk; a contact cannot pull, so
-feet held down by a strap or a partner are not modelled. Turn the trunk with `lumbar_axial_rot` and
+feet the legs (long, or a light load held in front) have to outweigh the trunk; to hold the feet down use a
+`foot_hold` (section Supports that hold or lean). Turn the trunk with `lumbar_axial_rot` and
 `thoracic_axial_rot` (positive to the left), bend it to a side with `lumbar_lat_bend`.
 
 **Static holds and stretches** need no field of their own: one keypose held for 3 to 60 s, entered and left
@@ -326,6 +326,8 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
 * `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
   collision allow-list and the thresholds only they need (`hang_tolerance_H`,
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
+* `supports` — what holds the feet down (section Supports that hold or lean): dimensions, contact
+  sites, allow-list entries and thresholds of their own.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
 
@@ -585,6 +587,41 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
   keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.
 * **Not covered.** Bars that roll to the fingertips, an arm blaster, and the chest braced against the pad: standing, a load in both hands may leave the feet
   without balance and not compile; one arm at a time does (`example_standing_preacher_curl`).
+
+## Supports that hold or lean
+
+Supports that are not a flat pad under the body (`model/supports.py`, `physics/supports.py`, `gates/supports.py`,
+`solver/support_*.py`; sizes, contact sites and thresholds in the table `supports`, own estimates). A spec without them
+is built and judged as before.
+
+| What | Declared as |
+|---|---|
+| Feet held down | prop `foot_hold` (`radius`, `length`): a padded roller fixed to the ground, or a partner's hands. Contacts on `prop.<name>.roller`: `instep.L/.R` (feet flat under it), `shin`, `shank_back` or `heel_back` (face down, or kneeling) |
+
+```json
+"props": {"anchor": {"kind": "foot_hold"}},
+"contacts": [{"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all"},
+             {"site": ["instep.L", "instep.R"], "on": "prop.anchor.roller", "lock": "position", "phase": "all"}]
+```
+
+* **Set to the lifter.** A spec does not say where a roller is: the first keypose that uses it puts the legs where its
+  targets say (`hip_flex`, `knee_flex`) and the roller is laid against them. The compiled motion's `props` carry the place.
+  One roller lies across both legs, so both take the same contact. Its lock is `position` (the limb stays and may turn) or
+  `none` (it may slide). What holds the legs down does so for the whole rep.
+* **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
+  skin, straight out of its axis or within its friction, and it is found with the other support forces
+  by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds
+  the body. `hold.<prop>.<part>.<side>` (dynamics gate) FAILs one leg held with more than 0.6 of the body's weight.
+* **Balance.** With the feet held the ground reaction may act far outside the ground the body touches, so `com_support`
+  judges another set than the supports' polygon: the places the centre of mass may stand over with the body held
+  still by contact forces inside their friction pyramids and that cap (Bretl & Lall 2008, IEEE Transactions on Robotics 24(4),
+  794-807). On flat ground it is the polygon; the margin is the same 2 cm. Take the roller away from an example and the same
+  frames fail `com_support` and the residuals.
+* **Not covered.** One foot held alone, a roller that gives. The tempo of a lean on
+  the knees is limited by the knee flexors: past some 20 to 25 deg from the vertical their torque passes the reference population.
+
+Examples: `example_anchored_sit_up`, `example_kneeling_nordic_lean`, `example_bench_back_extension`
+(`tests/test_supports.py`).
 
 ## Grip
 

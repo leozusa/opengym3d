@@ -1,0 +1,158 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_bench_back_extension",
+  "rev": 1,
+  "$comment": "Public example: a back extension lying face down with the hips at the end of a flat bench and the trunk beyond it, the lower legs held down by a roller above the heels: the trunk bends down at the hips and comes up level.",
+  "muscles": {
+    "primary": [
+      "erector_spinae",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "prone"
+  },
+  "props": {
+    "bench": {
+      "kind": "bench",
+      "pad_height": {
+        "v": 0.8,
+        "unit": "m"
+      },
+      "pad_length": {
+        "v": 1.0,
+        "unit": "m"
+      }
+    },
+    "anchor": {
+      "kind": "foot_hold"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "thigh_front.L",
+        "thigh_front.R"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.155,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "shank_back.L",
+        "shank_back.R"
+      ],
+      "on": "prop.anchor.roller",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "level": {
+      "targets": {
+        "hip_flex": {
+          "v": 5,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "v": 3,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 30,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        }
+      }
+    },
+    "down": {
+      "targets": {
+        "hip_flex": {
+          "v": 60,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 10,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 30,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "level",
+      "dur": 0.05
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.075
+    },
+    {
+      "to": "level",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "level",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

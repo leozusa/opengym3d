@@ -38,6 +38,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, series, th
 from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import arm_rest, dynamics
@@ -160,6 +161,8 @@ def run(ctx) -> dict:
                 fail_mask=bad, unit=unit, target=f"physics:prop_equilibrium.{pname}.{part}", priority="P2",
                 residual=None if w is None else w - lim, detail=dict(counts))
 
+    if "holds" in res:
+        checks.update(supports_gate.force_checks(ctx, res))
     for pname, prop in sorted(model.props.items()):
         if prop.data.get("pull", {}).get("kind") == "band":
             checks[f"pull.{pname}.tension"] = pull_check(ctx, pname)
