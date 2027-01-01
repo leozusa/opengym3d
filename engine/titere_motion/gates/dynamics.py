@@ -162,6 +162,9 @@ def run(ctx) -> dict:
                 residual=None if w is None else w - lim, detail=dict(counts))
 
     checks.update({f"machine.{n_}.force": machines.force(ctx, res, n_) for n_ in machines.names(ctx)})
+    held = machines.hands(ctx, res) if machines.names(ctx) else None
+    if held is not None:
+        checks["machine.hands"] = held
     for pname, prop in sorted(model.props.items()):
         if prop.data.get("pull", {}).get("kind") == "band":
             checks[f"pull.{pname}.tension"] = pull_check(ctx, pname)

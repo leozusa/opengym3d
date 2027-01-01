@@ -12,9 +12,11 @@ machine next to the six of the free root: nothing is decided about a contact's f
 load is counted twice.
 
 Contacts: a pad (a plate under the feet, a pad behind the back) pushes inside a friction pyramid about its
-normal, as any support. A roller pushes inside a narrower one, from its axis toward the limb. A hand on a
-handle pulls or pushes either way but passes no moment; across the way the handle moves it carries only
-what balance needs (contacts.REST_COST), since a lifter does not hang from the arm of a machine.
+normal, as any support. A roller turns on its own axle: it pushes from its axis toward the limb and nothing
+else. A hand on a handle pulls or pushes along the way the handle moves, and passes no moment: the arm of a
+machine would take a force across its way, and hold up a lifter who leans back on it or has nothing behind
+them, but that is hanging from the machine and not working it. A support the body only touches (lock ``none``:
+the thighs on a seat they sweep over) bears without friction, so it never helps what slides on it along.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ class Push(NamedTuple):
     body: int
     point: np.ndarray
     normal: np.ndarray | None          # into the body; None for a hand on a handle
-    mu: float
+    mu: float                          # 0: a roller
     way: np.ndarray                    # d(point)/d(coordinate)
 
 
@@ -44,23 +46,25 @@ class Load(NamedTuple):
     pushes: list
     need: float                        # Q_load - I u'' (N m on a lever, N on a carriage)
     scale: float                       # m: a lever's arm, so its equation is in newtons at its end (1 on a carriage)
+    still: float = 0.0                 # Q_load: what the load alone needs
 
 
 def _columns(p: Push):
     """([unit force, ...], [cost, ...]) of a contact point."""
     if p.normal is not None:
-        return list(contacts.pyramid(p.mu, p.normal)), [1.0] * 4
+        return ([np.asarray(p.normal, float)], [1.0]) if p.mu == 0.0 else (list(contacts.pyramid(p.mu, p.normal)), [1.0] * 4)
     t = p.way / np.linalg.norm(p.way)
-    a = contacts.cross(t, [1.0, 0.0, 0.0] if abs(t[0]) < 0.9 else [0.0, 1.0, 0.0])
-    a /= np.linalg.norm(a)
-    b = contacts.cross(t, a)
-    c = contacts.REST_COST
-    return [t, -t, a, -a, b, -b], [1.0, 1.0, c, c, c, c]
+    return [t, -t], [1.0, 1.0]
+
+
+def grounded(contact, mu: float) -> tuple:
+    """(cost, friction) of a support contact's points in a motion with a machine: ``distribute``'s last two."""
+    return contacts.support_cost(contact), 0.0 if contact.lock == "none" else mu
 
 
 def distribute(m, d, points, mu: float, b: np.ndarray, free, loads: list, hands=()) -> dict:
-    """contacts.distribute with the contacts of the machines: the same keys (``forces`` of the static
-    supports alone), plus ``machines`` {prop: {forces [(site, point, force on the body)], residual (N)}} and
+    """contacts.distribute with the contacts of the machines (``points`` may carry a friction of their own after the
+    cost): the same keys (``forces`` of the static supports alone), plus ``machines`` {prop: {forces [(site, point, force on the body)], residual (N)}} and
     ``hands`` [(site, point, force)]. ``hands``: [(site, body, point)] of the palms closed on a machine's own
     fixed handles, by which the lifter keeps the seat: a force either way, no moment, no more than balance needs."""
     if not loads:
@@ -70,7 +74,7 @@ def distribute(m, d, points, mu: float, b: np.ndarray, free, loads: list, hands=
     rows = []                                            # per column, (machine, coefficient)
     for body, p, normal, *w in points:
         J = contacts.point_jacobian(m, d, body, p)
-        for e in contacts.pyramid(mu, normal):
+        for e in contacts.pyramid(w[1] if len(w) > 1 else mu, normal):
             cols.append(J.T @ e)
             units.append(e)
             cost.append(float(w[0]) if w else 1.0)
@@ -102,7 +106,8 @@ def distribute(m, d, points, mu: float, b: np.ndarray, free, loads: list, hands=
     n = len(cols)
     if not n:
         out = contacts.distribute(m, d, [], mu, b)
-        out["machines"] = {ld.prop: {"forces": [], "residual": abs(ld.need) / ld.scale} for ld in loads}
+        out["machines"] = {ld.prop: _share(ld, abs(ld.need) / ld.scale) for ld in loads}
+        out["hands"] = []
         return out
     A = np.array(cols).T
     M = np.zeros((len(loads), n))
@@ -122,14 +127,17 @@ def distribute(m, d, points, mu: float, b: np.ndarray, free, loads: list, hands=
         "forces": np.array([sum(beta[4 * i + j] * units[4 * i + j] for j in range(4)) for i in range(len(points))]).reshape(-1, 3),
         "generalized": supplied, "residual": r, "residual_force": float(np.linalg.norm(r[:3])),
         "residual_moment": float(np.linalg.norm(r[3:])), "required_force": float(np.linalg.norm(b[rd][:3])),
-        "machines": {ld.prop: {"forces": [], "residual": abs(float(off[k])), "need_N": float(ld.need / ld.scale)}
-                     for k, ld in enumerate(loads)}, "hands": []}
+        "machines": {ld.prop: _share(ld, abs(float(off[k]))) for k, ld in enumerate(loads)}, "hands": []}
     if free:
         out["free"] = [float(beta[k0 + 2 * i] - beta[k0 + 2 * i + 1]) for i in range(len(free))]
     for k, p, j, size in spans:
         f = sum(beta[j + i] * units[j + i] for i in range(size))
         (out["hands"] if k is None else out["machines"][loads[k].prop]["forces"]).append((p.site, p.point, f))
     return out
+
+
+def _share(ld: Load, residual: float) -> dict:
+    return {"forces": [], "residual": residual, "need_N": float(ld.need / ld.scale), "load_N": float(ld.still / ld.scale)}
 
 
 # ------------------------------------------------------------------ the loads of a compiled motion
@@ -181,7 +189,7 @@ def pushes(ctx, name: str, i: int) -> list:
             continue
         gap, n = roller_gap(data, o, R, x)
         if lo <= gap <= hi:
-            out.append(Push(c.site, body, x.copy(), n, machines.threshold("roller_friction_mu"), way))
+            out.append(Push(c.site, body, x.copy(), n, 0.0, way))
     return out
 
 
@@ -208,6 +216,7 @@ def loads(ctx, i: int, still: bool = False) -> list:
     for n in names:
         data, (u, acc) = ctx.model.props[n].data, cache[n]
         arm = data.get("arm_m", 1.0)
-        need = machines.load_force(data, float(u[i]), arm, data["drive"]) - (0.0 if still else machines.inertia(data, arm) * float(acc[i]))
-        out.append(Load(n, pushes(ctx, n, i), need, arm if data["kind"] == "lever" else 1.0))
+        load = machines.load_force(data, float(u[i]), arm, data["drive"])
+        need = load - (0.0 if still else machines.inertia(data, arm) * float(acc[i]))
+        out.append(Load(n, pushes(ctx, n, i), need, arm if data["kind"] == "lever" else 1.0, load))
     return out

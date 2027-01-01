@@ -149,7 +149,7 @@ class QuasiStatic:
                     if arm_supports.rests(c, s.p.contacts):
                         resting.append((c.site, body, w, normal, None))
                         continue
-                    points.append((body, w, normal, contacts.support_cost(c)))
+                    points.append((body, w, normal, *(machine_physics.grounded(c, self.mu) if s.machines else (contacts.support_cost(c),))))
             roll = s.roll_points(_At(d), c, s.act)
             if roll is not None and roll[1][0] and points:
                 points += [(patch[0][0], w, normal, contacts.support_cost(c)) for w in roll[0][0]]

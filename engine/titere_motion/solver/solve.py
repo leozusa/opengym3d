@@ -92,6 +92,7 @@ from titere_motion.model import arm_supports, bar_places, equipment, rolling
 from titere_motion.model import pads as pads_mod
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import free_limbs
+from titere_motion.gates import machines as machines_gate
 from titere_motion.gates.common import th
 from titere_motion.solver import bar_head_path, bar_seeds, geometry, hqp, settings
 from titere_motion.solver.equipment_rows import HANDS_BUFFER_M, EquipmentRows, two_handed
@@ -976,6 +977,8 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows):
         for k, (_, seg) in enumerate(self.geoms):
             if seg in allowed:
                 out[k] = depth.get(seg, np.inf)
+                if self.machines:
+                    out[k] = max(min(out[k], machines_gate.part_limit(kind, "", {}, seg, True)), th("collision", "prop_overlap_max_m"))
         return out
 
     def _bench_rows(self, b, P1, P2, margin) -> list:

@@ -286,6 +286,9 @@ def _lever(name: str, cfg: dict) -> dict:
                 frame.append((f"tie{sfx}.{e}", "capsule", (tuple(p + [0.0, 0.0, edge]), tuple(p + [0.0, 0.0, a])), 0.6 * b))
     out["geoms"] = geoms + frame
     out["structural"] = tuple(g[0] for g in frame)
+    # where its axle runs along the axis (drawn only, never a solid: the joint it is level with is often on it):
+    # from beam to beam, or a hub beside the one it has, away from the end
+    out["axle"] = tuple(places) if len(places) > 1 else (places[0], places[0] + (t["hub_m"] if places[0] > 0.5 * (lo + hi) else -t["hub_m"]))
     return out
 
 
@@ -322,6 +325,12 @@ def _pad_prop(name: str, cfg: dict) -> dict:
     pads = {"top": _pad((0.0, 0.0, 0.0), -p["tilt_deg"], p["width_m"], p["length_m"], p["thickness_m"])}
     return {"kind": "pad", "mass_kg": 0.0, "movable": False, "geoms": _boxes(pads), "support_part": "top",
             "pad_height_m": p["height_m"], "pads": pads, "geom_quat": {"top": pads["top"]["quat"]}}
+
+
+def axle_ends(data: dict) -> tuple:
+    """The two ends (world) of a placed lever's drawn axle."""
+    k = PLANES[data["turns"]][0]
+    return tuple(data["axis"] + z * k for z in data["axle"])
 
 
 def rail_ends(data: dict, positions) -> list:

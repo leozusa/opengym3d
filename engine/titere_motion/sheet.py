@@ -305,6 +305,9 @@ def _line_shapes(ctx: Context, f: int) -> list:
         if "rail" in p.data:
             out += [(0.5 * (a + b) + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail")
                     for a, b in machines.rail_ends(p.data, ctx.xpos[:, p.body])]
+        if "axle" in p.data:
+            a, b = machines.axle_ends(p.data)
+            out.append((0.5 * (a + b) + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.axle"))
         if "guide" in p.data:
             a, b = guide_ends(p.data["guide"], ctx.H)
             out.append((a + np.array([0.0, 10.0, 0.0]), "line", (a, b), RAIL, f"prop.{name}.rail"))

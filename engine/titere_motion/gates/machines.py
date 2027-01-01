@@ -4,16 +4,23 @@ contact   track.<prop>            the part's pose is one its axis or its rail al
           joint_axis.<prop>       a lever set to a joint: the joint's centre within joint_axis_max_m of the axis, in the
                                   plane the arm turns in
           roller.<site>@<prop>    the skin within the contact band of the roller's surface, the limb beside the roller's
-                                  length, the roller within roller_slide_max_m of where on the limb it started, and the
-                                  side of the body it pushes facing it (within support_facing_max_deg)
+                                  length, the roller within roller_slide_max_m of where on the limb it started and the limb
+                                  within roller_axial_max_m of where on the roller, the side of the body it pushes facing it
+                                  (within support_facing_max_deg round the roller) and not turned toward the roller's end
+                                  (roller_turn_max_deg): a hip that rolls lays the roller on the edge of the shin
           pad.<site>@<prop>       as a support on a static pad (height band, flatness, the pad's edge, slip), all of it
                                   measured on the moving pad
           (a hand on a handle is a grip: gates.contact)
 dynamics  machine.<prop>.force    the contacts give the part exactly the force its load needs (its one equation), within
-                                  the residual fraction the whole body has; the peak it needed in the detail
+                                  the residual fraction the whole body has, and that force is never the other way from
+                                  the load's: a stack's cable goes slack, plates are thrown; the peak in the detail
+          machine.hands           on the machine's own fixed handles no hand holds more than hand_force_max_W
+geometry  steady.<measure>        the spine bends, or the trunk tips, no farther than the targets ask (steady_warn_deg, WARN)
+collision                         the trunk no deeper in a seat, a backrest or a pad than trunk_overlap_max_m; a hand
+                                  enters a handle, no beam
 balance   still                   in place of com_support for a body a seat, a back pad or a plate holds: held still
-                                  on every frame, its supports and the machine hold it, also with its centre of mass
-                                  weight_margin_m forward, back, left or right
+                                  on every frame, its supports, the pads its arms rest on and the machine hold it, also
+                                  with its centre of mass weight_margin_m forward, back, left or right
 """
 
 from __future__ import annotations
@@ -21,9 +28,10 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from titere_motion.gates.common import FAIL, PASS, argworst, check, num, th
-from titere_motion.model import machines
-from titere_motion.physics import contacts
+from titere_motion.gates import arm_rest as arm_rest_gate
+from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, num, th
+from titere_motion.model import arm_supports, machines
+from titere_motion.physics import arm_rest, contacts
 from titere_motion.physics import machines as physics
 
 
@@ -34,6 +42,13 @@ def names(ctx) -> list:
 def on_machine(ctx, contact) -> bool:
     p = ctx.model.props.get(contact.prop)
     return p is not None and p.kind in machines.MOVING
+
+
+def moving_point(ctx, name: str) -> np.ndarray:
+    """(n, 3) the point of a prop whose acceleration is the load's: its origin, or the end of a lever's arm, whose
+    origin is on the axis and never moves."""
+    pos, p = np.asarray(ctx.motion.prop_poses[name][0], float), ctx.model.props[name]
+    return pos + p.data["arm_m"] * ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 0] if p.kind == "lever" else pos
 
 
 # ------------------------------------------------------------------ contact
@@ -69,11 +84,12 @@ def roller(ctx, c) -> dict:
     p, n = ctx.model.props[c.prop], ctx.motion.n
     lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
     most, turn = machines.threshold("roller_slide_max_m"), th("contact", "support_facing_max_deg")
+    across, roll = machines.threshold("roller_axial_max_m"), machines.threshold("roller_turn_max_deg")
     x = ctx.site(c.site)
     body, out = ctx.model.outward(c.site)
     ends = next(g[2] for g in p.data["geoms"] if g[0] == "roller")
-    gap, slide, beside, facing = (np.full(n, np.nan) for _ in range(4))
-    start = None
+    gap, slide, beside, facing, axial, turned = (np.full(n, np.nan) for _ in range(6))
+    start = z0 = None
     for i in range(n):
         if not c.active(i):
             continue
@@ -90,16 +106,23 @@ def roller(ctx, c) -> dict:
         slide[i] = np.linalg.norm(centre - start)
         z = float((x[i] - o) @ R[:, 2])
         beside[i] = max(ends[0][2] - z, z - ends[1][2], 0.0)
-    bad = {"gap": (gap < lo) | (gap > hi), "slide": slide > most, "beside": beside > 0.0, "facing": facing > turn}
+        z0 = z if z0 is None else z0
+        axial[i] = abs(z - z0)
+        turned[i] = np.degrees(np.arcsin(min(1.0, abs(float((Rb @ out) @ R[:, 2])))))
+    bad = {"gap": (gap < lo) | (gap > hi), "slide": slide > most, "beside": beside > 0.0, "facing": facing > turn,
+           "axial": axial > across, "turned": turned > roll}
     fail = np.any(list(bad.values()), axis=0)
-    over = {"gap": np.maximum(lo - gap, gap - hi), "slide": slide - most, "beside": beside, "facing": np.radians(facing - turn)}
+    over = {"gap": np.maximum(lo - gap, gap - hi), "slide": slide - most, "beside": beside, "facing": np.radians(facing - turn),
+            "axial": axial - across, "turned": np.radians(turned - roll)}
     resid = next((float(np.nanmax(over[k][m])) for k, m in bad.items() if m.any()), None)
     w, wi = argworst(np.where(np.isnan(gap), -np.inf, np.abs(gap)))
     return check(FAIL if fail.any() else PASS,
-                 threshold={"gap_min_m": lo, "gap_max_m": hi, "slide_max_m": most, "facing_max_deg": turn}, values=gap,
+                 threshold={"gap_min_m": lo, "gap_max_m": hi, "slide_max_m": most, "facing_max_deg": turn,
+                            "axial_max_m": across, "turned_max_deg": roll}, values=gap,
                  worst_value=None if wi is None else gap[wi], worst_frame=wi, fail_mask=fail, unit="m",
                  target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
                  detail={"slide_max_m": num(np.nanmax(slide)), "facing_max_deg": num(np.nanmax(facing)),
+                         "axial_max_m": num(np.nanmax(axial)), "turned_max_deg": num(np.nanmax(turned)),
                          "slide_per_frame": [num(v) if np.isfinite(v) else None for v in slide],
                          **{f"{k}_frames": int(m.sum()) for k, m in bad.items()}})
 
@@ -159,14 +182,72 @@ def contact_check(ctx, c) -> tuple:
 
 
 def force(ctx, res: dict, name: str) -> dict:
-    """How far (N, at the end of a lever's arm) the contacts are from giving the part what its load needs."""
+    """How far (N, at the end of a lever's arm) the contacts are from giving the part what its load needs, or how hard
+    they would have to work with the load: a stack that must be pushed down hangs from a slack cable."""
     got = [m[name] for m in res["machines"]]
-    off, need = np.array([g["residual"] for g in got]), np.abs([g["need_N"] for g in got])
+    along = np.array([g["need_N"] * (1.0 if g["load_N"] >= 0 else -1.0) for g in got])        # with the load's sign
+    need = np.abs(along)
     lim = th("dynamics", "residual_force_fraction") * max(float(need.max()), 1.0)
+    slack = np.where(along < -lim, -along, 0.0)
+    off = np.maximum([g["residual"] for g in got], slack)
     return _simple(off, lim, f"physics:machine.{name}.force", "N", priority="P2",
-                   detail={"peak_need_N": num(need.max()), "least_need_N": num(need.min()),
+                   detail={"peak_need_N": num(need.max()), "least_need_N": num(along.min()), "slack_frames": int((slack > 0).sum()),
                            "peak_on_body_N": num(max(float(np.linalg.norm(sum(f for _, _, f in g["forces"]))) if g["forces"]
                                                      else 0.0 for g in got))})
+
+
+def hands(ctx, res: dict) -> dict | None:
+    """The hardest a hand holds one of the machine's fixed handles (N): what keeps the lifter on the seat has to be
+    something a grip can do."""
+    peak = np.array([max((float(np.linalg.norm(f)) for _, _, f in h), default=0.0) for h in res["hands"]])
+    if not any(ctx.is_static_grip(c) for c in ctx.motion.contacts):
+        return None
+    lim = machines.threshold("hand_force_max_W") * ctx.model.body_mass * machines.G
+    return _simple(peak, lim, "physics:machine.hands", "N", priority="P2")
+
+
+def steady(ctx) -> dict:
+    """steady.<measure> of a motion on a machine: a lumbar or thoracic spine that bends, or a trunk that tips, farther
+    than the targets ask moves the load with what should hold still. WARN only: a squat's trunk may tip as it must."""
+    mo = ctx.motion
+    if not names(ctx) or not mo.targets:
+        return {}
+    meas, warn = ctx.measures(), machines.threshold("steady_warn_deg")
+
+    def asked(*measures) -> float:
+        total = 0.0
+        for m in measures:
+            v = [x for t in mo.targets.values() for k, tg in t.items() if k.split(".")[0] == m
+                 for x in ([tg["v"]] if "v" in tg else [tg[b] for b in ("min", "max") if b in tg])]
+            total += max(v) - min(v) if v else 0.0
+        return total
+
+    want = {"lumbar_flex": ("lumbar_flex",), "thoracic_flex": ("thoracic_flex", "lumbar_flex"),
+            "trunk_incl": ("trunk_incl", "lumbar_flex", "thoracic_flex", "hip_flex")}
+    out = {}
+    for name, by in want.items():
+        v = np.asarray(ctx.joint_deg(name) if name in mo.joints else meas[name], float)
+        most = asked(*by)
+        over = np.abs(v - v[0]) - most
+        w, wi = argworst(over)
+        out[f"steady.{name}"] = check(
+            WARN if (over > warn).any() else PASS, threshold={"asked_deg": num(most), "warn_deg": warn}, values=v,
+            worst_value=num(v[wi]), worst_frame=wi, warn_mask=over > warn if (over > warn).any() else None, unit="deg",
+            target=f"trunk:steady.{name}", priority="P3", residual=float(w - warn), detail={"range_deg": num(np.ptp(v))})
+    return out
+
+
+TRUNK = ("pelvis", "lumbar", "thorax")
+
+
+def part_limit(kind: str, part: str, data: dict, seg: str, on_machine: bool) -> float:
+    """The most (m) the allow-list may let a segment into a prop's part: a hand closes on a handle and not on the
+    beams, and on a machine the trunk does not sink into what it sits on or leans against; inf without one."""
+    if part in data.get("structural", ()):
+        return 0.0
+    if on_machine and kind in ("bench", "adjustable_bench", "box", "pad") and seg.split(".")[0] in TRUNK:
+        return machines.threshold("trunk_overlap_max_m")
+    return np.inf
 
 
 def still(ctx) -> dict:
@@ -182,10 +263,15 @@ def still(ctx) -> dict:
     for i in range(n):
         model.forward(ctx.qpos[i], ctx.motion.prop_pose(i), d=d)
         b = contacts.inverse_dynamics(m, d, ctx.qpos[i], zero, zero)
-        points = []
+        points, resting = [], []
         for c in ctx.motion.active_contacts(i):
-            if not ctx.is_static_grip(c) and ctx.support_normal(c, i) is not None:
-                points += [(body, w, ctx.support_normal(c, i), contacts.support_cost(c)) for body, _, w in ctx.support_points(c, i)]
+            if arm_supports.rests(c, ctx.motion.contacts):
+                resting += arm_rest_gate.bearing(ctx, c, i)
+            elif not ctx.is_static_grip(c) and ctx.support_normal(c, i) is not None:
+                points += [(body, w, ctx.support_normal(c, i), *physics.grounded(c, mu)) for body, _, w in ctx.support_points(c, i)]
+        if resting:
+            # the arms laid on a pad or on the thighs: what carries them is known before the rest (physics.dynamics)
+            b = b - arm_rest.relax(model, d, resting, mu, b)["generalized"]
         loads = physics.loads(ctx, i, still=True)
         for way in (np.zeros(3), *(margin * s * e for e in np.eye(3)[:2] for s in (-1.0, 1.0))):
             moved = b + contacts.generalized_moment(m, d, model.segments["pelvis"], np.cross(way, [0.0, 0.0, W]))

@@ -1654,7 +1654,8 @@ ROW_AUDIT = {
     "bar:level": "bar:level.<bar>, bar:turn.<bar>: a barbell held by a lifter on uneven feet not level, or not across "
                  "the way the body faces (balance gate bar_tilt, bar_turn)",
     "contact:slide": "contact:<site>@prop.<lever>.roller:slide: a roller that travels too far along the limb",
-    "contact:beside": "contact:<site>@prop.<lever>.roller:beside: a limb past the end of its roller",
+    "contact:axial": "contact:<site>@prop.<lever>.roller:axial: a limb that slides along its roller toward the end",
+    "contact:turned": "contact:<site>@prop.<lever>.roller:turned: a limb turned on its roller, off the side it pushes",
     "collision:machine": "collision:prop.<machine>|<segment>: a body proxy into the moving part of a machine",
     "collision:static_bar": "collision:prop.<bar>|<segment>: a body proxy into a static bar",
     "balance:com_under_bar": "balance:com_under_bar: a hanging body's centre of mass away from under its bar",

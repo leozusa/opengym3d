@@ -8,16 +8,18 @@ taken it along the rail. What is left of each contact is then the machine's cons
   P0  handle      the palm on it: at the arm's length from the axis, at its place along the axis, level with
                   the other hand's; the handle across the palm within handle_room_deg
       roller      on the skin of the limb, the arm's length from the axis within roller_slide_max_m (it may
-                  travel a little along the limb), level with the other limb's, the limb beside the roller's length
+                  travel a little along the limb), level with the other limb's; the limb within roller_axial_max_m of
+                  its place along the roller, and not turned toward its end (roller_turn_max_deg)
       joint       the joint a lever is set to within joint_axis_max_m of its axis
       pad         lock full: every patch point at its place on the carriage, which is free along the rail
                   only; position: the site; none: touching
-      collision   no body proxy into the moving part, but what the allow-list lets its contacts press
+      collision   no body proxy into the moving part, but what the allow-list lets its contacts press (no beam)
 
 THE FIRST KEYPOSE SETS THE MACHINE, as it places the other contacts: until its solve has ended, a lever's
 axis is at its joint and its arm as long as it needs to be (each where the spec does not say), a pad is
 in the plane its contacts share; then they are numbers (fix_machines) for the rest of the rep. Solved on
-them, a limb may still settle elsewhere: the machine is set to it again until it stays (reset_machines).
+them, a limb may still settle elsewhere: the machine is set to it again until it stays (reset_machines). One
+that never does has no place for its lifter: MachineUnset, and no motion.
 
 The load reaches the joint torques through physics.machines (machine_loads, held still). On the feet
 (a posture that balances its centre of mass) the balance rows take the force a lever needs at the hands
@@ -30,6 +32,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion.gates import collision as collision_gate
+from titere_motion.gates import machines as machines_gate
 from titere_motion.gates.common import th
 from titere_motion.model import machines, pads as pads_mod
 from titere_motion.physics import machines as physics
@@ -39,9 +42,20 @@ SIDES = ("L", "R")
 ANG = settings.ANGLE_SCALE_M_PER_RAD
 RESET_M = 0.002                  # a machine is set again while that moves its parts more than this
 RESETS = 4
+TURN_MARGIN_DEG = 2.0
 AXIS_MARGIN_M = 0.005            # inside what the contact gate allows the joint and the roller
 # a stack's pull within this cosine of the way the handle moves, or the spec names a way it cannot go
 DRIVE_MIN = 0.2
+
+
+class MachineUnset(ValueError):
+    """A machine still moves with its user after RESETS settings: nowhere fits both."""
+
+    def __init__(self, name: str, moved_m: float):
+        self.prop, self.moved_m = name, moved_m
+        super().__init__(f"props.{name}: set {RESETS} times to where the first keypose settles, the machine still moves "
+                         f"{1000 * moved_m:.0f} mm each time: the lifter and the machine find no place together. Say where "
+                         "its axis (or its rail) is, or hold the body with a firmer contact")
 
 
 class Machine:
@@ -112,11 +126,15 @@ class MachineRows:
             if mc.data["end"] == "handle":
                 out[mc.side(c)] = (p, p, None)
                 continue
-            body, way = self.model.outward(c.site)
-            n = machines.in_plane(mc.data, b.xmat[:, body].reshape(-1, 3, 3) @ way)
+            n = machines.in_plane(mc.data, self._outward(b, c))
             n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
             out[mc.side(c)] = (p + mc.data["end_radius_m"] * n, p, n)
         return out
+
+    def _outward(self, b, c) -> np.ndarray:
+        """(B, 3) the way the skin at a contact's site faces."""
+        body, way = self.model.outward(c.site)
+        return b.xmat[:, body].reshape(-1, 3, 3) @ way
 
     def _joint_centre(self, b, mc):
         """(B, 3) centre of the joint a lever is set to: its side's, or the middle of both."""
@@ -142,11 +160,6 @@ class MachineRows:
             arm = np.full(b.size, mc.cfg["set_arm_m"]) if "set_arm_m" in mc.cfg else None
         return axis, machines.angle_of(mc.data, machines.in_plane(mc.data, mean - axis)), arm, ends
 
-    @staticmethod
-    def _roller_ends(mc) -> tuple:
-        x0, x1 = next(g[2] for g in mc.solid["geoms"] if g[0] == "roller")
-        return x0[2], x1[2]
-
     def _lever_rows(self, b, mc) -> list:
         out = []
         axis, u, arm, ends = self.lever_state(b, mc)
@@ -168,10 +181,13 @@ class MachineRows:
                     most = machines.threshold("roller_slide_max_m") - AXIS_MARGIN_M
                     out.append(self._le("P0", b, np.stack([off - most, -off - most], axis=1), key + ":slide"))
             if not handle:
+                turn = np.sin(np.radians(machines.threshold("roller_turn_max_deg") - TURN_MARGIN_DEG))
+                nk = self._outward(b, c) @ k
+                out.append(self._le("P0", b, ANG * np.stack([nk - turn, -nk - turn], axis=1), key + ":turned"))
                 if mc.placed:
-                    lo, hi = self._roller_ends(mc)
-                    z = (ends[s][1] - axis) @ k
-                    out.append(self._le("P0", b, np.stack([lo + AXIS_MARGIN_M - z, z - hi + AXIS_MARGIN_M], axis=1), key + ":beside"))
+                    z = (ends[s][1] - axis) @ k - mc.at[s]
+                    most = machines.threshold("roller_axial_max_m") - AXIS_MARGIN_M
+                    out.append(self._le("P0", b, np.stack([z - most, -z - most], axis=1), key + ":axial"))
                 continue
             if mc.placed:
                 out.append(self._eq("P0", b, (v @ k - mc.at[s])[:, None], key))
@@ -350,7 +366,7 @@ class MachineRows:
                     S, self._origin(mc) + np.asarray(pad["origin"]), np.asarray(pad["R"]), pad).min(axis=2)))
         return out
 
-    def machine_allowance(self, name: str) -> np.ndarray:
+    def machine_allowance(self, name: str, part: str) -> np.ndarray:
         """(g,) how deep each body proxy may be in a part of this machine (gates.collision)."""
         def compute():
             mc = self.machines[name]
@@ -358,14 +374,14 @@ class MachineRows:
             for k, (_, seg) in enumerate(self.geoms):
                 deep = collision_gate.contact_allowance(self.model, mc.data["kind"], mc.contacts, seg)
                 if deep is not None:
-                    out[k] = deep
+                    out[k] = max(out[k], min(deep, machines_gate.part_limit(mc.data["kind"], part, mc.solid, seg, True)))
             return out
-        return self._cached(f"machine:{name}", compute)
+        return self._cached(f"machine:{name}.{part}", compute)
 
     def _machine_collision_rows(self, b, P1, P2, margin) -> list:
         out = []
         for name, part, depth in self.machine_depths(b, P1, P2):
-            allow = self.machine_allowance(name)
+            allow = self.machine_allowance(name, part)
             near = self._pick(f"machine:{name}.{part}", lambda: np.isfinite(allow) & (depth[0] > allow - 0.1))
             if near.any():
                 out.append(self._le("P0", b, depth[:, near] - (allow[near] - margin)[None], "collision:machine"))
@@ -388,15 +404,16 @@ class MachineRows:
         """Set the machines again to the pose the first keypose has settled on; True while that moves them."""
         b, moved = self.kin.batch(q, perturb=False), False
         for mc in self.machines.values():
-            if mc.resets >= RESETS:
-                continue
             was = mc.numbers()
             mc.placed, mc.pads, mc.spots, mc.drive = False, {}, {}, mc.data["drive"]
             (self._set_lever if mc.lever else self._set_carriage)(b, mc)
             mc.placed = True
             mc.solid = machines.geometry(mc.name, self.machine_config(mc))
+            by = float(np.abs(mc.numbers() - was).max())
+            if by > RESET_M and mc.resets >= RESETS:
+                raise MachineUnset(mc.name, by)
             mc.resets += 1
-            moved = moved or float(np.abs(mc.numbers() - was).max()) > RESET_M
+            moved = moved or by > RESET_M
         return moved
 
     def _set_lever(self, b, mc) -> None:
@@ -500,8 +517,7 @@ class MachineRows:
         for c in mc.contacts:
             centre, p, n = (None if x is None else x[0] for x in ends[mc.side(c)])
             body = int(self.model.mj.site_bodyid[self.model.sites[c.site]])
-            out.append(physics.Push(c.site, body, p, None if n is None else -n, machines.threshold("roller_friction_mu"),
-                                    machines.motion_direction(mc.data, axis[0], p)))
+            out.append(physics.Push(c.site, body, p, None if n is None else -n, 0.0, machines.motion_direction(mc.data, axis[0], p)))
         return physics.Load(mc.name, out, machines.load_force(mc.data, float(u[0]), L, drive), L)
 
     def machine_forces(self, b) -> list:
@@ -558,9 +574,12 @@ class MachineRows:
                     continue
                 if level > reach:
                     add(key, "P0", "m", i, level - reach)
-                z, (lo, hi) = float((ends[s][1][0] - axis[0]) @ R[:, 2]), self._roller_ends(mc)
-                if max(lo - z, z - hi) > 0:
-                    add(key + ":beside", "P0", "m", i, max(lo - z, z - hi))
+                z = abs(float((ends[s][1][0] - axis[0]) @ R[:, 2]) - mc.at[s]) - machines.threshold("roller_axial_max_m")
+                if z > 0:
+                    add(key + ":axial", "P0", "m", i, z)
+                a = float(np.degrees(np.arcsin(min(1.0, abs(float(self._outward(b, c)[0] @ R[:, 2]))))))
+                if a > machines.threshold("roller_turn_max_deg"):
+                    add(key + ":turned", "P0", "deg", i, a - machines.threshold("roller_turn_max_deg"))
                 if abs(out) > machines.threshold("roller_slide_max_m"):
                     add(key + ":slide", "P0", "m", i, abs(out) - machines.threshold("roller_slide_max_m"))
             if mc.data["joint"]:
@@ -568,7 +587,7 @@ class MachineRows:
                 if off > machines.threshold("joint_axis_max_m"):
                     add(f"contact:joint@prop.{mc.name}", "P0", "m", i, off - machines.threshold("joint_axis_max_m"))
         for name, part, depth in self.machine_depths(b, P1, P2):
-            over = depth[0] - self.machine_allowance(name)
+            over = depth[0] - self.machine_allowance(name, part)
             k = int(np.argmax(over))
             if over[k] > 0:
                 add(f"collision:prop.{name}|{self.geoms[k][1]}", "P0", "m", i, float(over[k]))

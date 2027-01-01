@@ -33,11 +33,11 @@
         }
       },
       "seat_length": {
-        "v": 0.33,
+        "v": 0.41,
         "unit": "m",
         "by_profile": {
-          "male": 0.33,
-          "female": 0.3
+          "male": 0.41,
+          "female": 0.38
         }
       },
       "seat_width": {
@@ -53,7 +53,7 @@
         "unit": "m"
       },
       "back_angle": {
-        "v": 75,
+        "v": 80,
         "unit": "deg"
       }
     },
@@ -126,6 +126,12 @@
       "phase": "all"
     },
     {
+      "site": "sacrum",
+      "on": "prop.seat.back",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
       "site": [
         "thigh_back.L",
         "thigh_back.R"
@@ -167,7 +173,7 @@
           "w": 0.5
         },
         "knee_flex": {
-          "v": 75
+          "v": 70
         },
         "hip_rot": {
           "v": 0,
@@ -189,7 +195,7 @@
           "w": 0.5
         },
         "knee_flex": {
-          "v": 75
+          "v": 70
         },
         "hip_rot": {
           "v": 0,

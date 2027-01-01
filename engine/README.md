@@ -605,13 +605,14 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
 
 | Kind | Fields |
 |---|---|
-| `lever` | `turns`: `sagittal`, `frontal` or `horizontal`, the plane of its arm. `axis`: the two of `{height, forward, lateral}` its plane needs (`H` or m from the world origin, `lateral` toward the lever's own side), or `joint`: `knee`, `hip`, `ankle`, `shoulder`, `elbow`, `lumbar`, the joint the axis is set level with; both: the axis is where `axis` says and the joint is judged against it. `arm` (`H` or m). `load` (kg, a stack, the same at the end of the arm at any angle) or `plates_mass` (kg hung `plates_arm` from the axis, `plates_angle` round from the arm: the torque changes with the angle). On a handle: `handle`, how it lies at the start (`across`, `upright`, `lengthwise`), and with a stack `drives`, the way it pulls it (`forward`, `back`, `up`, `down`, `out`, `in`). On a roller: `radius` |
+| `lever` | `turns`: `sagittal`, `frontal` or `horizontal`, the plane of its arm. `axis`: the two of `{height, forward, lateral}` its plane needs (`H` or m from the world origin, `lateral` toward the lever's own side), or `joint`: `knee`, `hip`, `ankle`, `shoulder`, `elbow`, `lumbar`, the joint the axis is set level with (one between what the lever touches and the trunk); both: the axis is where `axis` says and the joint is judged against it. `arm` (`H` or m). `load` (kg, a stack, the same at the end of the arm at any angle; with a lever per side it is each side's own) or `plates_mass` (kg hung `plates_arm` from the axis, `plates_angle` round from the arm: the torque changes with the angle). On a handle: `handle`, how it lies at the start (`across`, `upright`, `lengthwise`), and with a stack `drives`, the way it pulls it (`forward`, `back`, `up`, `down`, `out`, `in`). On a roller: `radius` |
 | `carriage` | `rail {tilt, height, forward}`: deg from the horizontal, rising toward the front (over 90, toward the back) and, optional, a point of its first pad. `mass` (its own) and `plates_mass`, or `load` (a stack) with `drives`. `pads {name: {to_rail, width, length}}`: `platform`, `shoulders` and `back` have defaults (90 deg across the rail and facing down it, 0 along it and facing the front) |
 | `pad` | `height` of its middle, `tilt` (its front edge raised: 0 faces up, 90 back toward the lifter, 180 down, to hold the thighs), `width`, `length`, `forward`, `lateral`; contacts on `prop.<name>.top` |
 | `fixed_bar` | beside a machine also `forward` and `tilt`: the handles of its seat (layout `parallel`), which hold either way |
 
 * **Set to the lifter.** What the spec leaves out (the axis of a `joint`, the `arm`, where a pad lies) the first keypose
-  decides, as a lifter sets a machine before the first repetition (again until the pose stays); the compiled motion's `props` carry the numbers.
+  decides, as a lifter sets a machine before the first repetition (again until the pose stays; after four times it is
+  INFEASIBLE, `contact:machine@prop.<name>:set`, and there is no motion); the compiled motion's `props` carry the numbers.
 * **Contacts.** A palm on `prop.<lever>.handle` (lock `full`; it may turn in the hand and lie up to 20 deg oblique); any
   other site on `prop.<lever>.roller` (lock `none`); soles, forefeet, back or shoulders on `prop.<carriage>.<pad>`. They
   last the whole rep. One lever takes both limbs (`sagittal` only) or there is one prop per side. Sites only machines
@@ -625,17 +626,24 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
   A row whose elbow ends well behind the trunk (the upper arm passing the vertical outside the body) is not solved yet.
 * **Forces** (`physics/machines.py`). The contact forces on the body satisfy `sum f . g = Q - I u''`, `g` the way each
   point moves with the part, `Q` the load, next to the six equations of the free root: one equation per machine, no load
-  counted twice, and the axis or the rail answers for the rest. A pad pushes in a friction pyramid (0.8), a roller in a
-  narrower one (0.3) and never pulls, a hand on a handle does either but passes no moment. The stack's and the plates'
+  counted twice, and the axis or the rail answers for the rest. A pad pushes in a friction pyramid (0.8); a roller turns on
+  its axle, so it pushes straight from it and no other way; a hand on a handle pulls or pushes along the way the handle
+  moves, with no moment: nobody leans on the arm of a machine. A support with lock `none` bears without friction. The stack's and the plates'
   inertia count; the beam's weight (a counterbalanced arm) and the friction of axle and rail do not.
 * **Postures.** `machine_seated` (sitting or reclining) and `machine_standing` (on the feet with the back or the shoulders
   on a carriage, or on the knees on it) do not balance over the feet; `prone`, `supine_free`, `stance` and the others that start from a fit work too.
 * **Gates.** `track.<prop>` (the part on its axis or rail, 5 mm), `joint_axis.<prop>` (the joint within 3 cm of the axis, every
-  frame), `roller.<site>` (touching, within 3 cm of where on the limb it started, facing it), `pad.<site>` (as a support, on
-  the moving pad), `grip.<site>`; `machine.<prop>.force` (the contacts give the load what it needs); `still`, in place of
+  frame), `roller.<site>` (touching, within 3 cm of where on the limb it started and 4 cm along the roller, facing it and not
+  turned more than 20 deg toward its end), `pad.<site>` (as a support, on the moving pad), `grip.<site>`;
+  `machine.<prop>.force` (the contacts give the load what it needs, and never against it: a slack cable);
+  `machine.hands` (no hand holds the seat's handles with more than half the body's weight); `still`, in place of
   `com_support`: held still, the supports and the machine hold the body also with its centre of mass 2 cm to each side;
-  `collision.prop.<prop>` covers the beams too. A beam may pass by the machine's own seat (not the roller or a pad).
-* **Scene.** Arms, rollers, handles and pads are geoms that move with the part; a carriage's rails are `lines` of kind `rail`.
+  `steady.<measure>` warns of a spine or a trunk that moves 6 deg more than the targets ask; `prop_acceleration` looks at the
+  end of a lever's arm. `collision.prop.<prop>` covers the beams too: the hand enters the handle alone, and the trunk sinks
+  3 cm at most into a seat or a backrest (let the sacrum touch it, lock `none`). A beam may pass by the machine's own
+  seat (not the roller or a pad).
+* **Scene.** Arms, rollers, handles and pads are geoms that move with the part, each with the name of its `part`; a carriage's
+  rails and a lever's `axle` are `lines` of kind `rail` (drawn, never a solid).
 * **Not covered.** A hand on a carriage, a free weight together with a machine, a mixed grip, a part that leaves the
   hand, a cam whose resistance changes with the angle, an arm that converges (an axis oblique to the three planes), a
   pad that swivels on its arm, a strap that pulls.

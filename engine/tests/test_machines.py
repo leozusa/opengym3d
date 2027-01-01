@@ -11,12 +11,14 @@ import pytest
 
 from titere_motion import compile as compile_mod
 from titere_motion import paths, resolve, scene, semantic
-from titere_motion.gates import Context, balance, collision, contact
+from titere_motion.gates import Context, balance, collision, contact, geometry
 from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.gates import machines as machines_gate
 from titere_motion.model import machines
 from titere_motion.model.mjcf import prop_geometry
 from titere_motion.physics import machines as physics
 from titere_motion.physics.dynamics import point_acc
+from titere_motion.solver import machine_rows
 from titere_motion.solver import problem as pm
 from titere_motion.solver.solve import Solver
 
@@ -99,14 +101,14 @@ def test_a_carriage_weighs_by_the_slope_of_its_rail():
 
 
 def test_a_roller_only_pushes_and_a_hand_goes_either_way():
-    """The unit forces a contact may use: a roller's all lean away from its axis, a hand's span every way."""
+    """The unit forces a contact may use: a roller's is straight away from its axis, a hand's along the way its
+    handle moves and no other: the arm of a machine is nothing to hang from."""
     n, way = np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.3, 0.0])
-    units, _ = physics._columns(physics.Push("shin.L", 1, np.zeros(3), n, 0.3, way))
-    assert all(e @ n > 0 for e in units)
-    units, cost = physics._columns(physics.Push("palm_center.L", 1, np.zeros(3), None, 0.0, way))
-    along = [(round(float(e @ way) / 0.3, 9), c) for e, c in zip(units, cost)]
-    assert (1.0, 1.0) in along and (-1.0, 1.0) in along
-    assert all(c > 1.0 for a, c in along if a == 0.0)                          # off its way, no more than balance needs
+    units, _ = physics._columns(physics.Push("shin.L", 1, np.zeros(3), n, 0.0, way))
+    assert len(units) == 1 and np.allclose(units[0], n)
+    units, _ = physics._columns(physics.Push("palm_center.L", 1, np.zeros(3), None, 0.0, way))
+    assert np.allclose(sorted(float(e @ way) / 0.3 for e in units), [-1.0, 1.0])
+    assert all(np.allclose(np.cross(e, way), 0.0) for e in units)
 
 
 def test_a_fixed_pad_may_face_down_to_hold_the_thighs():
@@ -183,6 +185,9 @@ REFUSED = {
     "sled_drives_without_stack": (PRESS, change("props.sled.drives", "down"), "drives"),
     "idle_pad": (PRESS, change("props.sled.pads.back", {"to_rail": v(0, "deg")}), "no contact"),
     "sled_orient": (PRESS, contact_on("prop.sled.platform", orient={"toes": "forward"}), None),
+    "joint_off_the_limb": (LEG, change("props.arm.joint", "elbow"), "tibia"),
+    "handle_about_a_knee": (ROW, change("props.arm.joint", "knee"), "hand"),
+    "bar_path_of_a_handle": (ROW, change("params.bar_path", {"kind": "vertical", "over": "midfoot"}), "bar_path"),
     "posture_without_a_fit": (RAISE, change("params.posture", "seated"), "fit"),
     "free_weight_too": (RAISE, change("props.bar", {"kind": "barbell", "mass": v(20, "kg")}), None),
 }
@@ -328,6 +333,113 @@ def failing(mo, gate=contact):
     return {k for k, c in gate.run(Context(mo))["checks"].items() if c["status"] == "FAIL"}
 
 
+PUSH, OPEN = "example_machine_chest_press", "example_machine_hip_abduction"
+
+
+def without(mo, *sites):
+    return dataclasses.replace(mo, contacts=[c for c in mo.contacts if c.site.split(".")[0] not in sites])
+
+
+def test_a_lifter_with_nothing_behind_them_does_not_hold_on_by_the_handle():
+    """A chest press without its backrest: the handles of a lever, pulled across the way they move, held them up."""
+    mo = compiled(PUSH).motion
+    assert balance.run(Context(mo))["checks"]["still"]["status"] == "PASS"
+    assert balance.run(Context(without(mo, "upper_back")))["checks"]["still"]["status"] == "FAIL"
+
+
+def test_a_stack_whose_cable_goes_slack_fails():
+    """The same press three times as fast: its handle is accelerated harder than the stack falls."""
+    mo = compiled(PUSH).motion
+    assert not failing(mo, dynamics_gate) and not failing(mo, geometry)
+    fast = Context(dataclasses.replace(mo, fps=3 * mo.fps))
+    c = dynamics_gate.run(fast)["checks"]["machine.arm.force"]
+    assert c["status"] == "FAIL" and c["detail"]["slack_frames"] > 0 and c["detail"]["least_need_N"] < 0
+    # and the end of the arm is what the acceleration gate looks at, not the axis, which never moves
+    assert geometry.run(fast)["checks"]["prop_acceleration"]["status"] == "FAIL"
+
+
+def test_a_limb_that_slides_along_its_roller_fails():
+    mo = compiled(LEG).motion
+    p, q = (x.copy() for x in mo.prop_poses["arm"])
+    p[:, 0] += np.linspace(0.0, 0.06, mo.n)
+    c = contact.run(Context(dataclasses.replace(mo, prop_poses={**mo.prop_poses, "arm": (p, q)})))["checks"]["roller.shin.L@prop.arm.roller"]
+    assert c["status"] == "FAIL" and c["detail"]["axial_frames"] > 0 and not c["detail"]["beside_frames"]
+
+
+def test_a_limb_turned_on_its_roller_fails():
+    """Straight knees and the hips rolled 35 deg: the roller lies on the edge of the shins."""
+    mo = compiled(LEG).motion
+    f = next(iter(mo.keypose_frames()["straight"]))
+    held = {k: np.full(mo.n, x[f]) for k, x in mo.joints.items()}
+    for s in "LR":
+        held[f"hip_rot.{s}"] = held[f"hip_rot.{s}"] + 35.0
+    poses = {k: (np.repeat(p[[f]], mo.n, 0), np.repeat(q[[f]], mo.n, 0)) for k, (p, q) in mo.prop_poses.items()}
+    c = contact.run(Context(dataclasses.replace(mo, joints=held, prop_poses=poses)))["checks"]["roller.shin.L@prop.arm.roller"]
+    assert c["status"] == "FAIL" and c["detail"]["turned_frames"] == mo.n
+
+
+def test_a_machine_that_nothing_touches_is_judged_and_not_a_crash():
+    mo = dataclasses.replace(compiled(LEG).motion, contacts=[])
+    ctx = Context(mo)
+    got = dynamics_gate.inverse(ctx)
+    assert all({"need_N", "load_N", "residual"} <= set(m["arm"]) for m in got["machines"]) and got["hands"] == [[]] * mo.n
+    assert "machine.arm.force" in failing(mo, dynamics_gate)
+
+
+def test_a_machine_that_never_settles_is_infeasible_and_gives_no_motion(monkeypatch, tmp_path):
+    monkeypatch.setattr(machine_rows, "RESET_M", -1.0)                         # as if every setting moved it
+    res = compile_mod.compile_target(LEG, "male", out_dir=tmp_path)
+    assert res.exit_code == 4 and res.motion is None
+    (item,) = res.infeasible["items"]
+    assert item["target"] == "contact:machine@prop.arm:set" and item["priority"] == "P0" and item["blocking"]
+    assert "arm" in res.message and [p.name for p in tmp_path.iterdir()] == [f"{LEG}.male.infeasible.json"]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_seat_does_not_do_the_work_of_the_hips(profile):
+    """The thighs slide over the seat of a hip abduction: it bore them with a friction that pushed them along and
+    took a fifth of the load off the muscle."""
+    ctx = Context(compiled(OPEN, profile).motion)
+    r, k = dynamics_gate.inverse(ctx), ctx.model.dadr["hip_add.L"]
+    data = ctx.model.props["arm_l"].data
+    for i in range(0, ctx.motion.n, 10):
+        machine = r["machines"][i]["arm_l"]["need_N"] * data["arm_m"]
+        assert abs(r["tau"][i, k]) > 0.93 * abs(machine), i
+
+
+def test_a_pelvis_sunk_in_its_backrest_fails():
+    mo = compiled(OPEN).motion
+    assert not failing(mo, collision)
+    p, q = (x.copy() for x in mo.prop_poses["seat"])
+    p[:, 1] -= 0.04
+    assert "prop.seat" in failing(dataclasses.replace(mo, prop_poses={**mo.prop_poses, "seat": (p, q)}), collision)
+
+
+def test_a_back_that_moves_the_load_is_warned_about():
+    mo = compiled(ROW).motion
+    checks = geometry.run(Context(mo))["checks"]
+    assert all(checks[f"steady.{m}"]["status"] == "PASS" for m in ("lumbar_flex", "thoracic_flex", "trunk_incl"))
+    swing = {**mo.joints, "lumbar_flex": mo.joints["lumbar_flex"] + 12.0 * np.sin(np.linspace(0.0, np.pi, mo.n))}
+    checks = geometry.run(Context(dataclasses.replace(mo, joints=swing)))["checks"]
+    assert checks["steady.lumbar_flex"]["status"] == "WARN" and checks["steady.trunk_incl"]["status"] == "WARN"
+
+
+def test_a_hand_cannot_hold_the_seat_harder_than_a_hang():
+    mo = compiled(LEG).motion
+    assert dynamics_gate.run(Context(mo))["checks"]["machine.hands"]["status"] == "PASS"
+    props = copy.deepcopy(mo.props)
+    props["arm"]["load_kg"] *= 3.0
+    assert "machine.hands" in failing(dataclasses.replace(mo, props=props), dynamics_gate)
+
+
+def test_a_hand_enters_its_handle_and_no_beam():
+    data = Context(compiled(ROW).motion).model.props["arm"].data
+    assert machines_gate.part_limit("lever", "handle.L", data, "hand.L", True) == np.inf
+    assert all(machines_gate.part_limit("lever", p, data, "hand.L", True) == 0.0 for p in data["structural"])
+    assert collision.contact_allowance(Context(compiled(ROW).motion).model, "lever",
+                                       [c for c in compiled(ROW).motion.contacts if c.prop == "arm"], "hand.L") <= 0.035
+
+
 def test_an_arm_off_its_axis_fails_the_track():
     mo = compiled(LEG).motion
     assert not failing(mo)
@@ -382,7 +494,7 @@ def test_the_part_moves_with_the_limb_and_the_lifter_does_not():
     assert np.ptp(ctx.site("upper_back"), axis=0).max() < 0.01 and np.ptp(ctx.site("ischia"), axis=0).max() < 0.01
 
 
-@pytest.mark.parametrize("slug, rails", [(PRESS, 2), (LEG, 0)])
+@pytest.mark.parametrize("slug, rails", [(PRESS, 2), (LEG, 1)])
 def test_the_scene_carries_the_parts_and_the_rails(slug, rails):
     mo = compiled(slug).motion
     sc = scene.export_scene(mo)
@@ -390,7 +502,13 @@ def test_the_scene_carries_the_parts_and_the_rails(slug, rails):
     lines = [e for e in sc.get("lines", []) if e["kind"] == "rail"]
     assert len(lines) == rails
     part = "sled" if slug == PRESS else "arm"
-    assert [g for g in sc["geoms"] if g["segment"] == f"prop.{part}"]
+    named = {g["part"] for g in sc["geoms"] if g["segment"] == f"prop.{part}"}
+    assert named == ({"platform"} if slug == PRESS else {"roller", "beam.a", "beam.b", "stub.a", "stub.b"})
+    axle = [e for e in lines if e["name"] == "axle"]
+    assert len(axle) == (0 if slug == PRESS else 1)
+    for e in axle:                                                             # from beam to beam, along the axis
+        a, b = np.array(e["points"][0])
+        assert np.allclose(a[1:], b[1:]) and abs(a[0] - b[0]) > 0.3 and np.allclose(a[1:], [mo.props["arm"][f"axis_{k}_m"] for k in "yz"], atol=1e-4)
 
 
 def test_the_same_spec_gives_the_same_curves():

@@ -67,6 +67,8 @@ export function readTokens(canvas: HTMLCanvasElement, theme: "light" | "dark" = 
 export type Materials = {
   clay: THREE.MeshStandardMaterial;
   prop: THREE.MeshStandardMaterial;
+  /** The padding of a machine: its rollers, seats, backrests and plates, apart from its frame. */
+  pad: THREE.MeshStandardMaterial;
   /** Fingers a little lighter than the palm and the thumb lighter still, so that the way it faces reads at a glance. */
   finger: THREE.MeshStandardMaterial;
   thumb: THREE.MeshStandardMaterial;
@@ -96,6 +98,7 @@ const mix = (a: string, b: string, t: number): THREE.Color => new THREE.Color(a)
 const derived = (t: Tokens): [keyof Materials, THREE.Color][] => [
   ["finger", mix(t.clay, "#ffffff", 0.14)],
   ["thumb", mix(t.clay, "#ffffff", 0.42)],
+  ["pad", mix(t.clayDark, "#2f4a48", 0.6)],
   ["strap", new THREE.Color("#456585")], // no hue of the body, a finding or a muscle, on either stage
   ["muscleAssist", mix(t.muscle, t.clay, 0.45)],
   ["muscleOther", mix(t.muscle, t.clay, 0.78)],
@@ -108,6 +111,7 @@ export function makeMaterials(t: Tokens): Materials {
     finger: own.finger,
     thumb: own.thumb,
     strap: own.strap,
+    pad: own.pad,
     muscleAssist: own.muscleAssist,
     muscleOther: own.muscleOther,
     prop: std(t.clayDark, 0.7),

@@ -31,6 +31,7 @@ refused, never dropped.
 
 from __future__ import annotations
 
+from titere_motion import skeleton
 from titere_motion.model import machines
 
 FIELDS = {
@@ -41,6 +42,10 @@ FIELDS = {
 PAD_FIELDS = ("to_rail", "width", "length")
 AXIS_NEEDS = {"sagittal": ("height", "forward"), "frontal": ("height", "lateral"), "horizontal": ("forward", "lateral")}
 LEVER_PARTS = ("handle", "roller")
+# the joints a lever that ends on a segment may turn about: those between it and the trunk
+JOINTS_OF = {"tibia": ("knee", "hip"), "femur": ("hip",), "talus": ("ankle", "knee", "hip"), "calcaneus": ("ankle", "knee", "hip"),
+             "toes": ("ankle", "knee", "hip"), "humerus": ("shoulder",), "ulna": ("elbow", "shoulder"), "hand": ("elbow", "shoulder"),
+             "thorax": ("lumbar", "hip"), "lumbar": ("lumbar", "hip"), "pelvis": ("lumbar", "hip"), "head": ("lumbar", "hip")}
 
 
 def contacts_on(doc: dict, name: str) -> list:
@@ -148,8 +153,9 @@ def _lever(doc, p, where, on, cfg, num, length, error) -> dict:
         cfg.update(num("radius", {"m": 1.0}, "radius_m"))
     if "joint" in p:
         cfg["joint"] = _word(p, "joint", tuple(machines.JOINTS), where, error)
-        if "C" in sides and cfg["joint"] not in ("lumbar", "hip"):
-            raise error(f"{where}.joint: a pad on the trunk turns about the lumbar spine or the hips, not the {cfg['joint']}")
+        seg = skeleton.SITES[on[0][0]].segment.split(".")[0]
+        if cfg["joint"] not in JOINTS_OF[seg]:
+            raise error(f"{where}.joint: what pushes the {seg} turns about the {' or the '.join(JOINTS_OF[seg])}, not the {cfg['joint']}")
     if "axis" in p:
         need, a = AXIS_NEEDS[turns], p["axis"]
         if turns != "sagittal" and "C" in sides:
@@ -269,6 +275,8 @@ def posture_problems(doc: dict) -> list:
         fit = ", ".join(sorted(k for k, e in table.items() if isinstance(e, dict) and "start" in e))
         out.append(f"params.posture: a lever or a carriage is solved in a posture that starts from a fit ({fit}), not in "
                    f"{name or 'standing'}")
+    if "bar_path" in doc.get("params", {}):
+        out.append("params.bar_path: not applied: the handle of a machine goes where its arm takes it, and no bar is held")
     from titere_motion.model import equipment
     held = sorted(n for n, p in doc["props"].items() if p.get("kind") in ("barbell", "dumbbell") + equipment.HELD_KINDS)
     if held:

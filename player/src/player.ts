@@ -3,6 +3,7 @@ import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
 import { anchorPoint, MIN_LINE_RADIUS, segmentPose } from "./lines.ts";
 import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
 import { poseFrame } from "./kinematics.ts";
+import { partTone, reach } from "./machine.ts";
 import { footModel, footParts, type FootBody, type FootPart, type FootTone } from "./feet.ts";
 import { handAt, handParts, toBody, type Part, type Tone } from "./hands.ts";
 import { GRIP_STYLES, type Geom, type GripStyle, type HandShape, type HandState, type Line, type MuscleRole, type SceneBundle, type Side } from "./scene.ts";
@@ -313,7 +314,7 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
     for (const mesh of meshes) {
       const g = mesh.userData.geom as Geom;
       if (g.kind === "plane") continue;
-      mesh.material = tint(g.segment, g.role === "body" ? (overrides ? mats.preview : mats.clay) : mats.prop);
+      mesh.material = tint(g.segment, g.role === "body" ? (overrides ? mats.preview : mats.clay) : partTone(g) === "pad" ? mats.pad : mats.prop);
     }
     const tones: Record<Tone, THREE.Material> = { palm: mats.clay, finger: mats.finger, thumb: mats.thumb, strap: mats.strap };
     for (const h of drawnHands) {
@@ -336,12 +337,11 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
         if (g.kind === "plane") return;
         const [x, y, z] = toThreeAxes(b.frames.pos[i][k]);
         box.expandByPoint(v.set(x, y, z));
-        if (g.kind !== "box") return;
-        // a box or a pad is wide: its corners, not only its centre, belong in the frame
+        const far = reach(g);
+        if (!far.length) return;
         const q = new THREE.Quaternion(...quatToThree(b.frames.quat[i][k] as [number, number, number, number]));
-        for (let c = 0; c < 8; c++) {
-          v.set(c & 1 ? g.size[0] : -g.size[0], c & 2 ? g.size[2] : -g.size[2], c & 4 ? g.size[1] : -g.size[1]);
-          v.applyQuaternion(q);
+        for (const p of far) {
+          v.set(...toThreeAxes(p)).applyQuaternion(q);
           box.expandByPoint(v.set(v.x + x, v.y + y, v.z + z));
         }
       });
