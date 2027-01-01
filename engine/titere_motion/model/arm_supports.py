@@ -67,8 +67,11 @@ def contact_problem(site: str, on: str) -> str | None:
 
 
 def rests(contact) -> bool:
-    """An arm (or a hand on the body) resting on a pad or on the body: its support spares its joints."""
-    return on_body(contact.on) or (contact.site.split(".")[0] in ARM_SITES and contact.prop is not None)
+    """An arm (or a hand on the body) resting on a pad or on the body: its support spares its joints. A forearm rests
+    only on a pad for the arms: on a mat, a bench or a box it bears the body's weight (a forearm plank)."""
+    site = contact.site.split(".")[0]
+    return on_body(contact.on) or contact.prop is not None and (
+        site == "upper_arm_back" or site in ARM_SITES and contact.on.split(".")[-1] == "arms")
 
 
 def body_points(model, site: str) -> tuple[list, float | None]:

@@ -938,7 +938,10 @@ def _symmetric(contacts, keyposes, placement=None) -> bool:
             place = tuple(None if k not in pl else round(sg * pl[k], 9)
                           for k, sg in (("x", 1.0 if side == "L" else -1.0), ("y", 1.0),
                                         ("yaw", 1.0 if side == "L" else -1.0)))
-            active.setdefault(side, set()).add((base, c.on.split(".")[-1], c.lock, c.keyposes, place))
+            part = c.on.split(".")[-1]
+            if arm_supports.on_body(c.on):                 # an arm on the lifter's own thigh: the near one or the far one
+                part = "near" if part == side else "far"
+            active.setdefault(side, set()).add((base, part, c.lock, c.keyposes, place))
         elif (placement or {}).get(c.anchor, {}).get("x"):
             return False
     if active.get("L", set()) != active.get("R", set()):
