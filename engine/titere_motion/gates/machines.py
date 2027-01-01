@@ -245,7 +245,7 @@ def part_limit(kind: str, part: str, data: dict, seg: str, on_machine: bool) -> 
     beams, and on a machine the trunk does not sink into what it sits on or leans against; inf without one."""
     if part in data.get("structural", ()):
         return 0.0
-    if on_machine and kind in ("bench", "adjustable_bench", "box", "pad") and seg.split(".")[0] in TRUNK:
+    if on_machine and kind in ("bench", "adjustable_bench", "decline_bench", "box", "pad") and seg.split(".")[0] in TRUNK:
         return machines.threshold("trunk_overlap_max_m")
     return np.inf
 
