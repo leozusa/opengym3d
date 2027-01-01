@@ -556,7 +556,7 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
   contact is a P0 row (`solver/machine_rows.py`). A keypose of a leg press or a hack squat starts from the pose
   before it slid along its rail.
 * **One hard target per limb.** A limb on a lever has one way to move: make the joint that drives it hard (the elbow
-  of a row) and weigh the rest. Two hard ones ask for two different paths, and the limb twists between the keyposes.
+  of a row, the shoulder of a pulldown) and weigh the rest. Two hard ones ask for two different paths, and the limb twists between the keyposes.
   A row whose elbow ends well behind the trunk (the upper arm passing the vertical outside the body) is not solved yet.
 * **Forces** (`physics/machines.py`). The contact forces on the body satisfy `sum f . g = Q - I u''`, `g` the way each
   point moves with the part, `Q` the load, next to the six equations of the free root: one equation per machine, no load
@@ -564,7 +564,7 @@ backrests are the `adjustable_bench`, `bench` and `box` of any spec.
   narrower one (0.3) and never pulls, a hand on a handle does either but passes no moment. The stack's and the plates'
   inertia count; the beam's weight (a counterbalanced arm) and the friction of axle and rail do not.
 * **Postures.** `machine_seated` (sitting or reclining) and `machine_standing` (on the feet with the back or the shoulders
-  on a carriage) do not balance over the feet; `prone`, `supine_free`, `stance` and the others that start from a fit work too.
+  on a carriage, or on the knees on it) do not balance over the feet; `prone`, `supine_free`, `stance` and the others that start from a fit work too.
 * **Gates.** `track.<prop>` (the part on its axis or rail, 5 mm), `joint_axis.<prop>` (the joint within 3 cm of the axis, every
   frame), `roller.<site>` (touching, within 3 cm of where on the limb it started, facing it), `pad.<site>` (as a support, on
   the moving pad), `grip.<site>`; `machine.<prop>.force` (the contacts give the load what it needs); `still`, in place of

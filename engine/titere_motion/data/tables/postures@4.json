@@ -1010,7 +1010,7 @@
       "square": 5.0
     },
     "machine_standing": {
-      "note": "on the feet with the back or the shoulders against a machine that carries part of the balance (a hack squat, a calf raise under shoulder pads): the spine near neutral, as stance, without balancing over the feet",
+      "note": "on the feet with the back or the shoulders against a machine that carries part of the balance (a hack squat, a calf raise under shoulder pads), or on the knees on its carriage (an assisted dip): the spine near neutral, as stance, without balancing over the feet",
       "targets_win": true,
       "com_path": false,
       "start": {

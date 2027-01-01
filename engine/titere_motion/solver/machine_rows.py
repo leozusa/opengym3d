@@ -301,7 +301,7 @@ class MachineRows:
         arm hanging (the end of a row) the solve may end on either, and the blend between two keyposes that
         write it differently swings the arm round."""
         changed = False
-        for c in self.handle_contacts():
+        for c in self.handle_contacts() + self.active_holds():
             cols = [self.model.qadr[f"{d}.{c.site[-1]}"] for d in ("gh_plane_of_elevation", "gh_elevation", "gh_axial_rot")]
             lim = np.radians([self.model.range_deg[f"{d}.{c.site[-1]}"] for d in ("gh_plane_of_elevation", "gh_elevation", "gh_axial_rot")])
             p, e, a = q[cols]

@@ -447,9 +447,9 @@ class CarryPath:
 
 def carry_paths(solver, Q: dict, active) -> dict:
     """(a, b) -> function of the progress (0 at a, 1 at b) giving the pose, for every transition of a body
-    carried by its hands alone."""
+    carried by its hands alone (not one whose knees are on a machine's carriage)."""
     out = {}
-    if not solver.holds or not solver.p.symmetric:
+    if not solver.holds or not solver.p.symmetric or solver.machines:
         return out
     for sp in solver.p.timing.spans:
         a, b = sp.source, sp.keypose
