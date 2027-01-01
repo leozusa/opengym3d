@@ -453,6 +453,8 @@ def run(ctx) -> dict:
             checks[f"strap.{key}"] = supports_gate.strap_check(ctx, c)
         elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
+            if c.prop is not None and ctx.model.props[c.prop].kind == "foot_hold":
+                checks[f"over.{key}"] = supports_gate.over_check(ctx, c)
         elif ctx.is_grip(c):
             checks[f"grip.{key}"] = _grip(ctx, c)
         elif machines.on_machine(ctx, c):

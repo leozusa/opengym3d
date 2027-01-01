@@ -8,7 +8,7 @@ import pytest
 from supported import PROFILES, changed, check_green_and_steady, check_valid, context, spec, without
 
 from titere_motion import scene, sheet
-from titere_motion.gates import Context, balance, contact, dynamics
+from titere_motion.gates import Context, balance, collision, contact, dynamics
 from titere_motion.gates import supports as gate
 from titere_motion.model import supports
 from titere_motion.physics import supports as physics
@@ -145,3 +145,42 @@ def test_a_motion_without_them_reads_nothing_of_theirs():
     from titere_motion.solver.solve import Solver
     s = Solver(problem("example_pushup"))
     assert not s.special and not s.centres
+
+
+# ------------------------------------------------------------------ things that do not move, in one another
+
+
+def test_a_roller_under_the_legs_or_in_the_floor_is_red():
+    """Set against the front of the shins of a body lying face down, the roller was under them, 2 cm in the floor."""
+    mo = copy.deepcopy(context("example_kneeling_nordic_lean", "male").motion)
+    checks = contact.run(Context(mo))["checks"]
+    assert checks["over.shank_back.L@prop.anchor.roller"]["status"] == "PASS"
+    assert collision.run(Context(mo))["checks"]["fixed"]["status"] == "PASS"
+    mo.props["anchor"]["roller.z_m"] = 0.02
+    checks = contact.run(Context(mo))["checks"]
+    assert checks["over.shank_back.L@prop.anchor.roller"]["status"] == "FAIL"
+    got = collision.run(Context(mo))["checks"]["fixed"]
+    assert got["status"] == "FAIL" and got["detail"]["worst_pair"].startswith("floor|prop.anchor.roller")
+
+
+def test_two_things_that_do_not_move_are_not_in_the_same_place():
+    """A box where the ball is: no gate looked at two props when neither moves."""
+    mo = copy.deepcopy(context("example_ball_crunch", "male").motion)
+    assert collision.run(Context(mo))["checks"]["fixed"]["status"] == "PASS"
+    mo.props["box"] = {"kind": "box", "height_m": 0.5, "width_m": 0.5, "length_m": 0.5}
+    pos = np.tile(mo.prop_poses["ball"][0][:1] * [1.0, 1.0, 0.0] + [0.0, 0.0, 0.5], (mo.n, 1))
+    mo.prop_poses["box"] = (pos, mo.prop_poses["ball"][1].copy())
+    got = collision.run(Context(mo))["checks"]["fixed"]
+    assert got["status"] == "FAIL" and "prop.ball.shell" in got["detail"]["worst_pair"] and "prop.box" in got["detail"]["worst_pair"]
+
+
+def test_the_cap_is_on_what_the_region_caps():
+    """Square to the roller in both: judged with its friction, a force the region allows was over the same cap."""
+    ctx = context("example_bench_back_extension", "male")
+    res = dynamics.inverse(ctx)
+    c = next(c for c in ctx.motion.contacts if c.site == "shank_back.L")
+    i = int(np.argmax([p.get("anchor.roller.L", 0.0) for p in res["pressed"]]))
+    f, n = res["holds"][i]["anchor.roller.L"], ctx.support_normal(c, i)
+    assert res["pressed"][i]["anchor.roller.L"] == pytest.approx(f @ n, rel=1e-6)
+    got = dynamics.run(ctx)["checks"]["hold.anchor.roller.L"]
+    assert got["worst"] == pytest.approx(f @ n, abs=0.01) and got["detail"]["with_friction_max_N"] >= got["worst"] - 0.01

@@ -124,3 +124,20 @@ def test_drawn_in_the_scene_and_on_the_sheet():
     assert [e["name"] for e in lines] == ["strap.L", "strap.R"] and all(len(e["points"]) == ctx.motion.n for e in lines)
     assert len(gate.strap_lines(ctx, 0)) == 2
     assert sheet.render(ctx.motion, frames=[0]).startswith(b"\x89PNG")
+
+
+def test_a_strap_through_another_prop_is_red():
+    ctx = context("example_suspended_row", "male")
+    mo = copy.deepcopy(ctx.motion)
+    _, _, a, b = gate.strap_lines(ctx, 0)[0]
+    mo.props["box"] = {"kind": "box", "height_m": 0.3, "width_m": 0.5, "length_m": 0.3}
+    for off, status in ((np.zeros(3), "FAIL"), (np.array([0.0, 1.5, 0.0]), "PASS")):
+        mo.prop_poses["box"] = (np.tile(0.5 * (a + b) + [0.0, 0.0, 0.15] + off, (mo.n, 1)), np.tile([1.0, 0.0, 0.0, 0.0], (mo.n, 1)))
+        got = collision.run(Context(mo))["checks"]["line.straps"]
+        assert got["status"] == status
+    assert "prop.box" in collision_pair(mo, a, b)
+
+
+def collision_pair(mo, a, b):
+    mo.prop_poses["box"] = (np.tile(0.5 * (a + b) + [0.0, 0.0, 0.15], (mo.n, 1)), mo.prop_poses["box"][1])
+    return collision.run(Context(mo))["checks"]["line.straps"]["detail"]["worst_pair"]

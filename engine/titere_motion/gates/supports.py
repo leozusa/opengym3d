@@ -16,6 +16,7 @@ com_support         (balance gate) of a motion with one of these supports: the c
 
 from __future__ import annotations
 
+import mujoco
 import numpy as np
 
 from titere_motion.gates.common import FAIL, PASS, argworst, check, num, th
@@ -155,8 +156,35 @@ def strap_exempt(seg: str, site_segment: str) -> bool:
     return seg == site_segment or seg[-2:] == site_segment[-2:] and seg[:-2] in feet and site_segment[:-2] in feet
 
 
+def solid_distance(m, d, g: int, points) -> np.ndarray:
+    """Distance (m) from world points (k, 3) to a solid of the model, negative inside it."""
+    p, size, kind = (np.asarray(points) - d.geom_xpos[g]) @ d.geom_xmat[g].reshape(3, 3), m.geom_size[g], m.geom_type[g]
+    if kind == mujoco.mjtGeom.mjGEOM_SPHERE:
+        return np.linalg.norm(p, axis=1) - size[0]
+    if kind == mujoco.mjtGeom.mjGEOM_CAPSULE:
+        return np.linalg.norm(p - np.clip(p[:, 2:], -size[1], size[1]) * [0.0, 0.0, 1.0], axis=1) - size[0]
+    if kind == mujoco.mjtGeom.mjGEOM_CYLINDER:
+        q = np.stack([np.linalg.norm(p[:, :2], axis=1) - size[0], np.abs(p[:, 2]) - size[1]], axis=1)
+    elif kind == mujoco.mjtGeom.mjGEOM_BOX:
+        q = np.abs(p) - size
+    else:
+        raise ValueError(f"no distance to a prop solid of type {kind}")
+    return np.linalg.norm(np.maximum(q, 0.0), axis=1) + np.minimum(q.max(axis=1), 0.0)
+
+
+def over_check(ctx, c) -> dict:
+    """over.<site>@<prop>: the upward part of the way a foot_hold pushes the limb under it, which must be below 0. A
+    roller set against the front of the shins of a body lying face down is under them, and holds nothing down."""
+    up = np.array([ctx.support_normal(c, i)[2] if c.active(i) else np.nan for i in range(ctx.motion.n)])
+    bad = np.nan_to_num(up, nan=-1.0) >= 0.0
+    w, wi = argworst(np.where(np.isnan(up), -np.inf, up))
+    return check(FAIL if bad.any() else PASS, threshold={"upward_max": 0.0}, values=up, worst_value=w, worst_frame=wi,
+                 fail_mask=bad, target=f"contact:{c.site}@{c.on}", priority="P0", residual=w)
+
+
 def line_checks(ctx) -> dict:
-    """line.<prop> of every prop with straps: the deepest body proxy a strap goes through on each frame."""
+    """line.<prop> of every prop with straps: the deepest solid a strap goes through on each frame, of the body or of
+    another prop."""
     from titere_motion.solver import geometry
     m, n, lim = ctx.model.mj, ctx.motion.n, th("collision", "prop_overlap_max_m")
     out = {}
@@ -164,6 +192,7 @@ def line_checks(ctx) -> dict:
         if "tethers" not in p.data:
             continue
         ids = np.array([g for g, _ in ctx.model.body_geoms])
+        solids = [g for other, x in sorted(ctx.model.props.items()) if other != name for g in x.geoms.values()]
         half = np.array([m.geom_size[g][1] if m.geom_type[g] == 3 else 0.0 for g in ids])
         rad = np.array([m.geom_size[g][0] for g in ids])
         excess, pair = np.zeros(n), [None] * n
@@ -177,9 +206,12 @@ def line_checks(ctx) -> dict:
                 a, b = ctx.site(c.site)[i], ctx.tether(c, i)[0]
                 depth = p.data["line_radius_m"] + rad - geometry.seg_dist_any(a[None, None], b[None, None], P1, P2)[0]
                 depth[[strap_exempt(s, own) for _, s in ctx.model.body_geoms]] = -1.0
-                k = int(np.argmax(depth))
-                if depth[k] - lim > excess[i]:
-                    excess[i], pair[i] = depth[k] - lim, f"prop.{name}.strap.{c.site[-1]}|{m.geom(int(ids[k])).name}:{depth[k]:.4f}"
+                hits = [(float(depth.max()), int(ids[int(np.argmax(depth))]))]
+                along = a + np.linspace(0.0, 1.0, int(np.linalg.norm(b - a) / 0.01) + 2)[:, None] * (b - a)
+                hits += [(p.data["line_radius_m"] - float(solid_distance(m, d, g, along).min()), g) for g in solids]
+                deep, g = max(hits)
+                if deep - lim > excess[i]:
+                    excess[i], pair[i] = deep - lim, f"prop.{name}.strap.{c.site[-1]}|{m.geom(g).name}:{deep:.4f}"
         bad = excess > 0
         w, wi = argworst(excess)
         out[f"line.{name}"] = check(FAIL if bad.any() else PASS, threshold={"overlap_max_m": lim}, values=excess, worst_value=w,
