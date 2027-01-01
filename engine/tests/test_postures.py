@@ -95,6 +95,8 @@ def test_a_reverse_lunge_steps_back_on_one_foot_and_returns(profile):
     assert heights.max() > 0.03
     R = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)
     assert np.degrees(np.abs(np.arctan2(R[:, 0, 2], R[:, 2, 2]))).max() < 10
+    # and nearly upright from the side too, standing on one foot included (the spec asked 32 deg of it once)
+    assert np.asarray(ctx.measures()["trunk_incl"]).max() < 20
     assert np.allclose(mo.root_pos[0], mo.root_pos[-1], atol=0.005)
 
 
