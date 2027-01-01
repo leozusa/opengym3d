@@ -1,0 +1,205 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_barbell_reverse_lunge",
+  "rev": 1,
+  "$comment": "Public example: a reverse lunge, one side, with a barbell on the upper back. Shows a bar that stays level and square to the front while one foot steps behind the other.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors",
+      "hamstrings"
+    ],
+    "stabilizer": [
+      "gluteus_medius",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 6.6,
+      "unit": "s"
+    },
+    "posture": "stance",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.8,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_position": "high_bar"
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 30,
+        "unit": "kg",
+        "by_profile": {
+          "male": 30,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.25,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "sole.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "stand"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "forefoot.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "reach",
+        "bottom"
+      ],
+      "at": {
+        "forward": {
+          "v": -0.36,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "stand": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 5,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        }
+      }
+    },
+    "reach": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 58,
+          "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 35,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 10,
+          "w": 0.8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 95,
+          "w": 0.8
+        },
+        "knee_flex.R": {
+          "v": 90,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 15,
+          "w": 0.5
+        },
+        "knee_height.R": {
+          "min": 0.025
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stand",
+      "dur": 0.035
+    },
+    {
+      "to": "reach",
+      "dur": 0.18,
+      "ease": "smooth"
+    },
+    {
+      "to": "bottom",
+      "dur": 0.285,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "reach",
+      "dur": 0.22,
+      "ease": "concentric_drive"
+    },
+    {
+      "to": "stand",
+      "dur": 0.195,
+      "ease": "smooth"
+    },
+    {
+      "hold": "stand",
+      "dur": 0.035
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

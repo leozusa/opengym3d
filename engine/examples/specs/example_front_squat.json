@@ -1,0 +1,210 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_front_squat",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a squat with the bar on the front of the shoulders, both hands closed on it and the upper arms raised about 70 deg to the front (params.bar_position front_rack, a contact of front_shoulders on the shaft). The grip is wide and the bar lies obliquely across the palms (params.grip.oblique): square across them the elbows stop near 55 deg or the bar leaves the shoulders. The bar runs a little ahead of the midfoot (bar_path.forward_of_midfoot), where a load in front of the trunk balances with an upright back.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "adductors",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.6,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "bar_position": "front_rack",
+    "bar_path": {
+      "kind": "vertical",
+      "over": "midfoot",
+      "forward_of_midfoot": {
+        "v": 0.018,
+        "unit": "H"
+      }
+    },
+    "grip": {
+      "half_width": {
+        "v": 2.0,
+        "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 45,
+        "unit": "kg",
+        "by_profile": {
+          "male": 45,
+          "female": 25
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "front_shoulders",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5,
+          "min": -4,
+          "max": 6
+        },
+        "knee_flex": {
+          "min": 2,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "shoulder_flex": {
+          "min": 71.5,
+          "max": 84
+        },
+        "shoulder_abd": {
+          "max": 92
+        },
+        "scap_elev": {
+          "v": -5,
+          "w": 0.3,
+          "min": -9,
+          "max": 10
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 112,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 23,
+          "w": 0.8,
+          "min": 14,
+          "max": 30
+        },
+        "ankle_dorsi": {
+          "v": 34,
+          "w": 0.4
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "shoulder_flex": {
+          "min": 71.5,
+          "max": 84
+        },
+        "shoulder_abd": {
+          "max": 92
+        },
+        "scap_elev": {
+          "v": -5,
+          "w": 0.3,
+          "min": -9,
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

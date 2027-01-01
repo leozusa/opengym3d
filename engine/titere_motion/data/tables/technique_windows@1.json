@@ -65,6 +65,46 @@
         "shoulder_flex": {"min": -10, "max": 30, "source": ["Neumann 2017"]}
       }
     },
+    "curl.preacher": {
+      "bottom": {
+        "elbow_flex":    {"min": 5, "max": 40, "source": ["Morrey et al. 1981"]},
+        "shoulder_flex": {"min": 25, "max": 75, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"}
+      },
+      "top": {
+        "elbow_flex":    {"min": 100, "max": 150, "source": ["Morrey et al. 1981"]},
+        "shoulder_flex": {"min": 25, "max": 75, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"}
+      }
+    },
+    "curl.concentration": {
+      "bottom": {
+        "trunk_incl":  {"min": 25, "max": 65, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "top": {
+        "trunk_incl":  {"min": 25, "max": 65, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      }
+    },
+    "curl.wrist": {
+      "bottom": {
+        "wrist_flex":  {"min": -60, "max": -20, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "top": {
+        "wrist_flex":  {"min": 20, "max": 65, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      }
+    },
+    "curl.wrist_reverse": {
+      "bottom": {
+        "wrist_flex":  {"min": 15, "max": 60, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      },
+      "top": {
+        "wrist_flex":  {"min": -60, "max": -20, "source": ["Greene & Heckman 1994"], "basis": "own", "note": "own number inside the active range of the source"},
+        "lumbar_flex": {"min": -10, "max": 20, "source": ["McGill 2007"]}
+      }
+    },
     "raise.lateral": {
       "bottom": {
         "shoulder_abd":   {"min": 0, "max": 25, "source": ["Escamilla et al. 2009"]}

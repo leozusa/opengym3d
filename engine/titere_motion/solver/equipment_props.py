@@ -6,6 +6,9 @@
                 params.grip.half_width and grip.type); rail {forward, tilt}: a guided bar (Smith machine),
                 its rail crossing the floor ``forward`` of the world origin (toward -Y, signed, H or m)
                 and leaning ``tilt`` deg from the vertical (+ the top forward)
+    dumbbell    mass, head_radius, head_width as before, plus hold: handle (default, one palm) | end (both palms
+                under its upper head: it hangs from them) | goblet (its upper head cupped in front of the
+                chest). A contact with lock 'position' lets one held by its end hang plumb
     kettlebell  mass; hold: hang (default) | goblet | rack; ball_radius, window (m). A contact with lock
                 'position' lets a hanging one swing free: it hangs plumb instead of turning with the hand
     fixed_bar   layout: single (default, one bar across the body) | parallel (one per hand, along the
@@ -15,7 +18,8 @@
                 attachment: bar (default) | handle | rope; mass, length (m, a bar) and grip_angle (a bar)
     band        rest_length (m), stiffness (N/m), anchor as a cable's or "feet", attachment: loop
                 (default, the band in the hand) | handle | bar. Under the feet it runs from the hand to the
-                foot of its side. A loop in both hands, or any band from both hands to both feet, runs
+                foot of its side, which stands on it (a sole or a forefoot contact) from start to end of the
+                rep. A loop in both hands, or any band from both hands to both feet, runs
                 as two strands, one per hand, each of that rest length and stiffness
 
 Whether one hand or both hold a prop follows from the spec's contacts. Every other field is refused:
@@ -25,7 +29,7 @@ and a missing one it cannot do without (NEEDS). ``problems`` says the same to ``
 
 from __future__ import annotations
 
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 LENGTH = {"m": 1.0}
 BAR_FIELDS = ("bar_mass", "length", "sleeve_length", "grip_angle", "rail")
@@ -52,6 +56,29 @@ def hands_on(doc: dict, name: str) -> str:
         if c["on"].startswith("prop.") and c["on"].split(".")[1] == name:
             sites |= set(c["site"] if isinstance(c["site"], list) else [c["site"]])
     return "".join(s for s in ("L", "R") if f"palm_center.{s}" in sites)
+
+
+FOOT_SITES = ("sole", "forefoot")
+
+
+def loose_foot(doc: dict, side: str) -> str | None:
+    """Where in the rep no contact keeps this foot down: a keypose, or a movement between two that no one
+    contact spans (the foot steps). None when it stands all the way."""
+    feet = [c for c in doc.get("contacts", []) if {f"{b}.{side}" for b in FOOT_SITES} &
+            set(c["site"] if isinstance(c["site"], list) else [c["site"]])]
+
+    def down(*kps) -> bool:
+        return any(c.get("phase", "all") == "all" or
+                   set(kps) <= set([c["phase"]] if isinstance(c["phase"], str) else c["phase"]) for c in feet)
+
+    phases = doc.get("phases", [])
+    before = [ph.get("hold", ph.get("to")) for ph in phases]
+    for i, ph in enumerate(phases):
+        if not down(before[i]):
+            return f"in keypose {before[i]}"
+        if "to" in ph and not down(before[i - 1], before[i]):
+            return f"from {before[i - 1]} to {before[i]}"
+    return None if feet else "at any time"
 
 
 def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
@@ -97,9 +124,40 @@ def config(doc: dict, name: str, p: dict, q, scale: dict, error) -> dict:
         cfg.setdefault("attachment", equipment.ATTACHMENTS[kind][0] if hands == "LR" or kind == "band" else "handle")
         _refuse_unused(kind, "attachment", cfg["attachment"], p, where, error)
         cfg.update(_anchor(p.get("anchor"), f"{where}.anchor", kind, q, scale, error))
+        for s in hands if cfg.get("anchor_at") == "feet" else ():
+            when = loose_foot(doc, s)
+            if when:
+                raise error(f"{where}.anchor: feet: the foot of hand {s} holds the band down, and needs a contact of sole.{s} "
+                            f"or forefoot.{s} through the whole rep; it has none {when}")
         if "grip_angle" in p:
             cfg.update(grip_angle(doc, p, where, q, scale, error))
     return cfg
+
+
+def dumbbell_config(doc: dict, name: str, p: dict, error) -> dict:
+    """The hold of a dumbbell in both hands: {} for the usual one-palm grip of its handle."""
+    where = f"props.{name}"
+    hold, both = p.get("hold", "handle"), hands_on(doc, name) == "LR"
+    if hold not in equipment.DUMBBELL_HOLDS:
+        raise error(f"{where}.hold: one of {', '.join(equipment.DUMBBELL_HOLDS)}, got {hold!r}")
+    if both == (hold == "handle"):
+        raise error(f"{where}: both palms hold this dumbbell; say how with hold, end or goblet" if both else
+                    f"{where}.hold: {hold} takes both hands on the dumbbell")
+    if not hands_on(doc, name):
+        raise error(f"{where}: no palm holds this dumbbell; the solver places it in the hands")
+    if not both:
+        return {}
+    mine = [c for c in doc["contacts"] if c["on"].startswith("prop.") and c["on"].split(".")[1] == name]
+    for c in mine:
+        if c["on"] != f"prop.{name}.head":
+            raise error(f"{where}.hold: {hold} holds the dumbbell by its upper head: both palms on prop.{name}.head, not {c['on']}")
+    if len({c.get("lock", "full") for c in mine}) > 1:
+        raise error(f"{where}.hold: one dumbbell either hangs from both palms (lock position) or turns with them (lock full); "
+                    "its two contacts have different locks")
+    swings = any(c.get("lock") == "position" for c in mine)
+    if swings and hold == "goblet":
+        raise error(f"{where}.hold: a goblet hold cannot swing in the hands; its contacts are locked 'full'")
+    return {"hold": hold, "hands": "LR", **({"swings": True} if swings else {})}
 
 
 def _refuse_unused(kind: str, by: str, value: str, p: dict, where: str, error) -> None:
@@ -117,7 +175,9 @@ def problems(doc: dict) -> list:
     from titere_motion.solver.problem import ProblemError, length_scale, model_props
 
     own = {n: p for n, p in (doc.get("props") or {}).items()
-           if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))}
+           if p.get("kind") in FIELDS or (p.get("kind") == "barbell" and set(BAR_FIELDS) & set(p))
+           or (p.get("kind") == "dumbbell" and ("hold" in p or hands_on(doc, n) in ("", "LR")))
+           or p.get("kind") == arm_supports.KIND}
     out = []
     for prof in ("male", "female") if own else ():
         d = for_profile({**doc, "props": own}, prof)

@@ -1,0 +1,126 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_seated_forward_fold",
+  "rev": 1,
+  "$comment": "Public example: a hamstring stretch held for five seconds, sitting on the floor with long legs, the trunk folded over them.",
+  "muscles": {
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 11.0,
+      "unit": "s"
+    },
+    "posture": "floor_seated"
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "heel_back.L",
+        "heel_back.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "upright": {
+      "targets": {
+        "knee_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 40,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.4
+        }
+      }
+    },
+    "fold": {
+      "targets": {
+        "knee_flex": {
+          "v": 8,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 45,
+          "w": 0.7
+        },
+        "lumbar_flex": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 10,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "upright",
+      "dur": 0.045455
+    },
+    {
+      "to": "fold",
+      "dur": 0.227273,
+      "ease": "smooth"
+    },
+    {
+      "hold": "fold",
+      "dur": 0.454545
+    },
+    {
+      "to": "upright",
+      "dur": 0.227273,
+      "ease": "smooth"
+    },
+    {
+      "hold": "upright",
+      "dur": 0.045454
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

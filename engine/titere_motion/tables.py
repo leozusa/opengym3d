@@ -25,7 +25,7 @@ TABLE_DIR = DATA / "tables"
 TABLES = ("anatomical_limits", "technique_windows", "couplings")
 # F1 physical model and QA gates (titere_motion.model, titere_motion.gates).
 MODEL_TABLES = ("anthropometry", "model_geometry", "collision_allowlist", "gate_thresholds",
-                "joint_torque_capacity", "equipment")
+                "joint_torque_capacity", "equipment", "bar_places", "arm_supports")
 # F1b solver (titere_motion.solver): the eases of the phases, the alignment a posture keeps.
 SOLVER_TABLES = ("easing", "postures")
 _FILE = re.compile(r"^(?P<name>[a-z_]+)@(?P<v>[1-9][0-9]*)\.json$")
@@ -111,6 +111,21 @@ def limit(measure: str, condition: str | None = None):
     return t["limits"].get(measure)
 
 
+def lower_bound(measure: str, lim: dict, elevation_deg):
+    """The lower bound (deg) of a limit at a humerothoracic elevation: the limit's own ``min``, except
+    where it ``opens`` below an elevation (shoulder_plane, anatomical_limits version 3): none while
+    the arm is low, then along the plane at which shoulder_ext reaches its limit. Arrays broadcast."""
+    import numpy as np
+    e = np.asarray(elevation_deg, float)
+    o = lim.get("opens")
+    if o is None:
+        return np.full(e.shape, float(lim["min"]))
+    most = np.radians(load("anatomical_limits")["limits"][o["then_along"]]["max"])
+    up = np.radians(np.clip(e, o["free_up_to_deg"] + 1e-6, 89.999))
+    curve = -np.degrees(np.arcsin(np.clip(np.tan(most) / np.tan(up), 0.0, 1.0)))
+    return np.where(e <= o["free_up_to_deg"], float(o["min"]), np.minimum(curve, float(lim["min"])))
+
+
 def own_range(measure: str):
     """The model's end stop (model_geometry joint_ranges) of an opt-in measure (skeleton.OPT_IN_MEASURES),
     the range the ROM gate and the spec checks use for it; None for any other measure."""
@@ -141,9 +156,10 @@ def rom_violation(measure: str, value: float, posture: str | None = None,
     tol = load("anatomical_limits")["tolerance_deg"]
     lim = limit(measure, condition)
     if lim is not None:
-        if lim["min"] - tol <= value <= lim["max"] + tol:
+        lo = lim.get("opens", lim)["min"]        # the widest: the pose decides (lower_bound)
+        if lo - tol <= value <= lim["max"] + tol:
             return None
-        return f"is outside the anatomical limit [{lim['min']}, {lim['max']}] deg"
+        return f"is outside the anatomical limit [{lo}, {lim['max']}] deg"
     own = own_range(measure)
     if own is not None:
         if own["min"] - tol <= value <= own["max"] + tol:

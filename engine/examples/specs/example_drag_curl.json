@@ -1,0 +1,214 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_drag_curl",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a curl that keeps the bar close to the body by drawing the elbows back past the trunk (params.elbows behind_trunk). The bar may lie up to 20 deg oblique across the palms (params.grip.oblique): square across them the forearm would have to turn out further than it can.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.3,
+      "unit": "hip_width"
+    },
+    "elbows": "behind_trunk",
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 1.4,
+        "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 20,
+        "unit": "deg"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 25,
+        "unit": "kg",
+        "by_profile": {
+          "male": 25,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -4,
+          "max": 6
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 5
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -5,
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 6
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -5,
+          "max": 6
+        },
+        "elbow_flex": {
+          "min": 6,
+          "max": 16
+        },
+        "shoulder_flex": {
+          "min": -10,
+          "max": -4
+        },
+        "shoulder_rot": {
+          "v": 5,
+          "w": 0.4,
+          "min": -15,
+          "max": 25
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -15,
+          "max": 15
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -4,
+          "max": 6
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 5
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -5,
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 6
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -5,
+          "max": 6
+        },
+        "elbow_flex": {
+          "min": 108,
+          "max": 124
+        },
+        "shoulder_flex": {
+          "min": -46,
+          "max": -32
+        },
+        "shoulder_rot": {
+          "v": -5,
+          "w": 0.4,
+          "min": -20,
+          "max": 25
+        },
+        "scap_retract": {
+          "min": 0,
+          "max": 20
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -20,
+          "max": 20
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

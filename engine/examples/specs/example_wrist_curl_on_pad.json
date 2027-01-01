@@ -1,0 +1,201 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_wrist_curl_on_pad",
+  "rev": 1,
+  "$comment": "Public example: a dumbbell wrist curl, palms up, sitting with the forearms on a level arm pad and the hands past its edge, at the controlled tempo of every spec. Shows forearms resting on a prop and held dumbbells that keep clear of it.",
+  "muscles": {
+    "primary": [
+      "forearm_flexors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "moving_joint": "wrist",
+    "stance_width": {
+      "v": 2.6,
+      "unit": "hip_width"
+    },
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "preacher_bench",
+      "arm_angle": {
+        "v": 0,
+        "unit": "deg"
+      },
+      "arm_height": {
+        "v": 0.68,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.68,
+          "female": 0.66
+        }
+      },
+      "arm_forward": {
+        "v": 0.2,
+        "unit": "m"
+      },
+      "arm_length": {
+        "v": 0.3,
+        "unit": "m"
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.bench.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "forearm.L",
+        "forearm.R"
+      ],
+      "on": "prop.bench.arms",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "wrist_flex": {
+          "v": -45
+        },
+        "trunk_incl": {
+          "v": 20,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 5,
+          "w": 0.4,
+          "min": -8,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.4,
+          "max": 18
+        },
+        "cervical_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "wrist_flex": {
+          "v": 40
+        },
+        "trunk_incl": {
+          "v": 20,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 5,
+          "w": 0.4,
+          "min": -8,
+          "max": 18
+        },
+        "thoracic_flex": {
+          "v": 5,
+          "w": 0.4,
+          "max": 18
+        },
+        "cervical_flex": {
+          "v": 8,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

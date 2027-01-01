@@ -28,10 +28,20 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates.common import th
 from titere_motion.gates.dynamics import capacity
-from titere_motion.model import equipment
-from titere_motion.physics import contacts
+from titere_motion.model import arm_supports, bar_places, equipment
+from titere_motion.physics import arm_rest, contacts
 
 SIDES = ("L", "R")
+
+
+class _At:
+    """World points of one pose (MjData) in the shape a batch of the kinematics gives them."""
+
+    def __init__(self, d: mujoco.MjData):
+        self.d = d
+
+    def points(self, body: int, local) -> np.ndarray:
+        return (self.d.xpos[body] + self.d.xmat[body].reshape(3, 3) @ np.asarray(local, float))[None]
 
 
 class QuasiStatic:
@@ -65,6 +75,7 @@ class QuasiStatic:
             else:
                 normal = solver.support_frame(c)[2][:, 2].copy()        # the pad's own normal
             self.patches[c.key] = (self.model.patch(c.site), normal)
+        self.pad_forces = []             # of the last pose judged: [(point, force)] of the pads the arms rest on
         self.band = (th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
 
     def active(self, q: np.ndarray) -> np.ndarray:
@@ -88,10 +99,13 @@ class QuasiStatic:
                 continue
             pts = [d.site_xpos[self.model.sites[site]].copy() for site, _ in grips]
             barbell = cfg["kind"] == "barbell"             # the others' centre: _own_frame
-            centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
+            if pts:
+                centre = 0.5 * (pts[0] + pts[1]) if barbell and len(pts) == 2 else pts[0]
+            else:                                          # a bar the body bears without the hands
+                centre, R = bar_places.pose(self.model, d, s.bar_holder)
             bear = []
             if bearing:
-                axis = pts[0] - pts[1]
+                axis = pts[0] - pts[1] if pts else R[:, 0]
                 axis /= np.linalg.norm(axis)
                 r = prop.data["geoms"][0][3]
                 for c in bearing:
@@ -123,6 +137,7 @@ class QuasiStatic:
                 rail.append(contacts.guide_column(m, d, prop.data["guide"][1], [(b_, w) for _, b_, w, _ in bear] or
                                                   [(body, p) for (_, body), p in zip(grips, pts)]))
         points = []
+        resting = s.rest_bearing(d)
         for c in s.active_supports():
             # the load-bearing patch points: within the contact band of their surface (as the
             # dynamics gate), so a lifted heel or shoulder carries nothing
@@ -130,17 +145,30 @@ class QuasiStatic:
             for body, local in patch:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
+                    if arm_supports.rests(c, s.p.contacts):
+                        resting.append((c.site, body, w, normal, None))
+                        continue
                     points.append((body, w, normal, contacts.support_cost(c)))
+            roll = s.roll_points(_At(d), c, s.act)
+            if roll is not None and roll[1][0] and points:
+                points += [(patch[0][0], w, normal, contacts.support_cost(c)) for w in roll[0][0]]
         for c in s.active_holds():
             data, sid = self.model.props[c.prop].data, self.model.sites[c.site]
             points += [(int(m.site_bodyid[sid]), w, n) for w, n in equipment.grip_contacts(
                 d.site_xpos[sid], s.hold_line(c)[1], data["radius_m"], data["grip_half_m"])]
         b = qfrc - ext
+        if resting:
+            rest = arm_rest.relax(self.model, d, resting, self.mu, b)
+            b, self.pad_forces = b - rest["generalized"], rest["outside"]
         tau = b - contacts.distribute(m, d, points, self.mu, b, rail)["generalized"]
         ang = np.degrees(q[self.qadr])
+        lo = self.lo
+        if s.sagittal:
+            low = self.model.low_stops(lambda n: np.degrees(q[self.model.qadr[n]]))
+            lo = np.array([float(low[n]) for n in self.model.dof_names])
         t = tau[self.dofs]
         stop = np.where((ang >= self.hi - self.band_deg) & (t < 0), np.maximum(t, -self.stop_cap),
-                        np.where((ang <= self.lo + self.band_deg) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
+                        np.where((ang <= lo + self.band_deg) & (t > 0), np.minimum(t, self.stop_cap), 0.0))
         act = tau.copy()
         act[self.dofs] = t - stop
         act[self.root] = 0.0

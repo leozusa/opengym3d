@@ -62,6 +62,15 @@ def subjects(set_id: str) -> dict:
     return out
 
 
+def lying_patches(anth: dict, sex: str, lm: dict) -> dict:
+    """The patches a body lies on whose place an anthropometry table calibrates: name -> (height,
+    posterior offset by default, posterior offset in the table), fractions of H."""
+    from titere_motion.model.mjcf import SITE_DEFAULTS
+    cal = anth["geometry"]["sites"]
+    z = {"sacrum": lm["midh"][2] + SITE_DEFAULTS["sacrum"]["above_midh_H"], "upper_back": 0.5 * (lm["xyph"][2] + lm["sjc"][2])}
+    return {k: (float(z[k]), SITE_DEFAULTS[k]["posterior_H"], float(cal[k]["posterior_H"][sex])) for k in z}
+
+
 def build_tables(set_id: str) -> dict:
     """{table file name: bytes} of the set's calibrated tables, from its measurements."""
     man = switch.manifest(set_id)
@@ -78,7 +87,7 @@ def build_tables(set_id: str) -> dict:
         from titere_motion.model.anthropometry import anthropometry_from_table, profile
         gname, gver = _ref(man["tables"]["model_geometry"])
         gbase = tables.load(*_ref(man["base_tables"]["model_geometry"]))
-        fits, cover, overlaps = {}, {}, {}
+        fits, cover, overlaps, sites = {}, {}, {}, {}
         for sex, s in subs.items():
             prof = profile(sex)
             lm = {k: v / prof.stature_m for k, v in anthropometry_from_table(t, prof).landmarks.items()}
@@ -87,7 +96,11 @@ def build_tables(set_id: str) -> dict:
             caps = proxies.capsules_world(fits[sex], proxies.layout(gbase), lm)
             cover[sex] = proxies.coverage(skin, caps)
             overlaps[sex] = (proxies.rest_overlaps(caps), prof.stature_m)
-        g = proxies.calibrated_table(gbase, fits, cover, sha, gname, gver, set_id)
+            if "contact_sites" in gbase:
+                lm0 = {k: v / prof.stature_m for k, v in anthropometry_from_table(base, prof).landmarks.items()}
+                sites[sex] = proxies.fit_sites(gbase, proxies.table_capsules(gbase, sex, lm0), lm0, caps, lm,
+                                               lying_patches(t, sex, lm))
+        g = proxies.calibrated_table(gbase, fits, cover, sha, gname, gver, set_id, sites or None)
         out[f"{gname}@{gver}.json"] = fit.table_bytes(g)
         if "collision_allowlist" in man["tables"]:
             aname, aver = _ref(man["tables"]["collision_allowlist"])

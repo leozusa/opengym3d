@@ -38,6 +38,9 @@ STARTS = ((0.0, 0.0, 80.0, 8.0, -80.0, 10.0, 0.0, 0.0, 0.0),
           (0.0, 15.0, 60.0, 112.0, -70.0, 10.0, 60.0, 0.0, 0.0),
           (-15.0, 0.0, -50.0, 35.0, 40.0, 90.0, 0.0, 0.0, 0.0),
           (-10.0, 0.0, 30.0, 50.0, -60.0, 120.0, 60.0, 0.0, 0.0))
+# and for a dumbbell held by its end in both hands: behind the head, and overhead
+END_HOLD_STARTS = ((0.0, 12.0, 65.0, 105.0, -140.0, 105.0, 30.0, -20.0, 0.0),
+                   (0.0, 12.0, 65.0, 108.0, -140.0, 10.0, 60.0, -45.0, 0.0))
 ARM_MEASURES = ("shoulder_rot", "shoulder_plane", "shoulder_flex", "shoulder_ext", "shoulder_abd", "elbow_flex",
                 "forearm_pro", "wrist_flex", "wrist_ext", "wrist_ulnar_dev", "scap_retract", "scap_elev", "forearm_incl")
 
@@ -181,8 +184,8 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
               if skeleton.measure_of(name) in ARM_MEASURES and not name.endswith(".R" if side == "L" else ".L")]
     central = [(name, t) for name, t in sorted(targets.items()) if name in ("trunk_incl", "pelvis_tilt")] if pitch else []
     cpl = tables.load("couplings")["couplings"]
-    windows = [(k, w["min"], w["max"]) for k, w in ((m, cpl["neutral_wrist_under_load"][m])
-                                                     for m in ("wrist_flex", "wrist_ulnar_dev"))]
+    wrist = solver.wrist_windows(side)
+    windows = [(m, wrist[m]["min"], wrist[m]["max"]) for m in wrist]
     by_grip = equipment.table()["fixed_bar"]["forearm_pro_by_grip"] if solver.holds else cpl["pronation_by_grip"]["grips"]
     g_win = by_grip.get(grip.types(solver.p.params)[side])
     facing = solver.holds and solver.palm_facing(solver.kin.batch(solver.model.rest_qpos(), perturb=False),
@@ -237,7 +240,12 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
             data = model.props[n].data
             if data["hands"] == "LR" and not data.get("flexible"):
                 R = solver.prop_frame(b, n)[1][0]
-                out += list(0.3 * np.cross(g, R @ equipment.grip_line(data, side)[1]))
+                across = np.cross(g, R @ equipment.grip_line(data, side)[1])
+                out += list(0.3 * across) if "palms_face" not in data else \
+                    [0.3 * max(float(np.linalg.norm(across)) - 0.4, 0.0), 0.0, 0.0]
+            turned = solver.palms_off(b, n)
+            if turned is not None:
+                out.append(0.02 * max(float(turned.max()) - data["palms_face"], 0.0))
         for c in solver.holds[:1]:
             out += list(0.3 * np.cross(g, solver.hold_line(c)[1]))
             if facing:
@@ -256,6 +264,8 @@ def _fit(solver, targets: dict, joints: dict, place, starts=STARTS, pitch: bool 
             out.append(2e-3 * float(x[-1]))
         return np.concatenate([out, 2e-4 * (x - x0)])
 
+    if any("palms_face" in model.props[n].data for n in active):
+        starts = tuple(starts) + END_HOLD_STARTS
     best = None
     for st in starts:
         x0 = np.clip(np.array(list(st) + [0.0] * k_x), lo, hi)

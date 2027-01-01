@@ -1,6 +1,6 @@
 {
   "calibration": {
-    "base_table": "model_geometry@3",
+    "base_table": "model_geometry@4",
     "coverage": {
       "female": {
         "calcaneus": {
@@ -628,7 +628,106 @@
       }
     },
     "name": "mpfb2@2",
-    "note": "fit: per capsule the base radius, the fitted radius (H) and how many skin points it was fitted to; coverage: per body, of the skin carried into the canonical rest, the fraction of points outside every capsule and the 99th percentile and largest depth outside (H; <= 0: covered)"
+    "note": "fit: per capsule the base radius, the fitted radius (H) and how many skin points it was fitted to; coverage: per body, of the skin carried into the canonical rest, the fraction of points outside every capsule and the 99th percentile and largest depth outside (H; <= 0: covered)",
+    "sites": {
+      "female": {
+        "abdomen": 0.03075,
+        "calf": 0.00855,
+        "chest": 0.037,
+        "elbow": 0.00677,
+        "foot_side": 0.0,
+        "forearm": 0.00696,
+        "forefoot": 0.0,
+        "forehead": 0.0362,
+        "head_back": 0.0069,
+        "heel_back": 0.0,
+        "hip_side": 0.026,
+        "instep": 0.0,
+        "knee": 0.00541,
+        "knee_side": 0.00246,
+        "lower_back": -0.00581,
+        "pelvis_front": 0.02734,
+        "tailbone": 0.00445,
+        "thigh_back": 0.00866,
+        "thigh_front": 0.03066,
+        "thigh_side": 0.01729,
+        "upper_arm": 0.01248
+      },
+      "male": {
+        "abdomen": 0.02355,
+        "calf": 0.01248,
+        "chest": 0.02243,
+        "elbow": 0.00331,
+        "foot_side": 0.0,
+        "forearm": 0.00438,
+        "forefoot": 0.0,
+        "forehead": 0.03704,
+        "head_back": 0.00974,
+        "heel_back": 0.0,
+        "hip_side": 0.02295,
+        "instep": 0.0,
+        "knee": 0.00441,
+        "knee_side": 0.00416,
+        "lower_back": -0.01054,
+        "pelvis_front": 0.03837,
+        "tailbone": -0.01386,
+        "thigh_back": 0.00302,
+        "thigh_front": 0.03842,
+        "thigh_side": 0.01338,
+        "upper_arm": 0.00744
+      }
+    }
+  },
+  "contact_outward": {
+    "basis": "own",
+    "note": "the same for the sites with patches of their own (contact_patches and the foot): the side of the body each is on, [lateral, posterior, up] in the standing pose. The toe tip and the heel are edges a foot rolls over, so theirs points out of the edge. The palm's is its anatomical normal (anthropometry)",
+    "sites": {
+      "heel": [
+        0.0,
+        1.0,
+        -1.0
+      ],
+      "ischia": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mt1_head": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "mt5_head": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "occiput": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "sacrum": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "sole": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "toe_tip": [
+        0.0,
+        -1.0,
+        -1.0
+      ],
+      "upper_back": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    }
   },
   "contact_patches": {
     "basis": "own",
@@ -739,7 +838,1478 @@
       "segment": "thorax"
     }
   },
-  "description": "Collision proxies fitted to the MPFB2 athletes' skin (calibration mpfb2@2; owner policy T4), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.proxies from the measurement files in 'calibration' and model_geometry@3, which it copies except the capsules: per sex, each capsule's radius and the offsets of its ends are those of the smallest capsule containing the skin it covers, carried into the canonical rest (limbs: the skin projecting onto the capsule's axis, ends moved together across the limb; skull: the smallest sphere on the midline; trunk: each base capsule replaced by 3 medio-lateral capsules stacked over its body's height). The hand, foot and toe capsules keep the base values (the hand grips props, the foot and toes rest on the sole); their skin coverage is reported. Joint ranges, contact patches and props are the base table's.",
+  "contact_sites": {
+    "basis": "own",
+    "note": "contact sites defined by landmarks of the standing pose, as the proxies are: a point is P(from) + t (P(to) - P(from)) + d H, d = [lateral, posterior, up] in H, lateral mirrored for the right side of a sided site (named <site>.L, <site>.R). site: the point a 'position' lock fixes; points: the patch that touches and bears load. Own estimates, on or a few mm outside the collision proxies, pending calibration against the meshes. Version 4. outward: the side of the body the site is on, [lateral, posterior, up] in the standing pose; it faces the surface the site touches (gate_thresholds contact.support_facing_max_deg). level_with: a site level with the patches a body lies on beside it; a calibrated table moves it with them, every other site with its segment's proxies",
+    "sites": {
+      "abdomen": {
+        "basis": "own",
+        "description": "front of the abdomen; contact when prone",
+        "note": "on the abdomen proxy's anterior surface, short along the body: the belly is round",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.035,
+                -0.08575,
+                -0.012
+              ],
+              "male": [
+                -0.035,
+                -0.07855,
+                -0.012
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                -0.035,
+                -0.08575,
+                0.012
+              ],
+              "male": [
+                -0.035,
+                -0.07855,
+                0.012
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                0.035,
+                -0.08575,
+                -0.012
+              ],
+              "male": [
+                0.035,
+                -0.07855,
+                -0.012
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                0.035,
+                -0.08575,
+                0.012
+              ],
+              "male": [
+                0.035,
+                -0.07855,
+                0.012
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          }
+        ],
+        "segment": "lumbar",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.08575,
+              0.0
+            ],
+            "male": [
+              0.0,
+              -0.07855,
+              0.0
+            ]
+          },
+          "from": "omph",
+          "t": 0.5,
+          "to": "xyph"
+        }
+      },
+      "calf": {
+        "basis": "own",
+        "description": "back of the lower leg; contact when lying on the back with the leg straight or up on a box",
+        "note": "on the calf proxy's posterior surface",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.04555,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.04948,
+                0.0
+              ]
+            },
+            "from": "kjc",
+            "t": 0.15,
+            "to": "ajc"
+          },
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.04555,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.04948,
+                0.0
+              ]
+            },
+            "from": "kjc",
+            "t": 0.45,
+            "to": "ajc"
+          }
+        ],
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.04555,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.04948,
+              0.0
+            ]
+          },
+          "from": "kjc",
+          "t": 0.3,
+          "to": "ajc"
+        }
+      },
+      "chest": {
+        "basis": "own",
+        "description": "front of the rib cage; contact when prone on the floor or a bench",
+        "note": "on the chest proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.04,
+                -0.107,
+                -0.03
+              ],
+              "male": [
+                -0.04,
+                -0.09243,
+                -0.03
+              ]
+            },
+            "from": "xyph",
+            "t": 0.33,
+            "to": "cerv"
+          },
+          {
+            "d": {
+              "female": [
+                -0.04,
+                -0.107,
+                0.03
+              ],
+              "male": [
+                -0.04,
+                -0.09243,
+                0.03
+              ]
+            },
+            "from": "xyph",
+            "t": 0.33,
+            "to": "cerv"
+          },
+          {
+            "d": {
+              "female": [
+                0.04,
+                -0.107,
+                -0.03
+              ],
+              "male": [
+                0.04,
+                -0.09243,
+                -0.03
+              ]
+            },
+            "from": "xyph",
+            "t": 0.33,
+            "to": "cerv"
+          },
+          {
+            "d": {
+              "female": [
+                0.04,
+                -0.107,
+                0.03
+              ],
+              "male": [
+                0.04,
+                -0.09243,
+                0.03
+              ]
+            },
+            "from": "xyph",
+            "t": 0.33,
+            "to": "cerv"
+          }
+        ],
+        "segment": "thorax",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.107,
+              0.0
+            ],
+            "male": [
+              0.0,
+              -0.09243,
+              0.0
+            ]
+          },
+          "from": "xyph",
+          "t": 0.33,
+          "to": "cerv"
+        }
+      },
+      "elbow": {
+        "basis": "own",
+        "description": "point of the elbow (olecranon); contact of a bent elbow on the floor or a pad",
+        "note": "one point: the forearm may turn on it",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.02477,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.02131,
+                0.0
+              ]
+            },
+            "from": "ejc"
+          }
+        ],
+        "segment": "ulna",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.02477,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.02131,
+              0.0
+            ]
+          },
+          "from": "ejc"
+        }
+      },
+      "foot_side": {
+        "basis": "own",
+        "description": "outer edge of the foot; contact in a side plank",
+        "note": "the fifth metatarsal head and the outer heel, the site at the former: the foot may roll on its edge",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.025,
+                0.0118,
+                0.008
+              ],
+              "male": [
+                0.025,
+                0.0118,
+                0.008
+              ]
+            },
+            "from": "mtp"
+          },
+          {
+            "d": {
+              "female": [
+                0.015,
+                -0.012,
+                0.008
+              ],
+              "male": [
+                0.015,
+                -0.012,
+                0.008
+              ]
+            },
+            "from": "heel"
+          }
+        ],
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.025,
+              0.0118,
+              0.008
+            ],
+            "male": [
+              0.025,
+              0.0118,
+              0.008
+            ]
+          },
+          "from": "mtp"
+        }
+      },
+      "forearm": {
+        "basis": "own",
+        "description": "underside of the forearm from the elbow to the wrist; what bears weight in a forearm plank",
+        "note": "on the ulna's posterior side, which faces the floor with the elbow bent and the upper arm over it, whatever the pronation; just outside the forearm proxy",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.012,
+                0.02496,
+                0.0
+              ],
+              "male": [
+                -0.012,
+                0.02238,
+                0.0
+              ]
+            },
+            "from": "ejc",
+            "t": 0.02,
+            "to": "wjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.012,
+                0.02496,
+                0.0
+              ],
+              "male": [
+                0.012,
+                0.02238,
+                0.0
+              ]
+            },
+            "from": "ejc",
+            "t": 0.02,
+            "to": "wjc"
+          },
+          {
+            "d": {
+              "female": [
+                -0.012,
+                0.02496,
+                0.0
+              ],
+              "male": [
+                -0.012,
+                0.02238,
+                0.0
+              ]
+            },
+            "from": "ejc",
+            "t": 0.92,
+            "to": "wjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.012,
+                0.02496,
+                0.0
+              ],
+              "male": [
+                0.012,
+                0.02238,
+                0.0
+              ]
+            },
+            "from": "ejc",
+            "t": 0.92,
+            "to": "wjc"
+          }
+        ],
+        "segment": "ulna",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.02496,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.02238,
+              0.0
+            ]
+          },
+          "from": "ejc",
+          "t": 0.45,
+          "to": "wjc"
+        }
+      },
+      "forefoot": {
+        "basis": "own",
+        "description": "ball of the foot and toes flat; what stays on the ground when the heel rises",
+        "note": "from the line of the metatarsal heads to the toe tips, on the toes segment: it stays flat while the rest of the foot turns about the metatarsophalangeal joints",
+        "outward": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.022,
+                0.0,
+                0.0
+              ],
+              "male": [
+                -0.022,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "mtp"
+          },
+          {
+            "d": {
+              "female": [
+                0.024,
+                0.004,
+                0.0
+              ],
+              "male": [
+                0.024,
+                0.004,
+                0.0
+              ]
+            },
+            "from": "mtp"
+          },
+          {
+            "d": {
+              "female": [
+                -0.016,
+                0.004,
+                0.0
+              ],
+              "male": [
+                -0.016,
+                0.004,
+                0.0
+              ]
+            },
+            "from": "ttip"
+          },
+          {
+            "d": {
+              "female": [
+                0.018,
+                0.01,
+                0.0
+              ],
+              "male": [
+                0.018,
+                0.01,
+                0.0
+              ]
+            },
+            "from": "ttip"
+          }
+        ],
+        "segment": "toes",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "from": "mtp",
+          "t": 0.5,
+          "to": "ttip"
+        }
+      },
+      "forehead": {
+        "basis": "own",
+        "description": "forehead; contact when prone",
+        "note": "one point on the skull proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                -0.0962,
+                0.0
+              ],
+              "male": [
+                0.0,
+                -0.09704,
+                0.0
+              ]
+            },
+            "from": "cerv",
+            "t": 0.62,
+            "to": "vert"
+          }
+        ],
+        "segment": "head",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.0962,
+              0.0
+            ],
+            "male": [
+              0.0,
+              -0.09704,
+              0.0
+            ]
+          },
+          "from": "cerv",
+          "t": 0.62,
+          "to": "vert"
+        }
+      },
+      "head_back": {
+        "basis": "own",
+        "description": "back of the head; contact when lying on the back with the neck free to move",
+        "note": "one point 2 mm outside the skull proxy at the height of its centre, so the head neither sinks in while it rests nor jumps when it lifts (occiput lies lower, near the neck)",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.0489,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.05174,
+                0.0
+              ]
+            },
+            "from": "cerv",
+            "t": 0.62,
+            "to": "vert"
+          }
+        ],
+        "segment": "head",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.0489,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.05174,
+              0.0
+            ]
+          },
+          "from": "cerv",
+          "t": 0.62,
+          "to": "vert"
+        }
+      },
+      "heel_back": {
+        "basis": "own",
+        "description": "back of the heel; contact when lying on the back with the leg straight",
+        "note": "one point at the back of the foot proxy",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.0,
+                0.013
+              ],
+              "male": [
+                0.0,
+                0.0,
+                0.013
+              ]
+            },
+            "from": "heel"
+          }
+        ],
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.0,
+              0.013
+            ],
+            "male": [
+              0.0,
+              0.0,
+              0.013
+            ]
+          },
+          "from": "heel"
+        }
+      },
+      "hip_side": {
+        "basis": "own",
+        "description": "side of the hip at the greater trochanter; contact when lying on the side",
+        "note": "lateral of the hip joint centre by 0.045 H, outside the pelvis and thigh proxies: the body may roll on it",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.071,
+                -0.015,
+                -0.01
+              ],
+              "male": [
+                0.06795,
+                -0.015,
+                -0.01
+              ]
+            },
+            "from": "hjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.071,
+                0.015,
+                -0.01
+              ],
+              "male": [
+                0.06795,
+                0.015,
+                -0.01
+              ]
+            },
+            "from": "hjc"
+          }
+        ],
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.071,
+              0.0,
+              -0.01
+            ],
+            "male": [
+              0.06795,
+              0.0,
+              -0.01
+            ]
+          },
+          "from": "hjc"
+        }
+      },
+      "instep": {
+        "basis": "own",
+        "description": "top of the foot near the toes; floor contact when kneeling or prone with the foot pointed",
+        "note": "four points on the top of the foot, side by side over the metatarsal heads and a third of the way back to the heel, on or a few mm outside the foot proxy; the site is at the front pair, so with lock 'position' the foot may roll onto its toes but its back never goes through the surface",
+        "outward": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.008,
+                0.0,
+                0.026
+              ],
+              "male": [
+                -0.008,
+                0.0,
+                0.026
+              ]
+            },
+            "from": "mtp"
+          },
+          {
+            "d": {
+              "female": [
+                0.008,
+                0.0,
+                0.026
+              ],
+              "male": [
+                0.008,
+                0.0,
+                0.026
+              ]
+            },
+            "from": "mtp"
+          },
+          {
+            "d": {
+              "female": [
+                -0.008,
+                0.0,
+                0.026
+              ],
+              "male": [
+                -0.008,
+                0.0,
+                0.026
+              ]
+            },
+            "from": "mtp",
+            "t": 0.35,
+            "to": "heel"
+          },
+          {
+            "d": {
+              "female": [
+                0.008,
+                0.0,
+                0.026
+              ],
+              "male": [
+                0.008,
+                0.0,
+                0.026
+              ]
+            },
+            "from": "mtp",
+            "t": 0.35,
+            "to": "heel"
+          }
+        ],
+        "segment": "calcaneus",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.0,
+              0.026
+            ],
+            "male": [
+              0.0,
+              0.0,
+              0.026
+            ]
+          },
+          "from": "mtp"
+        }
+      },
+      "knee": {
+        "basis": "own",
+        "description": "front of the knee at the tibial tuberosity; what bears weight when kneeling",
+        "note": "two points side by side about 2 cm below the knee joint centre and 4.8 cm in front of it (male reference): the shank may pivot on them",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.014,
+                -0.03241,
+                -0.012
+              ],
+              "male": [
+                -0.014,
+                -0.03141,
+                -0.012
+              ]
+            },
+            "from": "kjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.014,
+                -0.03241,
+                -0.012
+              ],
+              "male": [
+                0.014,
+                -0.03141,
+                -0.012
+              ]
+            },
+            "from": "kjc"
+          }
+        ],
+        "segment": "tibia",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.03241,
+              -0.012
+            ],
+            "male": [
+              0.0,
+              -0.03141,
+              -0.012
+            ]
+          },
+          "from": "kjc"
+        }
+      },
+      "knee_side": {
+        "basis": "own",
+        "description": "outer side of the knee; contact in a side plank on the knees",
+        "note": "one point lateral of the knee joint centre",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.03546,
+                0.0,
+                0.0
+              ],
+              "male": [
+                0.03716,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "kjc"
+          }
+        ],
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.03546,
+              0.0,
+              0.0
+            ],
+            "male": [
+              0.03716,
+              0.0,
+              0.0
+            ]
+          },
+          "from": "kjc"
+        }
+      },
+      "lower_back": {
+        "basis": "own",
+        "description": "lumbar region and lower ribs; what stays on the floor in a crunch",
+        "level_with": [
+          "sacrum",
+          "upper_back"
+        ],
+        "note": "across the small of the back, on the line from the sacrum's patch to the upper back's (so a body lying on the three is straight and nothing jumps when the shoulders lift), 1.3 cm behind the abdomen proxy; short along the body, as the proxy is round there",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.04,
+                0.05619,
+                -0.01
+              ],
+              "male": [
+                -0.04,
+                0.05146,
+                -0.01
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                -0.04,
+                0.05619,
+                0.01
+              ],
+              "male": [
+                -0.04,
+                0.05146,
+                0.01
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                0.04,
+                0.05619,
+                -0.01
+              ],
+              "male": [
+                0.04,
+                0.05146,
+                -0.01
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          },
+          {
+            "d": {
+              "female": [
+                0.04,
+                0.05619,
+                0.01
+              ],
+              "male": [
+                0.04,
+                0.05146,
+                0.01
+              ]
+            },
+            "from": "omph",
+            "t": 0.5,
+            "to": "xyph"
+          }
+        ],
+        "segment": "lumbar",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.05619,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.05146,
+              0.0
+            ]
+          },
+          "from": "omph",
+          "t": 0.5,
+          "to": "xyph"
+        }
+      },
+      "pelvis_front": {
+        "basis": "own",
+        "description": "front of the pelvis; contact when prone",
+        "note": "on the pelvis proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.03,
+                -0.06934,
+                0.02
+              ],
+              "male": [
+                -0.03,
+                -0.08037,
+                0.02
+              ]
+            },
+            "from": "midh"
+          },
+          {
+            "d": {
+              "female": [
+                -0.03,
+                -0.06934,
+                0.04
+              ],
+              "male": [
+                -0.03,
+                -0.08037,
+                0.04
+              ]
+            },
+            "from": "midh"
+          },
+          {
+            "d": {
+              "female": [
+                0.03,
+                -0.06934,
+                0.02
+              ],
+              "male": [
+                0.03,
+                -0.08037,
+                0.02
+              ]
+            },
+            "from": "midh"
+          },
+          {
+            "d": {
+              "female": [
+                0.03,
+                -0.06934,
+                0.04
+              ],
+              "male": [
+                0.03,
+                -0.08037,
+                0.04
+              ]
+            },
+            "from": "midh"
+          }
+        ],
+        "segment": "pelvis",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.06934,
+              0.03
+            ],
+            "male": [
+              0.0,
+              -0.08037,
+              0.03
+            ]
+          },
+          "from": "midh"
+        }
+      },
+      "tailbone": {
+        "basis": "own",
+        "description": "lower edge of the sacrum; the pelvis rolls over it between lying and sitting",
+        "level_with": [
+          "sacrum"
+        ],
+        "note": "the caudal edge of the sacrum patch, alone",
+        "outward": [
+          0.0,
+          1.0,
+          -1.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                -0.03,
+                0.06445,
+                0.0
+              ],
+              "male": [
+                -0.03,
+                0.04614,
+                0.0
+              ]
+            },
+            "from": "midh"
+          },
+          {
+            "d": {
+              "female": [
+                0.03,
+                0.06445,
+                0.0
+              ],
+              "male": [
+                0.03,
+                0.04614,
+                0.0
+              ]
+            },
+            "from": "midh"
+          }
+        ],
+        "segment": "pelvis",
+        "sided": false,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.06445,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.04614,
+              0.0
+            ]
+          },
+          "from": "midh"
+        }
+      },
+      "thigh_back": {
+        "basis": "own",
+        "description": "back of the thigh; contact when sitting on the floor with the legs straight",
+        "note": "on the thigh proxies' posterior surface",
+        "outward": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.04266,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.03702,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.5,
+            "to": "kjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.0,
+                0.04266,
+                0.0
+              ],
+              "male": [
+                0.0,
+                0.03702,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.7,
+            "to": "kjc"
+          }
+        ],
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              0.04266,
+              0.0
+            ],
+            "male": [
+              0.0,
+              0.03702,
+              0.0
+            ]
+          },
+          "from": "hjc",
+          "t": 0.6,
+          "to": "kjc"
+        }
+      },
+      "thigh_front": {
+        "basis": "own",
+        "description": "front of the lower thigh; contact when prone",
+        "note": "on the distal thigh proxy's anterior surface",
+        "outward": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.0,
+                -0.06266,
+                0.0
+              ],
+              "male": [
+                0.0,
+                -0.07042,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.6,
+            "to": "kjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.0,
+                -0.06266,
+                0.0
+              ],
+              "male": [
+                0.0,
+                -0.07042,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.8,
+            "to": "kjc"
+          }
+        ],
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.0,
+              -0.06266,
+              0.0
+            ],
+            "male": [
+              0.0,
+              -0.07042,
+              0.0
+            ]
+          },
+          "from": "hjc",
+          "t": 0.7,
+          "to": "kjc"
+        }
+      },
+      "thigh_side": {
+        "basis": "own",
+        "description": "outer side of the thigh; contact when lying on the side",
+        "note": "on the thigh proxies' lateral surface",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.05529,
+                0.0,
+                0.0
+              ],
+              "male": [
+                0.05138,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.4,
+            "to": "kjc"
+          },
+          {
+            "d": {
+              "female": [
+                0.05029,
+                0.0,
+                0.0
+              ],
+              "male": [
+                0.04638,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "hjc",
+            "t": 0.7,
+            "to": "kjc"
+          }
+        ],
+        "segment": "femur",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.05329,
+              0.0,
+              0.0
+            ],
+            "male": [
+              0.04938,
+              0.0,
+              0.0
+            ]
+          },
+          "from": "hjc",
+          "t": 0.55,
+          "to": "kjc"
+        }
+      },
+      "upper_arm": {
+        "basis": "own",
+        "description": "outer side of the upper arm near the shoulder; contact when lying on the side",
+        "note": "on the upper arm proxy's lateral surface",
+        "outward": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "points": [
+          {
+            "d": {
+              "female": [
+                0.03548,
+                0.0,
+                0.0
+              ],
+              "male": [
+                0.03044,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "sjc",
+            "t": 0.2,
+            "to": "ejc"
+          },
+          {
+            "d": {
+              "female": [
+                0.03548,
+                0.0,
+                0.0
+              ],
+              "male": [
+                0.03044,
+                0.0,
+                0.0
+              ]
+            },
+            "from": "sjc",
+            "t": 0.4,
+            "to": "ejc"
+          }
+        ],
+        "segment": "humerus",
+        "sided": true,
+        "site": {
+          "d": {
+            "female": [
+              0.03548,
+              0.0,
+              0.0
+            ],
+            "male": [
+              0.03044,
+              0.0,
+              0.0
+            ]
+          },
+          "from": "sjc",
+          "t": 0.3,
+          "to": "ejc"
+        }
+      }
+    }
+  },
+  "description": "Collision proxies fitted to the MPFB2 athletes' skin (calibration mpfb2@2; owner policy T4), opt-in: the model reads it only when the calibration switch selects it. Built by titere_motion.calibration.proxies from the measurement files in 'calibration' and model_geometry@4, which it copies except the capsules: per sex, each capsule's radius and the offsets of its ends are those of the smallest capsule containing the skin it covers, carried into the canonical rest (limbs: the skin projecting onto the capsule's axis, ends moved together across the limb; skull: the smallest sphere on the midline; trunk: each base capsule replaced by 3 medio-lateral capsules stacked over its body's height). The hand, foot and toe capsules keep the base values (the hand grips props, the foot and toes rest on the sole); their skin coverage is reported. Joint ranges, contact patches and props are the base table's; every site of contact_sites is moved with its patch along its outward side (d per sex) to lie on the fitted capsules as it lay on the base ones (calibration.sites).",
   "joint_ranges": {
     "ankle_dorsi": {
       "from_limit": "ankle_dorsi"
@@ -896,6 +2466,13 @@
       "pad_length_m": 1.22,
       "pad_thickness_m": 0.06,
       "pad_width_m": 0.31
+    },
+    "box": {
+      "basis": "own",
+      "height_m": 0.45,
+      "length_m": 0.5,
+      "note": "a solid box or step standing on the floor (a plyometric box, an aerobic step, a bench used crosswise): the body origin is the centre of its top surface, local y along its length; the whole solid down to the floor is modelled. A spec may override each dimension",
+      "width_m": 0.6
     },
     "dumbbell": {
       "basis": "own",
@@ -2052,6 +3629,28 @@
     },
     "medial_note": "medial: true places a central segment's capsule on the midline (x of the landmark ignored)",
     "note": "Capsule end points a and b (a sphere has only a) are landmark-relative: P(from) + t (P(to) - P(from)) + d H, with landmarks of the standing pose (midh, omph, xyph, cerv, vert, sjc, ejc, wjc, met3, hjc, kjc, ajc, heel, mtp, ttip). d is [lateral, posterior, up] in H; lateral is mirrored for the right side. radius in H. Calibrated: radius and d may be per sex ({male, female}); the values are fitted to the measured MPFB2 skin (calibration block)."
+  },
+  "rolls": {
+    "basis": "own",
+    "between": [
+      {
+        "from": "sacrum",
+        "max_gap_m": 0.015,
+        "min_bend_deg": 20.0,
+        "to": "lower_back"
+      }
+    ],
+    "note": "where the back is round between two of its contact patches and rolls on the floor (model/rolling.py): while only the second has an active contact, the place between them that touches the surface bears too. Bent this much or more from one patch to the other (min_bend_deg) the small of the back no longer arches off the floor: in the calibrated bodies it lies 3.5 cm (male) and 6 cm (female) in front of the line between the pelvis and the ribs, standing, which a bend of that order closes. The place bears only while the arc comes within max_gap_m of the surface (the height a contact point may have; -8 to 6 mm in the examples). Own estimate, not measured on people"
+  },
+  "sagittal_extension": {
+    "basis": "own",
+    "dof": "gh_elevation",
+    "min": -45,
+    "note": "an arm that swings from in front of the body to behind it stays in one plane: with the plane of elevation within this range (90: straight ahead) the glenohumeral elevation goes on below the end stop of joint_ranges, down to this one. The same place written with the plane behind the body (-90) needs the plane and the axial rotation to turn half a circle where the arm hangs, and a blend of the two swung the elbow out sideways. How far the arm extends is judged, as before, by the anatomical limit of shoulder_ext",
+    "plane": [
+      45,
+      135
+    ]
   },
   "table": "model_geometry_mpfb",
   "version": 1

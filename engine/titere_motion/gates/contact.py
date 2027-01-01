@@ -12,11 +12,14 @@ grip.<site>@<prop>     palm centre to the prop axis <= 1.0 cm; the nearest axis 
                         its own grip line. A rope or a band held in the hand bends over it: only
                         its distance and place are judged. An attachment on its swivel, or a load
                         swinging free under the hand, turns about its grip: only its slip along it
+palms_face.<prop>      a dumbbell held in both hands by its end: each palm faces the head it carries, within
+                        equipment dumbbell_hold end_facing_max_deg
 static_grip.<site>@<prop>  a palm gripping a static bar that carries the body: the same distance,
                         place on the bar, angle and slip (along the bar, and the hand's roll about it as
                         an arc on the bar's surface)
-guide.<prop>            a guided bar (Smith machine): its centre on the plane of its rail, within the
-                        contact slip
+guide.<prop>            a guided bar (Smith machine): its middle and both its ends on the plane of its rails,
+                        one end no higher than the other and the middle where the machine has it from
+                        side to side, all within the contact slip
 support.<site>@<surf>  lowest support point of the patch (sole: heel medial and lateral,
                         first and fifth metatarsal heads) within [-1.0, +1.5] cm of the
                         surface; on a static prop every patch point over the pad's rectangle
@@ -28,11 +31,23 @@ support.<site>@<surf>  lowest support point of the patch (sole: heel medial and 
                         down fails even when it was lifted from the first frame; and each
                         point drifts <= 5 mm in any direction from where the contact
                         started. Lock 'position' lets the patch pivot: the contact site
-                        drifts <= 5 mm along the surface
+                        drifts <= 5 mm along the surface, and the side of the body the site is on
+                        (Model.outward) faces the surface within 60 deg: the top of a foot whose
+                        toes point into a box is not on it. Lock 'none' only touches
+rest.<site>@body.<part>.<side>  an arm or a hand resting on the lifter's own body (gates.arm_rest)
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
-                        part's surface; with lock 'full', each patch point drifts <= 5 mm on
+                        part's surface (on a place of table bar_places, within its own
+                        band and its tilt_any_frame_deg of the normal); with lock
+                        'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
+band_foot.<prop>.<side>  a band held down by the feet: the foot of its hand stands (its sole or its
+                        forefoot has an active contact) on every frame; whether it touches is the
+                        contact's own check
+never_active.<site>@<surf>  a contact with no active frame fails: it holds nothing
+free.<limb>.<side>     a foot, hand or knee without an active contact (free_limbs): never under
+                        the floor or a pad, and not within 1 cm of it while it moves along it,
+                        3 frames around its contacts' release and touch-down excepted
 """
 
 from __future__ import annotations
@@ -40,8 +55,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from titere_motion.gates import arm_rest, free_limbs
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, bar_places, equipment
 
 
 def _grip(ctx, c) -> dict:
@@ -183,12 +199,17 @@ def _support(ctx, c) -> dict:
     drift = np.full(n, np.nan)
     overhang = np.full(n, np.nan)
     site = ctx.model.sites[c.site]
+    facing_max = th("contact", "support_facing_max_deg")
+    turned = np.full(n, np.nan)
+    body, out = ctx.model.outward(c.site)
     anchor = None
     for i in range(n):
         if not c.active(i):
             anchor = None
             continue
         pts = ctx.patch_points(c.site, i)
+        turned[i] = np.degrees(np.arccos(np.clip(-(ctx.xmat[i, body].reshape(3, 3) @ out) @ ctx.support_normal(c, i),
+                                                 -1.0, 1.0)))
         hs = [ctx.surface_height(c, i, p) for p in pts]
         height[i] = min(hs)
         top[i] = max(hs)
@@ -215,7 +236,8 @@ def _support(ctx, c) -> dict:
     bad_t = act & (spread > flat_max) if full else np.zeros(n, bool)
     bad_o = act & (overhang > edge)
     bad_s = ~np.isnan(drift) & (drift > slip_max)
-    fail = bad_h | bad_f | bad_t | bad_o | bad_s
+    bad_n = act & (turned > facing_max) if c.lock == "position" else np.zeros(n, bool)
+    fail = bad_h | bad_f | bad_t | bad_o | bad_s | bad_n
     status = FAIL if fail.any() else PASS
     dev = np.where(height < lo, lo - height, np.where(height > hi, height - hi, 0.0))
     resid = None
@@ -229,9 +251,14 @@ def _support(ctx, c) -> dict:
         resid = float(np.nanmax(overhang) - edge)
     elif bad_s.any():
         resid = float(np.nanmax(drift) - slip_max)
+    elif bad_n.any():
+        # as a length, like the others: how far the surface leaves the patch per metre at that angle
+        resid = float(np.radians(np.nanmax(turned) - facing_max))
     w, wi = argworst(np.where(act, np.abs(height - 0.5 * (lo + hi)), -np.inf))
     thr = {"height_min_m": lo, "height_max_m": hi, "slip_max_m": slip_max, "pad_edge_tolerance_m": edge,
            "lock": c.lock}
+    if c.lock == "position":
+        thr["facing_max_deg"] = facing_max
     if full:
         thr["flatness_max_m"] = flat_max
     return check(status, threshold=thr,
@@ -241,6 +268,7 @@ def _support(ctx, c) -> dict:
                          "patch_top_max_m": _nmax(top), "flat_frames": int(bad_f.sum()),
                          "patch_spread_max_m": _nmax(spread), "spread_frames": int(bad_t.sum()),
                          "slip_frames": int(bad_s.sum()),
+                         "facing_max_deg": _nmax(turned), "facing_frames": int(bad_n.sum()),
                          "off_pad_max_m": _nmax(overhang), "off_pad_frames": int(bad_o.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in drift]})
 
@@ -248,11 +276,14 @@ def _support(ctx, c) -> dict:
 def _prop_contact(ctx, c) -> dict:
     """A load-bearing contact on a movable prop without a grip: it must touch the prop part."""
     mo = ctx.motion
-    lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
+    own = c.site != bar_places.UPPER_BACK and c.site in bar_places.names()
+    lo, hi = bar_places.gap_band(c.site, th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
+    tilt_max = bar_places.rest()["tilt_any_frame_deg"] if own else None
     slip_max = th("contact", "slip_max_m")
     prop = ctx.model.props[c.prop]
     n = mo.n
     dist = np.full(n, np.nan)
+    tilt = np.full(n, np.nan)
     slip = np.full(n, np.nan)
     anchor = normals = None
     for i in range(n):
@@ -262,6 +293,8 @@ def _prop_contact(ctx, c) -> dict:
         pts = ctx.prop_contact_points(c, i)
         dist[i] = min(p[3] for p in pts)
         R = ctx.xmat[i, prop.body].reshape(3, 3)
+        if own:
+            tilt[i] = _rest_tilt(ctx, c, pts, R[:, 0], i)
         loc = np.array([R.T @ (p[2] - ctx.xpos[i, prop.body]) for p in pts])
         if c.lock == "full":
             if anchor is None:
@@ -273,7 +306,8 @@ def _prop_contact(ctx, c) -> dict:
     act = ~np.isnan(dist)
     bad_d = act & ((dist < lo) | (dist > hi))
     bad_s = ~np.isnan(slip) & (slip > slip_max)
-    fail = bad_d | bad_s
+    bad_t = ~np.isnan(tilt) & (tilt > (tilt_max or 0.0))
+    fail = bad_d | bad_s | bad_t
     dev = np.where(dist < lo, lo - dist, np.where(dist > hi, dist - hi, 0.0))
     resid = None
     if bad_d.any():
@@ -282,12 +316,34 @@ def _prop_contact(ctx, c) -> dict:
         resid = float(np.nanmax(slip) - slip_max)
     w, wi = argworst(np.where(act, np.abs(dist - 0.5 * (lo + hi)), -np.inf))
     return check(FAIL if fail.any() else PASS,
-                 threshold={"distance_min_m": lo, "distance_max_m": hi, "slip_max_m": slip_max},
+                 threshold={"distance_min_m": lo, "distance_max_m": hi, "slip_max_m": slip_max,
+                            **({"tilt_max_deg": tilt_max} if own else {})},
                  values=dist, worst_value=None if wi is None else dist[wi], worst_frame=wi, fail_mask=fail,
                  unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
-                 detail={"slip_max_m": _nmax(slip), "distance_frames": int(bad_d.sum()),
+                 detail={**({"tilt_max_deg": _nmax(tilt), "tilt_frames": int(bad_t.sum())} if own else {}),
+                         "slip_max_m": _nmax(slip), "distance_frames": int(bad_d.sum()),
                          "slip_frames": int(bad_s.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
+
+
+def _rest_tilt(ctx, c, pts, axis, i: int) -> float:
+    """Angle (deg) between a bar place's normal and the direction from its patch to the bar's axis, across the
+    bar: 0 with the bar square on its place, 90 with it beside it."""
+    body = pts[0][0]
+    up = ctx.xmat[i, body].reshape(3, 3) @ ctx.model.bar_normal(c.site)
+    out = 0.0
+    for p in pts:
+        off = ctx.xpos[i, ctx.model.props[c.prop].body] - p[2]
+        off, u = (v - (v @ axis) * axis for v in (off, up))
+        cos = float(off @ u) / max(float(np.linalg.norm(off) * np.linalg.norm(u)), 1e-9)
+        out = max(out, float(np.degrees(np.arccos(np.clip(cos, -1.0, 1.0)))))
+    return out
+
+
+def _never_active(ctx, c) -> dict:
+    """A contact the motion declares and no frame has: whatever it was to hold, nothing did."""
+    return check(FAIL, threshold={"active_frames_min": 1}, fail_mask=np.ones(ctx.motion.n, bool), unit="frames",
+                 target=f"contact:{c.site}@{c.on}", priority="P0", residual=1.0, detail={"active_frames": 0})
 
 
 def _nmax(a):
@@ -296,16 +352,50 @@ def _nmax(a):
 
 
 def _guide(ctx, name: str) -> dict:
-    """The centre of a guided bar on its rail on every frame."""
+    """The whole of a guided bar where its rails hold it, on every frame."""
     p = ctx.model.props[name]
     point, normal = p.data["guide"]
-    off = np.abs((ctx.xpos[:, p.body] - point) @ normal)
+    middle = np.abs((ctx.xpos[:, p.body] - point) @ normal)
+    axis = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 0]
+    ends, side = (np.array(v) for v in zip(*(equipment.off_the_rail(p.data, c, a) for c, a in zip(ctx.xpos[:, p.body], axis))))
+    off = np.max(np.stack([middle, ends, side]), axis=0)
     slip = th("contact", "slip_max_m")
     bad = off > slip
     k = int(np.argmax(off))
     return check(FAIL if bad.any() else PASS, threshold={"rail_distance_max_m": slip}, values=off, worst_value=off[k],
                  worst_frame=k, fail_mask=bad, unit="m", target=f"contact:guide@prop.{name}", priority="P0",
-                 residual=off[k] - slip)
+                 residual=off[k] - slip, detail={"middle_max_m": _nmax(middle), "ends_max_m": _nmax(ends),
+                                                 "side_max_m": _nmax(side)})
+
+
+def _band_foot(ctx, name: str, side: str) -> dict:
+    """A band under a foot pulls from it while it stands on it, and only then."""
+    n = ctx.motion.n
+    feet = [c for c in ctx.motion.contacts if c.site in (f"sole.{side}", f"forefoot.{side}") and ctx.is_support(c)]
+    loose = np.array([not any(c.active(i) for c in feet) for i in range(n)])
+    pull = np.array([sum(ctx.held_pull(name, i)["tension"]) if loose[i] else 0.0 for i in range(n)])
+    k = int(np.argmax(pull)) if loose.any() else None
+    return check(FAIL if loose.any() else PASS, threshold={"foot_contacts_min": 1}, values=pull, worst_value=pull[k or 0],
+                 worst_frame=k, fail_mask=loose, unit="N", target=f"contact:foot.{side}@prop.{name}", priority="P0",
+                 residual=float(pull.max()), detail={"per_frame_is": "the band's pull on the frames without the foot"})
+
+
+def _palms_face(ctx, name: str) -> dict:
+    """How far (deg) the palms under a dumbbell's head are turned from facing it, the worse hand of each frame
+    that holds it."""
+    p, m = ctx.model.props[name], ctx.model
+    most = p.data["palms_face"]
+    held = np.array([all(any(c.site == f"palm_center.{s}" and c.prop == name for c in ctx.motion.active_contacts(i))
+                         for s in "LR") for i in range(ctx.motion.n)])
+    z = ctx.xmat[:, p.body].reshape(-1, 3, 3)[:, :, 2]
+    n = [equipment.palm_normal(s, ctx.site_xmat[:, m.sites[f"grip_axis.{s}"]][:, [2, 5, 8]],
+                               ctx.xmat[:, m.segments[f"hand.{s}"]][:, [2, 5, 8]]) for s in "LR"]
+    off = np.degrees(np.arccos(np.clip([np.sum(v * z, axis=1) for v in n], -1.0, 1.0))).max(axis=0)
+    bad = held & (off > most + 0.5)
+    w, wi = argworst(np.where(held, off, -np.inf))
+    return check(FAIL if bad.any() else PASS, threshold={"palm_to_head_max_deg": most}, values=np.where(held, off, np.nan),
+                 worst_value=w, worst_frame=wi, fail_mask=bad, unit="deg", target=f"contact:grip@prop.{name}:facing",
+                 priority="P0", residual=w - most)
 
 
 def _hang_clearance(ctx):
@@ -339,12 +429,23 @@ def _hang_clearance(ctx):
 
 def run(ctx) -> dict:
     checks = {f"guide.{n}": _guide(ctx, n) for n, p in sorted(ctx.model.props.items()) if "guide" in p.data}
+    checks.update({f"band_foot.{n}.{s}": _band_foot(ctx, n, s) for n, p in sorted(ctx.model.props.items())
+                   if "anchor" in p.data and equipment.on_feet(p.data) for s in p.data["hands"]})
+    checks.update({f"palms_face.{n}": _palms_face(ctx, n) for n, p in sorted(ctx.model.props.items()) if "palms_face" in p.data})
     clear = _hang_clearance(ctx)
     if clear is not None:
         checks["hang_clearance"] = clear
+    seen: dict = {}
     for c in ctx.motion.contacts:
         key = f"{c.site}@{c.on}"
-        if ctx.is_static_grip(c):
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > 1:
+            key += f"#{seen[key]}"           # the same site on the same surface again, somewhere else
+        if not any(c.active(i) for i in range(ctx.motion.n)):
+            checks[f"never_active.{key}"] = _never_active(ctx, c)
+        elif arm_supports.on_body(c.on):
+            checks[f"rest.{key}"] = arm_rest.run(ctx, c)
+        elif ctx.is_static_grip(c):
             checks[f"static_grip.{key}"] = _static_grip(ctx, c)
         elif ctx.is_support(c):
             checks[f"support.{key}"] = _support(ctx, c)
@@ -352,4 +453,5 @@ def run(ctx) -> dict:
             checks[f"grip.{key}"] = _grip(ctx, c)
         else:
             checks[f"prop_contact.{key}"] = _prop_contact(ctx, c)
+    checks.update(free_limbs.checks(ctx))
     return gate(checks)

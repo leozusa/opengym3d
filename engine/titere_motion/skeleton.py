@@ -125,8 +125,13 @@ def _sites():
     out = [
         Site("sacrum", "pelvis", "posterior sacrum; contact on a bench or the floor"),
         Site("upper_back", "thorax", "posterior thorax at the scapular spines; bench / floor contact"),
+        Site("mid_back", "thorax", "posterior thorax below the shoulder blades, one line across; the edge of a bench it pivots on"),
         Site("occiput", "head", "back of the head; floor contact when supine"),
         Site("ischia", "pelvis", "sitting bones (both ischial tuberosities); contact on a seat"),
+        # where a barbell rests (table bar_places); on the upper back it is the high bar
+        Site("front_shoulders", "thorax", "front of both shoulders, by the throat; a bar in a front rack"),
+        Site("rear_shoulders", "thorax", "back of both shoulders, under the scapular spines; a low bar"),
+        Site("hip_crease", "pelvis", "front of the pelvis, in the crease of the hips; a bar in a bridge or hip thrust"),
     ]
     for side in SIDES:
         out += [
@@ -137,8 +142,29 @@ def _sites():
             Site(f"mt1_head.{side}", f"calcaneus.{side}", "plantar point under the 1st metatarsal head"),
             Site(f"mt5_head.{side}", f"calcaneus.{side}", "plantar point under the 5th metatarsal head"),
             Site(f"toe_tip.{side}", f"toes.{side}", "tip of the toes; pivot in a plank"),
+            Site(f"elbow_crook.{side}", f"ulna.{side}", "crook of the elbow; a bar in a Zercher hold"),
         ]
+    # sites defined by data (model_geometry contact_sites: knees, forearms, front, sides and back of the
+    # body, the forefoot)
+    for name, e in contact_sites().items():
+        for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
+            out.append(Site(name + suffix, e["segment"] + suffix, e["description"]))
+    # the sites an arm rests on (table arm_supports)
+    for name, e in arm_sites().items():
+        out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES if name not in contact_sites()]
     return {s.name: s for s in out}
+
+
+def arm_sites() -> dict:
+    """The sites an arm rests on (table arm_supports)."""
+    from titere_motion import tables
+    return tables.load("arm_supports")["contact_sites"]["sites"]
+
+
+def contact_sites() -> dict:
+    """The contact sites model_geometry defines by landmarks: name (no side) -> entry."""
+    from titere_motion import tables
+    return tables.load("model_geometry")["contact_sites"]["sites"]
 
 
 SITES = _sites()
@@ -165,6 +191,8 @@ MEASURES = {
     "hip_abd": {"unit": "deg", "description": "hip abduction(+)/adduction"},
     "knee_flex": {"unit": "deg", "description": "knee flexion(+); negative is hyperextension"},
     "knee_valgus": {"unit": "deg", "description": "frontal-plane knee valgus(+) angle"},
+    "knee_over_foot": {"unit": "deg", "description": "shank out of the vertical plane through the foot's direction; "
+                                                     "+ knee medial"},
     "ankle_dorsi": {"unit": "deg", "description": "ankle dorsiflexion(+)/plantarflexion"},
     "mtp_ext": {"unit": "deg", "description": "toe extension(+) at the MTP joints"},
     "shoulder_flex": {"unit": "deg", "description": "humerothoracic elevation in the sagittal plane(+)"},
@@ -183,6 +211,10 @@ MEASURES = {
     "lumbar_lat_bend": {"unit": "deg", "description": "lumbar lateral bending, + toward the subject's left"},
     "lumbar_axial_rot": {"unit": "deg", "description": "lumbar axial rotation, + toward the subject's left"},
     "subtalar_inv": {"unit": "deg", "description": "foot inversion(+)/eversion about the antero-posterior axis"},
+    "thoracic_lat_bend": {"unit": "deg", "description": "thoracic lateral bending, + toward the subject's left"},
+    "thoracic_axial_rot": {"unit": "deg", "description": "thoracic axial rotation, + toward the subject's left"},
+    "cervical_lat_bend": {"unit": "deg", "description": "neck lateral bending, + toward the subject's left"},
+    "cervical_axial_rot": {"unit": "deg", "description": "neck axial rotation, + toward the subject's left"},
     "hip_height": {"unit": "H", "description": "hip joint centre height above the support surface"},
     "chest_clearance": {"unit": "H", "description": "gap between sternum and floor"},
 }
@@ -191,10 +223,35 @@ MEASURES = {
 # older target used, and the upper back). They equal the model's own DOFs, so the gates' range for them is the model's
 # end stop (model_geometry joint_ranges); the tables, and with them every motion_key, stay as they
 # were, and a motion that never targets them is measured, judged and exported exactly as before.
-OPT_IN_MEASURES = frozenset({"hip_rot", "lumbar_lat_bend", "lumbar_axial_rot", "subtalar_inv",
-                              "thoracic_flex"})
+def flexed_only(names) -> tuple:
+    """The sides ("L", "R") whose arm the target names give a shoulder flexion (or extension) and neither its
+    elevation nor its plane: that angle lies in the sagittal plane of the trunk and does not see how far out to
+    the side the arm goes."""
+    out = []
+    for s in ("L", "R"):
+        own = {measure_of(n) for n in names if n[-2:] not in (".L", ".R") or n[-1] == s}
+        if own & {"shoulder_flex", "shoulder_ext"} and not own & {"shoulder_abd", "shoulder_plane"}:
+            out.append(s)
+    return tuple(out)
+
+
+SPINE_TURNS = ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_lat_bend", "thoracic_axial_rot",
+               "cervical_lat_bend", "cervical_axial_rot")
+
+# Where a contact site is, as a measure in H: <site>_height above the floor, <site>_forward (-Y) of the
+# world origin and <site>_lateral, away from the midline toward the site's own side (toward the
+# subject's left for a central site): sole_height.L, palm_center_forward.R, upper_back_height. Opt-in.
+SITE_AXES = {"height": "above the floor", "forward": "ahead of the world origin (-Y)",
+             "lateral": "from the midline toward its own side (a central site: toward the left)"}
+SITE_MEASURES = {f"{name}_{axis}": (name, axis) for name in dict.fromkeys(s.split(".")[0] for s in SITES)
+                 for axis in SITE_AXES}
+MEASURES.update({k: {"unit": "H", "description": f"{name} {SITE_AXES[axis]}"}
+                 for k, (name, axis) in SITE_MEASURES.items()})
+
+OPT_IN_MEASURES = frozenset({"hip_rot", "subtalar_inv", "thoracic_flex", *SPINE_TURNS, *SITE_MEASURES})
 UNSIDED_MEASURES = frozenset({"trunk_incl", "pelvis_tilt", "lumbar_flex", "cervical_flex", "body_incl",
-                              "lumbar_lat_bend", "lumbar_axial_rot", "thoracic_flex"})
+                              "thoracic_flex", *SPINE_TURNS,
+                              *(k for k, (name, _) in SITE_MEASURES.items() if name in SITES)})
 
 PROP_TARGET = re.compile(r"^prop\.([a-z][a-z0-9_]*)\.(x|y|z|tilt)$")
 _SIDED_MEASURE = re.compile(r"^([a-z][a-z0-9_]*)\.(L|R)$")

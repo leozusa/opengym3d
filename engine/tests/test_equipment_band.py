@@ -152,3 +152,48 @@ def test_the_scene_shows_both_strands_and_what_holds_them():
     jsonschema.validate(sc, json.loads((paths.SCHEMA_DIR / "titere.scene-1.schema.json").read_text()))
     assert [(e["name"], e["kind"], e["anchor"]) for e in sc["lines"]] == [("line.L", "band", "feet"), ("line.R", "band", "feet")]
     assert sc["lines"][0]["points"][0][1][2] < 0.01 and max(sc["lines"][0]["tension_N"]) > min(sc["lines"][0]["tension_N"])
+
+
+# ---- a band under the feet is only held down by feet that stand on it
+
+def stepping(d):
+    """The band's own foot steps: on its sole in one keypose, on its ball in the next."""
+    kps = list(dict.fromkeys(ph.get("hold", ph.get("to")) for ph in d["phases"]))
+    d["contacts"] = [c for c in d["contacts"] if "sole.L" not in c["site"]] + [
+        {"site": "sole.R", "on": "floor", "lock": "full", "phase": "all"},
+        {"site": "sole.L", "on": "floor", "lock": "full", "phase": kps[:1]},
+        {"site": "forefoot.L", "on": "floor", "lock": "full", "phase": kps[1:]}]
+
+
+def lifted(d):
+    stepping(d)
+    d["contacts"].pop()
+
+
+@pytest.mark.parametrize("edit", [stepping, lifted])
+def test_a_band_under_a_foot_that_leaves_the_floor_is_refused(edit):
+    from titere_motion import semantic
+    doc = copy.deepcopy(resolve.resolve_slug("example_band_lateral_raise", ROOTS).doc)
+    assert semantic.check(doc).errors == []
+    edit(doc)
+    assert [e for e in semantic.check(doc).errors if "sole.L or forefoot.L" in e]
+    with pytest.raises(pm.ProblemError, match="sole.L or forefoot.L"):
+        pm.build(resolve.resolve_doc(doc, ROOTS), "male")
+
+
+def test_a_foot_that_stays_on_its_ball_while_the_heel_lifts_still_holds_the_band():
+    doc = copy.deepcopy(resolve.resolve_slug("example_band_lateral_raise", ROOTS).doc)
+    stepping(doc)
+    next(c for c in doc["contacts"] if c["site"] == "forefoot.L")["phase"] = "all"
+    pm.build(resolve.resolve_doc(doc, ROOTS), "male")
+
+
+def test_the_gate_fails_the_frames_on_which_no_foot_holds_the_band():
+    from titere_motion.gates import contact
+    mo = compiled("example_band_lateral_raise", "male").motion
+    assert contact.run(Context(mo))["checks"]["band_foot.band.L"]["status"] == "PASS"
+    up = copy.deepcopy(mo)
+    c = next(c for c in up.contacts if c.site == "sole.L")
+    c.frames = [[0, 9]]
+    g = contact.run(Context(up))["checks"]["band_foot.band.L"]
+    assert g["status"] == "FAIL" and g["fail_frames"] == [[10, mo.n - 1]]

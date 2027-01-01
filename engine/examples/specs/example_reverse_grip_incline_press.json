@@ -1,0 +1,173 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_reverse_grip_incline_press",
+  "rev": 1,
+  "extends": "seat.upright_bench@1",
+  "$comment": "Public example: a press on an inclined backrest with an underhand grip. The arms start from the first keypose's own arm targets with the palms turned up.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "pectoralis_major_clavicular",
+      "deltoid_anterior",
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 1.2,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.45,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.45,
+          "female": 0.4
+        }
+      },
+      "back_angle": {
+        "v": 35,
+        "unit": "deg"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 35,
+        "unit": "kg",
+        "by_profile": {
+          "male": 35,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.bench.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bench.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "min": 2,
+          "max": 10
+        },
+        "shoulder_flex": {
+          "min": 116,
+          "max": 128
+        },
+        "forearm_incl": {
+          "max": 14
+        },
+        "scap_elev": {
+          "v": 3,
+          "w": 0.4,
+          "max": 10
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "min": 90,
+          "max": 106
+        },
+        "shoulder_abd": {
+          "min": 10,
+          "max": 30
+        },
+        "wrist_flex": {
+          "v": -8,
+          "w": 0.4,
+          "min": -20,
+          "max": 15
+        },
+        "forearm_incl": {
+          "max": 16
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.4,
+          "min": -5,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

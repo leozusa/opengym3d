@@ -1,0 +1,188 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_dead_bug",
+  "rev": 1,
+  "$comment": "Public example: lying on the back, one leg and the opposite arm lowered toward the floor in turn. Shows alternating limbs in one rep.",
+  "muscles": {
+    "primary": [
+      "rectus_abdominis",
+      "obliques"
+    ],
+    "stabilizer": [
+      "iliopsoas"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 8.0,
+      "unit": "s"
+    },
+    "posture": "supine_free"
+  },
+  "contacts": [
+    {
+      "site": "sacrum",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "lower_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "head_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "start": {
+      "targets": {
+        "hip_flex": {
+          "v": 90,
+          "w": 0.7
+        },
+        "knee_flex": {
+          "v": 90,
+          "w": 0.7
+        },
+        "shoulder_flex": {
+          "v": 90,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    },
+    "left_leg": {
+      "targets": {
+        "hip_flex.L": {
+          "v": 15,
+          "w": 0.7
+        },
+        "knee_flex.L": {
+          "v": 10,
+          "w": 0.7
+        },
+        "hip_flex.R": {
+          "v": 90,
+          "w": 0.7
+        },
+        "knee_flex.R": {
+          "v": 90,
+          "w": 0.7
+        },
+        "shoulder_flex.R": {
+          "v": 160,
+          "w": 0.7
+        },
+        "shoulder_flex.L": {
+          "v": 90,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    },
+    "right_leg": {
+      "targets": {
+        "hip_flex.R": {
+          "v": 15,
+          "w": 0.7
+        },
+        "knee_flex.R": {
+          "v": 10,
+          "w": 0.7
+        },
+        "hip_flex.L": {
+          "v": 90,
+          "w": 0.7
+        },
+        "knee_flex.L": {
+          "v": 90,
+          "w": 0.7
+        },
+        "shoulder_flex.L": {
+          "v": 160,
+          "w": 0.7
+        },
+        "shoulder_flex.R": {
+          "v": 90,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "start",
+      "dur": 0.03
+    },
+    {
+      "to": "left_leg",
+      "dur": 0.25,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "left_leg",
+      "dur": 0.03
+    },
+    {
+      "to": "start",
+      "dur": 0.18,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "start",
+      "dur": 0.03
+    },
+    {
+      "to": "right_leg",
+      "dur": 0.25,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "right_leg",
+      "dur": 0.03
+    },
+    {
+      "to": "start",
+      "dur": 0.17,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "start",
+      "dur": 0.03
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

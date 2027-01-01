@@ -1,0 +1,159 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_crunch",
+  "rev": 1,
+  "$comment": "Public example: a crunch. The lower back stays on the floor, the shoulder blades leave it.",
+  "muscles": {
+    "primary": [
+      "rectus_abdominis"
+    ],
+    "secondary": [
+      "obliques"
+    ],
+    "stabilizer": [
+      "iliopsoas"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_free"
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "sacrum",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "lower_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    },
+    {
+      "site": "head_back",
+      "on": "floor",
+      "lock": "none",
+      "phase": [
+        "down"
+      ]
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "hip_flex": {
+          "v": 50,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "shoulder_rot": {
+          "v": -50,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.5
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "thoracic_flex": {
+          "v": 35,
+          "w": 0.8
+        },
+        "cervical_flex": {
+          "v": 25,
+          "w": 0.6
+        },
+        "knee_flex": {
+          "v": 95,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.5
+        },
+        "shoulder_rot": {
+          "v": -50,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.05
+    },
+    {
+      "to": "up",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.075
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

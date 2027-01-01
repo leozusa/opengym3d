@@ -1,0 +1,157 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_standing_preacher_curl",
+  "rev": 1,
+  "$comment": "Public example: a one-arm dumbbell curl standing at a preacher bench, the back of the upper arm still on its inclined pad and the other arm hanging, at the controlled tempo of every spec. Shows a preacher bench without a seat and one arm at rest.",
+  "muscles": {
+    "primary": [
+      "biceps_brachii",
+      "brachialis",
+      "brachioradialis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "standing",
+    "stance_width": {
+      "v": 1.8,
+      "unit": "hip_width"
+    },
+    "grip": {
+      "type": "supinated"
+    }
+  },
+  "props": {
+    "scott": {
+      "kind": "preacher_bench"
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_arm_back.L",
+      "on": "prop.scott.arms",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 20,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 12,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.5
+        },
+        "shoulder_plane.L": {
+          "v": 88,
+          "w": 0.5
+        },
+        "lumbar_lat_bend": {
+          "v": 0,
+          "w": 0.6,
+          "min": -8,
+          "max": 8
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex.L": {
+          "v": 125,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 12,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.5
+        },
+        "shoulder_plane.L": {
+          "v": 88,
+          "w": 0.5
+        },
+        "lumbar_lat_bend": {
+          "v": 0,
+          "w": 0.6,
+          "min": -8,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Morrey et al. 1981",
+      "Neumann 2017"
+    ]
+  }
+}

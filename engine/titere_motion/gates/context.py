@@ -12,12 +12,12 @@ import mujoco
 import numpy as np
 
 from titere_motion import measures, skeleton
-from titere_motion.model import equipment, pads
+from titere_motion.model import equipment, pads, rolling
 from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
-SUPPORT_KINDS = ("bench", "mat", "adjustable_bench")
+SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box", "preacher_bench")
 GRIP_KINDS = ("barbell", "dumbbell") + equipment.HELD_KINDS
 VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6
@@ -237,7 +237,23 @@ class Context:
             w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
             if lo <= self.surface_height(contact, i, w) <= hi and self.pad_overhang(contact, i, w) <= edge:
                 out.append((body, local, w))
-        return out
+        return out + self._roll_points(contact, i) if out else out
+
+    def _roll_points(self, contact, i: int) -> list:
+        """Where the round of the back beside a support contact's patch touches its surface on frame i
+        (model.rolling), as support_points gives them."""
+        entry = rolling.entry_of(contact.site, contact.on, {(c.site, c.on) for c in self.motion.active_contacts(i)})
+        if entry is None:
+            return []
+
+        def at(body, local):
+            return (self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local)[None]
+
+        pts, rolls, _ = rolling.points(self.model, entry, at, lambda p: np.array(
+            [[self.surface_height(contact, i, x) for x in p[0]]]), self.support_normal(contact, i))
+        body = self.model.patch(contact.site)[0][0]
+        return [(body, self.xmat[i, body].reshape(3, 3).T @ (w - self.xpos[i, body]), w) for w in pts[0]
+                if rolls[0] and self.pad_overhang(contact, i, w) <= _th("contact", "support_pad_edge_tolerance_m")]
 
     def prop_distance(self, contact, i: int, point) -> tuple[float, np.ndarray]:
         """Signed distance (m, negative inside) from a world point to the surface of the prop
@@ -321,6 +337,11 @@ class Context:
                     c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS)):
                 return True
         return False
+
+    def foot_support(self, side: str, i: int) -> bool:
+        """Whether a foot stands on its sole or its forefoot on frame i."""
+        return any(c.site in (f"sole.{side}", f"forefoot.{side}") and self.is_support(c)
+                   for c in self.motion.active_contacts(i))
 
     # ------------------------------------------------------------ measures
 

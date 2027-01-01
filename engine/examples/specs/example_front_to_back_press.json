@@ -1,0 +1,256 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_front_to_back_press",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: the bar goes from the front of the neck over the head to behind it and back, without locking the elbows (params.bar_path around_head, its sides declared by behind and in_front).",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "deltoid_lateral",
+      "triceps_brachii"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.4,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.3,
+      "unit": "hip_width"
+    },
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 2.0,
+        "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
+      }
+    },
+    "bar_path": {
+      "kind": "around_head",
+      "behind": "rear",
+      "in_front": "front"
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "front": {
+      "targets": {
+        "trunk_incl": {
+          "v": 1,
+          "w": 0.8,
+          "min": -2,
+          "max": 5
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 5
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -8,
+          "max": 6
+        },
+        "cervical_flex": {
+          "v": 18,
+          "w": 0.7,
+          "min": 10,
+          "max": 24
+        },
+        "elbow_flex": {
+          "min": 108,
+          "max": 126
+        },
+        "shoulder_flex": {
+          "min": 28,
+          "max": 48
+        },
+        "shoulder_abd": {
+          "min": 48,
+          "max": 76
+        },
+        "forearm_incl": {
+          "max": 20
+        },
+        "scap_elev": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 12
+        },
+        "wrist_flex": {
+          "v": -10,
+          "w": 0.3,
+          "min": -25,
+          "max": 10
+        },
+        "ankle_dorsi": {
+          "v": 1,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 1,
+          "w": 0.5
+        }
+      }
+    },
+    "rear": {
+      "targets": {
+        "trunk_incl": {
+          "v": 1,
+          "w": 0.8,
+          "min": -2,
+          "max": 5
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 5
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -8,
+          "max": 6
+        },
+        "cervical_flex": {
+          "v": 18,
+          "w": 0.7,
+          "min": 10,
+          "max": 24
+        },
+        "elbow_flex": {
+          "min": 112,
+          "max": 132
+        },
+        "shoulder_abd": {
+          "min": 60,
+          "max": 82
+        },
+        "shoulder_plane": {
+          "min": 0,
+          "max": 28
+        },
+        "shoulder_rot": {
+          "min": 50,
+          "max": 88
+        },
+        "forearm_incl": {
+          "max": 24
+        },
+        "wrist_flex": {
+          "v": -20,
+          "w": 0.3,
+          "min": -35,
+          "max": 10
+        },
+        "scap_retract": {
+          "v": 15,
+          "w": 0.4,
+          "min": 0,
+          "max": 27
+        },
+        "scap_elev": {
+          "v": -4,
+          "w": 0.3,
+          "min": -9,
+          "max": 12
+        },
+        "ankle_dorsi": {
+          "v": 7,
+          "w": 0.9,
+          "min": 5.5
+        },
+        "hip_flex": {
+          "v": 1,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "front",
+      "dur": 0.05
+    },
+    {
+      "to": "rear",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "rear",
+      "dur": 0.075
+    },
+    {
+      "to": "front",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "front",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

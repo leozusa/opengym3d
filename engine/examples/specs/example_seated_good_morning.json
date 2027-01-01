@@ -1,0 +1,198 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_seated_good_morning",
+  "rev": 1,
+  "extends": "seat.upright_bench@1",
+  "$comment": "Public example: sitting on a bench with the bar on the upper back and no contact on the backrest, the trunk leans forward from the hips. The lean is short: sitting, the hips are already bent 90 deg and end near 120.",
+  "muscles": {
+    "primary": [
+      "erector_spinae",
+      "gluteus_maximus",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.3,
+      "unit": "hip_width"
+    },
+    "bar_position": "high_bar",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.85,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.45,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.45,
+          "female": 0.44
+        }
+      },
+      "back_angle": {
+        "v": 90,
+        "unit": "deg"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.bench.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 4,
+          "w": 0.6,
+          "min": -2,
+          "max": 10
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -8,
+          "max": 8
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 6
+        },
+        "cervical_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -10,
+          "max": 10
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -12,
+          "max": 8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "trunk_incl": {
+          "v": 34,
+          "w": 0.6,
+          "min": 28,
+          "max": 38
+        },
+        "lumbar_flex": {
+          "v": 4,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -6,
+          "max": 8
+        },
+        "cervical_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -15,
+          "max": 12
+        },
+        "shoulder_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -12,
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

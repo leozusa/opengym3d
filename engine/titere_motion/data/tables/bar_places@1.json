@@ -1,0 +1,65 @@
+{
+  "table": "bar_places",
+  "version": 1,
+  "description": "Where a barbell may rest on the body without a grip, besides the upper back (model_geometry contact_patches.upper_back_bar). A place is a contact site of its own: points on a segment, offsets [lateral, posterior, up] in H from a landmark of the standing pose, and the direction (normal) from the skin to the axis of the bar resting there. All own estimates on the default skeleton's proxies, open to the physiotherapist.",
+  "places": {
+    "front_shoulders": {
+      "segment": "thorax",
+      "from": "sjc",
+      "medial": true,
+      "points": [[-0.07, -0.045, 0.0205], [0.07, -0.045, 0.0205]],
+      "normal": [0.0, 0.0, 1.0],
+      "basis": "own",
+      "note": "a front rack: the bar on the front of the shoulders, close to the throat. Its axis comes about 0.045 H in front of the glenohumeral centres and 0.030 H above them: over an upper arm raised to the front (proxy radius 0.022 H) and clear of the neck proxy"
+    },
+    "rear_shoulders": {
+      "segment": "thorax",
+      "from": "sjc",
+      "medial": true,
+      "points": [[-0.07, 0.0405, -0.0048], [0.07, 0.0405, -0.0048]],
+      "normal": [0.0, 0.2588, 0.9659],
+      "basis": "own",
+      "note": "a low bar: on the back of the shoulders, under the spines of the scapulae. Its axis comes about 0.043 H behind the glenohumeral centres and 0.004 H above them, some 3.5 cm lower and 1 cm farther back than on the upper back: as low as two hands closed on the bar reach within the limits of the shoulders, elbows and wrists"
+    },
+    "hip_crease": {
+      "segment": "pelvis",
+      "from": "midh",
+      "medial": true,
+      "points": [[-0.05, -0.0478, 0.0435], [0.05, -0.0478, 0.0435]],
+      "normal": [0.0, -0.9659, 0.2588],
+      "basis": "own",
+      "note": "a barbell bridge or hip thrust: the bar across the front of the pelvis, in the crease of the hips and under the anterior iliac spines, its axis about 0.057 H in front of the hip joints and 0.046 H above them, with room for the pad usually wrapped round it: clear of the thigh proxies from 10 deg of hip extension to about 85 of flexion"
+    },
+    "elbow_crook": {
+      "segment": "ulna",
+      "sided": true,
+      "from": "ejc",
+      "points": [[0.0, -0.016, -0.036]],
+      "normal": [0.0, -1.0, 0.0],
+      "basis": "own",
+      "note": "a Zercher hold: the bar in the crooks of both elbows, on the forearm 0.036 H from the elbow joint. The upper arm proxy leaves it room up to about 115 deg of elbow flexion"
+    }
+  },
+  "rest": {
+    "gap_min_m": -0.002,
+    "gap_max_m": 0.006,
+    "tilt_max_deg": 15.0,
+    "tilt_any_frame_deg": 20.0,
+    "basis": "own",
+    "note": "how closely the bar lies on these places on every frame: the distance between its surface and the nearest point of the place (the solver aims at 3 mm), and the angle between the place's normal and the direction from the skin to the bar's axis, across the bar: tilt_max_deg where the bar is placed, tilt_any_frame_deg later, as a bar held in the hands rolls a little on hips that open (12 deg in a bridge). The upper back keeps the contact gate's wider band (support_height_min_m to support_height_max_m). A bar the hands cannot bring that close does not rest there"
+  },
+  "arm_behind": {
+    "extension_min_deg": 25.0,
+    "basis": "own",
+    "note": "params.elbows behind_trunk: both upper arms reach at least this much extension (shoulder_ext) in the rep. A curl or a row with the elbows by the sides stays under 20"
+  },
+  "sumo": {
+    "stance_min_hip_widths": 2.5,
+    "toe_out_min_deg": 15.0,
+    "knee_bent_deg": 60.0,
+    "knee_in_max_deg": 8.0,
+    "basis": "own",
+    "note": "params.stance sumo: the feet at least this far apart and turned out at least this much, or it is not one. A knee bent knee_bent_deg or more stays over its own foot: knee_over_foot at most knee_in_max_deg to the inside (8 deg is about 6 cm at the knee), closer than the limit every posture has. A straighter one is not judged so: with the feet wide and the hips between them the whole leg slants inward, 8 to 12 deg at the lockout"
+  },
+  "references": {}
+}

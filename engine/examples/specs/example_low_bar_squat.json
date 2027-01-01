@@ -1,0 +1,147 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_low_bar_squat",
+  "rev": 1,
+  "extends": "squat.barbell_back@1",
+  "$comment": "Public example: a back squat with the bar low, on the back of the shoulders under the spines of the scapulae (params.bar_position low_bar moves the template's contact there). The trunk leans further than under a high bar; the hands are wide and the bar oblique across them, or they would hold it off its place.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.6,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    },
+    "bar_position": "low_bar",
+    "grip": {
+      "half_width": {
+        "v": 1.8,
+        "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg",
+        "by_profile": {
+          "male": 60,
+          "female": 32
+        }
+      }
+    }
+  },
+  "keyposes": {
+    "top": {
+      "targets": {
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.5,
+          "min": 2,
+          "max": 14
+        },
+        "knee_flex": {
+          "min": 2,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -6,
+          "max": 6
+        },
+        "shoulder_flex": {
+          "v": -2,
+          "w": 0.4,
+          "min": -12,
+          "max": 6
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex": {
+          "v": 108,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 42,
+          "w": 0.5,
+          "min": 32,
+          "max": 50
+        },
+        "knee_valgus": {
+          "max": 5
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.4,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.4,
+          "min": -6,
+          "max": 10
+        },
+        "shoulder_flex": {
+          "v": -2,
+          "w": 0.4,
+          "min": -12,
+          "max": 6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

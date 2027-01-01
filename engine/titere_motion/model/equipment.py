@@ -5,6 +5,7 @@ A prop here is described in its own frame by ``geometry`` (the same dictionary a
 mjcf.prop_geometry returns) with these extra entries, all optional:
 
     hands       "LR" (held between both palms), "L" or "R" (in one palm)
+    palms_face  the palms lie flat under a head of the prop: how far (deg) their normals may turn from its z axis
     roll        what turns the prop about its x axis (below)
     grips       side -> (point, unit axis) of the hand's grip line in the prop frame; absent: the
                 x axis through the origin
@@ -25,6 +26,7 @@ THE PROP FRAME follows from the hands (``held_pose``): its origin is the palm ce
 midpoint of both; x runs from the right palm to the left one, or along the single hand's grip axis;
 z is, across x, the direction ``roll`` names: "hand" the hands' long axis toward the wrist (the prop
 turns with the hands, as a barbell or a dumbbell does), "grip" the thumbs' side (a goblet hold),
+"palm" the way the palms face (a dumbbell's head resting on them),
 "plumb" the vertical (a load swinging free under the hand) or "pull" the anchor (an attachment on
 its swivel). The functions take arrays with any leading dimensions, so the solver's batches, the
 gates and the emitted motion share one definition.
@@ -46,6 +48,7 @@ PULLED_KINDS = ("cable", "band")
 ATTACHMENTS = {"cable": ("bar", "handle", "rope"), "band": ("loop", "handle", "bar")}
 WRAP_DEG = 45.0                    # where a static bar bears on the closed hand, from its top (deg)
 KETTLEBELL_HOLDS = ("hang", "goblet", "rack")
+DUMBBELL_HOLDS = ("handle", "end", "goblet")
 X, Y, Z = np.eye(3)
 
 
@@ -58,8 +61,8 @@ def threshold(key: str) -> float:
 
 
 def allow_entries() -> list:
-    """Every prop entry of the collision allow-list: the published table's, then this equipment's."""
-    return tables.load("collision_allowlist")["prop"] + table()["allow"]
+    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports'."""
+    return tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"]
 
 
 # ------------------------------------------------------------------ geometry
@@ -174,6 +177,33 @@ def _kettlebell(name: str, cfg: dict) -> dict:
     return out
 
 
+def dumbbell_in_both_hands(name: str, cfg: dict, d: dict, head_width: float, head_radius: float) -> dict:
+    """model_geometry's dumbbell ``d`` stood upright and held by its upper head in both hands (table
+    dumbbell_hold): the origin between the palms, z along the handle toward the held head."""
+    p = table()["dumbbell_hold"]
+    hold = cfg["hold"]
+    if hold not in DUMBBELL_HOLDS[1:]:
+        raise ValueError(f"prop {name}: hold must be one of {', '.join(DUMBBELL_HOLDS)}, got {hold!r}")
+    out = {**d, "hands": "LR", "hold": hold, "forearm_overlap_max_m": p["forearm_overlap_max_m"]}
+    if hold == "end":
+        w, face = p["end_half_width_m"], 0.0                      # the head's inner face on the palms
+        out.update(roll="plumb" if cfg.get("swings") else "palm", palms_face=p["end_facing_max_deg"])
+    else:
+        a = math.radians(p["goblet_palm_tilt_deg"])
+        w = p["goblet_width_of_radius"] * head_radius
+        face = (head_radius - w) * math.tan(a)                    # its rim on both palms
+        out.update(roll="grip", grips={s: (np.array([sg * w, 0.0, 0.0]), np.array([sg * math.cos(a), 0.0, math.sin(a)]))
+                                       for s, sg in (("L", 1.0), ("R", -1.0))})
+    hl = d["grip_half_length_m"]
+    r = next(size for part, _, _, size in d["geoms"] if part == "handle")
+    top, low = (0.0, 0.0, face), (0.0, 0.0, face - 2.0 * hl)
+    out["geoms"] = [("handle", "capsule", (low, top), r),
+                    ("head.a", "cylinder", (top, (0.0, 0.0, face + head_width)), head_radius),
+                    ("head.b", "cylinder", (low, (0.0, 0.0, low[2] - head_width)), head_radius)]
+    out.update(grip_half_width_m=w, com=np.array([0.0, 0.0, face - hl]))
+    return out
+
+
 def _fixed_bar(name: str, cfg: dict) -> dict:
     p = table()["fixed_bar"]
     layout = cfg.get("layout", "single")
@@ -277,6 +307,8 @@ def held_pose(data: dict, palms: dict, grip_axes: dict, hand_up: dict, anchor=No
         ref = sum(hand_up[s] for s in sides)
     elif roll == "grip":
         ref = -sum(grip_axes[s] for s in sides)               # toward the thumbs
+    elif roll == "palm":
+        ref = sum(palm_normal(s, grip_axes[s], hand_up[s]) for s in sides)
     elif roll == "plumb":
         ref = np.broadcast_to(Z, x.shape)
     else:
@@ -286,6 +318,12 @@ def held_pose(data: dict, palms: dict, grip_axes: dict, hand_up: dict, anchor=No
     alt = up - np.sum(up * x, axis=-1, keepdims=True) * x
     z = _unit(np.where(np.linalg.norm(z, axis=-1, keepdims=True) < 1e-6, alt, z))
     return c, np.stack([x, np.cross(z, x), z], axis=-1)
+
+
+def palm_normal(side: str, grip_axis, hand_up):
+    """Unit way a palm faces, from the hand's grip axis (toward the little finger) and its long axis toward
+    the wrist."""
+    return (-1.0 if side == "L" else 1.0) * np.cross(grip_axis, hand_up)
 
 
 def local(data: dict, c, R, p):
@@ -358,6 +396,16 @@ def grip_contacts(centre, axis, radius: float, half: float) -> list:
             n = math.cos(a) * up + sg * math.sin(a) * side
             out.append((np.asarray(centre, float) + t * ax + radius * n, n))
     return out
+
+
+def off_the_rail(data: dict, centre, axis) -> tuple:
+    """(how far (m) the ends of a guided bar are from where its rails hold them, how far its middle is from the
+    machine's to a side): the ends off the plane of the rails, or one above the other by twice that."""
+    point, normal = data["guide"]
+    c, a = np.asarray(centre, float), np.asarray(axis, float)
+    h = max(abs(float(p[0])) for _, _, ends, _ in data["geoms"] for p in ends)
+    ends = [abs(float((c + sg * h * a - point) @ normal)) for sg in (-1.0, 1.0)]
+    return max(*ends, h * abs(float(a[2]))), abs(float(c[0] - point[0]))
 
 
 def on_feet(data: dict) -> bool:

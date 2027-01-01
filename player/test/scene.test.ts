@@ -63,3 +63,19 @@ test("parseScene checks the skeleton and the hinge tables", () => {
   const { root: _r, ...noRoot } = fixture.frames;
   assert.throws(() => parseScene(bad({ frames: noRoot })), /frames\.root/);
 });
+
+test("parseScene accepts a box prop, static on every frame", () => {
+  const n = fixture.n_frames as number;
+  const s = parseScene(bad({
+    geoms: [...fixture.geoms, { id: 999, kind: "box", role: "prop", segment: "prop.box", size: [0.3, 0.2, 0.15] }],
+    frames: {
+      ...fixture.frames,
+      pos: fixture.frames.pos.map((f: number[][]) => [...f, [0, -0.4, 0.15]]),
+      quat: fixture.frames.quat.map((f: number[][]) => [...f, [1, 0, 0, 0]]),
+    },
+  }));
+  const k = s.geoms.findIndex((g) => g.segment === "prop.box");
+  assert.deepEqual(s.geoms[k].size, [0.3, 0.2, 0.15]);
+  assert.equal(new Set(s.frames.pos.map((f) => f[k].join())).size, 1);
+  assert.equal(s.frames.pos.length, n);
+});

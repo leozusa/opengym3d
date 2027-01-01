@@ -1,0 +1,232 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_rear_foot_elevated_split_squat",
+  "rev": 1,
+  "$comment": "Public example: a split squat with the top of the back foot on a box and a dumbbell in each hand.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors",
+      "hamstrings"
+    ],
+    "stabilizer": [
+      "gluteus_medius",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "stance",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "box": {
+      "kind": "box",
+      "height": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "width": {
+        "v": 0.6,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "forward": {
+        "v": -0.6,
+        "unit": "m"
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 5
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0.1,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "instep.R",
+      "on": "prop.box.top",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": -0.31,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 20,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 12,
+          "w": 0.6
+        },
+        "hip_abd.R": {
+          "v": 4,
+          "w": 0.6
+        },
+        "hip_rot.R": {
+          "v": 0,
+          "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 98,
+          "w": 0.3
+        },
+        "shoulder_flex": {
+          "v": 8,
+          "w": 0.4
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 90,
+          "w": 0.8
+        },
+        "knee_flex.R": {
+          "v": 128,
+          "w": 0.3
+        },
+        "trunk_incl": {
+          "v": 18,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 14,
+          "w": 0.6
+        },
+        "hip_abd.R": {
+          "v": 4,
+          "w": 0.7
+        },
+        "hip_rot.R": {
+          "v": 0,
+          "w": 0.7
+        },
+        "knee_height.R": {
+          "min": 0.03
+        },
+        "shoulder_flex": {
+          "v": 18,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

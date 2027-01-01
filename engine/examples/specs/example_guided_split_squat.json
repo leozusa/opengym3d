@@ -1,0 +1,172 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_guided_split_squat",
+  "rev": 1,
+  "$comment": "Public example: a split squat under a guided bar (a Smith machine). Shows uneven feet under a bar that its rails keep level, square and on its own plane.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors",
+      "hamstrings"
+    ],
+    "stabilizer": [
+      "gluteus_medius",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "stance",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.8,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_position": "high_bar"
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 25,
+        "unit": "kg",
+        "by_profile": {
+          "male": 25,
+          "female": 20
+        }
+      },
+      "rail": {
+        "forward": {
+          "v": -0.07,
+          "unit": "m"
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.2,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "forefoot.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": -0.18,
+          "unit": "H"
+        },
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 20,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 75,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 75,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

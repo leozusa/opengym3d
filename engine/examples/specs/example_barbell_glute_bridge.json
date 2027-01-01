@@ -1,0 +1,165 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_barbell_glute_bridge",
+  "rev": 1,
+  "extends": "bridge.supine@1",
+  "$comment": "Public example: a hip bridge on the floor with the bar in the crease of the hips (a contact of hip_crease on the shaft), held in place by both hands. The bar's place leaves room for a pad.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "stance_width": {
+      "v": 1.5,
+      "unit": "hip_width"
+    },
+    "bar_position": "hip_crease",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.9,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 60,
+        "unit": "kg",
+        "by_profile": {
+          "male": 60,
+          "female": 40
+        }
+      },
+      "plate_radius": {
+        "v": 0.19,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "floor",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "occiput",
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": "sacrum",
+      "on": "floor",
+      "lock": "position",
+      "phase": [
+        "bottom"
+      ]
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    },
+    {
+      "site": "hip_crease",
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "bottom": {
+      "targets": {
+        "hip_flex": {
+          "v": 45,
+          "w": 0.4
+        },
+        "knee_flex": {
+          "v": 100,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 60,
+          "w": 0.3,
+          "min": 5,
+          "max": 110
+        },
+        "wrist_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -20,
+          "max": 20
+        },
+        "shoulder_abd": {
+          "max": 70
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "hip_ext": {
+          "v": 3,
+          "w": 0.6
+        },
+        "lumbar_flex": {
+          "min": -10,
+          "max": 5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

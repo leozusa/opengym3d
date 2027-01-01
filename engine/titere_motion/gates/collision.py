@@ -1,23 +1,27 @@
 """Collision gate: capsule proxies against each other, the props and the floor (mj_geomDistance).
 
 self          proxy pairs on different segments overlapping more than 1 cm fail, unless
-              the pair is in collision_allowlist.self (then up to its own max_overlap_m)
+              the pair is in collision_allowlist.self (then up to its own max_overlap_m); an arm that
+              rests on a thigh enters that thigh no deeper than arm_supports arm_overlap_max_m
 prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless the
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame (then up to the entry's max_overlap_m,
               when it has one). The bar can never pass through
-              the legs: a barbell part may not overlap a thigh or shank proxy at all
-              (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
+              the legs or the head: a barbell part may not overlap a thigh, shank, head or neck
+              proxy at all (barbell_leg_overlap_max_m and barbell_head_overlap_max_m = 0, project
+              QA policy), contact or not.
 line.<name>   a cable, a band or a rope of a held prop, as the straight line it is, entering a body
               proxy by more than 1 cm fails (it would run through the body); the hands holding it
               and, for a band anchored under the feet, the feet are left out
 floor         body proxies below the floor by more than 1 cm fail unless the segment is in
-              a scheduled floor contact (the support check judges it); props below the
-              floor by more than 1 cm always fail
+              a scheduled floor contact (the support check judges it; up to the entry's
+              max_overlap_m, when it has one); props below the floor by more than 1 cm always fail
 prop_pair     any overlap of a part of a movable prop with a part of another prop (the two
               dumbbells converging over the head), solid to solid, fails on every frame
               (prop_pair_overlap_max_m = 0, project QA policy); no contact or allow-list waives it.
               Its detail carries the closest approach on each frame (clearance_m)
+dumbbells     prop.<name> again: a dumbbell may not overlap the head at all (dumbbell_head_overlap_max_m = 0,
+              project QA policy), nor, held in both hands, a forearm (table equipment dumbbell_hold)
 allowance     what the allow-list waived, never hidden: for each (prop or floor, segment) that
               entered deeper than the plain limit (1 cm) because an entry allowed it, the depth
               used against the entry's max_overlap_m (none: any depth) on each frame, the worst
@@ -34,7 +38,10 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
+
+
+BARBELL_POLICIES = ("barbell_leg_overlap_max_m", "barbell_head_overlap_max_m")
 
 
 def _base(seg: str) -> tuple[str, str | None]:
@@ -42,8 +49,12 @@ def _base(seg: str) -> tuple[str, str | None]:
     return b, (s[0] if s else None)
 
 
-def self_allowance(seg1: str, seg2: str):
-    """(allowed, max_overlap_m) for a pair of model segments."""
+def self_allowance(seg1: str, seg2: str, contacts=()):
+    """(allowed, max_overlap_m) for a pair of model segments; an arm that one of the ``contacts`` rests on a
+    thigh has a limit of its own there (arm_supports.overlap_limits)."""
+    own = arm_supports.overlap_limits(contacts).get(frozenset((seg1, seg2)))
+    if own is not None:
+        return True, own
     (b1, s1), (b2, s2) = _base(seg1), _base(seg2)
     for e in tables.load("collision_allowlist")["self"]:
         if sorted(e["pair"]) == sorted([b1, b2]):
@@ -63,25 +74,28 @@ def prop_allowance(ctx, kind: str, prop_name: str | None, seg: str, i: int):
     """How deep (m) a body segment may enter a prop (or the floor) on frame i: the allow-list
     entry's max_overlap_m (inf without one) when the list has (kind, segment) and a contact of the
     right segment with that prop is scheduled; None when it is not allowed."""
+    on = [c for c in ctx.motion.active_contacts(i)
+          if (c.on == "floor" if kind == "floor" else c.on != "floor" and c.prop == prop_name)]
+    return contact_allowance(ctx.model, kind, on, seg)
+
+
+def contact_allowance(model, kind: str, contacts, seg: str):
+    """How deep (m) a segment may enter a surface of this kind that ``contacts`` are on (inf: any
+    depth), or None: the deepest that one of them grants. For each contact the entries that name its
+    site decide; without one, the entries that name no site."""
     b, side = _base(seg)
-    for e in equipment.allow_entries():
-        if e["prop"] != kind or e["segment"] != b:
-            continue
-        of = e.get("contact_of")
-        for c in ctx.motion.active_contacts(i):
-            if (kind == "floor") != (c.on == "floor"):
-                continue
-            if kind != "floor" and c.prop != prop_name:
-                continue
-            cseg = ctx.model.site_segment(c.site)
-            cb, cside = _base(cseg)
-            mx = e.get("max_overlap_m")
-            mx = np.inf if mx is None else float(mx)
-            if of is None and cseg == seg:
-                return mx
-            if of is not None and cb in of and (side is None or cside is None or cside == side):
-                return mx
-    return None
+    entries = [e for e in equipment.allow_entries() if e["prop"] == kind and e["segment"] == b]
+    out = None
+    for c in contacts if entries else ():
+        cseg = model.site_segment(c.site)
+        cb, cside = _base(cseg)
+        grants = [e for e in entries if (cseg == seg if e.get("contact_of") is None else
+                                         cb in e["contact_of"] and (side is None or cside is None or cside == side))]
+        own = [e for e in grants if _base(c.site)[0] in e.get("contact_site", ())]
+        for e in own or [e for e in grants if not e.get("contact_site")]:
+            mx = np.inf if e.get("max_overlap_m") is None else float(e["max_overlap_m"])
+            out = mx if out is None else max(out, mx)
+    return out
 
 
 def bears_on(ctx, prop_name: str | None, seg: str, i: int) -> bool:
@@ -97,16 +111,27 @@ def bears_on(ctx, prop_name: str | None, seg: str, i: int) -> bool:
     return False
 
 
-def leg_segment(seg: str) -> bool:
-    """A thigh or shank segment, which a barbell may never overlap."""
-    return _base(seg)[0] in tables.load("gate_thresholds")["collision"]["barbell_leg_overlap_max_m"]["segments"]
+def barbell_policy(seg: str) -> str | None:
+    """The threshold of a segment a barbell may never overlap (a thigh or shank, the head and neck), or None."""
+    t = tables.load("gate_thresholds")["collision"]
+    return next((k for k in BARBELL_POLICIES if _base(seg)[0] in t[k]["segments"]), None)
 
 
 def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
     """(allowed overlap in m, whether the allow-list may waive it) of a body segment in a prop."""
-    if kind == "barbell" and leg_segment(seg):
-        return th("collision", "barbell_leg_overlap_max_m"), False
+    policy = barbell_policy(seg) if kind == "barbell" else None
+    if policy is not None:
+        return th("collision", policy), False
     return th("collision", "prop_overlap_max_m"), True
+
+
+def dumbbell_limit(data: dict, seg: str) -> float | None:
+    """Overlap (m) of a body segment with a dumbbell that nothing waives: the head, and for one held in both hands
+    the forearms; None for the others, judged as with any prop."""
+    base = _base(seg)[0]
+    if base in tables.load("gate_thresholds")["collision"]["dumbbell_head_overlap_max_m"]["segments"]:
+        return th("collision", "dumbbell_head_overlap_max_m")
+    return data.get("forearm_overlap_max_m") if base == "ulna" else None
 
 
 def line_exempt(data: dict, seg: str) -> bool:
@@ -181,7 +206,7 @@ def run(ctx) -> dict:
             (g1, s1), (g2, s2) = bg[a], bg[b]
             if s1 == s2:
                 continue
-            allowed, mx = self_allowance(s1, s2)
+            allowed, mx = self_allowance(s1, s2, ctx.motion.contacts)
             limit = (np.inf if mx is None else mx) if allowed else self_max
             if np.isfinite(limit):
                 pairs.append((g1, g2, s1, s2, limit))
@@ -219,6 +244,9 @@ def run(ctx) -> dict:
             for part, pg in p.geoms.items():
                 for g, seg in bg:
                     lim, waivable = prop_overlap_limit(p.kind, seg)
+                    never = dumbbell_limit(p.data, seg) if p.kind == "dumbbell" else None
+                    if never is not None:
+                        lim, waivable = never, False
                     dist = mujoco.mj_geomDistance(m, d, pg, g, cutoff, ft)
                     if -dist <= lim:
                         continue
@@ -235,10 +263,11 @@ def run(ctx) -> dict:
                         prop_worst[pname][i] = f"{m.geom(pg).name}|{m.geom(g).name}:{-dist:.4f}"
         for g, seg in bg:
             dist = mujoco.mj_geomDistance(m, d, model.floor_geom, g, cutoff, ft)
-            if -dist > prop_max and prop_allowed(ctx, "floor", None, seg, i):
-                use("floor", seg, prop_allowance(ctx, "floor", None, seg, i), -dist, i, bears_on(ctx, None, seg, i))
-            elif -dist > prop_max:
-                ex = -dist - prop_max
+            allow = prop_allowance(ctx, "floor", None, seg, i) if -dist > prop_max else None
+            if allow is not None:
+                use("floor", seg, allow, -dist, i, bears_on(ctx, None, seg, i))
+            if -dist > prop_max and (allow is None or -dist > allow):
+                ex = -dist - (prop_max if allow is None else allow)
                 if ex > floor_excess[i]:
                     floor_excess[i] = ex
                     floor_worst[i] = f"floor|{m.geom(g).name}:{-dist:.4f}"
@@ -278,7 +307,7 @@ def run(ctx) -> dict:
     for pname in sorted(model.props):
         thr = {"overlap_max_m": prop_max, "allowlist": "collision_allowlist.prop"}
         if model.props[pname].kind == "barbell":
-            thr["leg_overlap_max_m"] = th("collision", "barbell_leg_overlap_max_m")
+            thr["leg_overlap_max_m"], thr["head_overlap_max_m"] = (th("collision", k) for k in BARBELL_POLICIES)
         add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision", thr)
     for pname in sorted(model.props):
         if "pull" in model.props[pname].data:

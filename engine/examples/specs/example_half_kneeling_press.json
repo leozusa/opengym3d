@@ -1,0 +1,204 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_half_kneeling_press",
+  "rev": 1,
+  "$comment": "Public example: a one-arm dumbbell press in half kneeling. Shows one knee on a low pad and the other foot on the floor under a load on one side.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "deltoid_lateral",
+      "triceps_brachii"
+    ],
+    "stabilizer": [
+      "obliques",
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "kneeling",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "db": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 8,
+        "unit": "kg",
+        "by_profile": {
+          "male": 8,
+          "female": 4
+        }
+      }
+    },
+    "pad": {
+      "kind": "box",
+      "height": {
+        "v": 0.05,
+        "unit": "m"
+      },
+      "length": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "lateral": {
+        "v": -0.1,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0.24,
+          "unit": "H"
+        }
+      }
+    },
+    {
+      "site": "knee.R",
+      "on": "prop.pad.top",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": "forefoot.R",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "rack": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 90,
+          "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 102,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        },
+        "elbow_flex.R": {
+          "v": 135,
+          "w": 0.6
+        },
+        "shoulder_flex.R": {
+          "v": 25,
+          "w": 0.4
+        },
+        "mtp_ext.R": {
+          "v": 60,
+          "w": 0.8
+        }
+      }
+    },
+    "lockout": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 90,
+          "w": 0.5
+        },
+        "knee_flex.R": {
+          "v": 102,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 2,
+          "w": 0.5
+        },
+        "elbow_flex.R": {
+          "max": 12
+        },
+        "shoulder_flex.R": {
+          "v": 170,
+          "w": 0.6
+        },
+        "mtp_ext.R": {
+          "v": 60,
+          "w": 0.8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.05
+    },
+    {
+      "to": "lockout",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.075
+    },
+    {
+      "to": "rack",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

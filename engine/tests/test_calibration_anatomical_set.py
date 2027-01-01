@@ -141,3 +141,64 @@ def test_the_set_records_what_blocks_the_default():
     assert set(b["anatomical_plausibility_fails"]["blocks"]) >= {"default_on", "f3_muscle_mapping"}
     assert "default_on" in b["proxy_coverage_gaps"]["blocks"]
     assert "anatomical_or_rig_joints" not in b and "collision_proxies_not_fitted_to_skin" not in b
+
+
+# ------------------------------------------------------------------ on the current tables
+
+
+def test_the_set_is_built_on_the_engines_current_tables():
+    """A set built on an older table lacks what the newer one added: every spec then failed to build."""
+    for name, ref in switch.manifest(SET)["base_tables"].items():
+        assert ref == f"{name}@{tables.load(name, max(tables._versions(name)))['version']}", name
+    base, cal = tables.load("model_geometry"), tables.load("model_geometry_mpfb")
+    assert set(cal) >= set(base) and set(cal["contact_sites"]["sites"]) == set(base["contact_sites"]["sites"])
+    assert cal["props"] == base["props"] and cal["contact_outward"] == base["contact_outward"]
+    assert tables.load("collision_allowlist_mpfb")["prop"] == tables.load("collision_allowlist")["prop"]
+
+
+@pytest.mark.parametrize("slug", ["example_back_squat", "example_bird_dog", "example_box_squat", "example_sit_up"])
+def test_specs_build_and_place_their_contacts_under_the_set(slug, monkeypatch):
+    from titere_motion import paths, resolve
+    from titere_motion.solver import problem as pm
+    from titere_motion.solver.solve import Solver
+    monkeypatch.setenv(switch.ENV, SET)
+    for prof in PROFILES:
+        s = Solver(pm.build(resolve.resolve_slug(slug, paths.discover(None, env={})), prof))
+        assert s.model.calibration == SET and s.limits
+
+
+@pytest.mark.parametrize("prof", PROFILES)
+def test_contact_patches_lie_on_the_fitted_proxies_as_on_the_default_ones(prof, monkeypatch):
+    from titere_motion import skeleton
+    from titere_motion.calibration.proxies import _surface_distance
+
+    def off(m):
+        d = m.forward(m.rest_qpos())
+        H, out = m.profile.stature_m, {}
+        for name, e in skeleton.contact_sites().items():
+            full = f"{name}.L" if e["sided"] else name
+            caps = []
+            for g, seg in m.body_geoms:
+                if seg == m.site_segment(full):
+                    h, R = m.mj.geom_size[g][1], d.geom_xmat[g].reshape(3, 3)
+                    ends = (d.geom_xpos[g] - h * R[:, 2], d.geom_xpos[g] + h * R[:, 2]) if m.mj.geom_type[g] == 3 \
+                        else (d.geom_xpos[g], None)
+                    caps.append((seg, "", *ends, m.mj.geom_size[g][0]))
+            dist = [_surface_distance(m.world(d, b, p), caps) / H for b, p in m.patch(full)]
+            out[name] = (min(dist), max(dist))
+        return out
+
+    ref, cal = models(monkeypatch, prof)
+    was, now = off(ref), off(cal)
+    lying = {k for k, e in skeleton.contact_sites().items() if "level_with" in e}
+    assert lying == {"tailbone", "lower_back"}
+    for name in set(was) - lying:
+        # the patch moves as one flat piece: no point deeper in the segment than by default, the
+        # farthest at most 2.5 cm further out (a forearm that tapers under it)
+        assert now[name][0] > was[name][0] - 0.001, (name, was[name], now[name])
+        assert now[name][1] < was[name][1] + 0.015, (name, was[name], now[name])
+    d = cal.forward(cal.rest_qpos())
+    back = {k: np.mean([cal.world(d, b, p)[1] for b, p in cal.patch(k)]) for k in ("sacrum", "tailbone", "lower_back", "upper_back")}
+    assert back["tailbone"] == pytest.approx(back["sacrum"], abs=0.002)
+    lo, hi = sorted((back["sacrum"], back["upper_back"]))
+    assert lo - 0.005 < back["lower_back"] < hi + 0.005

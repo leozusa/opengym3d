@@ -88,7 +88,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": {"enum": ["barbell", "dumbbell", "kettlebell", "bench", "adjustable_bench", "mat", "box", "fixed_bar", "cable", "band"]}
+        "kind": {"enum": ["barbell", "dumbbell", "kettlebell", "bench", "adjustable_bench", "preacher_bench", "mat", "box", "fixed_bar", "cable", "band"]}
       },
       "propertyNames": {"$ref": "#/$defs/ident"},
       "additionalProperties": {"$ref": "#/$defs/param"}
@@ -131,7 +131,7 @@
             {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/site"}}
           ]
         },
-        "on": {"type": "string", "pattern": "^(floor|prop\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*)$"},
+        "on": {"type": "string", "pattern": "^(floor|body\\.[a-z][a-z0-9_]*\\.[LR]|prop\\.[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*)$"},
         "lock": {
           "description": "full: position and orientation fixed while active; position: no slip, free to pivot; none: touching only.",
           "enum": ["full", "position", "none"]
@@ -141,6 +141,17 @@
           "minProperties": 1,
           "propertyNames": {"$ref": "#/$defs/ident"},
           "additionalProperties": {"$ref": "#/$defs/ident"}
+        },
+        "at": {
+          "description": "Where the contact goes, over the params' placement: forward (ahead) of the world origin, lateral from the midline toward the site's own side, turn_out (deg) from forward toward its own side.",
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "forward": {"$ref": "#/$defs/quantity"},
+            "lateral": {"$ref": "#/$defs/quantity"},
+            "turn_out": {"$ref": "#/$defs/quantity"}
+          },
+          "additionalProperties": false
         },
         "phase": {"$ref": "#/$defs/phase_ref"},
         "note": {"type": "string"}
