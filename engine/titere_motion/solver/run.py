@@ -1377,7 +1377,7 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep
             # a frame that retraces another (retrace_priors) starts from it, else from the frame before
             start = modes[i].get("start", prev)
             iters = settings.FRAME_ITERS
-            if poses.fitted(problem):
+            if poses.fitted(problem) or mode.get("from_blend"):
                 # from its own place on the (looked-ahead) blend, not from the frame before: a frame a
                 # constraint stopped held every frame after it, until the last one jumped to the keypose
                 start, iters = mode["prior"], settings.FIT_FRAME_ITERS
@@ -1385,6 +1385,33 @@ def _pass(solver: Solver, Q: dict, modes: dict, priors: dict | None = None, keep
         frames.append(q)
         prev2, prev = prev, q
     return frames
+
+
+# a hanging body whose last frame before a keypose misses it by this much more than its own step (deg, any joint) was
+# stopped on its way: 1.5 and 0.9 deg of the spine in a pull-up behind the neck, under 0.3 in every public example
+STOPPED_SHORT_DEG = 0.6
+
+
+def stopped_short(solver: Solver, Q: dict, frames: list, modes: dict) -> set:
+    """The frames of the transitions of a body that hangs from or stands on fixed bars whose last one jumps to its keypose.
+    Solved each from the one before, a frame that a limit stopped (one that bends, with the keypose
+    on its other side) held every frame after it; solved again each from its own place on the blend they end
+    where the keypose is."""
+    if not solver.holds or poses.fitted(solver.p):
+        return set()
+    spans: dict = {}
+    for i, md in modes.items():
+        spans.setdefault(id(md["span"]), []).append(i)
+    cols = [solver.model.qadr[n] for n in solver.model.dof_names]
+    out = set()
+    for idx in spans.values():
+        e = max(idx)
+        if len(idx) < 3 or e + 1 >= len(frames):
+            continue
+        a, b, c = (np.degrees(frames[j][cols]) for j in (e - 1, e, e + 1))
+        if np.abs(c - 2.0 * b + a).max() > STOPPED_SHORT_DEG:
+            out |= set(idx)
+    return out
 
 
 def retrace_priors(solver: Solver, frames: list, modes: dict) -> dict:
@@ -1586,6 +1613,11 @@ def solve_frames(solver: Solver, Q: dict, measured: dict):
             if modes[i]["com"] is not None:
                 modes[i]["com"] = solver.balance_com(solver.kin.batch(q, perturb=False))[0]
         first = _pass(solver, Q, modes, keep=first, only=set(retraced))
+    stopped = stopped_short(solver, Q, first, modes)
+    if stopped:
+        for i in stopped:
+            modes[i]["from_blend"] = True
+        first = _pass(solver, Q, modes, keep=first, only=stopped)
     priors = look_ahead_priors(solver, first, modes)
     # balance looked ahead over the phase: the centre-of-mass path of the second pass leans
     # against the dynamic centre of pressure the first pass would have put outside the feet
