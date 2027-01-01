@@ -12,17 +12,18 @@ import pytest
 from conftest import ENGINE
 
 from titere_motion import compile as compile_mod
-from titere_motion import paths, resolve, skeleton, tables, validate
-from titere_motion.gates import Context, contact, dynamics
+from titere_motion import paths, resolve, scene, skeleton, tables, validate
+from titere_motion.gates import Context, arm_rest, collision, contact, dynamics
 from titere_motion.model import arm_supports, build_model
 from titere_motion.model.mjcf import prop_geometry
 from titere_motion.motion import format as motion_format
 from titere_motion.solver import problem as pm
+from titere_motion.solver.solve import Solver
 
 ROOTS = paths.discover(None, env={})
 PROFILES = ("male", "female")
 EXAMPLES = ("example_preacher_curl", "example_standing_preacher_curl", "example_concentration_curl",
-            "example_wrist_curl", "example_reverse_wrist_curl", "example_wrist_curl_on_pad")
+            "example_wrist_curl", "example_reverse_wrist_curl", "example_wrist_curl_on_pad", "example_ez_preacher_curl")
 G = 9.81
 
 
@@ -84,13 +85,57 @@ def test_concentration_curl_keeps_the_arm_against_the_inner_thigh(profile):
     ctx = context("example_concentration_curl", profile)
     m = ctx.measures()
     assert m["elbow_flex.L"][at(ctx, "bottom")] < 25 and m["elbow_flex.L"][at(ctx, "top")] > 118
-    assert np.all((m["trunk_incl"] > 35) & (m["trunk_incl"] < 55)) and np.ptp(m["trunk_incl"]) < 3
-    assert np.abs(ctx.motion.joints["lumbar_lat_bend"]).max() < 10
+    assert np.all((m["trunk_incl"] > 35) & (m["trunk_incl"] < 65)) and np.ptp(m["trunk_incl"]) < 3
     knee, hip, elbow = (ctx.body_pos(b)[0] for b in ("tibia.L", "femur.L", "ulna.L"))
     along = (elbow - hip) @ (knee - hip) / ((knee - hip) @ (knee - hip))
-    assert 0.6 < along <= 1.02 and elbow[0] < (hip + along * (knee - hip))[0] - 0.01    # by the knee, medial of the thigh's axis
-    assert np.linalg.norm(np.ptp(ctx.body_pos("ulna.L"), axis=0)) < 0.01
+    assert 0.6 < along <= 1.02 and np.linalg.norm(np.ptp(ctx.body_pos("ulna.L"), axis=0)) < 0.01
+    # the back of the arm against the inner face: the surface faces the other thigh there, not up
+    rest = next(c for c in ctx.motion.contacts if c.site == "upper_arm_back.L")
+    for i in range(ctx.motion.n):
+        _, _, dist, n, _ = min(arm_rest.points(ctx, rest, i), key=lambda p: p[2])
+        assert abs(dist) < 0.005 and -n[0] > 0.7 and n[2] < 0.6
 
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_concentration_curl_leans_forward_and_does_not_fold_to_a_side(profile):
+    """It was green with the female lifter's thorax bent 22 deg and her lumbar spine 8 to the same side."""
+    ctx = context("example_concentration_curl", profile)
+    j = ctx.motion.joints
+    assert (np.abs(j["lumbar_lat_bend"]) + np.abs(j["thoracic_lat_bend"])).max() < 12
+    d = ctx.body_pos("humerus.L") - ctx.body_pos("humerus.R")
+    assert np.degrees(np.arctan2(np.abs(d[:, 2]), np.hypot(d[:, 0], d[:, 1]))).max() < 26
+    feet = [ctx.body_pos(f"calcaneus.{s}") for s in "LR"]
+    assert np.abs(feet[0][:, 1] - feet[1][:, 1]).max() < 0.02          # nobody asked for one foot ahead of the other
+
+
+# the pose of the same curl when nothing asked for the inner face: the arm across the top of the thigh (joints, deg)
+ACROSS = {
+    "ankle_dorsi.L": 12.3, "ankle_dorsi.R": -18.1, "cervical_flex": 10.0, "elbow_flex.L": 20.0, "elbow_flex.R": 62.5, "forearm_pro.L": -64.0,
+    "forearm_pro.R": 64.0, "gh_axial_rot.L": -37.9, "gh_axial_rot.R": -57.9, "gh_elevation.L": 54.9, "gh_elevation.R": 36.6,
+    "gh_plane_of_elevation.L": 73.9, "gh_plane_of_elevation.R": 84.8, "hip_add.L": -24.4, "hip_add.R": -24.4, "hip_flex.L": 105.6,
+    "hip_flex.R": 105.6, "hip_rot.L": 14.0, "hip_rot.R": -0.4, "knee_flex.L": 103.2, "knee_flex.R": 72.8, "lumbar_axial_rot": -5.7,
+    "lumbar_flex": 11.6, "lumbar_lat_bend": 8.0, "scap_abduction.L": 13.7, "scap_abduction.R": -3.5, "scap_elevation.L": -3.6,
+    "scap_elevation.R": 1.8, "scap_upward_rot.L": 26.0, "scap_upward_rot.R": 14.8, "scap_winging.L": 1.3, "scap_winging.R": 4.8,
+    "subtalar_inv.L": 13.6, "subtalar_inv.R": -0.8, "thoracic_axial_rot": -8.6, "thoracic_flex": 17.2, "thoracic_lat_bend": 9.8,
+    "wrist_dev.R": -1.2, "wrist_flex.R": -21.8}
+
+
+def test_an_arm_across_the_top_of_the_thigh_fails():
+    mo = compiled("example_concentration_curl", "male").motion
+    still = {k: np.full(mo.n, ACROSS.get(k, 0.0)) for k in mo.joints}
+    ctx = Context(dataclasses.replace(mo, joints=still, root_pos=np.tile([0.0, 0.0, 0.4934], (mo.n, 1)),
+                                      root_quat=np.tile([0.99183, 0.12753, 0.0, 0.0] / np.hypot(0.99183, 0.12753), (mo.n, 1))))
+    d = contact.run(ctx)["checks"]["rest.upper_arm_back.L@body.thigh.L"]
+    assert d["status"] == "FAIL" and d["detail"]["off_surface_frames"] == mo.n and d["detail"]["distance_frames"] == 0
+    c = collision.run(ctx)["checks"]["self"]
+    assert c["status"] == "FAIL" and c["detail"]["worst_pair"].startswith("ulna.L:forearm|femur.L")      # 12 mm into the thigh
+
+
+def test_an_arm_at_rest_on_a_thigh_has_its_own_depth_there():
+    c = pm.ContactSpec(site="upper_arm_back.L", on="body.thigh.L", lock="full", orient={})
+    assert collision.self_allowance("ulna.L", "femur.L") == (True, 0.03)
+    assert collision.self_allowance("femur.L", "ulna.L", [c]) == (True, 0.01) == collision.self_allowance("humerus.L", "femur.L", [c])
+    assert collision.self_allowance("ulna.R", "femur.R", [c]) == (True, 0.03)
 
 @pytest.mark.parametrize("profile", PROFILES)
 @pytest.mark.parametrize("slug, low, high, palm", [("example_wrist_curl", -45, 40, 1.0), ("example_reverse_wrist_curl", 35, -40, -1.0)])
@@ -103,7 +148,13 @@ def test_only_the_wrist_moves_in_a_wrist_curl(slug, low, high, palm, profile):
         # the hand past the knee, the forearm along the thigh
         assert ctx.site(f"palm_center.{s}")[0, 1] < ctx.body_pos(f"tibia.{s}")[0, 1]
         fore, thigh = (ctx.body_pos(b)[0] - ctx.body_pos(a)[0] for a, b in ((f"ulna.{s}", f"hand.{s}"), (f"femur.{s}", f"tibia.{s}")))
-        assert np.degrees(np.arccos(fore @ thigh / np.linalg.norm(fore) / np.linalg.norm(thigh))) < 40
+        assert np.degrees(np.arccos(fore @ thigh / np.linalg.norm(fore) / np.linalg.norm(thigh))) < 25
+        # it lies on it: both ends bear on every frame, on the thigh's upper side
+        rest = next(c for c in ctx.motion.contacts if c.site == f"forearm.{s}")
+        for i in range(ctx.motion.n):
+            pts = arm_rest.points(ctx, rest, i)
+            assert max(abs(p[2]) for p in pts) < 0.010 and min(p[3][2] for p in pts) > 0.62
+            assert len(arm_rest.bearing(ctx, rest, i)) == 2
         # palm up or down, half way through the lift
         i = int(np.argmin(np.abs(m[f"wrist_flex.{s}"][:46])))
         hand = ctx.body_R(f"hand.{s}", i)
@@ -120,6 +171,46 @@ def test_forearms_lie_level_on_a_pad_and_the_dumbbells_clear_it(profile):
         assert abs(m[f"wrist_flex.{s}"][at(ctx, "bottom")] + 45) < 2.5 and abs(m[f"wrist_flex.{s}"][at(ctx, "top")] - 40) < 2.5
         assert np.abs(m[f"forearm_incl.{s}"] - 90).max() < 3 and np.ptp(m[f"elbow_flex.{s}"]) < 5
     assert np.ptp(m["trunk_incl"]) < 3
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_bar_with_grips_of_its_own_curls_all_the_way(profile):
+    """Held square on its grips by arms that could not move, its elbows stopped at 49 deg of 125."""
+    ctx = context("example_ez_preacher_curl", profile)
+    m = ctx.measures()
+    assert m["elbow_flex.L"][at(ctx, "bottom")] < 25 and m["elbow_flex.L"][at(ctx, "top")] > 120
+    assert np.ptp(m["trunk_incl"]) < 3 and np.ptp(m["shoulder_abd.L"]) < 3
+    grips = ctx.model.props["bar"].data["grips"]
+    assert abs(grips["L"][1][0]) < 0.95                                    # not a straight bar
+
+
+def one_wrist(doc):
+    for kp in doc["keyposes"].values():
+        kp["targets"]["wrist_flex.L"] = kp["targets"].pop("wrist_flex")
+
+
+def test_a_wrist_target_with_a_side_frees_that_wrist_only():
+    both = pm.build(resolve.resolve_slug("example_wrist_curl", ROOTS), "male")
+    assert both.wrist_moves == {"wrist_flex.L", "wrist_flex.R"}
+    s = Solver(pm.build(changed("example_wrist_curl", one_wrist), "male"))
+    assert s.p.wrist_moves == {"wrist_flex.L"}
+    s.set_active(frozenset(c.key for c in s.p.contacts))
+    assert set(s.wrist_windows("L")) == {"wrist_ulnar_dev"} and set(s.wrist_windows("R")) == {"wrist_flex", "wrist_ulnar_dev"}
+
+
+def test_the_scene_shows_no_neutral_window_for_a_wrist_that_moves_the_load():
+    mo = compiled("example_wrist_curl", "male").motion
+    assert mo.wrist_moves == ["wrist_flex.L", "wrist_flex.R"]
+    back = motion_format.loads(motion_format.dumps(mo))
+    assert back.wrist_moves == mo.wrist_moves
+    w = scene._hand_windows(Context(back), 45)
+    assert not any(k.startswith("wrist_flex") for k in w) and "wrist_ulnar_dev.L" in w
+    plain = scene._hand_windows(Context(dataclasses.replace(mo, wrist_moves=[])), 45)
+    assert plain["wrist_flex.L"][1] < 39                                   # what it used to show, and the curl goes past it
+    assert "wrist_moves" not in compiled("example_preacher_curl", "male").motion.to_dict()
+    for bad in (["elbow_flex.L"], [], "wrist_flex.L", ["wrist_flex.L", "wrist_flex.L"]):
+        with pytest.raises(motion_format.MotionFormatError, match="wrist_moves"):
+            motion_format.CompiledMotion.from_dict({**mo.to_dict(), "wrist_moves": bad})
 
 
 # ------------------------------------------------------------------ what carries the arm
@@ -141,6 +232,14 @@ def test_the_support_carries_the_arm_and_the_shoulder_is_spared(slug, site, prof
     if site.startswith("upper"):                                # a force above the elbow leaves its torque as it was
         e = m.dadr["elbow_flex.L"]
         assert r["active"][i][e] == pytest.approx(alone["active"][i][e], abs=0.01)
+
+
+def test_the_report_says_a_resting_arms_torque_is_a_lower_bound():
+    g = dynamics.run(context("example_concentration_curl", "male"))
+    assert g["checks"]["torque.gh_elevation.L+"]["detail"]["lower_bound"] is True
+    assert "lower_bound" not in g["checks"]["torque.elbow_flex.L+"]["detail"]       # the support is above the elbow
+    assert {"gh_elevation.L", "wrist_flex.R"} <= set(g["lower_bound_torques"]["dofs"]) and "the least" in g["lower_bound_torques"]["why"]
+    assert not {"lumbar_flex", "elbow_flex.L"} & set(g["lower_bound_torques"]["dofs"])
 
 
 def test_a_rest_on_the_body_is_a_pair_the_floor_does_not_feel():

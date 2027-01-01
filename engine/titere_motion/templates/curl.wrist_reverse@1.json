@@ -22,7 +22,7 @@
     "grip": {
       "type": "pronated",
       "half_width": {
-        "v": 1.0,
+        "v": 1.05,
         "unit": "shoulder_half"
       }
     }
@@ -148,7 +148,7 @@
         "lumbar_flex": {
           "v": 14,
           "w": 0.6,
-          "max": 19
+          "max": 18
         },
         "thoracic_flex": {
           "v": 12,
@@ -196,7 +196,7 @@
         "lumbar_flex": {
           "v": 14,
           "w": 0.6,
-          "max": 19
+          "max": 18
         },
         "thoracic_flex": {
           "v": 12,

@@ -4,13 +4,14 @@ import copy
 import json
 from functools import lru_cache
 
+import mujoco
 import numpy as np
 import pytest
 from conftest import ENGINE
 
 from titere_motion import compile as compile_mod
 from titere_motion import hands, paths, resolve, validate
-from titere_motion.gates import Context, contact, dynamics
+from titere_motion.gates import Context, collision, contact, dynamics
 from titere_motion.model.mjcf import prop_geometry
 from titere_motion.solver import problem as pm
 from titere_motion.solver.solve import Solver
@@ -123,6 +124,30 @@ def test_the_hands_are_drawn_open_under_the_head():
     assert {e["state"] for s in "LR" for e in out[s]} == {"open"}
 
 
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("slug", EXAMPLES)
+def test_the_dumbbell_touches_neither_the_head_nor_the_forearms(slug, profile):
+    """Green with its lower head 8 mm inside the skull (overhead) and the forearms (pullover)."""
+    ctx = Context(compiled(slug, profile).motion)
+    m, ft = ctx.model, np.zeros(6)
+    for i in range(ctx.motion.n):
+        d = ctx.data(i)
+        for part in m.props["db"].geoms.values():
+            for g, seg in m.body_geoms:
+                if seg == "head" or seg.startswith("ulna."):
+                    assert mujoco.mj_geomDistance(m.mj, d, part, g, 0.05, ft) >= 0.0, (i, seg)
+
+
+def test_a_dumbbell_in_the_head_fails_whatever_holds_it():
+    import dataclasses
+    mo = compiled("example_dumbbell_overhead_extension", "male").motion
+    assert collision.run(Context(mo))["checks"]["prop.db"]["status"] == "PASS"
+    bent = dataclasses.replace(mo, joints={**mo.joints, "cervical_flex": np.asarray(mo.joints["cervical_flex"]) - 4.0})
+    d = collision.run(Context(bent))["checks"]["prop.db"]
+    assert d["status"] == "FAIL" and "skull" in d["detail"]["worst_pair"] and d["residual"] < 0.0099       # the plain limit let it in
+    assert collision.dumbbell_limit({}, "head") == 0.0 and collision.dumbbell_limit({}, "ulna.L") is None
+
+
 def hold(value):
     return lambda doc: doc["props"]["db"].update(hold=value) if value else doc["props"]["db"].pop("hold")
 
@@ -131,7 +156,19 @@ def left_only(doc):
     doc["contacts"][-1]["site"] = "palm_center.L"
 
 
+def at_part(part):
+    return lambda doc: doc["contacts"][-1].update(on=f"prop.db.{part}")
+
+
+def locks_differ(doc):
+    c = doc["contacts"].pop()
+    doc["contacts"] += [{**c, "site": "palm_center.L", "lock": "position"}, {**c, "site": "palm_center.R", "lock": "full"}]
+
+
 @pytest.mark.parametrize("change, message", [
+    (at_part("banana"), "both palms on prop.db.head, not prop.db.banana"),
+    (at_part("handle"), "both palms on prop.db.head, not prop.db.handle"),
+    (locks_differ, "its two contacts have different locks"),
     (hold(None), "both palms hold this dumbbell; say how with hold"),
     (hold("handle"), "both palms hold this dumbbell; say how with hold"),
     (hold("side"), "hold: one of handle, end, goblet"),

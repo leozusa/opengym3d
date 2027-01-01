@@ -395,7 +395,7 @@ git submodule update --init --checkout engine/private
 * Two hands on one dumbbell (`tests/test_two_hand_dumbbell.py`): `example_dumbbell_goblet_squat`,
   `example_dumbbell_overhead_extension`, `example_dumbbell_pullover_both_hands`. Resting arms
   (`tests/test_arm_supports.py`): `example_preacher_curl`, `example_standing_preacher_curl` (one arm),
-  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`, `example_wrist_curl_on_pad`.
+  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`, `example_wrist_curl_on_pad`, `example_ez_preacher_curl`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -527,7 +527,8 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 
 * **Two hands on one dumbbell.** The hold sets how far apart the hands are (no `params.grip.half_width`). Under a head
   the palms face it within 50 deg (`palms_face.<dumbbell>`, contact gate) with the wrists bent back, so the neutral
-  wrist of a closed grip does not apply there. Both palms on a dumbbell without a `hold`, or a hold with one palm, is refused.
+  wrist of a closed grip does not apply there. Both palms on a dumbbell without a `hold`, or a hold with one palm, is refused. Its contacts are on
+  `prop.<name>.head`, both with the same lock. It never touches the forearms, nor any dumbbell the head (collision gate).
 
 ## Resting arms
 
@@ -539,8 +540,8 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
 |---|---|
 | Preacher bench | prop `preacher_bench`: `arm_height` (top edge of the arm pad over the floor), `arm_forward` (that edge ahead of the origin), `arm_angle` (deg from the horizontal, 0 to 90), `arm_length`, `arm_width`; `seat_height`, `seat_length`, `seat_width` only with a contact on `prop.<name>.seat`: without one it has no seat and the lifter stands. The pad's height is set to the lifter unless `arm_height` says otherwise |
 | Upper arms on it | `upper_arm_back.L/.R` on `prop.<name>.arms` |
-| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0, or on a bench's pad |
-| Arm or hand on the lifter's own thigh | `upper_arm_back`, `forearm` or `palm_center` on `body.thigh.L/.R` |
+| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0. On a bench's pad, a box or a mat they bear the body's weight instead, as in a plank; kneeling behind a bench (`posture: kneeling`) is declared so |
+| Arm or hand on the lifter's own thigh | `forearm` or `palm_center` on top of it, or `upper_arm_back` against its inner face, on `body.thigh.L/.R` |
 | The wrist moves the load | `params.moving_joint: wrist`, and `wrist_flex`, `wrist_ext` or `wrist_ulnar_dev` in the keyposes, without a weight |
 
 ```json
@@ -551,15 +552,25 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
 * **What the support carries.** Neither the feet nor the seat settle it, and an arm on the thigh pushes both with a pair
   of forces inside the body: an arm at rest lets its support take what spares its shoulder (and, under the forearm, its
   elbow), pushing it sideways as little as friction allows. A force on the upper arm leaves the elbow's torque as
-  it is. The balance counts an arm pad as an outside force, not as ground to stand on.
+  it is. The balance counts an arm pad as an outside force, not as ground to stand on. The torques of a resting arm are so a
+  lower bound of what its muscles do: the dynamics gate marks them (`lower_bound`, `lower_bound_torques`).
+* **A hand on the thigh holds its own arm up, not the trunk.** Its support spares the arm's joints and nothing else, so the back
+  is not relieved as it is when a lifter props the trunk on the arm: its torque is the one of a trunk held by itself.
 * **Checks.** `support.<site>` for a pad, as for any other; `rest.<site>@body.thigh.<side>` for the body: the site on the thigh,
-  between the hip and the knee, a forearm or a hand on its upper side, without slipping.
+  between the hip and the knee, without slipping; a hand, and a forearm at both its ends, on its upper side (within 50 deg of
+  the vertical); an upper arm against its inner face (the surface there within 40 deg of facing the other hip). The arm
+  that rests enters that thigh by 1 cm at most.
+* **Leaning to an arm on the thigh.** The trunk comes forward from the hips (`curl.concentration@1`: pelvis tilted at least
+  22 deg), it does not fold to that side: the side bends are bounded in the template, and a spec of its own that names
+  no side bend or turn of the spine keeps them small.
 * **One bar in both hands.** With the arms fixed the hands keep their width only if the elbows hinge across the body: they are
-  laid down so, and the bar may slant across the palms by up to 18 deg.
-* **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name. Any other joint, a wrist no
+  laid down so, and the bar, straight or with grips of its own (`grip_angle`), may slant across the palms by up to 18 deg. Hands
+  a shoulder width apart or wider curl all the way (`example_ez_preacher_curl`); closer together the curl may stop short of its
+  target, which is then listed as missed.
+* **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name, of both hands or,
+  with a side (`wrist_flex.L`), of that one. The compiled motion carries them (`wrist_moves`). Any other joint, a wrist no
   keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.
-* **Not covered.** Bars that roll to the fingertips, an arm blaster, forearms over a bench while kneeling (no kneeling
-  posture here), and the chest braced against the pad: standing, a load in both hands may leave the feet
+* **Not covered.** Bars that roll to the fingertips, an arm blaster, and the chest braced against the pad: standing, a load in both hands may leave the feet
   without balance and not compile; one arm at a time does (`example_standing_preacher_curl`).
 
 ## Grip
