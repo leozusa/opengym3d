@@ -354,8 +354,9 @@ motion_key = sha256(canonical JSON of {spec, templates, compiler, profile, asset
 
 `spec` is the resolved spec without `review`, `provenance` and `x_*` blocks;
 `templates` lists every template in the chain with the sha256 of its content;
-`compiler` is the engine version plus the identity of every table; canonical
-JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when a table or the
+`compiler` is `COMPILER_VERSION` (`hashing.py`: the last release that moved an existing motion, which is not always the
+package's version) plus the identity of every table; canonical
+JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when a table or that
 version does, whether or not the motion it names moves: an unchanged curve under a new key still needs its sign-off
 carried over (`golden` compares the curves).
 
