@@ -40,6 +40,8 @@ def held_part(ctx, contact):
     if p is None or not (ctx.is_grip(contact) or ctx.is_static_grip(contact)):
         return None
     data = p.data
+    if data.get("hold") in ("end", "goblet") and p.kind == "dumbbell":
+        return None                                              # its head rests on the open palms
     if data.get("flexible"):
         return data["grip_radius_m"], SOFT_STYLES
     if "holds" in data:

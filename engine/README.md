@@ -273,6 +273,8 @@ elbow 1, pronation 1, wrist 2, hip 3, knee 1, ankle 1, subtalar 1, MTP 1.
 Contact sites: `palm_center`, `grip_axis`, `sole`, `heel`, `mt1_head`,
 `mt5_head`, `toe_tip` (per side), `sacrum`, `upper_back`, `occiput`, `ischia` (the sitting bones).
 
+The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the section Resting arms.
+
 ## Tables
 
 `titere_motion/data/tables/<name>@<N>.json`, every value with its source:
@@ -390,6 +392,10 @@ git submodule update --init --checkout engine/private
   `example_seated_barbell_press`, `example_seated_good_morning`, `example_reverse_grip_incline_press`,
   `example_drag_curl`, `example_sumo_deadlift`, `example_overhead_squat`; `example_behind_neck_press`,
   `example_front_to_back_press`.
+* Two hands on one dumbbell (`tests/test_two_hand_dumbbell.py`): `example_dumbbell_goblet_squat`,
+  `example_dumbbell_overhead_extension`, `example_dumbbell_pullover_both_hands`. Resting arms
+  (`tests/test_arm_supports.py`): `example_preacher_curl`, `example_standing_preacher_curl` (one arm),
+  `example_concentration_curl`, `example_wrist_curl`, `example_reverse_wrist_curl`, `example_wrist_curl_on_pad`.
 * `examples/invalid/*.json` — each fails for exactly one reason, listed in
   `examples/invalid_expected.json` (the tests assert the message).
 * `examples/infeasible/specs/*.json` — valid specs designed to fail in the solver
@@ -474,6 +480,7 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
 | `barbell`, another bar | `bar_mass` (kg, without plates; `mass` stays the total), `length`, `sleeve_length`; `grip_angle` (deg, 0 to 90: the hands' sections turned toward a neutral grip, an EZ bar; needs `params.grip.half_width` and `grip.type`) | as any barbell |
 | `barbell`, guided (Smith machine) | `rail {forward, tilt}`: where the rail meets the floor, toward the front of the world origin (signed, `H` or m), and its lean from the vertical (deg, + the top forward) | as any barbell; leave out `bar_path` over the midfoot |
 | `kettlebell` | `mass`; `hold`: `hang` (default), `goblet` (by the horns, both hands) or `rack` (one hand, the ball on the back of the forearm); `ball_radius`, `window` | `prop.<name>.handle` or `.horns`; lock `full` turns it with the hand, lock `position` lets it hang plumb |
+| `dumbbell`, both hands | `mass`, `head_radius`, `head_width`; `hold`: `end` (both palms under its upper head, the dumbbell under them) or `goblet` (its upper head cupped in front of the chest); without it a dumbbell is held in one palm | both palms on `prop.<name>.head`; with `end`, lock `position` lets it hang plumb (overhead, pullover) and lock `full` turns it with the hands |
 | `fixed_bar` | `layout`: `single` (across the body) or `parallel` (one bar per hand, along it); `height`, `length`, `radius`, `spacing` | palms on `prop.<name>.bar`, posture `hanging` or `arm_support`, feet without a contact |
 | `cable` | `load` (kg: the constant tension over g); `anchor {height, forward, left}`: the pulley, from the world origin (`forward` and `left` signed, `H` or m); `attachment`: `bar` (default with both hands), `handle` (one hand) or `rope` (both); `mass`, `length` and `grip_angle` of the attachment | `prop.<name>.shaft`, `.handle` or `.rope` |
 | `band` | `rest_length`, `stiffness` (`N/m`); `anchor`: as a cable's, or `feet`; `attachment`: `loop` (default, the band in the hand), `handle` or `bar` | `prop.<name>.grip`, `.handle` or `.shaft` |
@@ -517,6 +524,43 @@ bars) and a missing one the prop needs (a cable's `load` and `anchor`, a band's 
   mirrored arms) and a band stretched between the two hands without an anchor
   are refused. The fitted path of a hands-only transition covers symmetric motions; swings and kips are not
   modelled.
+
+* **Two hands on one dumbbell.** The hold sets how far apart the hands are (no `params.grip.half_width`). Under a head
+  the palms face it within 50 deg (`palms_face.<dumbbell>`, contact gate) with the wrists bent back, so the neutral
+  wrist of a closed grip does not apply there. Both palms on a dumbbell without a `hold`, or a hold with one palm, is refused.
+
+## Resting arms
+
+Arms that rest on something while they lift (`model/arm_supports.py`, `solver/arm_rest_*.py`, `physics/arm_rest.py`,
+`gates/arm_rest.py`; sizes and limits in the table `arm_supports`, own estimates). Templates: `curl.preacher@1`,
+`curl.concentration@1`, `curl.wrist@1` (palms up) and `curl.wrist_reverse@1` (palms down).
+
+| What | Declared as |
+|---|---|
+| Preacher bench | prop `preacher_bench`: `arm_height` (top edge of the arm pad over the floor), `arm_forward` (that edge ahead of the origin), `arm_angle` (deg from the horizontal, 0 to 90), `arm_length`, `arm_width`; `seat_height`, `seat_length`, `seat_width` only with a contact on `prop.<name>.seat`: without one it has no seat and the lifter stands. The pad's height is set to the lifter unless `arm_height` says otherwise |
+| Upper arms on it | `upper_arm_back.L/.R` on `prop.<name>.arms` |
+| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0, or on a bench's pad |
+| Arm or hand on the lifter's own thigh | `upper_arm_back`, `forearm` or `palm_center` on `body.thigh.L/.R` |
+| The wrist moves the load | `params.moving_joint: wrist`, and `wrist_flex`, `wrist_ext` or `wrist_ulnar_dev` in the keyposes, without a weight |
+
+```json
+"contacts": [{"site": "upper_arm_back.L", "on": "body.thigh.L", "lock": "full", "phase": "all"},
+             {"site": "palm_center.R", "on": "body.thigh.R", "lock": "position", "phase": "all"}]
+```
+
+* **What the support carries.** Neither the feet nor the seat settle it, and an arm on the thigh pushes both with a pair
+  of forces inside the body: an arm at rest lets its support take what spares its shoulder (and, under the forearm, its
+  elbow), pushing it sideways as little as friction allows. A force on the upper arm leaves the elbow's torque as
+  it is. The balance counts an arm pad as an outside force, not as ground to stand on.
+* **Checks.** `support.<site>` for a pad, as for any other; `rest.<site>@body.thigh.<side>` for the body: the site on the thigh,
+  between the hip and the knee, a forearm or a hand on its upper side, without slipping.
+* **One bar in both hands.** With the arms fixed the hands keep their width only if the elbows hinge across the body: they are
+  laid down so, and the bar may slant across the palms by up to 18 deg.
+* **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name. Any other joint, a wrist no
+  keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.
+* **Not covered.** Bars that roll to the fingertips, an arm blaster, forearms over a bench while kneeling (no kneeling
+  posture here), and the chest braced against the pad: standing, a load in both hands may leave the feet
+  without balance and not compile; one arm at a time does (`example_standing_preacher_curl`).
 
 ## Grip
 

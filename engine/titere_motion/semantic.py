@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from titere_motion import muscles as muscle_vocab
 from titere_motion import skeleton, tables
+from titere_motion.model import arm_supports
 
 PHASE_SUM_TOL = 1e-6
 MIN_PHASE_S = 0.1
@@ -80,6 +81,8 @@ def _check_contacts(doc, rep):
         for s in _sites(c):
             if not skeleton.is_site(s):
                 rep.errors.append(f"contact {i}: unknown site {s!r}")
+            elif arm_supports.on_body(c["on"]) and arm_supports.contact_problem(s, c["on"]):
+                rep.errors.append(f"contact {i}: {arm_supports.contact_problem(s, c['on'])}")
         prop = _prop_of(c["on"])
         if prop is not None and prop not in props:
             rep.errors.append(f"contact {i}: prop {prop!r} is not declared in props")
@@ -404,8 +407,13 @@ def _check_residuals(doc, rep):
 def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
-    from titere_motion.solver import bar_props, equipment_props
+    from titere_motion.solver import bar_props, equipment_props, problem
     rep.errors += equipment_props.problems(doc) + bar_props.problems(doc)
+    if "moving_joint" in doc.get("params", {}):
+        try:
+            problem.wrist_moves(doc["params"], problem.keypose_targets(doc, {"H": 1.0}))
+        except problem.ProblemError as err:
+            rep.errors.append(str(err))
 
 
 def posture_problems(doc: dict) -> list:

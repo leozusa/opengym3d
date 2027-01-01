@@ -23,6 +23,8 @@ Per frame:
      pulls them the opposite way. A guided bar's rail pushes it across the rail: the push passes
      through the bar to what holds it (the bearing patch, else the hands) and is found with the
      support forces (one free force, contacts.guide_column);
+     An arm resting on a pad or on the thigh lets it carry what spares its own joints (physics.arm_rest);
+     those forces, and their opposite on the thigh, are known loads too;
   4. support contacts (floor, bench pad, a static bar in the hands) on their load-bearing patch points (in the
      height band and over the pad), friction pyramid, two-stage NNLS
      (physics.contacts.distribute); the remainder on the root rows is the residual;
@@ -37,8 +39,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
-from titere_motion.model import equipment
-from titere_motion.physics import contacts
+from titere_motion.gates import arm_rest as arm_rest_gate
+from titere_motion.model import arm_supports, equipment
+from titere_motion.physics import arm_rest, contacts
 
 GRAVITY = np.array([0.0, 0.0, -9.81])
 FLOOR_NORMAL = np.array([0.0, 0.0, 1.0])
@@ -74,8 +77,9 @@ def point_acc(p: np.ndarray, dt: float) -> np.ndarray:
     return a
 
 
-def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
-    """Inverse dynamics of every frame of ``ctx`` (gates.context.Context)."""
+def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = False) -> dict:
+    """Inverse dynamics of every frame of ``ctx`` (gates.context.Context); ``still``: each frame held as a pose,
+    without velocity or acceleration."""
     model, motion = ctx.model, ctx.motion
     m = model.mj
     d = mujoco.MjData(m)
@@ -84,6 +88,9 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
     # a prop's inertia acts at its centre of mass (its origin, unless its geometry says otherwise)
     prop_com = {k: (p if "com" not in model.props[k].data else ctx.prop_com(k)) for k, (p, _) in motion.prop_poses.items()}
     prop_acc = {k: point_acc(p, dt) for k, p in prop_com.items()}
+    if still:
+        qvel, qacc = np.zeros_like(qvel), np.zeros_like(qacc)
+        prop_acc = {k: np.zeros_like(a) for k, a in prop_acc.items()}
     rd = model.root_dofs
     n = motion.n
     out = {
@@ -173,11 +180,17 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float) -> dict:
                 points += ctx.hold_contacts(c, i)
                 continue
             normal = ctx.support_normal(c, i)
-            if normal is None:
+            if normal is None or arm_supports.rests(c):
                 continue
             for body, _, w in ctx.support_points(c, i):
                 points.append((body, w, normal, contacts.support_cost(c)))
         b = qfrc - ext
+        resting = [p for c in active if arm_supports.rests(c) for p in arm_rest_gate.bearing(ctx, c, i)]
+        if resting:
+            rest = arm_rest.relax(model, d, resting, mu, b)
+            b = b - rest["generalized"]
+            out.setdefault("pad_forces", [[] for _ in range(n)])[i] = rest["outside"]
+            out.setdefault("arm_rests", [{} for _ in range(n)])[i] = {k: v.tolist() for k, v in sorted(rest["forces"].items())}
         sol = contacts.distribute(m, d, points, mu, b, [col for _, col in rail])
         for (pname, _), f in zip(rail, sol.get("free", ())):
             loads[pname]["guide_N"] = float(f)

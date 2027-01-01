@@ -61,6 +61,17 @@ def inverse(ctx) -> dict:
     return res
 
 
+def pad_forces(ctx) -> list:
+    """Per frame [(point, force on the body)] of the pads its arms rest on, each pose held still, once per
+    context: what the static balance counts as outside forces."""
+    out = getattr(ctx, "still_pad_forces", None)
+    if out is None:
+        res = dynamics.run(ctx, th("dynamics", "friction_mu"), th("dynamics", "end_stop_band_deg"),
+                           th("dynamics", "end_stop_capacity_Nm"), still=True)
+        out = ctx.still_pad_forces = res.get("pad_forces") or [[] for _ in range(ctx.motion.n)]
+    return out
+
+
 def pull_check(ctx, name: str) -> dict:
     """Tension (N) of a held band per frame, its slackest line's. A band pulls nothing until it is longer
     than its rest length: the motion would be judged, and look right, without its load."""
