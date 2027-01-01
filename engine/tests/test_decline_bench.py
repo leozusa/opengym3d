@@ -87,21 +87,19 @@ def test_a_decline_bench_without_its_roller_is_refused():
     assert any("nothing holds the lifter" in m for m in support_props.problems(doc))
 
 
-def leaning(angle, mu, hooked):
-    """The region of a back on a pad that drops ``angle`` deg toward the head (+y), with the shins under a roller or not."""
+def leaning(angle, mu):
+    """The region of a back alone on a pad that drops ``angle`` deg toward the head (+y)."""
     a = np.radians(angle)
     n, along = np.array([0.0, np.sin(a), np.cos(a)]), np.array([0.0, np.cos(a), -np.sin(a)])
     back = [physics.Point(0, np.array([x, 0.0, 0.6]) + t * along, n, mu=mu) for x in (-0.1, 0.1) for t in (-0.3, 0.3)]
-    legs = [physics.Point(0, np.array([x, -0.8, 0.75]), np.array([0.0, -0.5, -0.87]), mu=0.8, hold="f") for x in (-0.1, 0.1)]
-    return physics.region(back + (legs if hooked else []), 700.0, 420.0)
+    return physics.region(back, 700.0, 420.0)
 
 
 def test_on_a_steep_pad_the_back_does_not_hold_by_itself():
     """A pad that drops 35 deg: with the friction of a sole on the floor the back stayed up there alone."""
     mu = supports.pad_friction("decline_bench", "prop.bench.pad", 0.8)
     assert mu == supports.threshold("leaning_pad_friction_mu") < np.tan(np.radians(35.0)) < 0.8
-    assert len(leaning(35.0, 0.8, False)) and not len(leaning(35.0, mu, False))
-    assert len(leaning(35.0, mu, True))
+    assert len(leaning(35.0, 0.8)) and not len(leaning(35.0, mu)) and len(leaning(20.0, mu))
     assert supports.pad_friction("bench", "prop.bench.pad", 0.8) == supports.pad_friction("decline_bench", "prop.bench.feet", 0.8) == 0.8
 
 

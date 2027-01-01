@@ -437,15 +437,19 @@ class EquipmentRows:
         return [self._le("P2", b, np.stack([off[:, 0] - tol, -off[:, 0] - tol, off[:, 1] - tol], axis=1),
                          "balance:com_under_bar")]
 
-    def fix_equipment_anchors(self, b, kp) -> bool:
-        new = False
+    def close_hands(self, q) -> None:
+        """Fix how each hand lies round a rigid load both hold, at the pose the first keypose has ended on: the gate measures
+        from its frames, and measured from a pose a few iterations earlier the roll allowed each way added up to more."""
+        b = self.kin.batch(q, perturb=False)
         full = {(c.prop, c.site) for c in self.active_grips() if c.lock == "full"}
         for n in self.held_general():
             data = self.model.props[n].data
             if data.get("roll") == "grip" and two_handed(data) and not data.get("flexible"):
-                for s, d in self._hands_in(b, n).items():
-                    if (n, f"palm_center.{s}") in full:
-                        self.anchors.setdefault(f"palm_center.{s}@prop.{n}:roll", d[0].copy())
+                self.anchors.update({f"palm_center.{s}@prop.{n}:roll": d[0].copy() for s, d in self._hands_in(b, n).items()
+                                     if (n, f"palm_center.{s}") in full})
+
+    def fix_equipment_anchors(self, b, kp) -> bool:
+        new = False
         for c in self.active_holds():
             if c.site not in self.anchors:
                 s = c.site.split(".")[1]

@@ -946,6 +946,8 @@ def solve_keyposes(solver: Solver) -> dict:
         if Q and solver.machines and solver.nearest_arms(q, Q[next(reversed(Q))]):
             q = solver.solve_pose(q, {**mode, "prior": q.copy(), "polish": True}, settings.FRAME_ITERS)
         Q[kp] = q.copy()
+        if k == 0:
+            solver.close_hands(q)
         if "supinated" in grip_mod.types(problem.params).values():
             solver.held_arms = {n: float(np.degrees(q[solver.model.qadr[n]])) for n in solver.model.dof_names}
     for kp in order:

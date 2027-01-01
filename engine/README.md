@@ -640,8 +640,9 @@ is built and judged as before.
   piece and the pelvis has no way to turn; lock `none` on the thighs and on the pelvis's contacts.
   With dumbbells or a cable on it bound `shoulder_flex` and `shoulder_plane` where the arms are up, as
   `example_decline_dumbbell_fly` does: a weighted flexion alone may leave the arms at the sides (`arm_out` then FAILs).
-  The back holds on that pad with a friction of 0.5 (own; 0.8 under a sole), so past some 26 deg it is the rollers that
-  hold the lifter. The roller and its post are drawn; the post (a `rail` line) is not a solid.
+  The back holds on that pad with a friction of 0.5 (own; 0.8 under a sole). **Keep `angle` at 25 deg or less:** what stops a real
+  lifter on a steeper bench is the calves hooked over the knee roller, and that contact is not modelled, so past some 26 deg a
+  lying press FAILs `com_support` with its rollers and all. The roller and its post are drawn; the post (a `rail` line) is not a solid.
 * **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds

@@ -94,7 +94,7 @@ def test_the_solver_sees_a_hand_that_rolls_on_the_rim():
     ctx = context(SLUG, "male")
     solver = Solver(pm.build(resolve.resolve_slug(SLUG, ROOTS), "male"))
     solver.set_active({c.key for c in solver.p.contacts})
-    solver.fix_anchors(ctx.qpos[0], "low")
+    solver.close_hands(ctx.qpos[0])
     q = ctx.qpos[0].copy()
     roll = lambda: {s: float(r[0]) for s, r in solver.grip_rolls(solver.kin.batch(q, perturb=False), "disc").items()}
     assert roll() == pytest.approx({"L": 0.0, "R": 0.0}, abs=1e-9)

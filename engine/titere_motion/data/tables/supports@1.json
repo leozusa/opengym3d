@@ -118,7 +118,7 @@
     "leaning_pad_friction_mu": {
       "value": 0.5,
       "basis": "own",
-      "note": "friction of the back on the pad of a decline bench (clothes, often wet, on vinyl), under the 0.8 of a sole on the floor. With 0.8 the back alone held a lifter on a pad that drops 35 deg and the rollers had nothing to do; with 0.5 it does up to 26 deg. The calves that hook over the knee roller are not modelled, so what keeps a lifter from sliding toward the head is this and the shins' roller"
+      "note": "friction of the back on the pad of a decline bench (clothes, often wet, on vinyl), under the 0.8 of a sole on the floor. With 0.8 the back alone held a lifter on a pad that drops 35 deg and the rollers had nothing to do; with 0.5 it does up to 26 deg. The calves that hook over the knee roller are not modelled, so what keeps a lifter lying on it from sliding toward the head is this friction, and a steeper pad holds nobody"
     },
     "strap_across_max_deg": {
       "value": 30.0,
