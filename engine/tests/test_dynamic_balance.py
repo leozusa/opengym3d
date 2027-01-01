@@ -217,6 +217,8 @@ def test_what_has_no_forces_here_is_refused():
     res.doc["contacts"].append({"site": "palm_center.L", "on": "floor", "lock": "full", "phase": "all"})
     words = "; ".join(dynamic_spec.problems(res.doc))
     assert "props.band" in words and "only the feet" in words
+    res.doc["props"] = {"odd": {"kind": "a_kind_added_later"}}
+    assert any("props.odd" in e for e in dynamic_spec.problems(res.doc))
     res = spec("example_push_press")
     res.doc["contacts"][1]["phase"] = ["rack", "dip"]
     assert any("held or borne through the whole rep" in e for e in dynamic_spec.problems(res.doc))

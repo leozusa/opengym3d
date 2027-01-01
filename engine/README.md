@@ -291,8 +291,8 @@ judged as before.
   contacts, limits and collisions of each frame, the free fall in the air, the centre of pressure, friction and push
   on the floor, the joint torques under 93 % of their fail line, and the caps; below them, a smooth motion with small
   joint torques near the keyposes. The inverse dynamics and its differences are the dynamics gate's.
-* **Not covered.** Hands or knees on the floor (posture `stance` only), cables, bands and rails, landing on a pad of another
-  height than the other foot's, a bar that comes to rest on the shoulders in mid rep (in `example_hang_clean` the hands hold it
+* **Not covered.** Hands or knees on the floor (posture `stance` only), any equipment but free weights, benches, boxes and
+  mats (refused), landing on a pad of another height than the other foot's, a bar that comes to rest on the shoulders in mid rep (in `example_hang_clean` the hands hold it
   all the way) and a load that is let go. An impact is spread over a frame (1/30 s): the real peak is higher.
 
 Examples: `example_push_press`, `example_thruster`, `example_kettlebell_swing`, `example_hang_clean`, `example_hang_snatch`,

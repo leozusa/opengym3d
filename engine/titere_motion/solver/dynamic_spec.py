@@ -112,12 +112,16 @@ def problems(doc: dict) -> list:
     return out
 
 
+# the loads the trajectory carries and the things that stand still; any other kind, one added later too, is refused
+KNOWN_PROPS = ("barbell", "dumbbell", "kettlebell", "bench", "adjustable_bench", "box", "mat")
+
+
 def unsupported(doc: dict) -> list:
     """What the trajectory has no forces for: refused, not solved as if it were not there."""
     from titere_motion import grip
     out, props = [], doc.get("props") or {}
     for name, p in sorted(props.items()):
-        if p.get("kind") in ("cable", "band", "fixed_bar", "preacher_bench") or "rail" in p:
+        if p.get("kind") not in KNOWN_PROPS or "rail" in p:
             out.append(f"params.dynamics: the pull or the push of props.{name} on a moving body is not solved yet")
     for c in doc.get("contacts", []):
         sites = c["site"] if isinstance(c["site"], list) else [c["site"]]
