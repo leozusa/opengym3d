@@ -1703,7 +1703,8 @@ ROW_AUDIT = {
     "contact:axis": "contact:palm_center.<s>@prop.<bar>.shaft: the grip axis off the bar (off its own grip line on "
                     "an angled bar or a goblet hold, off a static bar)",
     "contact:on_bar": "contact:palm_center.<s>@prop.<bar>:on_bar: a hand beyond the end of its static bar",
-    "contact:roll": "contact:palm_center.<s>@prop.<bar>:roll: a hand sliding on or rolling about its static bar",
+    "contact:roll": "contact:palm_center.<s>@prop.<bar>:roll: a hand sliding on or rolling about its static bar; "
+                    "contact:palm_center.<s>@prop.<p>:roll: one turning on a load both hands hold",
     "contact:grip:reach": "contact:grip@prop.<rope>:reach: the hands farther apart than a rope's strands reach",
     "contact:guide": "contact:guide@prop.<bar>: a guided bar off its rail",
     "contact:level": "contact:guide@prop.<bar>:level: an end of a guided bar off its rails, or above the other",

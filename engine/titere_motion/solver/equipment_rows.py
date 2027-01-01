@@ -41,7 +41,7 @@ import numpy as np
 from titere_motion import grip, tables
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates.common import th
-from titere_motion.model import arm_supports, equipment
+from titere_motion.model import arm_supports, equipment, plate
 from titere_motion.physics import contacts
 from titere_motion.solver import geometry, settings
 
@@ -110,7 +110,7 @@ class EquipmentRows:
         return origin if "com" not in data else equipment.com(data, *self.prop_frame(b, name))
 
     def general_parts(self, b, name: str) -> list:
-        """held_parts entries of a prop with its own frame: its capsules and balls (an angled barbell's
+        """held_parts entries of a prop with its own frame: its capsules and balls, a dumbbell's heads and a disc (an angled barbell's
         plates are left to the collision gate, as a straight one's), then its lines."""
         p = self.model.props[name]
         c, R = self.prop_frame(b, name)
@@ -123,7 +123,7 @@ class EquipmentRows:
             elif kind == "capsule":
                 out.append((f"prop.{name}.{part}", equipment.local(p.data, c, R, geom[0]),
                             equipment.local(p.data, c, R, geom[1]), size, p.kind, side, "capsule"))
-            elif kind == "cylinder" and p.kind == "dumbbell":
+            elif kind == "cylinder" and p.kind in ("dumbbell", plate.KIND):
                 out.append((f"prop.{name}.{part}", equipment.local(p.data, c, R, geom[0]),
                             equipment.local(p.data, c, R, geom[1]), size, p.kind, side, "cylinder"))
         if "pull" in p.data:
@@ -244,6 +244,9 @@ class EquipmentRows:
                                                             - np.sin(np.radians(turn))), f"contact:palm_center.{s}@prop.{n}:axis"))
                         continue
                     out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{n}:axis"))
+            for s, r in self.grip_rolls(b, n).items():
+                most = ROLL_SHARE * th("contact", "slip_max_m") / self.grip_radius(n)
+                out.append(self._le("P0", b, ANG * np.stack([r - most, -r - most], axis=1), f"contact:palm_center.{s}@prop.{n}:roll"))
             off = self.palms_off(b, n)
             if off is not None:
                 out.append(self._le("P0", b, ANG * np.radians(off - data["palms_face"] + settings.LIMIT_MARGIN_DEG),
@@ -260,6 +263,35 @@ class EquipmentRows:
             p0, nrm = guide
             out.append(self._eq("P0", b, ((self.grip_frame(b)[0] - p0) @ nrm)[:, None], f"contact:guide@prop.{self.bar}"))
         return out + self._bar_rows(b)
+
+    def grip_radius(self, name: str) -> float:
+        data = self.model.props[name].data
+        return data.get("grip_radius_m") or next(size for part, _, _, size in data["geoms"] if part == data["grip_part"])
+
+    def grip_rolls(self, b, name: str) -> dict:
+        """side -> (B,) angle (rad) each hand has rolled about its grip line on a rigid load both hold (``roll`` grip), from
+        where the first keypose closed it, as the contact gate measures it. Nothing else holds it: the load lies between the
+        two hands whichever way each is turned, so a disc held by its rim spun round between them."""
+        data = self.model.props[name].data
+        if data.get("roll") != "grip" or not two_handed(data) or data.get("flexible"):
+            return {}
+        out = {}
+        for s, d in self._hands_in(b, name).items():
+            d0 = self.anchors.get(f"palm_center.{s}@prop.{name}:roll")
+            if d0 is not None:
+                a = np.asarray(equipment.grip_line(data, s)[1], float)
+                flat = d0 - (d0 @ a) * a
+                out[s] = np.arctan2(d @ np.cross(a, flat), d @ flat)
+        return out
+
+    def grip_rolls_held(self) -> bool:
+        """Both hands are closed on one rigid load whose turn in them a keypose has fixed."""
+        return any(f"palm_center.L@prop.{n}:roll" in self.anchors for n in self.held_general())
+
+    def _hands_in(self, b, name: str) -> dict:
+        """side -> (B, 3) the direction of each hand square to its grip axis, in the frame of the load it holds."""
+        _, R = self.prop_frame(b, name)
+        return {s: np.einsum("bij,bi->bj", R, b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [0, 3, 6]]) for s in SIDES}
 
     def _bar_rows(self, b) -> list:
         """Level and square: what the symmetry rows give a barbell in a symmetric spec."""
@@ -406,6 +438,13 @@ class EquipmentRows:
 
     def fix_equipment_anchors(self, b, kp) -> bool:
         new = False
+        full = {(c.prop, c.site) for c in self.active_grips() if c.lock == "full"}
+        for n in self.held_general():
+            data = self.model.props[n].data
+            if data.get("roll") == "grip" and two_handed(data) and not data.get("flexible"):
+                for s, d in self._hands_in(b, n).items():
+                    if (n, f"palm_center.{s}") in full:
+                        self.anchors.setdefault(f"palm_center.{s}@prop.{n}:roll", d[0].copy())
         for c in self.active_holds():
             if c.site not in self.anchors:
                 s = c.site.split(".")[1]
@@ -431,6 +470,10 @@ class EquipmentRows:
                     ang = float(np.degrees(np.arccos(min(1.0, abs(float(g @ a))))))
                     if ang > amax:
                         add(f"contact:palm_center.{s}@prop.{n}", "P0", "deg", i, ang - amax)
+            for s, r in self.grip_rolls(b, n).items():
+                moved = abs(float(r[0])) * self.grip_radius(n)
+                if moved > slip:
+                    add(f"contact:palm_center.{s}@prop.{n}:roll", "P0", "m", i, moved - slip)
             off = self.palms_off(b, n)
             if off is not None and off.max() > data["palms_face"] + 0.5:
                 add(f"contact:grip@prop.{n}:facing", "P0", "deg", i, float(off.max()) - data["palms_face"])

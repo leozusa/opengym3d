@@ -76,10 +76,11 @@ def sagittal_arms(problem) -> frozenset:
     return frozenset(out)
 
 
-def with_targets(model, joints: dict, targets: dict, sagittal=frozenset()) -> dict:
+def with_targets(model, joints: dict, targets: dict, sagittal=frozenset(), turned: dict | None = None) -> dict:
     """The joints with every target that is one hinge at its value (a bound only moves a joint outside
     it), and the arm raised to its shoulder targets with a 2:1 scapulohumeral share (behind the body the
-    shoulder blade adds nothing). ``sagittal``: the sides whose arm stays in the sagittal plane (sagittal_arms)."""
+    shoulder blade adds nothing). ``sagittal``: the sides whose arm stays in the sagittal plane (sagittal_arms);
+    ``turned``: side -> the shoulder's rotation (deg) of an arm whose targets do not name it, 0 without one."""
     out = dict(joints)
     arm: dict = {}
     for name, t in sorted(targets.items()):
@@ -116,7 +117,7 @@ def with_targets(model, joints: dict, targets: dict, sagittal=frozenset()) -> di
         out[f"gh_elevation.{s}"] = float(np.clip(elev / 1.5, lo if s not in sagittal else
                                                  float(model.low_stop(f"gh_elevation.{s}", elev / 1.5, plane)), hi))
         out[f"scap_upward_rot.{s}"] = max(elev, 0.0) / 3.0 if plane > -45.0 else 0.0
-        out[f"gh_axial_rot.{s}"] = float(np.clip(-a.get("shoulder_rot", 0.0) - out[f"gh_plane_of_elevation.{s}"],
+        out[f"gh_axial_rot.{s}"] = float(np.clip(-a.get("shoulder_rot", (turned or {}).get(s, 0.0)) - out[f"gh_plane_of_elevation.{s}"],
                                                  *model.range_deg[f"gh_axial_rot.{s}"]))
     return out
 
@@ -228,7 +229,16 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     contacts already anchored stay where they are (a rigid fit of their patches), or put down."""
     model = solver.model
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
-    j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
+    turned, moved = None, targets
+    if solver.grip_rolls_held():
+        # two hands on one load keep the turn they closed on it with, and the whole arm while it is near enough to what
+        # this keypose asks of it: reset, they came back on the other side of the load
+        from titere_motion.solver import weight_transfer
+        turned = {s: -j[f"gh_plane_of_elevation.{s}"] - j[f"gh_axial_rot.{s}"] for s in SIDES}
+        arm = {n: t for n, t in targets.items() if n.startswith(("shoulder_", "elbow_"))}
+        if weight_transfer.worst_miss(solver, q, arm) < settings.CARRY_MISS_DEG:
+            moved = {n: t for n, t in targets.items() if n not in arm}
+    j = lean(solver, with_targets(model, j, moved, solver.sagittal, turned), targets)
     out = model.qpos(q[0:3], q[3:7], j)
     slid = solver.slid(out, targets)
     if slid is not None:                           # a body or its feet on a carriage
