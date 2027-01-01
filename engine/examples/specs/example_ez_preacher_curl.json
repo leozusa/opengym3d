@@ -1,0 +1,97 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ez_preacher_curl",
+  "rev": 1,
+  "extends": "curl.preacher@1",
+  "$comment": "Public example: a preacher curl with a bar whose grips are turned 25 deg, the hands a shoulder width apart, the template's values with a load per profile, at the controlled tempo of every spec. Shows a bar with grips of its own held by arms at rest.",
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "supinated",
+      "half_width": {
+        "v": 1.0,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 20,
+        "unit": "kg",
+        "by_profile": {
+          "male": 20,
+          "female": 12
+        }
+      },
+      "bar_mass": {
+        "v": 8,
+        "unit": "kg"
+      },
+      "length": {
+        "v": 1.2,
+        "unit": "m"
+      },
+      "sleeve_length": {
+        "v": 0.17,
+        "unit": "m"
+      },
+      "plate_radius": {
+        "v": 0.11,
+        "unit": "m"
+      },
+      "grip_angle": {
+        "v": 25,
+        "unit": "deg"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "ischia",
+      "on": "prop.scott.seat",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "upper_arm_back.L",
+        "upper_arm_back.R"
+      ],
+      "on": "prop.scott.arms",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

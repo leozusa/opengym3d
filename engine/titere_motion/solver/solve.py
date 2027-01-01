@@ -705,7 +705,7 @@ class Solver(ArmRestRows, EquipmentRows):
                     most = np.sin(np.radians(self.p.grip_oblique_deg - settings.LIMIT_MARGIN_DEG))
                     out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1) - most)[:, None], name))
                     continue
-                if self.p.wrist_moves or self.rests or self.pad_rests():     # it slants across the fingers (settings)
+                if self.slants():
                     off = np.linalg.norm(np.cross(g, a), axis=1)[:, None]
                     out.append(self._le("P0", b, ANG * (off - np.sin(np.radians(settings.RESTING_ARMS_SLANT_DEG))), name))
                     continue
@@ -717,6 +717,10 @@ class Solver(ArmRestRows, EquipmentRows):
         out += self._hold_rows(b)
         out += self._rest_rows(b)
         return out
+
+    def slants(self) -> bool:
+        """Whether what both hands hold may slant across the palms (settings.RESTING_ARMS_SLANT_DEG)."""
+        return bool(self.p.wrist_moves or self.rests or self.pad_rests())
 
     @property
     def centred_bar(self) -> bool:

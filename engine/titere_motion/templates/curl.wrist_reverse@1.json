@@ -22,7 +22,7 @@
     "grip": {
       "type": "pronated",
       "half_width": {
-        "v": 1.1,
+        "v": 1.0,
         "unit": "shoulder_half"
       }
     }

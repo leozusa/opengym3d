@@ -234,9 +234,11 @@ class EquipmentRows:
                 for s in SIDES:
                     g = b.site_xmat[:, self.model.sites[f"grip_axis.{s}"]][:, [2, 5, 8]]
                     a = np.einsum("bij,j->bi", R, equipment.grip_line(data, s)[1])
-                    if "palms_face" in data:             # flat under the head, a hand may turn on it
+                    turn = PALM_TURN_DEG if "palms_face" in data else \
+                        settings.RESTING_ARMS_SLANT_DEG if self.slants() else None
+                    if turn is not None:                 # flat under a head, or with the arms at rest, a hand may turn on it
                         out.append(self._le("P0", b, ANG * (np.linalg.norm(np.cross(g, a), axis=1)[:, None]
-                                                            - np.sin(np.radians(PALM_TURN_DEG))), f"contact:palm_center.{s}@prop.{n}:axis"))
+                                                            - np.sin(np.radians(turn))), f"contact:palm_center.{s}@prop.{n}:axis"))
                         continue
                     out.append(self._eq("P0", b, ANG * np.cross(g, a), f"contact:palm_center.{s}@prop.{n}:axis"))
             off = self.palms_off(b, n)
