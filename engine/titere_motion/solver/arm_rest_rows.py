@@ -79,7 +79,7 @@ class ArmRestRows:
             out.append(self._le("P0", b, np.concatenate([loc[:, k, 2], -loc[:, k, 2] - long], axis=1), key + ":on_pad"))
             up = arm_supports.upright_min(c.site)
             if up is not None:
-                out.append(self._le("P0", b, 0.1 * (up + 0.02 - nrm[:, k, 2]), key + ":upper_side"))
+                out.append(self._le("P0", b, 0.1 * (up + 0.02 - nrm[:, k if within is None else slice(None), 2]), key + ":upper_side"))
             inner = arm_supports.inward_min(c.site)
             if inner is not None:
                 into = arm_supports.inward(self.model, b.xpos, arm_supports.surface_segment(c.on))
@@ -171,8 +171,9 @@ class ArmRestRows:
             if over > th("contact", "support_pad_edge_tolerance_m"):
                 add(key + ":on_pad", "P0", "m", i, over - th("contact", "support_pad_edge_tolerance_m"))
             up = arm_supports.upright_min(c.site)
-            if up is not None and nrm[0, k, 2].min() < up - 0.01:
-                add(key + ":upper_side", "P0", "deg", i, float(np.degrees(np.arccos(nrm[0, k, 2].min()) - np.arccos(up))))
+            least = float(nrm[0, k if within is None else slice(None), 2].min())
+            if up is not None and least < up - 0.01:
+                add(key + ":upper_side", "P0", "deg", i, float(np.degrees(np.arccos(least) - np.arccos(up))))
             inner = arm_supports.inward_min(c.site)
             if inner is not None:
                 got = float((nrm[0, k] @ arm_supports.inward(self.model, b.xpos[0], arm_supports.surface_segment(c.on))).min())

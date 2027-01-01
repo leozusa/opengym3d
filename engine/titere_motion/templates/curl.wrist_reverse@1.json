@@ -114,9 +114,9 @@
         "wrist_flex": {
           "v": 35
         },
-        "elbow_flex": {
-          "v": 86,
-          "w": 0.5
+        "hip_abd": {
+          "v": 11,
+          "w": 0.6
         },
         "trunk_incl": {
           "v": 46,
@@ -156,9 +156,9 @@
         "wrist_flex": {
           "v": -40
         },
-        "elbow_flex": {
-          "v": 86,
-          "w": 0.5
+        "hip_abd": {
+          "v": 11,
+          "w": 0.6
         },
         "trunk_incl": {
           "v": 46,

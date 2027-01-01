@@ -55,7 +55,7 @@ def run(ctx, c) -> dict:
         h = np.array([p[2] for p in pts])
         k = [int(np.argmin(h))]
         along = np.array([(pts[j][1] - ctx.xpos[i, pts[j][4]]) @ ctx.xmat[i, pts[j][4]].reshape(3, 3)[:, 2] for j in k])
-        bad_o[i] = max(along.max(), -along.min() - long) > edge or (up is not None and min(pts[j][3][2] for j in k) < up - 0.01) \
+        bad_o[i] = max(along.max(), -along.min() - long) > edge or (up is not None and min(p[3][2] for p in (pts if within is not None else [pts[k[0]]])) < up - 0.01) \
             or (inner is not None and min(pts[j][3] @ arm_supports.inward(ctx.model, ctx.xpos[i], seg) for j in k) < inner - 0.01)
         off[i] = max(lo - h.min(), h.min() - hi, -np.inf if within is None else h.max() - within)
         dist[i] = h.min()
