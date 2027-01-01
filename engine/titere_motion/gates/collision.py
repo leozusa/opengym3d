@@ -1,7 +1,8 @@
 """Collision gate: capsule proxies against each other, the props and the floor (mj_geomDistance).
 
 self          proxy pairs on different segments overlapping more than 1 cm fail, unless
-              the pair is in collision_allowlist.self (then up to its own max_overlap_m)
+              the pair is in collision_allowlist.self (then up to its own max_overlap_m); an arm that
+              rests on a thigh enters that thigh no deeper than arm_supports arm_overlap_max_m
 prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless the
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame (then up to the entry's max_overlap_m,
@@ -34,7 +35,7 @@ import numpy as np
 
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
-from titere_motion.model import equipment
+from titere_motion.model import arm_supports, equipment
 
 
 def _base(seg: str) -> tuple[str, str | None]:
@@ -42,8 +43,12 @@ def _base(seg: str) -> tuple[str, str | None]:
     return b, (s[0] if s else None)
 
 
-def self_allowance(seg1: str, seg2: str):
-    """(allowed, max_overlap_m) for a pair of model segments."""
+def self_allowance(seg1: str, seg2: str, contacts=()):
+    """(allowed, max_overlap_m) for a pair of model segments; an arm that one of the ``contacts`` rests on a
+    thigh has a limit of its own there (arm_supports.overlap_limits)."""
+    own = arm_supports.overlap_limits(contacts).get(frozenset((seg1, seg2)))
+    if own is not None:
+        return True, own
     (b1, s1), (b2, s2) = _base(seg1), _base(seg2)
     for e in tables.load("collision_allowlist")["self"]:
         if sorted(e["pair"]) == sorted([b1, b2]):
@@ -184,7 +189,7 @@ def run(ctx) -> dict:
             (g1, s1), (g2, s2) = bg[a], bg[b]
             if s1 == s2:
                 continue
-            allowed, mx = self_allowance(s1, s2)
+            allowed, mx = self_allowance(s1, s2, ctx.motion.contacts)
             limit = (np.inf if mx is None else mx) if allowed else self_max
             if np.isfinite(limit):
                 pairs.append((g1, g2, s1, s2, limit))

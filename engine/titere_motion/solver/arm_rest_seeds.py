@@ -30,15 +30,15 @@ STIFFNESS = {"P0": 10.0, "P1": 6.0, "P2": 4.0, "P3a": 4.0, "P3": 3.0, "P4": 1.0,
 # it rests on
 ARM = {"upper_arm_back:pad": [dict(gh_plane_of_elevation=85.0, gh_elevation=40.0, gh_axial_rot=-85.0, scap_abduction=8.0, lean=8.0),
                               dict(gh_plane_of_elevation=70.0, gh_elevation=45.0, gh_axial_rot=-85.0, scap_abduction=8.0, lean=15.0)],
-       "upper_arm_back:body": [dict(gh_plane_of_elevation=80.0, gh_elevation=55.0, gh_axial_rot=-30.0, scap_abduction=10.0, lean=28.0,
-                                    lumbar_flex=15.0, thoracic_flex=15.0, hip_add=-32.0),
-                               dict(gh_plane_of_elevation=60.0, gh_elevation=50.0, gh_axial_rot=-10.0, scap_abduction=10.0, lean=28.0,
-                                    lumbar_flex=15.0, thoracic_flex=15.0, hip_add=-25.0)],
+       "upper_arm_back:body": [dict(gh_plane_of_elevation=80.0, gh_elevation=50.0, gh_axial_rot=-30.0, scap_abduction=22.0, lean=26.0,
+                                    lumbar_flex=15.0, thoracic_flex=18.0, hip_add=-25.0),
+                               dict(gh_plane_of_elevation=85.0, gh_elevation=45.0, gh_axial_rot=-45.0, scap_abduction=22.0, lean=22.0,
+                                    lumbar_flex=17.0, thoracic_flex=18.0, hip_add=-28.0)],
        "forearm:pad": [dict(gh_plane_of_elevation=85.0, gh_elevation=25.0, gh_axial_rot=-85.0, lean=15.0)],
        "forearm:body": [dict(gh_plane_of_elevation=85.0, gh_elevation=25.0, gh_axial_rot=-85.0, lean=22.0, lumbar_flex=10.0,
                              thoracic_flex=10.0)]}
-HAND_ON_THIGH = dict(gh_plane_of_elevation=80.0, gh_elevation=35.0, gh_axial_rot=-60.0, scap_upward_rot=15.0, elbow_flex=50.0, forearm_pro=70.0,
-                     wrist_flex=-20.0)
+HAND_ON_THIGH = dict(gh_plane_of_elevation=76.0, gh_elevation=18.0, gh_axial_rot=-62.0, scap_upward_rot=10.0, elbow_flex=95.0, forearm_pro=64.0,
+                     wrist_flex=-25.0)
 ELBOW = {"upper_arm_back": 30.0, "forearm": 80.0}
 FOREARM = {"pronated": 65.0, "supinated": -65.0, "neutral": 0.0, None: 0.0}
 
@@ -120,10 +120,11 @@ def _kind(c) -> str:
 
 def settle(solver, q: np.ndarray, mode: dict) -> tuple[np.ndarray, float]:
     """(pose, cost) after STEPS damped least-squares steps on every row at once (module docstring); balance counts
-    from half way, once the arms are where their support can carry them."""
+    from half way, once the arms are where their support can carry them, and so does the cost: the pose is the best
+    one since then, as a row that binds and lets go by turns leaves the last one no better than another."""
     mode = {**mode, "prior": q.copy()}
     solver._mode_com, solver._mode_kp = None, mode["kp"]
-    cost = np.inf
+    best = (q, np.inf)
     for n in range(STEPS):
         solver._sel = {}
         b = solver.kin.batch(q)
@@ -137,7 +138,8 @@ def settle(solver, q: np.ndarray, mode: dict) -> tuple[np.ndarray, float]:
             A.append(w * x.J[on])
             r.append(w * x.r[on])
         A, r = np.vstack(A), np.concatenate(r)
-        cost = float(r @ r)
+        if n >= STEPS // 2 and float(r @ r) < best[1]:
+            best = (q, float(r @ r))
         dq = -np.linalg.solve(A.T @ A + DAMPING ** 2 * np.eye(solver.nv), A.T @ r)
         q = solver.kin.integrate(q, dq * min(1.0, STEP_MAX / max(float(np.linalg.norm(dq)), 1e-12)))
-    return q, cost
+    return best

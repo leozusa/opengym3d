@@ -50,9 +50,33 @@ def surface_length(model, on: str) -> float:
 
 
 def upright_min(site: str) -> float | None:
-    """Least vertical part of the surface's normal under a site that lies on it; None for one that may lean."""
+    """Least vertical part of the surface's normal under a site that lies on it; None for one that leans."""
     t = table()["body_surfaces"]
     return math.cos(math.radians(t["from_above_max_deg"])) if site.split(".")[0] in t["from_above"] else None
+
+
+def inward_min(site: str) -> float | None:
+    """Least part toward the other hip (``inward``) of the surface's normal at a site that braces against the
+    inner face of a thigh; None for one that lies on it."""
+    t = table()["body_surfaces"]
+    return math.cos(math.radians(t["from_inside_max_deg"])) if site.split(".")[0] in t["from_inside"] else None
+
+
+def inward(model, xpos, segment: str) -> np.ndarray:
+    """Unit direction (..., 3) from a thigh's hip joint to the other one; ``xpos`` (..., nbody, 3)."""
+    base, side = segment.split(".")
+    d = xpos[..., model.segments[f"{base}.{'R' if side == 'L' else 'L'}"], :] - xpos[..., model.segments[segment], :]
+    return d / np.linalg.norm(d, axis=-1, keepdims=True)
+
+
+def overlap_limits(contacts) -> dict:
+    """{frozenset of two segments: deepest overlap (m)} of the arms that rest on a thigh with that thigh."""
+    out = {}
+    for c in contacts:
+        if on_body(c.on) and c.site.split(".")[0] in ARM_SITES:
+            for seg in ("humerus", "ulna"):
+                out[frozenset((f"{seg}.{c.site[-1]}", surface_segment(c.on)))] = float(table()["body_surfaces"]["arm_overlap_max_m"])
+    return out
 
 
 def contact_problem(site: str, on: str) -> str | None:

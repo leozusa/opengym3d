@@ -153,7 +153,7 @@ class Solver(ArmRestRows, EquipmentRows):
                 s1, s2 = self.geoms[a][1], self.geoms[b][1]
                 if s1 == s2:
                     continue
-                allowed, mx = collision_gate.self_allowance(s1, s2)
+                allowed, mx = collision_gate.self_allowance(s1, s2, problem.contacts)
                 lim = th("collision", "self_overlap_max_m") if not allowed else mx
                 if lim is not None:
                     self.self_pairs.append((a, b, float(lim)))
