@@ -62,6 +62,7 @@ def test_drawn_in_the_scene_and_on_the_sheet():
 
 def crunch(doc):
     doc["params"] = {"rep_duration": {"v": 4.0, "unit": "s"}, "posture": "supine_free", "grip": {"type": "neutral"}}
+    doc["balance"] = {"com_over": "base_of_support"}                       # lying down, not over the midfoot
     doc["contacts"] = [
         {"site": ["sole.L", "sole.R"], "on": "floor", "lock": "full", "phase": "all", "at": {"lateral": {"v": 0.8, "unit": "hip_width"}}},
         {"site": "sacrum", "on": "floor", "lock": "full", "phase": "all"},
