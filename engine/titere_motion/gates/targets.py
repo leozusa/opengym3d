@@ -14,7 +14,8 @@ travel.<name>        between every two keyposes that both give the measure a val
                      ``travel`` asked_min_deg apart: the share of that way the body covers, the
                      least over them and over both sides. Under fail_below it FAILs (P3) and under
                      warn_below it WARNs: each keypose alone may miss by little of what a
-                     preference allows, and the joint the exercise is about hardly move
+                     preference allows, and the joint the exercise is about hardly move. The plane an arm
+                     is raised in is a direction, not a way: near overhead a small move turns it round
 scapula_set.<dof>.<side>
                      on every frame of a transition between two keyposes that both bound the
                      shoulder-blade set (a min or max on scap_retract or scap_elev), each
@@ -130,7 +131,7 @@ def travel(ctx) -> dict:
     """travel.<name> checks (module docstring); none for a measure no two keyposes set that far apart."""
     mo, kf, lim = ctx.motion, ctx.motion.keypose_frames(), th("targets", "travel")
     checks = {}
-    for name in sorted({n for t in mo.targets.values() for n in t}):
+    for name in sorted({n for t in mo.targets.values() for n in t if skeleton.measure_of(n) != "shoulder_plane"}):
         asked = [(kp, t[name]["v"]) for kp, t in sorted(mo.targets.items())
                  if kf.get(kp) and name in t and "v" in t[name] and t[name]["unit"] == "deg"]
         pairs = [(a, b) for k, a in enumerate(asked) for b in asked[k + 1:] if abs(b[1] - a[1]) >= lim["asked_min_deg"]]

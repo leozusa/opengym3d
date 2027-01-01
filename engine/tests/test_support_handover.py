@@ -221,3 +221,6 @@ def test_a_joint_that_covers_little_of_the_way_it_is_asked_fails(v, status):
     assert c["status"] == status and c["detail"]["covered_deg"] == pytest.approx(100.0, abs=3.0)
     mo.targets["bottom"]["knee_flex"]["v"] = 10.0          # a small way is not judged
     assert "travel.knee_flex" not in targets.run(Context(mo))["checks"]
+    # the plane of elevation is a direction: near overhead a small move of the arm turns it round
+    mo.targets["top"]["shoulder_plane"], mo.targets["bottom"]["shoulder_plane"] = ({"unit": "deg", "v": x, "w": 0.1} for x in (90.0, 60.0))
+    assert not any(k.startswith("travel.shoulder_plane") for k in targets.run(Context(mo))["checks"])
