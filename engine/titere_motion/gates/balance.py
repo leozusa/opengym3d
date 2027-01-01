@@ -96,7 +96,7 @@ def held_props(ctx, i: int) -> list:
 
 def on_arm_pad(ctx, contact) -> bool:
     """A pad an arm rests on (model.arm_supports): it carries the arm, it does not hold up the body."""
-    return ctx.is_support(contact) and arm_supports.rests(contact)
+    return ctx.is_support(contact) and arm_supports.rests(contact, ctx.motion.contacts)
 
 
 def system_com(ctx, i: int) -> np.ndarray:

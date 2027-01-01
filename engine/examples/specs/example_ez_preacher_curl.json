@@ -2,7 +2,7 @@
   "schema": "titere.motion/1.0",
   "slug": "example_ez_preacher_curl",
   "rev": 1,
-  "$comment": "Public example: a curl sitting at a preacher bench with a bar whose grips are turned 25 deg, the hands a shoulder width apart, at the controlled tempo of every spec. Shows a bar with grips of its own held by arms at rest.",
+  "$comment": "Public example: a curl sitting at a preacher bench with a bar whose grips are turned 25 deg, the hands about a shoulder width apart, at the controlled tempo of every spec. Shows a bar with grips of its own held by arms at rest.",
   "muscles": {
     "primary": [
       "biceps_brachii",
@@ -23,7 +23,7 @@
     "grip": {
       "type": "supinated",
       "half_width": {
-        "v": 1.0,
+        "v": 0.95,
         "unit": "shoulder_half"
       }
     }

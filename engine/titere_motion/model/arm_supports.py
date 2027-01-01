@@ -18,6 +18,7 @@ from titere_motion import tables
 SIDES = ("L", "R")
 ARM_SITES = ("forearm", "upper_arm_back")
 KIND = "preacher_bench"
+HELD_PARTS = ("shaft", "handle", "head", "horns", "rope", "loop", "grip")       # what a hand holds of a load, as contacts name it
 SEAT_FIELDS = ("seat_height", "seat_length", "seat_width")
 ARM_FIELDS = ("arm_height", "arm_forward", "arm_length", "arm_width")
 
@@ -90,12 +91,17 @@ def contact_problem(site: str, on: str) -> str | None:
     return None
 
 
-def rests(contact) -> bool:
+def rests(contact, contacts=()) -> bool:
     """An arm (or a hand on the body) resting on a pad or on the body: its support spares its joints. A forearm rests
-    only on a pad for the arms: on a mat, a bench or a box it bears the body's weight (a forearm plank)."""
-    site = contact.site.split(".")[0]
-    return on_body(contact.on) or contact.prop is not None and (
-        site == "upper_arm_back" or site in ARM_SITES and contact.on.split(".")[-1] == "arms")
+    on a pad for the arms; on a mat, a bench or a box it bears the body's weight (a forearm plank) unless, among the
+    motion's ``contacts``, its own hand holds a load (a wrist curl over a bench)."""
+    site, _, side = contact.site.partition(".")
+    if on_body(contact.on):
+        return True
+    if contact.prop is None or site not in ARM_SITES:
+        return False
+    return site == "upper_arm_back" or contact.on.split(".")[-1] == "arms" or any(
+        c.site == f"palm_center.{side}" and c.prop not in (None, contact.prop) and c.on.split(".")[-1] in HELD_PARTS for c in contacts)
 
 
 def body_points(model, site: str) -> tuple[list, float | None]:

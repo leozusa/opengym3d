@@ -216,7 +216,7 @@ class Solver(ArmRestRows, EquipmentRows):
             elif c.site.split(".")[0] in ("sole", "heel", "mt1_head", "mt5_head", "toe_tip",
                                              "forefoot", "instep", "foot_side", "heel_back"):
                 shaped |= {f"ankle_dorsi.{side}", f"subtalar_inv.{side}", f"mtp_ext.{side}"}
-        if problem.wrist_moves or self.bar and any(arm_supports.rests(c) for c in problem.contacts):
+        if problem.wrist_moves or self.bar and any(arm_supports.rests(c, problem.contacts) for c in problem.contacts):
             # the wrist moves the load, or the arms rest: with both hands on one bar the forearms turn with it
             shaped |= {f"{d}.{s}" for d in ("wrist_flex", "wrist_dev", "forearm_pro") for s in SIDES}
         loop = set()
@@ -1125,7 +1125,7 @@ class Solver(ArmRestRows, EquipmentRows):
             return np.concatenate(pts) if pts else np.zeros((0, 3))
         pts = []
         for c in self.active_supports():
-            if arm_supports.rests(c):
+            if arm_supports.rests(c, self.p.contacts):
                 continue                     # an arm pad: an outside force (arm_rest_rows)
             if c.anchor in self.anchors:
                 a = self.anchors[c.anchor]

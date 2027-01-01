@@ -691,7 +691,7 @@ def build(resolved, profile: str) -> Problem:
         pos, _ = static[bench]
         place("mid_back", x=float(pos[0]), y=float(pos[1]) - 0.5 * model.props[bench].data["pad_length_m"] + d)
     seat = next((n for n, cfg in props.items() if cfg["kind"] in ("adjustable_bench", arm_supports.KIND)), None)
-    if seat is None and any(arm_supports.rests(c) for c in contacts):
+    if seat is None and any(arm_supports.rests(c, contacts) for c in contacts):
         seat = next((c.prop for c in contacts if c.site == "ischia"), None)     # one arm on the thigh pulls the body sideways
     if seat is not None:
         # sitting on the seat: the sitting bones on the seat's midline (the seed sets the rest)

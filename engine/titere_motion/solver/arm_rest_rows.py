@@ -92,7 +92,7 @@ class ArmRestRows:
 
     def pad_rests(self) -> list:
         """Active supports that are pads under a resting arm."""
-        return [c for c in self.active_supports() if arm_supports.rests(c)]
+        return [c for c in self.active_supports() if arm_supports.rests(c, self.p.contacts)]
 
     def pad_forces(self, b) -> list:
         """[(point (1, 3), force (1, 3))] of the pads under the arms at the pose, held still."""

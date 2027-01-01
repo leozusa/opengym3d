@@ -135,7 +135,7 @@ class QuasiStatic:
             for body, local in patch:
                 w = d.xpos[body] + d.xmat[body].reshape(3, 3) @ local
                 if self.band[0] <= float(s.support_heights(c, w)) <= self.band[1]:
-                    if arm_supports.rests(c):
+                    if arm_supports.rests(c, s.p.contacts):
                         resting.append((c.site, body, w, normal, None))
                         continue
                     points.append((body, w, normal, contacts.support_cost(c)))

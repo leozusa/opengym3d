@@ -391,3 +391,32 @@ def test_a_forearm_that_bears_the_body_is_no_arm_at_rest(site, on, rests):
     """Counted as an arm at rest, the forearms of a plank on a mat held nothing and the body had no support."""
     c = pm.ContactSpec(site=site, on=on, lock="full", orient={})
     assert arm_supports.rests(c) == rests
+
+
+def test_a_forearm_on_a_bench_whose_hand_holds_a_load_is_at_rest():
+    """Counted as bearing the body, a wrist curl kneeling behind a bench no longer solved."""
+    def on(site, surface):
+        return pm.ContactSpec(site=site, on=surface, lock="full", orient={})
+    fore = on("forearm.L", "prop.bench.pad")
+    assert arm_supports.rests(fore, [fore, on("palm_center.L", "prop.db_l.handle")])
+    assert not arm_supports.rests(fore, [fore, on("palm_center.R", "prop.db_r.handle")])                 # the other hand's
+    assert not arm_supports.rests(fore, [fore, on("palm_center.L", "prop.bench.pad"), on("palm_center.R", "floor")])
+
+
+def kneeling(doc):
+    """Forearms across a bench in front of the knees, the hands past its far edge."""
+    doc["params"]["posture"] = "kneeling"
+    doc["params"].pop("stance_width")
+    doc["props"]["bench"] = {"kind": "bench", "pad_height": q(0.45, "m"), "pad_length": q(0.3, "m"), "pad_width": q(1.2, "m"), "forward": q(0.35, "m")}
+    palms = [c for c in doc["contacts"] if "palm" in str(c["site"])]
+    both = {"lock": "position", "phase": "all", "on": "floor"}
+    doc["contacts"] = [{**both, "site": ["knee.L", "knee.R"], "at": {"lateral": q(1.0, "hip_width")}}, {**both, "site": ["instep.L", "instep.R"]},
+                       {"site": ["forearm.L", "forearm.R"], "on": "prop.bench.pad", "lock": "full", "phase": "all"}] + palms
+    for kp in doc["keyposes"].values():
+        kp["targets"]["trunk_incl"] = {"v": 30, "w": 0.4}
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_a_wrist_curl_kneeling_over_a_bench(profile):
+    res = compile_mod.compile_resolved(changed("example_wrist_curl_on_pad", kneeling), profile)
+    assert res.exit_code == 0 and res.qa["qa_green"]

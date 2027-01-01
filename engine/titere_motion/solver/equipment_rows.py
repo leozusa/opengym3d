@@ -199,7 +199,7 @@ class EquipmentRows:
     def support_level(self, b, com, mass: float, forces: list):
         """contacts.support_level of the first pose of the batch, as the balance gate's: (0, 0) on the floor alone.
         A contact the pose has not reached yet counts with its whole patch."""
-        act = [c for c in self.active_supports() if not arm_supports.rests(c)]
+        act = [c for c in self.active_supports() if not arm_supports.rests(c, self.p.contacts)]
         if all(c.on == "floor" for c in act):
             return 0.0, np.zeros(2)
         points = []

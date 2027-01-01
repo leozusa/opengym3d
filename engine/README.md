@@ -540,7 +540,7 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
 |---|---|
 | Preacher bench | prop `preacher_bench`: `arm_height` (top edge of the arm pad over the floor), `arm_forward` (that edge ahead of the origin), `arm_angle` (deg from the horizontal, 0 to 90), `arm_length`, `arm_width`; `seat_height`, `seat_length`, `seat_width` only with a contact on `prop.<name>.seat`: without one it has no seat and the lifter stands. The pad's height is set to the lifter unless `arm_height` says otherwise |
 | Upper arms on it | `upper_arm_back.L/.R` on `prop.<name>.arms` |
-| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0. On a bench's pad, a box or a mat they bear the body's weight instead, as in a plank; kneeling behind a bench (`posture: kneeling`) is declared so |
+| Forearms on a level pad | `forearm.L/.R` on `prop.<name>.arms` with `arm_angle` 0. On a bench's pad, a box or a mat they rest too when that side's hand holds a load (a wrist curl kneeling behind a bench, `posture: kneeling`); otherwise they bear the body's weight, as in a plank |
 | Arm or hand on the lifter's own thigh | `forearm` or `palm_center` on top of it, or `upper_arm_back` against its inner face, on `body.thigh.L/.R` |
 | The wrist moves the load | `params.moving_joint: wrist`, and `wrist_flex`, `wrist_ext` or `wrist_ulnar_dev` in the keyposes, without a weight |
 
@@ -565,8 +565,8 @@ Arms that rest on something while they lift (`model/arm_supports.py`, `solver/ar
   no side bend or turn of the spine keeps them small.
 * **One bar in both hands.** With the arms fixed the hands keep their width only if the elbows hinge across the body: they are
   laid down so, and the bar, straight or with grips of its own (`grip_angle`), may slant across the palms by up to 18 deg. Hands
-  a shoulder width apart or wider curl all the way (`example_ez_preacher_curl`); closer together the curl may stop short of its
-  target, which is then listed as missed.
+  about a shoulder width apart or wider (`half_width` 0.95 `shoulder_half`, `example_ez_preacher_curl`) curl all the way; closer
+  together the curl may stop short of its target, which is then listed as missed.
 * **`moving_joint`** replaces the neutral wrist of a loaded grip for the measures the keyposes name, of both hands or,
   with a side (`wrist_flex.L`), of that one. The compiled motion carries them (`wrist_moves`). Any other joint, a wrist no
   keypose moves, or a weighted wrist target (it could be traded away and the wrist left still) is refused.

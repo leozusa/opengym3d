@@ -189,7 +189,7 @@ def run(ctx) -> dict:
 
     cap = tables.load("joint_torque_capacity")
     fail_sd = th("dynamics", "torque_fail_sd")
-    spared = arm_rest.spared(model, sorted({c.site for c in mo.contacts if arm_supports.rests(c)}))
+    spared = arm_rest.spared(model, sorted({c.site for c in mo.contacts if arm_supports.rests(c, mo.contacts)}))
     spine = np.asarray(mo.joints["lumbar_flex"]) + np.asarray(mo.joints["thoracic_flex"])
     for key, e in cap["entries"].items():
         dof, sgn = e["dof"], e["direction"]

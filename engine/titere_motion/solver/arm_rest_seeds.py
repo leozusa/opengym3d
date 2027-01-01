@@ -44,7 +44,7 @@ FOREARM = {"pronated": 65.0, "supinated": -65.0, "neutral": 0.0, None: 0.0}
 
 
 def resting(solver) -> list:
-    return [c for c in solver.p.contacts if arm_supports.rests(c) and not c.site.startswith("palm_center.")]
+    return [c for c in solver.p.contacts if arm_supports.rests(c, solver.p.contacts) and not c.site.startswith("palm_center.")]
 
 
 def seed(solver, kp: str, targets: dict) -> np.ndarray | None:
