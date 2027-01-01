@@ -9,7 +9,10 @@ keyposes and the arms fitted to the bar (bar_seeds). Where the
 straight line is already clear the bar keeps to it: a blend of the arms' joints alone swings a press that starts
 at the front of the shoulders some 10 cm farther forward half way up.
 
-The path is around the head as the keyposes hold it: it does not move the head out of the way."""
+The path is around the head as the keyposes hold it: it does not move the head out of the way. ``behind`` and
+``in_front`` name the keypose that holds the bar on that side: wholly past the skull and, behind it, no higher than
+its middle (rows of that keypose, its arms started there; judged by the balance gate, bar_path). Without them the
+bar of a keypose may be on either side."""
 
 from __future__ import annotations
 
@@ -20,9 +23,43 @@ from titere_motion.solver.problem import Target
 
 KIND = "around_head"
 CLEAR_M = 0.025
+START_GAP_M = 0.006
+SIDES = ("behind", "in_front")
 FRACTIONS = (0.25, 0.5, 0.75)
 ARC_POINTS = 48
 PULLED, PULL_WEIGHT = ("forearm_pro", "wrist_flex", "wrist_ulnar_dev", "scap_retract", "scap_elev"), 0.5
+
+
+def beyond(side: str, skull, radius: float, bar, r_bar: float) -> np.ndarray:
+    """(..., k) how far (m) a bar's axis is short of being wholly on that ``side`` of a skull and, behind it, how
+    far above its middle: at most 0 where it belongs. ``skull`` and ``bar``: world positions of their centres."""
+    if side == "in_front":
+        return (bar[..., 1] - skull[..., 1] + radius + r_bar)[..., None]
+    return np.stack([skull[..., 1] + radius + r_bar - bar[..., 1], bar[..., 2] - skull[..., 2]], axis=-1)
+
+
+def side_of(solver, kp) -> str | None:
+    """The side of the head the bar of a keypose is declared on."""
+    return next((s for s in SIDES if applies(solver) and kp is not None and solver.p.bar_path.get(s) == kp), None)
+
+
+def offsets(solver, b, kp) -> np.ndarray:
+    """(B, k) ``beyond`` on these poses for the side of keypose ``kp``."""
+    g, r = solver.model.skull()
+    return beyond(side_of(solver, kp), b.geom_xpos[:, g], r, solver.grip_frame(b)[0],
+                  solver.model.props[solver.bar].data["geoms"][0][3])
+
+
+def centre(solver, kp, targets: dict, q) -> np.ndarray | None:
+    """Where the arms of a keypose behind the head start holding the bar: START_GAP_M clear of the skull, at the
+    height the keypose asks for or the skull's middle."""
+    if side_of(solver, kp) != "behind":                      # in front is where the arms start by themselves
+        return None
+    y, z, r = _skull(solver, q)[0]
+    t = targets.get(f"prop.{solver.bar}.z")
+    if t is not None and t.v is not None:
+        z = min(z, float(t.v))
+    return np.array([0.0, y + r + solver.model.props[solver.bar].data["geoms"][0][3] + START_GAP_M, z])
 
 
 def applies(solver) -> bool:
@@ -33,8 +70,7 @@ def _skull(solver, q) -> np.ndarray:
     """(k, 3): the ends of the head's widest proxy seen from the side, as y, z and radius."""
     b = solver.kin.batch(q, perturb=False)
     P1, P2 = geometry.capsule_ends(b.geom_xpos[:, solver.geom_ids], b.geom_xmat[:, solver.geom_ids], solver.geom_half)
-    ks = [k for k, (_, seg) in enumerate(solver.geoms) if seg == "head"]
-    ks = [max(ks, key=lambda k: solver.geom_r[k])]
+    ks = [k for k, (g, _) in enumerate(solver.geoms) if g == solver.model.skull()[0]]
     return np.array([[*P[0, k, 1:], solver.geom_r[k]] for k in ks for P in (P1, P2)])
 
 

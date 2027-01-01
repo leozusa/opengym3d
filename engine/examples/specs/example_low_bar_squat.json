@@ -3,7 +3,7 @@
   "slug": "example_low_bar_squat",
   "rev": 1,
   "extends": "squat.barbell_back@1",
-  "$comment": "Public example: a back squat with the bar low, on the back of the shoulders under the spines of the scapulae (params.bar_position low_bar moves the template's contact there). The trunk leans further than under a high bar and the hands are wide.",
+  "$comment": "Public example: a back squat with the bar low, on the back of the shoulders under the spines of the scapulae (params.bar_position low_bar moves the template's contact there). The trunk leans further than under a high bar; the hands are wide and the bar oblique across them, or they would hold it off its place.",
   "params": {
     "rep_duration": {
       "v": 4.0,
@@ -20,8 +20,12 @@
     "bar_position": "low_bar",
     "grip": {
       "half_width": {
-        "v": 1.7,
+        "v": 1.8,
         "unit": "shoulder_half"
+      },
+      "oblique": {
+        "v": 25,
+        "unit": "deg"
       }
     }
   },

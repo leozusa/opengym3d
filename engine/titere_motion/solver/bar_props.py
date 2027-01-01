@@ -23,8 +23,8 @@
 
 from __future__ import annotations
 
-from titere_motion import grip
-from titere_motion.model import bar_places
+from titere_motion import grip, tables
+from titere_motion.model import arm_supports, bar_places
 
 OBLIQUE_MAX_DEG = 25.0          # the contact gate allows 30 (grip_axis_angle_max_deg)
 PALMS = ("palm_center.L", "palm_center.R")
@@ -95,12 +95,43 @@ def problems(doc: dict) -> list:
             out.append(f"params.grip.oblique: expected an angle over 0 and at most {OBLIQUE_MAX_DEG:g} deg, got {v!r}")
         elif not any(set(PALMS) <= {s for s, _ in h} and "grip_angle" not in doc["props"][b] for b, h in bars.items()):
             out.append("params.grip.oblique: it turns a straight bar across both palms; none is held here")
+    if isinstance(g, dict) and grip.differ(params) and (
+            bar_places.arms_behind(params) or (params.get("bar_path") or {}).get("kind") == "around_head"
+            or any(place_of([s for s, _ in h]) not in (None, bar_places.UPPER_BACK) for h in bars.values())):
+        out.append("params.grip.type: a different grip in each hand is solved only for a bar that hangs in front of the "
+                   "body: behind it, on the body or round the head the turned arm runs past the shoulder's limits")
     for name, known in WORDS.items():
         v = params.get(name)
         if v is not None and not _descriptive(v) and v not in known:
             out.append(f"params.{name}: expected {' or '.join(known)}, got {v!r}")
+    for name, postures in (("bar_position", ("standing",)), ("elbows", ("standing", "seated"))):
+        lying = params.get("posture", "standing") not in postures
+        if lying and params.get(name) == bar_places.DECLARED[name] and not own_start(params):
+            out.append(f"params.{name}: {params[name]} is for a body {' or '.join(postures)}, not {params['posture']}")
+    if bar_places.sumo(params):
+        out += _narrow(params)
     if params.get("bar_position") == "behind_body" and any(place_of([s for s, _ in h]) for h in bars.values()):
         out.append("params.bar_position: behind_body is a bar held by the hands alone; a contact rests it on the body")
+    return out
+
+
+def own_start(params: dict) -> bool:
+    """The posture starts from its own table entry (solver.poses): none of these words moves it."""
+    return "start" in (tables.load("postures")["postures"].get(params.get("posture")) or {})
+
+
+def _narrow(params: dict) -> list:
+    """Why these feet are not a sumo stance (table bar_places sumo). A width in another unit than hip_width is
+    judged on the frames (gates.declared)."""
+    t, out = bar_places.sumo_table(), []
+    for name, unit, least in (("stance_width", "hip_width", t["stance_min_hip_widths"]), ("toe_out", "deg", t["toe_out_min_deg"])):
+        q = params.get(name)
+        values = [None] if not isinstance(q, dict) else [e["v"] for e in (q.get("by_profile") or {}).values() if isinstance(e, dict)] or \
+            list((q.get("by_profile") or {}).values()) or [q.get("v")]
+        if q is None or _descriptive(q):
+            out.append(f"params.stance: sumo needs params.{name} of at least {least:g} {unit}")
+        elif q.get("unit", unit) == unit and min(values) < least:
+            out.append(f"params.stance: sumo needs params.{name} of at least {least:g} {unit}, got {min(values):g}")
     return out
 
 
@@ -116,17 +147,20 @@ def held_free(contacts, props: dict) -> bool:
 
 
 def used(params: dict, contacts, props: dict) -> set:
-    """Which of bar_position, elbows, stance and arm_start the solver applies (the rest are reported as not used)."""
+    """Which of bar_position, elbows, stance and arm_start the solver applies (the rest are reported as not used).
+    None of them moves a posture with a start of its own."""
     bar = next((n for n, cfg in props.items() if cfg["kind"] == "barbell"), None)
     if bar is None:
         return set()
     sites = bar_places.bar_sites(contacts, bar)
-    held = set(PALMS) <= set(sites)
+    # a bar that rests on the body keeps the arms where they reach it, arms at rest lie where their support is
+    held = set(PALMS) <= set(sites) and place_of(sites) is None and not own_start(params) and \
+        not any(arm_supports.rests(c) for c in contacts)
     out = set()
     pos = params.get("bar_position")
     if isinstance(pos, str) and pos in bar_places.POSITIONS:
         place = bar_places.POSITIONS[pos]
-        if place == place_of(sites) and (place is not None or held):
+        if place is not None and place == place_of(sites) or place is None and held:
             out.add("bar_position")
     if held and params.get("elbows") in WORDS["elbows"]:
         out.add("elbows")

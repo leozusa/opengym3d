@@ -3,7 +3,7 @@
   "slug": "example_sumo_deadlift",
   "rev": 1,
   "extends": "stance.standing@1",
-  "$comment": "Public example: a pull from the floor with the feet wide and turned out and the hands between the knees (params.stance sumo).",
+  "$comment": "Public example: a pull from the floor with the feet three hip widths apart and turned out, the knees over the feet and the hands between them (params.stance sumo).",
   "muscles": {
     "primary": [
       "gluteus_maximus",
@@ -19,7 +19,7 @@
       "unit": "s"
     },
     "stance_width": {
-      "v": 3.7,
+      "v": 3.0,
       "unit": "hip_width"
     },
     "toe_out": {
@@ -144,8 +144,11 @@
           "max": 43
         },
         "hip_rot": {
-          "v": -15,
+          "v": -20,
           "w": 0.3
+        },
+        "knee_over_foot": {
+          "max": 5
         },
         "cervical_flex": {
           "v": 0,
@@ -164,10 +167,10 @@
           "max": 10
         },
         "lumbar_flex": {
-          "v": 3,
-          "w": 0.4,
+          "v": 2,
+          "w": 0.5,
           "min": -8,
-          "max": 12
+          "max": 8
         },
         "thoracic_flex": {
           "v": 2,

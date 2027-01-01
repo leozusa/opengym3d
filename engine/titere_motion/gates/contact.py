@@ -37,7 +37,9 @@ support.<site>@<surf>  lowest support point of the patch (sole: heel medial and 
 rest.<site>@body.<part>.<side>  an arm or a hand resting on the lifter's own body (gates.arm_rest)
 prop_contact.<site>@<prop>  a non-grip contact with a movable prop (bar on the upper back):
                         the closest patch point within [-1.0, +1.5] cm of the named prop
-                        part's surface; with lock 'full', each patch point drifts <= 5 mm on
+                        part's surface (on a place of table bar_places, within its own
+                        band and its tilt_any_frame_deg of the normal); with lock
+                        'full', each patch point drifts <= 5 mm on
                         the prop (in the prop frame, normal component removed)
 band_foot.<prop>.<side>  a band held down by the feet: the foot of its hand stands (its sole or its
                         forefoot has an active contact) on every frame; whether it touches is the
@@ -55,7 +57,7 @@ import numpy as np
 
 from titere_motion.gates import arm_rest, free_limbs
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
-from titere_motion.model import arm_supports, equipment
+from titere_motion.model import arm_supports, bar_places, equipment
 
 
 def _grip(ctx, c) -> dict:
@@ -274,11 +276,14 @@ def _support(ctx, c) -> dict:
 def _prop_contact(ctx, c) -> dict:
     """A load-bearing contact on a movable prop without a grip: it must touch the prop part."""
     mo = ctx.motion
-    lo, hi = th("contact", "support_height_min_m"), th("contact", "support_height_max_m")
+    own = c.site != bar_places.UPPER_BACK and c.site in bar_places.names()
+    lo, hi = bar_places.gap_band(c.site, th("contact", "support_height_min_m"), th("contact", "support_height_max_m"))
+    tilt_max = bar_places.rest()["tilt_any_frame_deg"] if own else None
     slip_max = th("contact", "slip_max_m")
     prop = ctx.model.props[c.prop]
     n = mo.n
     dist = np.full(n, np.nan)
+    tilt = np.full(n, np.nan)
     slip = np.full(n, np.nan)
     anchor = normals = None
     for i in range(n):
@@ -288,6 +293,8 @@ def _prop_contact(ctx, c) -> dict:
         pts = ctx.prop_contact_points(c, i)
         dist[i] = min(p[3] for p in pts)
         R = ctx.xmat[i, prop.body].reshape(3, 3)
+        if own:
+            tilt[i] = _rest_tilt(ctx, c, pts, R[:, 0], i)
         loc = np.array([R.T @ (p[2] - ctx.xpos[i, prop.body]) for p in pts])
         if c.lock == "full":
             if anchor is None:
@@ -299,7 +306,8 @@ def _prop_contact(ctx, c) -> dict:
     act = ~np.isnan(dist)
     bad_d = act & ((dist < lo) | (dist > hi))
     bad_s = ~np.isnan(slip) & (slip > slip_max)
-    fail = bad_d | bad_s
+    bad_t = ~np.isnan(tilt) & (tilt > (tilt_max or 0.0))
+    fail = bad_d | bad_s | bad_t
     dev = np.where(dist < lo, lo - dist, np.where(dist > hi, dist - hi, 0.0))
     resid = None
     if bad_d.any():
@@ -308,12 +316,28 @@ def _prop_contact(ctx, c) -> dict:
         resid = float(np.nanmax(slip) - slip_max)
     w, wi = argworst(np.where(act, np.abs(dist - 0.5 * (lo + hi)), -np.inf))
     return check(FAIL if fail.any() else PASS,
-                 threshold={"distance_min_m": lo, "distance_max_m": hi, "slip_max_m": slip_max},
+                 threshold={"distance_min_m": lo, "distance_max_m": hi, "slip_max_m": slip_max,
+                            **({"tilt_max_deg": tilt_max} if own else {})},
                  values=dist, worst_value=None if wi is None else dist[wi], worst_frame=wi, fail_mask=fail,
                  unit="m", target=f"contact:{c.site}@{c.on}", priority="P0", residual=resid,
-                 detail={"slip_max_m": _nmax(slip), "distance_frames": int(bad_d.sum()),
+                 detail={**({"tilt_max_deg": _nmax(tilt), "tilt_frames": int(bad_t.sum())} if own else {}),
+                         "slip_max_m": _nmax(slip), "distance_frames": int(bad_d.sum()),
                          "slip_frames": int(bad_s.sum()),
                          "slip_per_frame": [None if np.isnan(x) else round(float(x), 6) for x in slip]})
+
+
+def _rest_tilt(ctx, c, pts, axis, i: int) -> float:
+    """Angle (deg) between a bar place's normal and the direction from its patch to the bar's axis, across the
+    bar: 0 with the bar square on its place, 90 with it beside it."""
+    body = pts[0][0]
+    up = ctx.xmat[i, body].reshape(3, 3) @ ctx.model.bar_normal(c.site)
+    out = 0.0
+    for p in pts:
+        off = ctx.xpos[i, ctx.model.props[c.prop].body] - p[2]
+        off, u = (v - (v @ axis) * axis for v in (off, up))
+        cos = float(off @ u) / max(float(np.linalg.norm(off) * np.linalg.norm(u)), 1e-9)
+        out = max(out, float(np.degrees(np.arccos(np.clip(cos, -1.0, 1.0)))))
+    return out
 
 
 def _never_active(ctx, c) -> dict:

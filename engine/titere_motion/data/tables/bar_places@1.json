@@ -40,16 +40,26 @@
       "note": "a Zercher hold: the bar in the crooks of both elbows, on the forearm 0.036 H from the elbow joint. The upper arm proxy leaves it room up to about 115 deg of elbow flexion"
     }
   },
-  "arm_behind": {
-    "elevation_max_deg": 60.0,
-    "shoulder_plane_min_deg": -110.0,
+  "rest": {
+    "gap_min_m": -0.002,
+    "gap_max_m": 0.006,
+    "tilt_max_deg": 15.0,
+    "tilt_any_frame_deg": 20.0,
     "basis": "own",
-    "note": "an arm taken straight back is an elevation of up to 60 deg (the shoulder_ext limit) in a plane near -90 deg. The -45 deg limit of shoulder_plane describes an arm raised to the side and drawn back (horizontal abduction), and applied to a low arm it allows no more than 20 deg of extension: up to this elevation the plane may turn as far as this bound, 20 deg past straight back, and shoulder_ext limits the arm"
+    "note": "how closely the bar lies on these places on every frame: the distance between its surface and the nearest point of the place (the solver aims at 3 mm), and the angle between the place's normal and the direction from the skin to the bar's axis, across the bar: tilt_max_deg where the bar is placed, tilt_any_frame_deg later, as a bar held in the hands rolls a little on hips that open (12 deg in a bridge). The upper back keeps the contact gate's wider band (support_height_min_m to support_height_max_m). A bar the hands cannot bring that close does not rest there"
+  },
+  "arm_behind": {
+    "extension_min_deg": 25.0,
+    "basis": "own",
+    "note": "params.elbows behind_trunk: both upper arms reach at least this much extension (shoulder_ext) in the rep. A curl or a row with the elbows by the sides stays under 20"
   },
   "sumo": {
-    "knee_valgus_min_deg": -75.0,
+    "stance_min_hip_widths": 2.5,
+    "toe_out_min_deg": 15.0,
+    "knee_bent_deg": 60.0,
+    "knee_in_max_deg": 8.0,
     "basis": "own",
-    "note": "a wide stance with the hips open and turned out. knee_valgus is the hip-knee-ankle angle seen from the front, and with the thigh pointing outward over the toes it reads tens of degrees of varus on a knee that is a pure hinge: past the -20 deg limit half way down, with nothing wrong at the knee. In this stance the lower bound is this one; the bound on knees falling inward stays"
+    "note": "params.stance sumo: the feet at least this far apart and turned out at least this much, or it is not one. A knee bent knee_bent_deg or more stays over its own foot: knee_over_foot at most knee_in_max_deg to the inside (8 deg is about 6 cm at the knee), closer than the limit every posture has. A straighter one is not judged so: with the feet wide and the hips between them the whole leg slants inward, 8 to 12 deg at the lockout"
   },
   "references": {}
 }

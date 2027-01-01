@@ -120,26 +120,41 @@ def pose(model, d, h: Holder) -> tuple[np.ndarray, np.ndarray]:
     return 0.5 * (pl + pr), np.column_stack([x, np.cross(z, x), z])
 
 
-# ---------------------------------------------------------------------------- arms behind the trunk
+def rest() -> dict:
+    """How closely a bar lies on a place of the table: ``gap_min_m``, ``gap_max_m``, ``tilt_max_deg``."""
+    return table()["rest"]
+
+
+def gap_band(site: str, lo: float, hi: float) -> tuple[float, float]:
+    """The band (m) of the distance between a bar's surface and the place it rests on: (lo, hi), the contact
+    gate's own, on the upper back."""
+    if site == UPPER_BACK or site not in names():
+        return lo, hi
+    return float(rest()["gap_min_m"]), float(rest()["gap_max_m"])
+
+
+# ---------------------------------------------------------- words a spec says of the bar, the elbows and the feet
+
+# params word -> the value the compiled motion must show on its frames (gates.declared)
+DECLARED = {"elbows": "behind_trunk", "stance": "sumo", "bar_position": "behind_body"}
+
+
+def declared(params: dict | None, unused=()) -> dict | None:
+    """The words of DECLARED that a spec says and the solver applied."""
+    out = {k: v for k, v in DECLARED.items() if (params or {}).get(k) == v and k not in unused}
+    return out or None
+
 
 def arms_behind(params: dict | None) -> bool:
     """The spec takes the arms behind the trunk: a bar held behind the body, or elbows drawn back past it."""
     p = params or {}
-    return p.get("bar_position") == "behind_body" or p.get("elbows") == "behind_trunk"
+    return any(p.get(k) == DECLARED[k] for k in ("bar_position", "elbows"))
 
 
 def sumo(params: dict | None) -> bool:
     """The spec stands wide with the hips open and turned out, the knees over the toes (params.stance sumo)."""
-    return (params or {}).get("stance") == "sumo"
+    return (params or {}).get("stance") == DECLARED["stance"]
 
 
-def valgus_min(default: float) -> float:
-    """Lower bound (deg) of knee_valgus in that stance."""
-    return min(default, float(table()["sumo"]["knee_valgus_min_deg"]))
-
-
-def plane_min(elevation_deg, default: float):
-    """Lower bound (deg) of shoulder_plane at an elevation of the arm (scalar or array)."""
-    e = table()["arm_behind"]
-    return np.where(np.asarray(elevation_deg, float) <= e["elevation_max_deg"], min(default, e["shoulder_plane_min_deg"]),
-                    default)
+def sumo_table() -> dict:
+    return table()["sumo"]

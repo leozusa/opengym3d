@@ -112,7 +112,7 @@ def seed(solver: Solver) -> np.ndarray:
     q = _posture_seed(solver)
     if solver.p.posture in (None, "standing") and bar_seeds.place(solver) is not None:
         return q                         # _standing_seed fitted them before it leaned the body over its feet
-    fitted = bar_seeds.with_arms(solver, targets, q)
+    fitted = bar_seeds.with_arms(solver, targets, q, centre=bar_head_path.centre(solver, solver.p.timing.keypose_order()[0], targets, q))
     if fitted is not q and solver.p.posture in (None, "standing"):
         # the arms moved the bar: the body leaned over its feet again
         return _lean_over_midfoot(solver, {n: float(np.degrees(fitted[solver.model.qadr[n]])) for n in solver.model.dof_names})
@@ -503,7 +503,7 @@ def _seated_seed(solver: Solver, targets: dict) -> np.ndarray:
 
 def _bar_height_target(solver: Solver, targets: dict):
     """The hard height (m) a keypose sets for a barbell held in the hands only, or None."""
-    if not solver.bar or solver.bearing:
+    if not solver.bar or solver.bearing or bar_head_path.applies(solver):
         return None
     t = targets.get(f"prop.{solver.bar}.z")
     if t is None or not t.hard or t.v is None:
@@ -899,7 +899,8 @@ def solve_keyposes(solver: Solver) -> dict:
             # the bottom of a bench J: the arms refitted to hold the bar on the lower sternum
             q, prior_weight = _bench_bottom_seed(solver, q, targets), settings.SEED_PRIOR_WEIGHT
         elif k > 0 and not fitted and bar_seeds.reseeds(solver) and bar_seeds.sets_arms(targets):
-            q, prior_weight = bar_seeds.with_arms(solver, targets, q, near=True), settings.SEED_PRIOR_WEIGHT
+            q = bar_seeds.with_arms(solver, targets, q, near=True, centre=bar_head_path.centre(solver, kp, targets, q))
+            prior_weight = settings.SEED_PRIOR_WEIGHT
         mode = {"kp": kp, "targets": [(n, t, t.v, t.hard) for n, t in targets.items()], "prior": q.copy(),
                 "prior_weight": prior_weight}
         q0 = q
@@ -1881,14 +1882,20 @@ def audit(solver: Solver, sol: Solution) -> list:
             if placing(c.site, i):
                 top = solver._upper_edge(c)
                 up = solver.bearing_up(b, c)[0]
-                lift = float((solver.grip_frame(b)[0][0] - pts_b[0, top].mean(axis=0)) @ up)
+                off = solver.grip_frame(b)[0][0] - pts_b[0, top].mean(axis=0)
+                lift = float(off @ up)
                 r = model.props[solver.bar].data["geoms"][0][3] + settings.BEARING_CLEARANCE_M
-                need = np.cos(np.radians(settings.BEARING_TILT_DEG + ORIENT_AUDIT_TOLERANCE_DEG)) * r
+                if c.site != bar_places.UPPER_BACK:
+                    ax = solver.grip_frame(b)[1][0]
+                    off, up = off - (off @ ax) * ax, up - (up @ ax) * ax
+                    lift, r = float(off @ up), float(np.linalg.norm(off) * np.linalg.norm(up))
+                need = np.cos(np.radians(solver.bearing_tilt(c) + ORIENT_AUDIT_TOLERANCE_DEG)) * r
                 if lift < need:
                     add(key + ":on_top", "P0", "m", i, need - lift)
             dmin = float(dist[0].min())
-            if dmin < lo_band or dmin > hi_band:
-                add(key, "P0", "m", i, lo_band - dmin if dmin < lo_band else dmin - hi_band)
+            lo_b, hi_b = bar_places.gap_band(c.site, lo_band, hi_band)
+            if dmin < lo_b or dmin > hi_b:
+                add(key, "P0", "m", i, lo_b - dmin if dmin < lo_b else dmin - hi_b)
             dev = float(np.max(np.linalg.norm(loc[0] - sol.anchors[c.site], axis=-1)))
             if dev > slip:
                 add(key, "P0", "m", i, dev - slip)
@@ -1935,6 +1942,11 @@ def audit(solver: Solver, sol: Solution) -> list:
                 tol = th("balance", "bar_path_tolerance_H") * solver.H
                 if dev > tol:
                     add(f"prop.{solver.bar}.path", "P3", "m", i, dev - tol)
+        for kp in sorted(kf.get(i, ())):
+            if bar_head_path.side_of(solver, kp):
+                dev = float(bar_head_path.offsets(solver, b, kp).max())
+                if dev > th("balance", "bar_beside_head_tolerance_m"):
+                    add(f"prop.{solver.bar}.path", "P3", "m", i, dev - th("balance", "bar_beside_head_tolerance_m"))
         dp = p.dumbbell_path or {}
         for kp in sorted(kf.get(i, ())) if dp else ():
             if kp not in (dp["rack"], dp["lockout"]):
@@ -2199,8 +2211,7 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets,
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
-                          grip=grip_mod.carried(problem.params), arms_behind=bar_places.arms_behind(problem.params),
-                          sumo=bar_places.sumo(problem.params))
+                          grip=grip_mod.carried(problem.params), declared=bar_places.declared(problem.params, problem.unused_params))
 
 
 def _balance_of(problem: Problem):

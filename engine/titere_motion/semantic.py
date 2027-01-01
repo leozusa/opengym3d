@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from titere_motion import muscles as muscle_vocab
 from titere_motion import skeleton, tables
-from titere_motion.model import arm_supports, bar_places
+from titere_motion.model import arm_supports
 
 PHASE_SUM_TOL = 1e-6
 MIN_PHASE_S = 0.1
@@ -177,11 +177,8 @@ def _check_degrees(doc, kp, name, measure, t, fields, families, rep):
     posture = posture if isinstance(posture, str) else None
     condition = _condition(doc, kp, name, measure)
     n_errors = len(rep.errors)
-    behind = measure == "shoulder_plane" and bar_places.arms_behind(doc.get("params"))
     for f, x in fields.items():
         msg = tables.rom_violation(measure, x, posture=posture, condition=condition)
-        if msg and behind and bar_places.plane_min(0.0, 0.0) <= x < 0.0:
-            msg = None                      # a low arm taken straight back (table bar_places arm_behind)
         if msg and "no anatomical limit" in msg:
             rep.errors.append(f"{where}: {name} {msg}")
             return

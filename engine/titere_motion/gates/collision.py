@@ -6,8 +6,9 @@ prop.<name>   a body proxy entering a prop proxy by more than 1 cm fails, unless
               allow-list names (prop kind, segment) AND a contact between that segment
               and the prop is scheduled on that frame (then up to the entry's max_overlap_m,
               when it has one). The bar can never pass through
-              the legs: a barbell part may not overlap a thigh or shank proxy at all
-              (barbell_leg_overlap_max_m = 0, project QA policy), contact or not.
+              the legs or the head: a barbell part may not overlap a thigh, shank, head or neck
+              proxy at all (barbell_leg_overlap_max_m and barbell_head_overlap_max_m = 0, project
+              QA policy), contact or not.
 line.<name>   a cable, a band or a rope of a held prop, as the straight line it is, entering a body
               proxy by more than 1 cm fails (it would run through the body); the hands holding it
               and, for a band anchored under the feet, the feet are left out
@@ -35,6 +36,9 @@ import numpy as np
 from titere_motion import tables
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
 from titere_motion.model import equipment
+
+
+BARBELL_POLICIES = ("barbell_leg_overlap_max_m", "barbell_head_overlap_max_m")
 
 
 def _base(seg: str) -> tuple[str, str | None]:
@@ -100,15 +104,17 @@ def bears_on(ctx, prop_name: str | None, seg: str, i: int) -> bool:
     return False
 
 
-def leg_segment(seg: str) -> bool:
-    """A thigh or shank segment, which a barbell may never overlap."""
-    return _base(seg)[0] in tables.load("gate_thresholds")["collision"]["barbell_leg_overlap_max_m"]["segments"]
+def barbell_policy(seg: str) -> str | None:
+    """The threshold of a segment a barbell may never overlap (a thigh or shank, the head and neck), or None."""
+    t = tables.load("gate_thresholds")["collision"]
+    return next((k for k in BARBELL_POLICIES if _base(seg)[0] in t[k]["segments"]), None)
 
 
 def prop_overlap_limit(kind: str, seg: str) -> tuple[float, bool]:
     """(allowed overlap in m, whether the allow-list may waive it) of a body segment in a prop."""
-    if kind == "barbell" and leg_segment(seg):
-        return th("collision", "barbell_leg_overlap_max_m"), False
+    policy = barbell_policy(seg) if kind == "barbell" else None
+    if policy is not None:
+        return th("collision", policy), False
     return th("collision", "prop_overlap_max_m"), True
 
 
@@ -282,7 +288,7 @@ def run(ctx) -> dict:
     for pname in sorted(model.props):
         thr = {"overlap_max_m": prop_max, "allowlist": "collision_allowlist.prop"}
         if model.props[pname].kind == "barbell":
-            thr["leg_overlap_max_m"] = th("collision", "barbell_leg_overlap_max_m")
+            thr["leg_overlap_max_m"], thr["head_overlap_max_m"] = (th("collision", k) for k in BARBELL_POLICIES)
         add(f"prop.{pname}", prop_excess[pname], prop_worst[pname], "collision", thr)
     for pname in sorted(model.props):
         if "pull" in model.props[pname].data:

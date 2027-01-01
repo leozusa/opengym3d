@@ -247,6 +247,11 @@ class Model:
         """(body id, unit direction in the body's frame) out of the body at a contact site."""
         return self._outward[site]
 
+    def skull(self) -> tuple[int, float]:
+        """(geom id, radius) of the head's widest proxy."""
+        g = max((g for g, seg in self.body_geoms if seg == "head"), key=lambda g: float(self.mj.geom_size[g][0]))
+        return g, float(self.mj.geom_size[g][0])
+
     def bar_normal(self, site: str) -> np.ndarray:
         """Unit direction, in the segment's frame, from the skin of a bar place to the axis of the bar resting on
         it; the segment's long axis on the upper back."""
