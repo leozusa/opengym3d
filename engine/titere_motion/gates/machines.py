@@ -218,6 +218,8 @@ def steady(ctx) -> dict:
     meas, warn = ctx.measures(), machines.threshold("steady_warn_deg")
 
     def series(name):
+        """A curve by its name; one without a side, on a body that moves each side its own way, is the left's."""
+        name = name if name in mo.joints or name in meas else f"{name}.L"
         return np.asarray(ctx.joint_deg(name) if name in mo.joints else meas[name], float)
 
     def asked(*measures) -> float:
@@ -225,8 +227,9 @@ def steady(ctx) -> dict:
         for m in measures:
             v = [x for t in mo.targets.values() for k, tg in t.items() if k.split(".")[0] == m
                  for x in ([tg["v"]] if "v" in tg else [tg[b] for b in ("min", "max") if b in tg])]
-            if v and m not in first:
-                v.append(float(series(m)[0]))              # from where the motion starts to what it asks later
+            # from where the motion starts to what it asks later, on the side it asks it of
+            named = {k for t in mo.targets.values() for k in t if k.split(".")[0] == m}
+            v += [float(series(k)[0]) for k in sorted(named) if k not in first and m not in first]
             total += max(v) - min(v) if v else 0.0
         return total
 

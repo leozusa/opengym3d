@@ -428,6 +428,18 @@ def test_a_back_that_moves_the_load_is_warned_about():
     assert checks["steady.lumbar_flex"]["status"] == "WARN" and checks["steady.trunk_incl"]["status"] == "WARN"
 
 
+@pytest.mark.parametrize("name", ["hip_flex.R", "hip_flex"])
+def test_a_hip_named_only_after_the_first_pose_is_read_on_its_side(name):
+    """A one-leg press names the hip of one leg, and some poses not at all: the check broke on it."""
+    mo = compiled(ROW).motion
+    first, later = mo.phases[0].keypose, next(p.keypose for p in mo.phases if p.keypose != mo.phases[0].keypose)
+    targets = {k: {m: t for m, t in v.items() if m.split(".")[0] != "hip_flex"} for k, v in mo.targets.items()}
+    targets[later][name] = {"v": float(Context(mo).joint_deg("hip_flex.R")[0]), "w": 0.5}
+    assert name not in targets[first]
+    checks = geometry.run(Context(dataclasses.replace(mo, targets=targets)))["checks"]
+    assert checks["steady.trunk_incl"]["status"] == "PASS"
+
+
 def test_a_hand_cannot_hold_the_seat_harder_than_a_hang():
     mo = compiled(LEG).motion
     assert dynamics_gate.run(Context(mo))["checks"]["machine.hands"]["status"] == "PASS"
