@@ -1,0 +1,248 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_jump_without_dip",
+  "rev": 1,
+  "$comment": "Designed to fail: a 25 cm jump from straight knees and hips; no push that short gives that speed.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 2.6,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.25,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "stand",
+        "absorb"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "stand": {
+      "targets": {
+        "knee_flex": {
+          "min": 0,
+          "max": 10
+        },
+        "hip_flex": {
+          "min": -5,
+          "max": 12
+        },
+        "trunk_incl": {
+          "min": -5,
+          "max": 8
+        },
+        "shoulder_flex": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "off": {
+      "targets": {
+        "hip_flex": {
+          "min": -5,
+          "max": 12
+        },
+        "knee_flex": {
+          "min": 0,
+          "max": 10
+        },
+        "ankle_dorsi": {
+          "v": -26,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "min": -5,
+          "max": 8
+        },
+        "shoulder_flex": {
+          "v": 75,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "land": {
+      "targets": {
+        "hip_flex": {
+          "v": 38,
+          "w": 0.5
+        },
+        "knee_flex": {
+          "v": 28,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -16,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 12,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 45,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "absorb": {
+      "targets": {
+        "knee_flex": {
+          "v": 82,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 36,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 15,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stand",
+      "dur": 0.2
+    },
+    {
+      "to": "off",
+      "dur": 0.12
+    },
+    {
+      "to": "land",
+      "dur": 0.15,
+      "flight": true
+    },
+    {
+      "to": "absorb",
+      "dur": 0.15
+    },
+    {
+      "to": "stand",
+      "dur": 0.3
+    },
+    {
+      "hold": "stand",
+      "dur": 0.08
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

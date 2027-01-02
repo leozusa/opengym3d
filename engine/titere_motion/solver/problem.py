@@ -88,7 +88,7 @@ from titere_motion.model import arm_supports, bar_places, build_model, equipment
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.model.mjcf import site_table
 from titere_motion.quantities import for_profile
-from titere_motion.solver import bar_props, equipment_props, machine_props, support_props
+from titere_motion.solver import bar_props, dynamic_spec, equipment_props, machine_props, support_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -245,6 +245,7 @@ class Problem:
     step_height_m: float | None = None     # params.step_height: the arch of a swing (None: the default)
     # first frame of a transition -> {contact key: frames it carries the body into or before it} (weight_transfer)
     carry: dict = dataclasses.field(default_factory=dict)
+    dynamics: dynamic_spec.Dynamics | None = None     # params.dynamics: moved by forces (solver.trajectory)
 
     @property
     def mirrored_arms(self) -> bool:
@@ -277,6 +278,10 @@ class Problem:
         (that frame is the keypose), and on every frame of a transition between two of them; it
         is released on the first frame of a transition out of them, unless it still carries the body
         there (``carry``: so many frames more, and as many before the keypose that puts it down)."""
+        if self.dynamics is not None and self.dynamics.in_flight(i) and (c.prop is None or not self.model.props[c.prop].movable):
+            return False
+        if self.dynamics is not None and i == 0 and self.timing.spans[0].name == "to":
+            i = self.timing.n - 1                # the rep's last keypose, a rep earlier
         if c.keyposes is None:
             return True
         for sp in self.timing.spans:
@@ -494,7 +499,17 @@ def build(resolved, profile: str) -> Problem:
     rep_s = _q(params["rep_duration"], {"s": 1.0}, "params.rep_duration")
     if not rep_s > 0:
         raise ProblemError(f"params.rep_duration: a rep must last a positive time, got {rep_s!r} s")
-    tm = timing_mod.layout(doc["phases"], rep_s)      # TempoInfeasible: a phase shorter than one frame
+    wrong = dynamic_spec.problems(doc)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
+    try:
+        phases = dynamic_spec.timed(doc, rep_s, scale)
+    except ValueError as err:
+        raise ProblemError(str(err)) from err
+    wrong = dynamic_spec.in_air(phases, rep_s, timing_mod.FPS)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
+    tm = timing_mod.layout(phases, rep_s)             # TempoInfeasible: a phase shorter than one frame
 
     static = {}
     for name, cfg in props.items():
@@ -788,7 +803,7 @@ def build(resolved, profile: str) -> Problem:
         used.add("path")
         extra += dp_extra
     extra = [k for k in extra if not k.endswith(".descriptive")]
-    unused = sorted([k for k in params if k not in used and k != "step_height"] + extra)
+    unused = sorted([k for k in params if k not in used and k not in ("step_height", "dynamics")] + extra)
     descriptive = descriptive_params(params)
     applied = sorted(d for d in descriptive if d not in unused and d.split(".")[0] not in unused)
     if applied:
@@ -825,7 +840,8 @@ def build(resolved, profile: str) -> Problem:
                   descriptive_params=sorted(descriptive), params=dict(params),
                   motion_key=resolved.motion_key(profile), dumbbell_path=dp,
                   grip_oblique_deg=oblique, interpolate=frozenset(kp for kp, pose in doc.get("keyposes", {}).items()
-                                        if pose.get("interpolate")), wrist_moves=moves)
+                                        if pose.get("interpolate")), wrist_moves=moves,
+                  dynamics=dynamic_spec.build(doc, tm, scale))
     palms = [c.prop for c in contacts if c.site.startswith("palm_center.") and c.prop and model.props[c.prop].movable]
     if out.arms_differ and (sym or len(palms) != len(set(palms))):
         from titere_motion.solver import mixed_grip

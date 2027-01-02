@@ -251,6 +251,17 @@
         }
       }
     },
+    "dynamics": {
+      "type": "object",
+      "description": "optional, only for a motion moved by forces (params.dynamics): flights, the frames in the air as [first, last]; advance_m, how far forward and to the subject's left the last frame is from the first, which is the same pose: whoever plays the loop moves it on by that much each time; jump_height_m, the height the spec declares.",
+      "required": ["flights"],
+      "additionalProperties": false,
+      "properties": {
+        "flights": {"type": "array", "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2}},
+        "advance_m": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "jump_height_m": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
     "lines": {
       "type": "array",
       "description": "optional, only for a motion that has any: the flexible lines of its props and the rail of a guided bar, straight segments by their two world end points on every frame. A cable's or a band's own line ends at its anchor (second point).",

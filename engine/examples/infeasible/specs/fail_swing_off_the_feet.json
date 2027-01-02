@@ -1,0 +1,166 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "fail_swing_off_the_feet",
+  "rev": 1,
+  "$comment": "Designed to fail: a kettlebell of half the lifter's weight swung in 0.9 s; the centre of pressure would have to leave the feet.",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "hamstrings"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 0.9,
+      "unit": "s"
+    },
+    "dynamics": true,
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "kb": {
+      "kind": "kettlebell",
+      "mass": {
+        "v": 48,
+        "unit": "kg",
+        "by_profile": {
+          "male": 48,
+          "female": 40
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 1.05,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 14,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.kb.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "back": {
+      "targets": {
+        "knee_flex": {
+          "v": 38,
+          "w": 0.7
+        },
+        "hip_flex": {
+          "v": 88,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 60,
+          "w": 0.6
+        },
+        "shoulder_flex": {
+          "v": 36,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 12
+        },
+        "lumbar_flex": {
+          "v": 2,
+          "w": 0.3,
+          "min": -8,
+          "max": 12
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 12
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "knee_flex": {
+          "v": 3,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": -2,
+          "w": 0.6,
+          "min": -8,
+          "max": 5
+        },
+        "shoulder_flex": {
+          "v": 80,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 12
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "to": "top",
+      "dur": 0.5,
+      "ease": "smooth"
+    },
+    {
+      "to": "back",
+      "dur": 0.5,
+      "ease": "smooth"
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

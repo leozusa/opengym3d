@@ -1,0 +1,414 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_split_jump",
+  "rev": 1,
+  "$comment": "Public example: alternating split jumps. Shows the legs changing places in the air.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus",
+      "gastrocnemius"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 2.4,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.14,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_l",
+        "off_l",
+        "land_l"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 4,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": 0.34,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_l",
+        "off_l",
+        "land_l"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 4,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": -0.34,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_r",
+        "off_r",
+        "land_r"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 4,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": 0.34,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "low_r",
+        "off_r",
+        "land_r"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 4,
+          "unit": "deg"
+        },
+        "forward": {
+          "v": -0.34,
+          "unit": "m"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "low_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 82,
+          "w": 0.7
+        },
+        "knee_flex.R": {
+          "v": 82,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_flex.R": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.L": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "off_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 25,
+          "w": 0.7
+        },
+        "knee_flex.R": {
+          "v": 28,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 4,
+          "w": 0.6
+        },
+        "shoulder_flex.R": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.L": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "land_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 35,
+          "w": 0.7
+        },
+        "knee_flex.L": {
+          "v": 38,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 6,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.R": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "low_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 82,
+          "w": 0.7
+        },
+        "knee_flex.L": {
+          "v": 82,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 10,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.R": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "off_r": {
+      "targets": {
+        "knee_flex.R": {
+          "v": 25,
+          "w": 0.7
+        },
+        "knee_flex.L": {
+          "v": 28,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 4,
+          "w": 0.6
+        },
+        "shoulder_flex.L": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.R": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "land_l": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 35,
+          "w": 0.7
+        },
+        "knee_flex.R": {
+          "v": 38,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 6,
+          "w": 0.6
+        },
+        "shoulder_flex.R": {
+          "v": 35,
+          "w": 0.4
+        },
+        "shoulder_flex.L": {
+          "v": -25,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 70,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "to": "off_l",
+      "dur": 0.17
+    },
+    {
+      "to": "land_r",
+      "dur": 0.14,
+      "flight": true
+    },
+    {
+      "to": "low_r",
+      "dur": 0.19
+    },
+    {
+      "to": "off_r",
+      "dur": 0.17
+    },
+    {
+      "to": "land_l",
+      "dur": 0.14,
+      "flight": true
+    },
+    {
+      "to": "low_l",
+      "dur": 0.19
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

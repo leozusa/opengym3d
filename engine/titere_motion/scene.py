@@ -522,6 +522,7 @@ def export_scene(motion: CompiledMotion, qa: dict | None = None, model: Model | 
     lines = _lines(ctx)
     return {
         **({"lines": lines} if lines else {}),
+        **({"dynamics": doc["dynamics"]} if motion.dynamics else {}),
         "format": FORMAT,
         "slug": motion.slug,
         "profile": motion.profile,

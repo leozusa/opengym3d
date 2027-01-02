@@ -78,6 +78,8 @@ def _static_problems(doc: dict) -> list[str]:
 
 
 def tempo_problems(doc: dict) -> list[str]:
+    if doc["params"].get("dynamics"):
+        return []                       # a jump or a step is as fast as its forces make it (gates.dynamic)
     if is_static_hold(doc):
         return _static_problems(doc)
     s = phase_seconds(doc)

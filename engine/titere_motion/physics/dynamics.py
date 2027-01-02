@@ -41,6 +41,7 @@ import numpy as np
 
 from titere_motion.gates import arm_rest as arm_rest_gate
 from titere_motion.gates import supports as supports_gate
+from titere_motion.gates.dynamic import shift
 from titere_motion.model import arm_supports, equipment
 from titere_motion.model.machines import MOVING
 from titere_motion.physics import arm_rest, contacts, machines, supports
@@ -49,8 +50,15 @@ GRAVITY = np.array([0.0, 0.0, -9.81])
 FLOOR_NORMAL = np.array([0.0, 0.0, 1.0])
 
 
-def finite_differences(m: mujoco.MjModel, qpos: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray]:
-    """qvel and qacc per frame: central differences inside, one-sided at the ends."""
+def finite_differences(m: mujoco.MjModel, qpos: np.ndarray, dt: float, loop=None) -> tuple[np.ndarray, np.ndarray]:
+    """qvel and qacc per frame: central differences inside, one-sided at the ends. ``loop`` (3,): the last frame is the
+    first one of the next rep, moved by it, so the ends have frames beside them too."""
+    if loop is not None and len(qpos) > 2:
+        before, after = qpos[-2].copy(), qpos[1].copy()
+        before[:3] -= loop
+        after[:3] += loop
+        v, a = finite_differences(m, np.vstack([before, qpos, after]), dt)
+        return v[1:-1], a[1:-1]
     n = qpos.shape[0]
     step = np.zeros((max(n - 1, 0), m.nv))
     for i in range(n - 1):
@@ -68,8 +76,11 @@ def finite_differences(m: mujoco.MjModel, qpos: np.ndarray, dt: float) -> tuple[
     return qvel, qacc
 
 
-def point_acc(p: np.ndarray, dt: float) -> np.ndarray:
-    """Second difference of a point trajectory (n, 3), ends copied from their neighbours."""
+def point_acc(p: np.ndarray, dt: float, loop=None) -> np.ndarray:
+    """Second difference of a point trajectory (n, 3), ends copied from their neighbours, or, with ``loop``, from the
+    reps before and after (finite_differences)."""
+    if loop is not None and len(p) > 2:
+        return point_acc(np.vstack([p[-2] - loop, p, p[1] + loop]), dt)[1:-1]
     n = p.shape[0]
     a = np.zeros_like(p)
     if n < 3:
@@ -86,10 +97,11 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
     m = model.mj
     d = mujoco.MjData(m)
     dt = 1.0 / motion.fps
-    qvel, qacc = finite_differences(m, ctx.qpos, dt)
+    loop = shift(motion) if motion.dynamics else None
+    qvel, qacc = finite_differences(m, ctx.qpos, dt, loop)
     # a prop's inertia acts at its centre of mass (its origin, unless its geometry says otherwise)
     prop_com = {k: (p if "com" not in model.props[k].data else ctx.prop_com(k)) for k, (p, _) in motion.prop_poses.items()}
-    prop_acc = {k: point_acc(p, dt) for k, p in prop_com.items()}
+    prop_acc = {k: point_acc(p, dt, loop) for k, p in prop_com.items()}
     if still:
         qvel, qacc = np.zeros_like(qvel), np.zeros_like(qacc)
         prop_acc = {k: np.zeros_like(a) for k, a in prop_acc.items()}
@@ -99,6 +111,7 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
     out = {
         "residual_force": np.zeros(n), "residual_moment": np.zeros(n), "required_force": np.zeros(n),
         "tau": np.zeros((n, m.nv)), "active": np.zeros((n, m.nv)), "stop": np.zeros((n, m.nv)),
+        "required": np.zeros((n, 6)),              # the root wrench the supports must give: force, and moment about the root (world)
         "support_force": np.zeros(n), "support_vertical": np.zeros(n), "loads": [],
         "pressure": np.full((n, 2), np.nan),       # where the supports' vertical forces act (x, y)
         "machines": [], "hands": [],               # per frame, physics.machines.distribute's
@@ -210,6 +223,8 @@ def run(ctx, mu: float, band_deg: float, stop_capacity: float, still: bool = Fal
         out["hands"].append(sol.get("hands", []))
         for (pname, _), f in zip(rail, sol.get("free", ())):
             loads[pname]["guide_N"] = float(f)
+        out["required"][i, :3] = b[rd[:3]]
+        out["required"][i, 3:] = d.xmat[model.segments["pelvis"]].reshape(3, 3) @ b[rd[3:]]
         tau = b - sol["generalized"]
         stop = np.zeros(m.nv)
         for name, k in dof_idx.items():

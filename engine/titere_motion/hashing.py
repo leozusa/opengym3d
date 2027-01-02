@@ -6,7 +6,9 @@
               blocks (none of them changes the motion; review holds the key itself)
 * templates - every template in the extends chain as {ref: name@N, sha256 of its file's
               canonical JSON}, so a published version edited in place is still detected
-* compiler  - engine name + COMPILER_VERSION + the identity (name@N:sha256) of every data table + the solver's constants
+* compiler  - engine name + COMPILER_VERSION + the identity (name@N:sha256) of every data table + the solver's constants;
+              for a spec with params.dynamics also the ``dynamics`` table and the numbers of the solver of
+              trajectories, which no other spec reads
 * profile   - subject profile (male | female)
 * assets    - asset id -> sha256 (rig, props) once the compiler consumes them
 
@@ -59,12 +61,19 @@ def motion_spec_part(resolved_doc: dict) -> dict:
             if k not in EXCLUDED_KEYS and not k.startswith("x_")}
 
 
-def compiler_identity() -> dict:
+def compiler_identity(dynamics: bool = False) -> dict:
+    """What compiles a spec; ``dynamics``: one that says params.dynamics."""
     from titere_motion import tables
     from titere_motion.solver import settings
-    return {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity(),
-            "model_tables": tables.identity(tables.MODEL_TABLES),
-            "solver_tables": tables.identity(tables.SOLVER_TABLES), "solver": settings.identity()}
+    out = {"name": COMPILER_NAME, "version": COMPILER_VERSION, "tables": tables.identity(),
+           "model_tables": tables.identity(tables.MODEL_TABLES),
+           "solver_tables": tables.identity(tables.SOLVER_TABLES), "solver": settings.identity()}
+    if dynamics:
+        from titere_motion.solver import dynamic_run, dynamic_spec, joint_effort, trajectory
+        out["dynamics"] = {"tables": tables.identity(tables.DYNAMIC_TABLES), "spec": dynamic_spec.identity(),
+                           "keyposes": dynamic_run.identity(), "trajectory": trajectory.identity(),
+                           "effort": joint_effort.identity()}
+    return out
 
 
 def motion_key_of(spec: dict, templates, compiler: dict, profile: str, assets: dict) -> str:

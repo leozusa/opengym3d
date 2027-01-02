@@ -1,0 +1,251 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_push_press",
+  "rev": 1,
+  "$comment": "Public example: a push press: a short dip of the knees throws the bar off the shoulders and the arms finish it (params.dynamics). Shows a load moved by the legs, the centre of pressure judged instead of the centre of mass.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior",
+      "triceps_brachii",
+      "quadriceps"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 3.2,
+      "unit": "s"
+    },
+    "dynamics": true,
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.5,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 25
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.6,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "rack": {
+      "targets": {
+        "knee_flex": {
+          "v": 6,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 50,
+          "w": 0.3
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "dip": {
+      "targets": {
+        "knee_flex": {
+          "v": 38,
+          "w": 0.8
+        },
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.4
+        },
+        "shoulder_flex": {
+          "v": 50,
+          "w": 0.3
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "drive": {
+      "targets": {
+        "knee_flex": {
+          "v": 6,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "v": 125,
+          "w": 0.3
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "lockout": {
+      "targets": {
+        "knee_flex": {
+          "v": 4,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 172,
+          "w": 0.6
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 10
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5,
+          "min": -6,
+          "max": 6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "rack",
+      "dur": 0.06
+    },
+    {
+      "to": "dip",
+      "dur": 0.14,
+      "ease": "smooth"
+    },
+    {
+      "to": "drive",
+      "dur": 0.08,
+      "ease": "concentric_drive"
+    },
+    {
+      "to": "lockout",
+      "dur": 0.14,
+      "ease": "smooth"
+    },
+    {
+      "hold": "lockout",
+      "dur": 0.1
+    },
+    {
+      "to": "rack",
+      "dur": 0.42,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.06
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
