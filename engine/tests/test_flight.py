@@ -6,12 +6,14 @@ from functools import lru_cache
 import numpy as np
 import pytest
 
+import handbuilt as hb
 from titere_motion import compile as compile_mod
 from titere_motion import paths, resolve, semantic
 from titere_motion.gates import Context, contact, flight
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.motion import dumps, loads
 from titere_motion.motion.format import CompiledMotion, MotionFormatError
+from titere_motion.solver import dynamic_spec
 from titere_motion.solver import problem as pm
 
 ROOTS = paths.discover(None, env={})
@@ -144,3 +146,78 @@ def test_the_flights_travel_with_the_compiled_motion():
     for bad in ({"flights": [[0, 5]]}, {"flights": [[40, 90]]}, {"flights": [[36, 46], [40, 50]]}, {"jumps": []}):
         with pytest.raises(MotionFormatError):
             CompiledMotion.from_dict({**doc, "dynamics": bad})
+
+
+def test_a_rep_that_ends_in_its_landing_is_judged_on_into_the_next():
+    """The same jump written from its landing on: the knees bend in the frames that begin the rep."""
+    res = spec("example_squat_jump")
+    p = res.doc["phases"]
+    res.doc["phases"] = [*p[4:6], {**p[0], "dur": p[0]["dur"] + p[6]["dur"]}, *p[1:4]]
+    from titere_motion.solver import run
+    problem = pm.build(res, "male")
+    mo = run.emit(problem, run.solve(problem))
+    c = dynamics_gate.run(Context(mo))["checks"]["landing.1.L"]
+    assert mo.dynamics["flights"][0][1] == mo.n - 2
+    assert c["status"] == "PASS" and c["detail"]["knee_travel_deg"] > 40.0 and c["detail"]["frames_to_lowest"] >= 5
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["params"]["dynamics"]["jump_height"].update(v=0.001),
+    lambda d: (d["params"].update(dynamics=True), d["phases"][3].update(dur=0.0128), d["phases"][5].update(dur=0.3524))])
+def test_a_flight_without_a_frame_in_the_air_is_refused(edit):
+    res = spec("example_squat_jump")
+    edit(res.doc)
+    assert any("no frame in the air" in e for e in dynamic_spec.problems(res.doc))
+    with pytest.raises(pm.ProblemError, match="no frame in the air"):
+        pm.build(res, "male")
+
+
+def test_a_flight_that_passes_through_a_keypose_with_the_feet_down_is_refused():
+    """Its contacts were dropped without a word."""
+    res = spec("example_squat_jump")
+    res.doc["phases"][4]["flight"] = True
+    assert any("'landing'" in e and "in the air" in e for e in dynamic_spec.problems(res.doc))
+
+
+def test_a_declared_height_the_body_does_not_rise_warns():
+    mo = loads(dumps(compiled("example_squat_jump").motion))
+    assert mo.dynamics["jump_height_m"] == pytest.approx(0.2)
+    assert dynamics_gate.run(Context(mo))["checks"]["flight.1.height"]["status"] == "PASS"
+    mo.dynamics["jump_height_m"] = 0.3
+    c = dynamics_gate.run(Context(mo))["checks"]["flight.1.height"]
+    assert c["status"] == "WARN" and c["worst"] == pytest.approx(0.183, abs=0.01)
+
+
+@pytest.mark.parametrize("bad", [{"flights": [], "advance_m": 5}, {"flights": [36, 46]}, {"flights": [["a", 46]]}, {"flights": [[36.5, 46]]},
+                                 {"flights": [], "advance_m": ["x", 0]}, {"flights": [], "advance_m": [float("inf"), 0]},
+                                 {"flights": [[36, 46]], "jump_height_m": "high"}])
+def test_broken_dynamics_are_a_format_error(bad):
+    doc = loads(dumps(hb.standing("male", 90))).to_dict()
+    with pytest.raises(MotionFormatError, match="dynamics"):
+        CompiledMotion.from_dict({**doc, "dynamics": bad})
+
+
+def test_the_scene_says_the_flights_and_the_advance():
+    import json
+
+    import jsonschema
+
+    from titere_motion.paths import SCHEMA_DIR
+    from titere_motion.scene import export_scene
+    mo = hb.standing("male", 9)
+    schema = json.loads((SCHEMA_DIR / "titere.scene-1.schema.json").read_text())
+    assert "dynamics" not in export_scene(mo)
+    mo.dynamics = {"flights": [[3, 5]], "advance_m": [1.2, 0.0]}
+    scene = export_scene(mo)
+    jsonschema.validate(scene, schema)
+    assert scene["dynamics"] == {"flights": [[3, 5]], "advance_m": [1.2, 0.0]}
+
+
+def test_the_way_of_a_push_has_to_be_as_long_as_its_jump_asks():
+    """The same height in the air from a body that hardly rose on the floor is no jump a pair of legs makes."""
+    mo = loads(dumps(compiled("example_squat_jump").motion))
+    c = dynamics_gate.run(Context(mo))["checks"]["flight.1.push"]
+    assert c["status"] == "PASS" and 1.3 < c["worst"] < 1.9
+    a = mo.dynamics["flights"][0][0] - 1
+    mo.root_pos[:a, 2] += np.maximum(mo.root_pos[a, 2] - 0.08 - mo.root_pos[:a, 2], 0.0)
+    assert flight.push(Context(mo), 1, a, mo.dynamics["flights"][0][1] + 1)["status"] == "FAIL"

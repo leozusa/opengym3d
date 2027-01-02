@@ -500,6 +500,9 @@ def build(resolved, profile: str) -> Problem:
         phases = dynamic_spec.timed(doc, rep_s, scale)
     except ValueError as err:
         raise ProblemError(str(err)) from err
+    wrong = dynamic_spec.in_air(phases, rep_s, timing_mod.FPS)
+    if wrong:
+        raise ProblemError("; ".join(wrong))
     tm = timing_mod.layout(phases, rep_s)             # TempoInfeasible: a phase shorter than one frame
 
     static = {}

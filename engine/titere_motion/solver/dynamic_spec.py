@@ -35,6 +35,10 @@ HEEL_OFF = 0.6
 HEEL_DOWN = 0.35
 
 
+def identity() -> dict:
+    return {"HEEL_OFF": HEEL_OFF, "HEEL_DOWN": HEEL_DOWN}
+
+
 @dataclasses.dataclass(frozen=True)
 class Dynamics:
     flights: tuple = ()               # ((last frame on the floor, first one on it again), ...)
@@ -56,6 +60,8 @@ class Dynamics:
         out = {"flights": [[a + 1, b - 1] for a, b in self.flights]}
         if any(self.advance):
             out["advance_m"] = [float(v) for v in self.advance]
+        if self.jump_height_m is not None:
+            out["jump_height_m"] = float(self.jump_height_m)
         return out
 
 
@@ -93,7 +99,9 @@ def problems(doc: dict) -> list:
         out.append("params.dynamics.jump_height: no phase is marked flight")
     if params.get("posture") != "stance":
         out.append("params.dynamics: solved for posture stance (on the feet)")
-    out += unsupported(doc)
+    out += unsupported(doc) + footing(doc)
+    if not out:
+        out += too_short(doc)
     for k, p in enumerate(phases):
         if p.get("flight") and "hold" in p:
             out.append(f"phase {k + 1}: a flight is a movement (to), nothing holds a body in the air")
@@ -113,7 +121,8 @@ def problems(doc: dict) -> list:
 
 
 # the loads the trajectory carries and the things that stand still; any other kind, one added later too, is refused
-KNOWN_PROPS = ("barbell", "dumbbell", "kettlebell", "bench", "adjustable_bench", "box", "mat")
+LOADS = ("barbell", "dumbbell", "kettlebell")
+KNOWN_PROPS = (*LOADS, "bench", "adjustable_bench", "box", "mat")
 
 
 def unsupported(doc: dict) -> list:
@@ -126,7 +135,7 @@ def unsupported(doc: dict) -> list:
     for c in doc.get("contacts", []):
         sites = c["site"] if isinstance(c["site"], list) else [c["site"]]
         prop = props.get(c["on"].split(".")[1], {}) if c["on"].startswith("prop.") else {}
-        if prop.get("kind") in ("barbell", "dumbbell", "kettlebell"):
+        if prop.get("kind") in LOADS:
             if c.get("phase", "all") != "all":
                 out.append(f"params.dynamics: {c['on']} is held or borne through the whole rep; a load taken up, let go or "
                            "passed from one place to another is not solved yet")
@@ -135,6 +144,76 @@ def unsupported(doc: dict) -> list:
     if grip.differ(doc.get("params", {})):
         out.append("params.dynamics: a different grip in each hand is not solved yet")
     return out
+
+
+def name_of(phases: list, k: int) -> str:
+    p = phases[k]
+    return f"phase {k + 1} ({'hold' if 'hold' in p else 'to'} {p.get('hold', p.get('to'))!r})"
+
+
+def footing(doc: dict) -> list:
+    """Where the rep says nothing of what holds the body: a keypose outside a flight without a foot down, two of them that
+    no foot joins, and a keypose a flight passes through with its feet down (they would be dropped without a word)."""
+    phases, props = doc.get("phases", []), doc.get("props") or {}
+
+    def down(kp) -> set:
+        out = set()
+        for k, c in enumerate(doc.get("contacts", [])):
+            on, when = c["on"], c.get("phase", "all")
+            if on.startswith("prop.") and props.get(on.split(".")[1], {}).get("kind") in LOADS:
+                continue
+            if when == "all" or kp == when or isinstance(when, list) and kp in when:
+                out |= {(k, s) for s in (c["site"] if isinstance(c["site"], list) else [c["site"]])}
+        return out
+
+    def end(p):
+        return p.get("hold", p.get("to"))
+
+    out, bare = [], set()
+    flights = groups(phases)
+    air = {k for a, b in flights for k in range(a, b + 1)}
+    for a, b in flights:
+        for k in range(a, b):
+            if down(end(phases[k])):
+                out.append(f"{name_of(phases, k)}: a flight passes through {end(phases[k])!r} in the air, but contacts hold the "
+                           "body there; give the keypose none (a contact without phase, or with phase all, is in every keypose), "
+                           "or end the flight in it")
+    for k, p in enumerate(phases):
+        kp, before = end(p), end(phases[k - 1])
+        lands = k not in air or k in {b for _, b in flights}
+        if lands and not down(kp):
+            if kp not in bare:
+                out.append(f"{name_of(phases, k)}: no contact holds the body at {kp!r}; give it a foot on the floor, or mark the "
+                           "phases that pass through the air flight: true")
+            bare.add(kp)
+        elif k not in air and "to" in p and down(before) and not down(before) & down(kp):
+            out.append(f"{name_of(phases, k)}: no contact stays from {before!r} to {kp!r}, so nothing holds the body between "
+                       "them; keep a foot in both, or mark the phase flight: true")
+    return out
+
+
+def too_short(doc: dict) -> list:
+    """Flights the frame grid leaves without a frame in the air."""
+    from titere_motion.solver import timing
+    rep = (doc.get("params", {}).get("rep_duration") or {}).get("v")
+    if not isinstance(rep, (int, float)) or rep <= 0:
+        return []
+    try:
+        phases = timed(doc, rep, {"m": 1.0, "H": 1.7})
+    except ValueError:
+        return []                                    # said where the problem is built
+    return in_air(phases, rep, timing.FPS)
+
+
+def in_air(phases: list, rep_s: float, fps: int) -> list:
+    """Of phases already timed: the flights whose two ends are less than two frames apart, as solver.timing lays them out."""
+    n, ends, total = int(round(rep_s * fps)), [0], 0.0
+    for p in phases:
+        total += float(p["dur"])
+        ends.append(int(round(total * n)))
+    return [f"{name_of(phases, a)}: this flight lasts {sum(p['dur'] for p in phases[a:b + 1]) * rep_s:.3f} s and has no frame in "
+            f"the air at {fps} fps; it takes {2 / fps:.3f} s, a jump_height of {1e3 * G * (2 / fps) ** 2 / 8:.0f} mm, at the least"
+            for a, b in groups(phases) if ends[b + 1] - ends[a] < 2]
 
 
 def groups(phases: list) -> list:

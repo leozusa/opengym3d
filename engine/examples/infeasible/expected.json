@@ -17,7 +17,7 @@
                       "priority": "P2", "gate": "solver", "absent_prefixes": ["collision:", "contact:"]},
   "fail_dumbbells_through_each_other": {"case": "props through each other", "exit": 4, "target": "prop.db_l.path",
                                         "priority": "P3", "gate": "solver", "absent_prefixes": ["collision:"]},
-  "fail_jump_without_dip": {"case": "a jump without a push", "exit": 2, "target": "effort:power", "priority": "P2",
+  "fail_jump_without_dip": {"case": "a jump without a push", "exit": 2, "target": "flight:1.push", "priority": "P2",
                             "gate": "dynamics"},
   "fail_jump_floats": {"case": "a flight longer than the legs can push for", "exit": 2, "target": "effort:power", "priority": "P2",
                        "gate": "dynamics"},

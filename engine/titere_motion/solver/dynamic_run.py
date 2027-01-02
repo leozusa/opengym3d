@@ -22,6 +22,10 @@ STILL = ("balance:com_", "torque:", "trajectory:", "target:transition.", "loop:a
 KEYPOSE_ITERS = 60
 
 
+def identity() -> dict:
+    return {"KEYPOSE_ITERS": KEYPOSE_ITERS}
+
+
 def keyposes(solver) -> dict:
     """Every keypose (kp -> qpos) in order of first appearance, and the anchors of the contacts it puts down."""
     from titere_motion.solver import run

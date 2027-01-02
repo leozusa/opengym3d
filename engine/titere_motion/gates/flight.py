@@ -5,8 +5,15 @@ flight.<k>.parabola   from the last frame on the floor to the first one on it ag
                       its loads is on the one parabola gravity allows between those two places in that time: a
                       body that floats, hangs or drops too fast leaves it
 flight.<k>.momentum   the angular momentum about that centre stays what it was: nothing in the air turns a body
+flight.<k>.height     how far that centre rises from the last frame on the floor, against the jump_height the spec declares:
+                      WARNs over height_off_share of it away. Gravity makes a time of the height as if the body left and
+                      landed in one posture; one that lands with its legs folded rises less than it says
+flight.<k>.push       the force over the way: what the centre of mass rises in the air comes from a push over the way it rose on the
+                      floor, from its lowest place to the take-off. Their ratio, plus the weight itself, is the mean push in
+                      weights: push_warn_weights, push_fail_weights. A jump of 24 cm from straight legs, by the ankles and the
+                      arms alone, asks for 3.2, and no joint passed its slow torque
 landing.<k>.<side>    the leg that lands gives: after a fall of fall_min_m or more the knee is bent at the touch, bends on
-                      by knee_travel_min_deg and reaches knee_bend_min_deg before the body rises again; a lower hop WARNs
+                      by knee_travel_min_deg and reaches knee_bend_min_deg before the body rises again (on into the next rep); a lower hop WARNs
                       at a knee that does not give at all"""
 
 from __future__ import annotations
@@ -59,6 +66,23 @@ def rise(ctx, a: int, b: int) -> dict:
             "fall_m": max(-v1, 0.0) ** 2 / (2 * G)}
 
 
+def push(ctx, k: int, a: int, b: int) -> dict:
+    """flight.<k>.push (module docstring), on back into the rep before where the push began there."""
+    n, z, rose = ctx.motion.n, system_com(ctx)[:, 2], rise(ctx, a, b)["rise_m"]
+    m, low = n - 1, a
+    while a - low < m - 1 and z[(low - 1) % m] < z[low % m]:
+        low -= 1
+    way = max(float(z[a] - z[low % m]), 1e-3)
+    w, warn, fail = 1.0 + rose / way, th("flight", "push_warn_weights"), th("flight", "push_fail_weights")
+    status = FAIL if w > fail else WARN if w > warn else PASS
+    on = np.zeros(n, bool)
+    on[np.arange(low, a + 1) % m] = on[a] = True
+    return check(status, threshold={"warn_above_weights": warn, "fail_above_weights": fail}, worst_value=w, worst_frame=a,
+                 fail_mask=on if status == FAIL else None, warn_mask=on if status == WARN else None, unit="weights",
+                 target=f"flight:{k}.push", priority="P2", residual=w - fail,
+                 detail={"way_m": num(way), "rise_m": num(rose), "time_s": num((a - low) / ctx.motion.fps)})
+
+
 def flight_checks(ctx, k: int, a: int, b: int) -> dict:
     n, fps = ctx.motion.n, ctx.motion.fps
     com = system_com(ctx)
@@ -74,6 +98,16 @@ def flight_checks(ctx, k: int, a: int, b: int) -> dict:
     out = {"parabola": check(FAIL if bad.any() else PASS, threshold={"distance_max_m": most}, values=off, worst_value=w,
                              worst_frame=wi, fail_mask=bad, unit="m", target=f"flight:{k}.parabola", priority="P1",
                              residual=w - most, detail={x: num(y) for x, y in rise(ctx, a, b).items()})}
+    out["push"] = push(ctx, k, a, b)
+    asked = (ctx.motion.dynamics or {}).get("jump_height_m")
+    if asked:
+        rose, most = rise(ctx, a, b)["rise_m"], th("flight", "height_off_share")
+        gone = abs(rose - asked) / asked
+        on = np.zeros(n, bool)
+        on[a:b + 1] = True
+        out["height"] = check(WARN if gone > most else PASS, threshold={"declared_m": asked, "off_share_max": most}, worst_value=rose,
+                              worst_frame=int(a + np.argmax(com[a:b + 1, 2])), warn_mask=on if gone > most else None, unit="m",
+                              target=f"flight:{k}.height", priority="P4", detail={"off_share": num(gone)})
     L = angular_momentum(ctx, a, b)
     size = ctx.model.body_mass * ctx.H ** 2
     turn = np.full(n, np.nan)
@@ -94,15 +128,16 @@ def landing(ctx, k: int, a: int, b: int) -> dict:
     fall = rise(ctx, a, b)["fall_m"]
     span = int(round(th("landing", "window_s") * mo.fps))
     z = system_com(ctx)[:, 2]
+    m = n - 1                                       # the rep is a loop: after the last frame comes the second one
     low = b
-    while low + 1 < n and low - b < span and z[low + 1] < z[low]:
+    while low - b < min(span, m) and z[(low + 1) % m] < z[low % m]:
         low += 1                                    # until the body is at its lowest
     out = {}
     for s in SIDES:
         if not ctx.foot_support(s, b):
             continue
         knee = np.asarray(ctx.measures()[f"knee_flex.{s}"])
-        fr = np.arange(b, low + 1)
+        fr = np.arange(b, low + 1) % m
         touch, most = float(knee[b]), float(knee[fr].max())
         need = {"knee_touch_min_deg": touch, "knee_travel_min_deg": most - touch, "knee_bend_min_deg": most}
         lim = {x: th("landing", x) for x in need}
@@ -112,6 +147,7 @@ def landing(ctx, k: int, a: int, b: int) -> dict:
         worst = max(short, key=short.get)
         mask = np.zeros(n, bool)
         mask[fr] = True
+        mask[b] = True
         status = PASS if short[worst] <= 0.0 else FAIL if high else WARN
         out[s] = check(status, threshold=lim if high else {"knee_travel_low_hop_deg": th("landing", "knee_travel_low_hop_deg")},
                        values=np.where(mask, knee, np.nan), worst_value=most, worst_frame=int(fr[np.argmax(knee[fr])]),

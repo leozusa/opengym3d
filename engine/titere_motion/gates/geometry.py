@@ -173,6 +173,7 @@ def run(ctx) -> dict:
         if mo.dynamics:
             checks.update({f"leg_out.{s}": dynamic.leg_out(ctx, s) for s in ("L", "R")})
             checks["shake"] = dynamic.shake(mo)
+            checks.update(dynamic.posture(ctx))
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = most("root_speed_max_m_s")
         w, wi = argworst(rv)

@@ -78,6 +78,18 @@
         "elbow_flex": {
           "v": 15,
           "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -106,6 +118,18 @@
         "elbow_flex": {
           "v": 25,
           "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -134,6 +158,18 @@
         "elbow_flex": {
           "v": 25,
           "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -154,6 +190,18 @@
         "elbow_flex": {
           "v": 25,
           "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     }

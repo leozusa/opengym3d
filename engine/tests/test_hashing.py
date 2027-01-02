@@ -97,3 +97,20 @@ def test_key_is_identical_across_processes_with_random_hash_seeds(make_root):
             capture_output=True, text=True, cwd=ENGINE, env={**os.environ, "PYTHONHASHSEED": seed}, check=True)
         keys.add(json.loads(out.stdout)["motion_key"]["male"])
     assert len(keys) == 1
+
+
+def test_the_dynamics_are_in_the_key_of_the_specs_that_say_them_only(monkeypatch):
+    """A change to the trajectory solver or to its table gives no new key to a lift it never touches."""
+    from titere_motion import paths, tables
+    from titere_motion.solver import trajectory
+    roots = paths.discover(None, env={})
+    squat, march = (resolve.resolve_slug(s, roots) for s in ("example_back_squat", "example_march"))
+    before = squat.motion_key("male"), march.motion_key("male")
+    monkeypatch.setattr(trajectory, "SMOOTH_WEIGHT", 123.0)
+    assert squat.motion_key("male") == before[0] and march.motion_key("male") != before[1]
+    monkeypatch.undo()
+    real = tables.load
+    monkeypatch.setattr(tables, "load", lambda name, version=None: {**real(name, version), "version": 99} if name == "dynamics"
+                        else real(name, version))
+    assert squat.motion_key("male") == before[0] and march.motion_key("male") != before[1]
+    assert set(hashing.compiler_identity()) == {"name", "version", "tables", "model_tables", "solver_tables", "solver"}

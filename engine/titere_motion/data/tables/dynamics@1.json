@@ -9,12 +9,12 @@
       "see": [
         "Wdowski et al. 2020"
       ],
-      "note": "a sanity cap, as its slow counterpart (600): in countermovement jumps the knee extends at 880 to 1025 deg/s and the ankle at 890 to 1300 (Wdowski et al. 2020, group means); the examples stay under 720, but for 1010 in the hang snatch (women), where the plane of elevation and the axial rotation of an arm that hangs turn against each other: the arm itself turns at 493"
+      "note": "a sanity cap, as its slow counterpart (600): in countermovement jumps the knee extends at 880 to 1025 deg/s and the ankle at 890 to 1300 (Wdowski et al. 2020, group means); the examples stay under 730, but for 1010 in the hang snatch (women), where the plane of elevation and the axial rotation of an arm that hangs turn against each other: the arm itself turns at 493"
     },
     "joint_acceleration_max_deg_s2": {
       "value": 25000.0,
       "basis": "own",
-      "note": "second difference over the frames; a joint that goes from rest to 830 deg/s in one frame at 30 fps, which a foot touching the floor or leaving it does to an ankle. The examples reach 14 900"
+      "note": "second difference over the frames; a joint that goes from rest to 830 deg/s in one frame at 30 fps, which a foot touching the floor or leaving it does to an ankle. The examples reach 14 750"
     },
     "root_speed_max_m_s": {
       "value": 4.0,
@@ -29,7 +29,7 @@
     "root_acceleration_max_m_s2": {
       "value": 60.0,
       "basis": "own",
-      "note": "about 6 g at the pelvis; the examples reach 25, where a step lands"
+      "note": "about 6 g at the pelvis; the examples reach 30, where a step lands"
     },
     "root_angular_acceleration_max_deg_s2": {
       "value": 20000.0,
@@ -39,7 +39,7 @@
     "prop_acceleration_max_m_s2": {
       "value": 40.0,
       "basis": "own",
-      "note": "four times the slow cap: a load thrown or swung is pulled at more than its weight. The examples reach 11.5"
+      "note": "four times the slow cap: a load thrown or swung is pulled at more than its weight. The examples reach 12.5"
     }
   },
   "balance": {
@@ -81,6 +81,21 @@
       "value": 0.01,
       "basis": "own",
       "note": "change of the angular momentum over body mass x stature^2; about 1 deg/s of turn of the whole body. The examples reach 0.0005"
+    },
+    "height_off_share": {
+      "value": 0.3,
+      "basis": "own",
+      "note": "of the declared height, above or below: only warns. The frame grid alone moves a hop of 5 cm by a tenth, and landing with the knees bent takes 1 to 2 cm of a jump of 14 to 20"
+    },
+    "push_warn_weights": {
+      "value": 2.25,
+      "basis": "own",
+      "note": "mean push over the way from the lowest place to the take-off, 1 + rise / way. The examples reach 1.8; a jump of 43 cm over a way of 34 takes 2.25"
+    },
+    "push_fail_weights": {
+      "value": 2.75,
+      "basis": "own",
+      "note": "a jump of 53 cm over 37 takes 2.5; one of 24 cm from straight legs 3.2. A rebound from a drop on stiff legs, which gives back what the tendons took, can pass it and is not covered"
     }
   },
   "landing": {
@@ -137,7 +152,7 @@
     "shake_warn_share": {
       "value": 0.03,
       "basis": "own",
-      "note": "of all joints on all frames. The examples stay under 0.02 (the quickest, running in place)"
+      "note": "of all joints on all frames. The examples stay under 0.02, and the quickest, running in place, at 0.03"
     },
     "shake_fail_share": {
       "value": 0.06,
@@ -172,11 +187,137 @@
       "basis": "own",
       "status": "pending confirmation by the project physiotherapist",
       "note": "curvature: half the slow torque is left at 300 deg/s"
+    },
+    "axes": {
+      "hip_add": {
+        "as": "hip_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "no axis of a joint is taken for stronger than the strongest one the capacity table knows: hip extension"
+      },
+      "hip_rot": {
+        "as": "hip_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "no axis of a joint is taken for stronger than the strongest one the capacity table knows: hip extension"
+      },
+      "subtalar_inv": {
+        "as": "ankle_dorsi-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as plantarflexion"
+      },
+      "lumbar_flex+": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "lumbar_lat_bend": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "lumbar_axial_rot": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "thoracic_flex": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "thoracic_lat_bend": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "thoracic_axial_rot": {
+        "as": "lumbar_flex-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as trunk extension in the same posture"
+      },
+      "scap_elevation": {
+        "as": "gh_elevation-",
+        "times": 2.0,
+        "basis": "own",
+        "note": "the muscles that lift and turn the blade bear the arm and what it holds: twice the shoulder's strongest known axis. A man's walk with 90 kg in each hand stays just inside (mean + 2 SD), one with 130 does not"
+      },
+      "scap_upward_rot": {
+        "as": "gh_elevation-",
+        "times": 2.0,
+        "basis": "own",
+        "note": "the muscles that lift and turn the blade bear the arm and what it holds: twice the shoulder's strongest known axis. A man's walk with 90 kg in each hand stays just inside (mean + 2 SD), one with 130 does not"
+      },
+      "scap_abduction": {
+        "as": "gh_elevation-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as the shoulder's strongest known axis, adduction"
+      },
+      "scap_winging": {
+        "as": "gh_elevation-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as the shoulder's strongest known axis, adduction"
+      },
+      "gh_plane_of_elevation": {
+        "as": "gh_elevation-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as the shoulder's strongest known axis, adduction"
+      },
+      "gh_axial_rot": {
+        "as": "gh_elevation-",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as the shoulder's strongest known axis, adduction"
+      },
+      "forearm_pro": {
+        "as": "elbow_flex+",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as elbow flexion"
+      },
+      "wrist_dev": {
+        "as": "wrist_flex+",
+        "times": 1.0,
+        "basis": "own",
+        "note": "as wrist flexion"
+      }
     }
   },
   "references": {
     "Wdowski et al. 2020": "Wdowski MM, Noon M, Mundy PD, Gittoes MJR, Duncan MJ. The kinematic and kinetic development of sprinting and countermovement jump performance in boys. Front Bioeng Biotechnol 8:547075, 2020. doi:10.3389/fbioe.2020.547075 (Table 3: boys of 8-9 and 11-12 years)",
     "McMahon et al. 2017": "McMahon JJ, Rej SJE, Comfort P. Sex differences in countermovement jump phase characteristics. Sports 5(1):8, 2017. doi:10.3390/sports5010008 (Table 1)",
     "DeVita & Skelly 1992": "DeVita P, Skelly WA. Effect of landing stiffness on joint kinetics and energetics in the lower extremity. Med Sci Sports Exerc 24(1):108-115, 1992 (abstract)"
+  },
+  "posture": {
+    "spine_warn_deg": {
+      "value": 10.0,
+      "basis": "own",
+      "note": "flexion or extension of one level of the spine beyond what the keyposes ask; a bound of 10 next to an asked 0 is the room the examples give it"
+    },
+    "spine_fail_deg": {
+      "value": 14.0,
+      "basis": "own",
+      "note": "just inside the end of the thoracic extension of the model (15): running in place on a back that stays there passed every other check"
+    },
+    "pelvis_warn_deg": {
+      "value": 15.0,
+      "basis": "own",
+      "note": "both levels together, beyond what is asked of them together"
+    },
+    "pelvis_fail_deg": {
+      "value": 20.0,
+      "basis": "own",
+      "note": "as twist_trunk of the slow lifts: half of a limit in each level is a trunk as bent. A walking lunge whose pelvis went from -17 to 39 deg under an upright trunk passed every other check"
+    }
   }
 }

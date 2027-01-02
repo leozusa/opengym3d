@@ -94,3 +94,38 @@ def test_an_advance_has_to_end_in_the_pose_it_began():
     res = spec("example_walk")
     res.doc["phases"] = res.doc["phases"][1:]
     assert any("begin the rep with a short hold" in e for e in dynamic_spec.problems(res.doc))
+
+
+def test_a_step_with_no_foot_on_the_floor_names_its_phase():
+    res = spec("example_walk")
+    for c in res.doc["contacts"]:
+        if isinstance(c.get("phase"), list):
+            c["phase"] = [k for k in c["phase"] if k not in ("mid_l", "mid_r")]
+    said = dynamic_spec.problems(res.doc)
+    assert any("phase 3 (to 'mid_l')" in e and "flight" in e for e in said)
+    with pytest.raises(pm.ProblemError, match="mid_l"):
+        pm.build(res, "male")
+
+
+def test_two_poses_on_different_feet_need_a_flight_between_them():
+    res = spec("example_run_in_place")
+    res.doc["phases"][2].pop("flight")
+    assert any("phase 3 (to 'land_r')" in e and "no contact stays" in e for e in dynamic_spec.problems(res.doc))
+
+
+def test_the_last_step_of_a_run_bends_its_knee_in_the_next_rep():
+    from titere_motion.gates import dynamics as dynamics_gate
+    for profile in PROFILES:
+        checks = dynamics_gate.run(Context(compiled("example_run_in_place", profile).motion))["checks"]
+        last = [c for k, c in checks.items() if k.startswith("landing.2.")]
+        assert last and all(c["detail"]["frames_to_lowest"] > 0 for c in last)
+
+
+@pytest.mark.parametrize("mass,status", [(24.0, "PASS"), (130.0, "FAIL")])
+def test_a_load_no_one_carries_is_red_on_the_axes_the_slow_table_leaves_out(mass, status):
+    from titere_motion.gates import dynamics as dynamics_gate
+    mo = loads(dumps(compiled("example_farmers_walk").motion))
+    for p in ("db_l", "db_r"):
+        mo.props[p]["mass_kg"] = mass
+    checks = dynamics_gate.run(Context(mo))["checks"]
+    assert checks["effort.axes.scap_elevation"]["status"] == status

@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -239,15 +240,25 @@ def _dynamics(d, n: int):
     frame on the floor on either side; the advance (forward, left) in m."""
     if d is None:
         return None
-    if not isinstance(d, dict) or not isinstance(d.get("flights"), list) or set(d) - {"flights", "advance_m"}:
-        raise MotionFormatError(f"dynamics: expected {{flights: [[first, last], ...], advance_m?}}, got {d!r}")
+    if not isinstance(d, dict) or not isinstance(d.get("flights"), list) or set(d) - {"flights", "advance_m", "jump_height_m"}:
+        raise MotionFormatError(f"dynamics: expected {{flights: [[first, last], ...], advance_m?, jump_height_m?}}, got {d!r}")
+
+    def number(x) -> bool:
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
     last = 0
-    for a, b in d["flights"]:
+    for f in d["flights"]:
+        if not isinstance(f, (list, tuple)) or len(f) != 2 or not all(isinstance(x, int) and not isinstance(x, bool) for x in f):
+            raise MotionFormatError(f"dynamics.flights: expected [first, last] frames, got {f!r}")
+        a, b = f
         if not last < a <= b <= n - 2:
             raise MotionFormatError(f"dynamics.flights: {[a, b]} does not fit in 1..{n - 2} after the one before")
         last = b + 1
-    if len(d.get("advance_m", (0.0, 0.0))) != 2:
-        raise MotionFormatError("dynamics.advance_m: expected [forward, left]")
+    ahead = d.get("advance_m", [0.0, 0.0])
+    if not isinstance(ahead, (list, tuple)) or len(ahead) != 2 or not all(number(x) for x in ahead):
+        raise MotionFormatError(f"dynamics.advance_m: expected [forward, left] in m, got {ahead!r}")
+    if not number(d.get("jump_height_m", 1.0)) or d.get("jump_height_m", 1.0) <= 0:
+        raise MotionFormatError(f"dynamics.jump_height_m: expected a height in m, got {d['jump_height_m']!r}")
     return {**d, "flights": [list(f) for f in d["flights"]]}
 
 

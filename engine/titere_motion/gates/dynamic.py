@@ -26,6 +26,13 @@ shake                 the joints do not tremble: the share of them, over all the
                       next faster than shake_speed_deg_s on both sides. A motion the solver left half way moves every
                       joint like that, and its forces and contacts can all be right
 
+posture.<level>       the lumbar and the thoracic spine flexed or extended beyond what the keyposes ask of them, zero included
+                      (gates.trunk says the same of their bends to a side and turns): over spine_warn_deg WARNs, over
+                      spine_fail_deg FAILs
+posture.pelvis        the pelvis tipped against the ribs, both levels together, beyond what the keyposes ask of them together, or
+                      of pelvis_tilt and trunk_incl: pelvis_warn_deg, pelvis_fail_deg. A trunk that is asked to be upright
+                      can be, over a pelvis that swings 40 deg under it
+
 Every frame counts, the first and the last too: the rep is a loop, and the frame before the first is the last but one
 (moved back by the advance), in speed, acceleration and force."""
 
@@ -156,3 +163,33 @@ def shake(mo) -> dict:
                  fail_mask=per > fail if status == FAIL else None, warn_mask=per > warn if status == WARN else None, unit="share",
                  target=f"trajectory:{worst}", priority="P1", residual=share - fail,
                  detail={"worst_dof": worst, "its_turns": int(count.max())})
+
+
+def posture(ctx) -> dict:
+    """geometry.posture.<level> and posture.pelvis (module docstring); none for a motion that does not say what it is asked."""
+    from titere_motion.gates import trunk
+    mo = ctx.motion
+    if not mo.targets:
+        return {}
+    out = {}
+
+    def judge(name, v, lo, hi, kind):
+        warn, fail = th("posture", f"{kind}_warn_deg"), th("posture", f"{kind}_fail_deg")
+        over = np.maximum(np.maximum(v - hi, lo - v), 0.0)
+        w, wi = argworst(over)
+        status = FAIL if w > fail else WARN if w > warn else PASS
+        out[f"posture.{name}"] = check(
+            status, threshold={"asked_min": lo, "asked_max": hi, "warn_deg": warn, "fail_deg": fail}, values=v, worst_value=v[wi],
+            worst_frame=wi, fail_mask=over > fail if status == FAIL else None, warn_mask=over > warn if status == WARN else None,
+            unit="deg", target=f"trunk:posture.{name}", priority="P3", residual=w - fail, detail={"beyond_asked_deg": num(w)})
+
+    for level in trunk.LEVELS:
+        judge(f"{level}_flex", np.asarray(ctx.joint_deg(f"{level}_flex"), float), *trunk.asked(mo.targets, "flex", (level,)), "spine")
+    lo, hi = trunk.asked_together(mo.targets, "flex")
+    for tg in mo.targets.values():
+        if "v" in tg.get("pelvis_tilt", {}) and "v" in tg.get("trunk_incl", {}):
+            bent = tg["trunk_incl"]["v"] - tg["pelvis_tilt"]["v"]
+            lo, hi = min(lo, bent), max(hi, bent)
+    meas = ctx.measures()
+    judge("pelvis", np.asarray(meas["trunk_incl"], float) - np.asarray(meas["pelvis_tilt"], float), lo, hi, "pelvis")
+    return out

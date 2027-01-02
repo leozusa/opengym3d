@@ -124,6 +124,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -166,6 +178,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -208,6 +232,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -250,6 +286,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -292,6 +340,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     },
@@ -334,6 +394,18 @@
         "elbow_flex": {
           "v": 88,
           "w": 0.6
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
         }
       }
     }

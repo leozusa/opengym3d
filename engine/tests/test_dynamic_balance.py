@@ -224,3 +224,31 @@ def test_what_has_no_forces_here_is_refused():
     assert any("held or borne through the whole rep" in e for e in dynamic_spec.problems(res.doc))
     for slug in EXAMPLES:
         assert dynamic_spec.problems(spec(slug).doc) == []
+
+
+@pytest.mark.parametrize("joint,to,name", [("thoracic_flex", -15.0, "posture.thoracic_flex"), ("lumbar_flex", 22.0, "posture.lumbar_flex")])
+def test_a_back_bent_where_the_spec_does_not_say_so_is_red(joint, to, name):
+    mo = loads(dumps(compiled("example_march").motion))
+    c = geometry.run(Context(mo))["checks"]
+    assert c[name]["status"] == c["posture.pelvis"]["status"] == "PASS"
+    mo.joints[joint] = np.full(mo.n, to)
+    assert geometry.run(Context(mo))["checks"][name]["status"] == "FAIL"
+    for t in mo.targets.values():                                # said by the spec, it is the exercise
+        t[joint] = {"v": to, "unit": "deg", "w": 0.5}
+    assert geometry.run(Context(mo))["checks"][name]["status"] == "PASS"
+
+
+def test_a_pelvis_tucked_under_the_trunk_is_red():
+    mo = loads(dumps(compiled("example_march").motion))
+    mo.joints["lumbar_flex"], mo.joints["thoracic_flex"] = np.full(mo.n, 12.0), np.full(mo.n, 12.0)
+    assert geometry.run(Context(mo))["checks"]["posture.pelvis"]["status"] == "FAIL"
+
+
+def test_a_swing_whose_hips_do_not_move_is_red():
+    """The targets gate judges a fast motion as any other: a joint that misses what it is asked by far."""
+    from titere_motion.gates import targets
+    mo = loads(dumps(compiled("example_kettlebell_swing").motion))
+    for s in "LR":
+        mo.joints[f"hip_flex.{s}"] = 1.0 + 0.03 * np.asarray(mo.joints[f"hip_flex.{s}"])
+    checks = targets.run(Context(mo))["checks"]
+    assert checks["travel.hip_flex"]["status"] == checks["back.hip_flex"]["status"] == "FAIL"

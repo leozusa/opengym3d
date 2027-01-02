@@ -361,36 +361,56 @@ class Trajectory:
         return out
 
     def solve(self) -> np.ndarray:
-        """Levenberg-Marquardt: a step is kept when it lowers the whole cost (every weighted equality, every
-        inequality broken, the objective); one that does not is tried again, shorter."""
+        """Levenberg-Marquardt, in stages: a step is kept when it lowers the whole cost (every weighted equality, every
+        inequality broken, the objective); one that does not is tried again, shorter. The first stage decides which
+        motion it will be: where it has not settled in its own iterations it is begun again with the other way of
+        shortening a step (``stage``), and the better of the two goes on."""
         q = self.ref.copy()
         self.trace, self.iterations = [], 0
-        for self.force, most in STAGES:
-            sys_, cost = self.linearize(q)
-            self.trace.append([cost])
-            damp = DAMPING
-            for k in range(most + MORE):
-                if k >= most and cost < SETTLED:
-                    break
-                self.iterations += 1
+        for k, (self.force, most) in enumerate(STAGES):
+            start = q
+            q, trace = self.stage(start, most)
+            if k == 0 and not trace[min(most, len(trace) - 1)] < SETTLED:
+                other, again = self.stage(start, most, damped=True)
+                if again[-1] < trace[-1]:
+                    q, trace = other, again
+            self.trace.append(trace)
+        self.cost = self.trace[-1][-1]
+        return q
+
+    def stage(self, q: np.ndarray, most: int, damped: bool = False) -> tuple:
+        """(the poses, the cost after each iteration) of one stage. A step longer than MAX_STEP is cut to it; ``damped``, it is asked
+        again with more damping until it fits. Cut, it keeps its direction, which reaches the better motion where the way is
+        long; but where a few joints hardly count (the arms that hang with a load) they ask for whole turns, and the
+        rest moves by a hundredth of what it should."""
+        sys_, cost = self.linearize(q)
+        trace, damp = [cost], DAMPING
+        for k in range(most + MORE):
+            if k >= most and cost < SETTLED:
+                break
+            self.iterations += 1
+            dq = self.step(sys_, damp)
+            big = float(np.abs(dq).max())
+            while damped and big > MAX_STEP and damp < DAMPING_MAX:
+                damp *= 8.0
                 dq = self.step(sys_, damp)
                 big = float(np.abs(dq).max())
-                if big > MAX_STEP:
-                    dq = dq * (MAX_STEP / big)
-                new = np.array([self.s.kin.integrate(q[i], dq[i]) for i in range(self.m)])
-                sys_new, cost_new = self.linearize(new)
-                if cost_new < cost:
-                    done = cost - cost_new < STOP_GAIN * cost
-                    q, sys_, cost, damp = new, sys_new, cost_new, max(damp / 4.0, DAMPING_MIN)
-                    self.trace[-1].append(cost)
-                    if done:
-                        break
-                else:
-                    damp *= 8.0
-                    if damp > DAMPING_MAX:
-                        break
-        self.cost = cost
-        return q
+            if big > MAX_STEP:
+                dq = dq * (MAX_STEP / big)
+            new = np.array([self.s.kin.integrate(q[i], dq[i]) for i in range(self.m)])
+            sys_new, cost_new = self.linearize(new)
+            if cost_new < cost:
+                done = cost - cost_new < STOP_GAIN * cost
+                q, sys_, cost, damp = new, sys_new, cost_new, max(damp / 4.0, DAMPING_MIN)
+                trace.append(cost)
+                if done:
+                    break
+            else:
+                trace.append(cost)
+                damp *= 8.0
+                if damp > DAMPING_MAX:
+                    break
+        return q, trace
 
     def linearize(self, q: np.ndarray) -> tuple:
         """(the weighted system at ``q``, its cost)."""

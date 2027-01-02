@@ -269,6 +269,10 @@ judged as before.
   the heel is down. One that lands somewhere else is another contact of the same site with its own `at`. Place the
   soles; the ball or the heel a foot lands on first, and the foot left behind at the start of a walk, get their places
   from them. A walker lands on `heel` (lock `position`), in the keypose of the strike and the next.
+* **Say what the back does**: `lumbar_flex` and `thoracic_flex` in every keypose, as the examples do (`{"v": 0, "w": 0.3, "min": -8,
+  "max": 10}`). A trunk asked only to be upright can be so over a back at the end of its range, and that is red.
+* **Every keypose out of a flight has a foot down**, and two in a row share one; a flight passes through keyposes without
+  contacts, and lasts two frames (0.067 s) at least. Anything else is refused, with the phase it is in.
 * **A rep is a loop** in speed and force too: start it with a movement (`to`) and it runs on into the next one without a rest.
 * **How long a push lasts** is the spec's: the centre of mass leaves at g T / 2, and over a push of d m that takes about
   4 d / (g T) s. Too short a push asks for more force than the joints have, and the report says which.
@@ -278,15 +282,20 @@ judged as before.
   |---|---|
   | `pressure_support` (balance, in place of `com_support`) | the centre of pressure the full inverse dynamics asks for is less than 5 mm inside the support |
   | `ground.push`, `ground.peak` (dynamics) | the floor would have to pull; over 4 times the weight (warns over 2.5) |
+  | `flight.<k>.push` | the mean push from the lowest place to the take-off is over 2.75 times the weight (warns over 2.25) |
+  | `flight.<k>.height` | only warns: the body rises 30 % more or less than the declared `jump_height` |
   | `flight.<k>.parabola`, `.momentum` | the centre of mass is 5 mm off gravity's parabola; the angular momentum changes |
   | `landing.<k>.<side>` | after a fall of 10 cm or more, a knee under 10 deg at the touch, or that bends less than 25 deg more or never reaches 45 |
   | `leg_out.<side>` (geometry) | a thigh 20 deg farther out or in than its keyposes say |
+  | `posture.lumbar_flex`, `.thoracic_flex`, `.pelvis` (geometry) | a level of the spine 14 deg (warns over 10), or the pelvis against the ribs 20 (15), beyond what the keyposes ask, zero included |
   | `shake` (geometry) | over 6 % of the joints, over all the frames, turn back from one frame to the next (warns over 3 %): a tremble |
   | `effort.power` | more than 75 W (men) or 65 W (women) per kg of body from all the joints at once |
+  | `effort.axes.<dof>` | a torque the capacity table has no study for (hip abduction, shoulder blades, bends and turns of the trunk) over a bound made from the region's strongest known axis |
   | `effort.torque_speed` | only warns: a torque beyond what the joint has left at that speed |
 
   Speed and acceleration caps are the table's (joints 1100 deg/s and 25 000 deg/s^2, the pelvis 4 m/s, a load 40 m/s^2).
-  The joint torques are judged against the same slow or isometric capacity as ever.
+  The joint torques are judged against the same slow or isometric capacity as ever. A rep may begin anywhere, at
+  the landing too: what follows the last frame is the first.
 * **Solver.** The unknowns are the poses of every frame; a banded Gauss-Newton system (Levenberg-Marquardt) keeps the
   contacts, limits and collisions of each frame, the free fall in the air, the centre of pressure, friction and push
   on the floor, the joint torques under 93 % of their fail line, and the caps; below them, a smooth motion with small
@@ -388,7 +397,7 @@ The sites an arm rests on, `forearm` and `upper_arm_back` (per side), are in the
 * `equipment` — everything about the props of the section Equipment: dimensions, their entries of the
   collision allow-list and the thresholds only they need (`hang_tolerance_H`,
   `guide_reaction_max_fraction`). A motion without them is built and judged from the other tables alone.
-* `dynamics` — caps and checks of a motion moved by forces (section Jumps, swings and steps). A spec without
+* `dynamics` (`DYNAMIC_TABLES`, in the key of a spec with `params.dynamics` and in no other) — caps and checks of a motion moved by forces (section Jumps, swings and steps). A spec without
   `params.dynamics` never reads it.
 * `bar_places` — where a barbell rests on the body (section Bar places and starts) and the two bounds that only
   its postures move. A spec without them never reads it.
@@ -891,12 +900,12 @@ The solver's output and the gates' input: one rep for one profile.
  "phases": [{"name": "hold", "keypose": "top", "frames": [0, 0]},
             {"name": "to", "keypose": "bottom", "frames": [1, 45]}],
  "targets": {"bottom": {"knee_flex": {"unit": "deg", "v": 100, "w": 0.8}}},
- "dynamics": {"flights": [[36, 46]], "advance_m": [0.9, 0.0]},
+ "dynamics": {"flights": [[36, 46]], "advance_m": [0.9, 0.0], "jump_height_m": 0.2},
  "calibration": "mpfb2@2"}
 ```
 
 `dynamics` (only for a spec with `params.dynamics`): the frames in the air and how far forward and left the last frame is from
-the first; whoever plays the loop of a walk moves it on by that much. The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
+the first; whoever plays the loop of a walk moves it on by that much. The scene bundle carries the same block. The root is the pelvis frame (origin at the mid-hip). `on` is `floor` or
 `prop.<name>.<part>`. Frame ranges are inclusive; a keypose's frames are its
 `hold` phases and the last frame of each `to` phase. `targets` (optional, written
 by the compiler) are the spec's keypose targets in the measure's unit (`deg` or
@@ -1225,7 +1234,7 @@ Public designed-to-fail specs, each with the item its test asserts
 | `fail_hands_out_of_reach` (palms on the floor 0.9 H ahead of the feet) | 4 | `contact:palm_center.L@floor` P0 |
 | `fail_dumbbells_through_each_other` (seated press, 9 cm heads, lockout 0.1 shoulder half-widths from the midline) | 4 | `prop.db_l.path` P3 (solver and balance gate): the dumbbells stop 2 mm apart (P0), the collision gate passes |
 | `fail_heavy_curl` (40 kg dumbbells) | 4 | `torque:elbow_flex.L:elbow flexion` P2 (solver audit, quasi-static, and dynamics gate): the keyposes keep the torque rows, the transition through a horizontal forearm cannot; the dumbbells still jerk at about 12 m/s^2 past the thighs (male), beyond the 10 m/s^2 prop acceleration cap: `trajectory:prop_acceleration.db_l` P1 and the geometry gate. Its 40 kg dumbbells' heads would hang 12 cm inside each other in front of the thighs; since `gate_thresholds@5` the solver keeps them 2 mm apart, so the hanging arms miss their targets too (`target:bottom.elbow_flex` P3) and the male's residual moment at the hang exceeds the Hicks limit (an open engine item: the second, look-ahead pass raises it from 16 to 43 N m) |
-| `fail_jump_without_dip` (25 cm from straight knees and hips) | 2 | `effort:power` P2: 93 W/kg |
+| `fail_jump_without_dip` (25 cm from straight knees and hips) | 2 | `flight:1.push` P2: a mean push of 3.2 times the weight over the 11 cm the ankles give |
 | `fail_jump_floats` (0.8 s in the air after an ordinary dip) | 2 | `effort:power` P2: gravity asks for a rise of 0.78 m, 155 W/kg |
 | `fail_stiff_landing` (a 20 cm jump onto straight knees) | 2 | `landing:1.knee_flex.L` P2 |
 | `fail_swing_off_the_feet` (a 48 / 40 kg kettlebell swung in 0.9 s) | 4 | `balance:pressure_over_support` P2 |

@@ -53,10 +53,11 @@ class Resolved:
     def motion_key(self, profile: str, assets: dict | None = None) -> str:
         if profile not in PROFILES:
             raise ValueError(f"profile must be one of {PROFILES}")
+        from titere_motion.solver import dynamic_spec
         return hashing.motion_key_of(
             spec=hashing.motion_spec_part(self.doc),
             templates=[(t.ref, t.sha256) for t in self.templates],
-            compiler=hashing.compiler_identity(),
+            compiler=hashing.compiler_identity(dynamic_spec.declared(self.doc.get("params") or {}) is not None),
             profile=profile,
             assets=assets or {},
         )
