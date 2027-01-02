@@ -30,7 +30,8 @@ the compile writes only the INFEASIBLE report, with one blocking P1 item
 ``trajectory:tempo`` (residual: how much shorter than one frame the phase is, in s), removes
 a compiled motion or QA report left by an earlier compile of the same slug and profile, and
 exits 4. A spec the solver cannot compile at all (a feature it does not support yet, a rep
-without a positive duration) is an error (exit 1), never a traceback.
+without a positive duration), or whose linear algebra does not converge, is an error (exit 1), never a
+traceback.
 """
 
 from __future__ import annotations
@@ -40,7 +41,10 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
 from titere_motion import paths, report, resolve, tempo
+from titere_motion.errors import NumericalError
 from titere_motion.hashing import canonical_json
 from titere_motion.motion import format as motion_format
 
@@ -129,6 +133,8 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
         return tempo_infeasible(res, profile, err, out_dir)
     except MachineUnset as err:
         return machine_infeasible(res, profile, err, out_dir)
+    except np.linalg.LinAlgError as err:
+        raise NumericalError(f"{res.doc['slug']} [{profile}]: the solver did not converge ({err})") from err
     rep = report.evaluate(motion)
     rep["solver"] = {
         "items": sol.items,

@@ -27,8 +27,8 @@ from titere_motion.gates.common import runs, th
 from titere_motion.model import bar_places
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
-from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, mixed_grip,
-                                  poses, settings, sides, support_seeds, weight_transfer)
+from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, hqp,
+                                  mixed_grip, poses, settings, sides, support_seeds, weight_transfer)
 from titere_motion.solver.equipment_rows import turned_on_purpose
 from titere_motion.solver.problem import ARM_MEASURES as ARM_PREFIXES, Problem, Target
 from titere_motion.solver.timing import ease as timing_ease
@@ -1526,7 +1526,7 @@ def look_ahead_priors(solver: Solver, frames: list, modes: dict) -> dict:
         for k, i in enumerate(idx):
             mujoco.mj_differentiatePos(m, D[k], 1.0, modes[i]["prior"], frames[i])
         B = (s ** 2 * (1.0 - s) ** 2)[:, None] * np.stack([s ** j for j in range(LOOK_AHEAD_BASIS)], axis=1)
-        coef, *_ = np.linalg.lstsq(B, D, rcond=None)
+        coef = hqp.lstsq(B, D)
         fit = B @ coef
         for k, i in enumerate(idx):
             q = modes[i]["prior"].copy()
@@ -1628,8 +1628,7 @@ def com_shift(solver: Solver, modes: dict, need: dict, height: dict) -> dict:
             for i in idx:
                 out[i] = np.zeros(2)
             continue
-        coef, *_ = np.linalg.lstsq(np.vstack([w * M, 1e-3 * np.eye(len(js))]),
-                                   np.vstack([w * V, np.zeros((len(js), 2))]), rcond=None)
+        coef = hqp.lstsq(np.vstack([w * M, 1e-3 * np.eye(len(js))]), np.vstack([w * V, np.zeros((len(js), 2))]))
         for k, i in enumerate(idx):
             out[i] = (B @ coef)[k]
     return out

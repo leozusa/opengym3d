@@ -55,6 +55,16 @@ def svd(M: np.ndarray):
         return scipy.linalg.svd(M, full_matrices=False, lapack_driver="gesvd")
 
 
+def lstsq(M: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The least-squares solution of M x = y, by the same two drivers as ``svd``: numpy's divide and conquer, and the
+    QR iteration (gelss) where that one does not converge."""
+    try:
+        return np.linalg.lstsq(M, y, rcond=None)[0]
+    except np.linalg.LinAlgError:
+        import scipy.linalg
+        return scipy.linalg.lstsq(M, y, lapack_driver="gelss")[0]
+
+
 def lsi(E: np.ndarray, f: np.ndarray, C: np.ndarray, d: np.ndarray, candidate: list | None = None) -> np.ndarray:
     """argmin ||E x - f|| subject to C x >= d, for E of full column rank (Lawson & Hanson);
     None when no feasible point is found. ``candidate``: a list that receives the point the

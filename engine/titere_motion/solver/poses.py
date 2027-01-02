@@ -20,7 +20,7 @@ import numpy as np
 
 from titere_motion import skeleton, tables
 from titere_motion.motion import compose
-from titere_motion.solver import settings, support_seeds
+from titere_motion.solver import hqp, settings, support_seeds
 
 SIDES = ("L", "R")
 # measure -> (model DOF, sign), for the measures that are one hinge of the model
@@ -260,7 +260,7 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     now, want = np.array(now), np.array(want)
     R = np.eye(3)
     if len(now) >= 3:
-        U, S, Vt = np.linalg.svd((now - now.mean(axis=0)).T @ (want - want.mean(axis=0)))
+        U, S, Vt = hqp.svd((now - now.mean(axis=0)).T @ (want - want.mean(axis=0)))
         if S[1] > 1e-6:                            # points on one line leave the turn about it open
             R = Vt.T @ np.diag([1.0, 1.0, np.sign(np.linalg.det(Vt.T @ U.T))]) @ U.T
     out[0:3] = want.mean(axis=0) + R @ (out[0:3] - now.mean(axis=0))
@@ -331,8 +331,7 @@ def fit(solver, q: np.ndarray, mode: dict, iters: int = settings.FIT_ITERS) -> n
         else:
             damp = min(damp * 4.0, 1e3)         # a step that made things worse: again, shorter
         A, b = system
-        dq = np.linalg.lstsq(np.vstack([A, np.diag(damp * base)]), np.concatenate([b, np.zeros(solver.nv)]),
-                             rcond=None)[0]
+        dq = hqp.lstsq(np.vstack([A, np.diag(damp * base)]), np.concatenate([b, np.zeros(solver.nv)]))
         n = float(np.linalg.norm(dq))
         if n > settings.FIT_MAX_STEP:
             dq *= settings.FIT_MAX_STEP / n
@@ -467,8 +466,8 @@ def balance_shifts(solver, frames: list, modes: dict, margin: float) -> dict:
         for _ in range(SHIFT_ROUNDS):
             now = z + M @ coef
             want = np.array([inside(now[k], polys[i], margin) for k, i in enumerate(idx)]) - z
-            coef = np.linalg.lstsq(np.vstack([M, quiet, 1e-3 * np.eye(SHIFT_BASIS)]),
-                                   np.vstack([want, np.zeros((SHIFT_BASIS + 2, 2))]), rcond=None)[0]
+            coef = hqp.lstsq(np.vstack([M, quiet, 1e-3 * np.eye(SHIFT_BASIS)]),
+                             np.vstack([want, np.zeros((SHIFT_BASIS + 2, 2))]))
         for i, v in zip(idx, B @ coef):
             if i in out:
                 out[i] = v
