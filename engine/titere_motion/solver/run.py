@@ -24,7 +24,7 @@ from titere_motion.gates.balance import signed_distance
 from titere_motion.gates import free_limbs
 from titere_motion.gates import targets as targets_gate
 from titere_motion.gates.common import runs, th
-from titere_motion.model import bar_places
+from titere_motion.model import bar_places, supports
 from titere_motion.motion import compose
 from titere_motion.motion.format import CompiledMotion, Contact, Phase
 from titere_motion.solver import (arm_rest_seeds, bar_body_seeds, bar_head_path, bar_seeds, equipment_seeds, geometry, hqp,
@@ -986,6 +986,8 @@ def _arms_in(solver: Solver, mode: dict, targets: dict, q: np.ndarray, moved: bo
     there), or one that misses a shoulder target by more than settings.ARM_MISS_DEG. Once one is (``moved``), so are the
     ones after it: taken from there, an open arm went back with the shoulder blade and not with the arm. The pose, its
     mode and ``moved``; they stay as they were when that leaves the arms no nearer."""
+    if not any(p.kind in (*supports.KINDS, "plate") for p in solver.model.props.values()):
+        return q, mode, moved                        # everywhere else the arms of a cable row turned over from one keypose to the next
     shoulder = {n: t for n, t in targets.items() if n.startswith("shoulder_")}
 
     def off(x):
