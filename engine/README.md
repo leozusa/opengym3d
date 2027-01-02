@@ -152,7 +152,9 @@ plane, its elevation negative behind the body down to -45 deg (`model_geometry` 
 extends is judged by `shoulder_ext`. `arm_path.<side>` (geometry gate) warns when an upper arm goes 8 % farther
 than the direct arc between two keyposes. Shoulder flexion does not see how far out to the side the arm is: an arm
 given a flexion alone is kept within 42 deg of the sagittal plane and `arm_out.<side>` warns past 45 and fails past
-55; `shoulder_abd` or `shoulder_plane` says where it goes instead.
+55; `shoulder_abd` or `shoulder_plane` says where it goes instead. A keypose that names `elbow_flex` and nothing of the
+shoulder leaves the arm where the keypose before had it: with a free load in the hand, `arm_unasked.<side>` measures how far
+the load is from the vertical through the shoulder there, by the same two limits. Name the shoulder in both keyposes of a press.
 
 Every contact site is also an opt-in measure in H: `<site>_height`, `<site>_forward`, `<site>_lateral`
 (`"knee_height.R": {"min": 0.025}`), and so are the spine's side bends and rotations
@@ -355,10 +357,12 @@ motion_key = sha256(canonical JSON of {spec, templates, compiler, profile, asset
 `spec` is the resolved spec without `review`, `provenance` and `x_*` blocks;
 `templates` lists every template in the chain with the sha256 of its content;
 `compiler` is `COMPILER_VERSION` (`hashing.py`: the last release that moved an existing motion, which is not always the
-package's version) plus the identity of every table; canonical
-JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when a table or that
-version does, whether or not the motion it names moves: an unchanged curve under a new key still needs its sign-off
-carried over (`golden` compares the curves).
+package's version) plus the sha256 of every table and the value of every constant of `solver/settings.py`; canonical
+JSON is UTF-8, sorted keys, no whitespace, integral floats as integers. So every key changes when that version, a table
+or one of those constants does, and also when a table or a constant is added, whether or not the motion it names moves: an
+unchanged curve under a new key still needs its sign-off carried over (`golden` compares the curves). A table or a constant
+for a new kind of exercise must therefore enter the identity only of the specs that use it, or the release that adds it
+changes the key of the whole library; today all of them enter every key.
 
 ## Spec roots
 
@@ -643,7 +647,9 @@ is built and judged as before.
   `example_decline_dumbbell_fly` does: a weighted flexion alone may leave the arms at the sides (`arm_out` then FAILs).
   The back holds on that pad with a friction of 0.5 (own; 0.8 under a sole). **Keep `angle` at 25 deg or less:** what stops a real
   lifter on a steeper bench is the calves hooked over the knee roller, and that contact is not modelled, so past some 26 deg a
-  lying press FAILs `com_support` with its rollers and all. The roller and its post are drawn; the post (a `rail` line) is not a solid.
+  lying press FAILs `com_support` with its rollers and all. The slope decides, not the prop: a back or a chest on a `pad` or a
+  carriage's pad that drops 5 deg or more toward the head bears with the same friction, is judged by the same balance and needs
+  a contact that holds a leg (`validate` refuses it without one, and `legs_held`, contact gate, FAILs). The roller and its post are drawn; the post (a `rail` line) is not a solid.
 * **It pushes, it does not pull.** A roller is a support like any other whose surface faces down: its force is on the
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds

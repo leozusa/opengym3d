@@ -26,7 +26,7 @@ from typing import NamedTuple
 import numpy as np
 from scipy.optimize import nnls
 
-from titere_motion.model import machines
+from titere_motion.model import machines, supports
 from titere_motion.physics import contacts
 
 
@@ -177,7 +177,7 @@ def pushes(ctx, name: str, i: int) -> list:
         body, x = int(model.mj.site_bodyid[sid]), ctx.site_xpos[i, sid]
         if p.kind == "carriage":
             normal = ctx.pad_frame(c, i)[2][:, 2]
-            out += [Push(c.site, b_, w, normal, th("dynamics", "friction_mu"), data["rail"])
+            out += [Push(c.site, b_, w, normal, supports.pad_friction(model, c, th("dynamics", "friction_mu")), data["rail"])
                     for b_, _, w in ctx.support_points(c, i)]
             continue
         way = machines.motion_direction(data, o, x)

@@ -515,7 +515,7 @@ def build(resolved, profile: str) -> Problem:
         raise ProblemError("props: one mat per spec is supported by the solver yet")
 
     check_posture(doc)
-    wrong = bar_props.problems(doc) + machine_props.posture_problems(doc)
+    wrong = bar_props.problems(doc) + machine_props.posture_problems(doc) + support_props.lean_problems(doc)
     if wrong:
         raise ProblemError("; ".join(wrong))
     held = {sp.keypose for sp in tm.spans}

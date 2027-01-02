@@ -163,3 +163,39 @@ def test_a_press_that_asks_its_top_for_a_flexion_ends_over_the_shoulders(profile
     assert abs(out("top")[0]) < 20.0
     low, meas = out("open")
     assert low > 45.0 and abs(float(meas["shoulder_abd.L"][0]) - 55.0) < 5.0
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_an_arm_nobody_asked_for_is_measured_where_it_ends(profile):
+    """A press whose bottom has the arms out and whose top asks only for the elbow: the arms stay out in a cross, each load at the
+    end of a level arm, and no gate said so. A spec as short whose loads do end over the shoulders stays green."""
+    from supported import changed
+    def short(doc):
+        doc["keyposes"] = {"top": {"targets": {"shoulder_abd": {"v": 80, "w": 0.6}, "shoulder_plane": {"v": 0, "w": 0.5},
+                                               "elbow_flex": {"v": 95, "w": 0.6}, "forearm_incl": {"max": 14}}},
+                           "open": {"targets": {"elbow_flex": {"v": 8, "w": 0.6}}}}
+    got = changed("example_decline_dumbbell_fly", short, profile)
+    for s in "LR":
+        c = got.qa["gates"]["geometry"]["checks"][f"arm_unasked.{s}"]
+        assert c["status"] == "FAIL" and c["worst"] > 60.0
+    assert not got.qa["qa_green"]
+    checks = geometry.run(Context(compile_mod.compile_target("example_seated_dumbbell_press", profile).motion))["checks"]
+    assert all(checks[f"arm_unasked.{s}"]["worst"] < 15.0 and checks[f"arm_unasked.{s}"]["status"] == "PASS" for s in "LR")
+
+
+def test_what_places_the_arm_is_not_asked_twice():
+    """Named by its shoulder or its forearm, or with the elbow on a pad, an arm is not judged; a cable's hand neither."""
+    mo = copy.deepcopy(compile_mod.compile_target("example_seated_dumbbell_press", "male").motion)
+    model = Context(mo).model
+    low, high = {"shoulder_abd": {"v": 60.0}, "elbow_flex": {"v": 100.0}}, {"elbow_flex": {"v": 8.0}}
+    kps = list(mo.keypose_frames())
+    asked = lambda top: set(geometry.unasked_arms(_with(mo, {kps[0]: low, kps[1]: top}), model))
+    assert asked(high) == {"L", "R"}
+    assert asked({**high, "shoulder_flex.L": {"v": 170.0}}) == {"R"}
+    assert asked({**high, "forearm_incl": {"v": 0.0}}) == set() and asked({"knee_flex": {"v": 5.0}}) == set()
+
+
+def _with(mo, targets):
+    out = copy.deepcopy(mo)
+    out.targets = targets
+    return out

@@ -463,4 +463,5 @@ def run(ctx) -> dict:
         else:
             checks[f"prop_contact.{key}"] = _prop_contact(ctx, c)
     checks.update(free_limbs.checks(ctx))
+    checks.update(supports_gate.head_down_check(ctx))
     return gate(checks)

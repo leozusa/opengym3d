@@ -22,6 +22,10 @@ arm_out.<side>        an arm the spec gives a shoulder flexion and neither its e
                       every frame when no keypose says more of it, else on the frames of each keypose that gives the
                       flexion alone and of the movements between two that do: a fly whose top asked only for its flexion
                       was green with the arms at the sides
+arm_unasked.<side>    a keypose that bends or straightens an arm with a free load in its hand and says nothing of its
+                      shoulder or its forearm: the load near the vertical through the shoulder, as the angle a straight arm
+                      would have to hold it there, over 45 deg WARNs and over 55 FAILs (P3, arm_out's limits). A press whose top
+                      asked for the elbow alone ended with the arms out in a cross, where its bottom had them, and was green
 twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
                       turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
@@ -141,6 +145,45 @@ def arm_out_check(ctx, side: str, on) -> dict:
                  unit="deg", target=f"arm_out:{side}", priority="P3", residual=w - fail)
 
 
+FREE_LOADS = ("barbell", "dumbbell", "kettlebell", "plate")
+
+
+def unasked_arms(mo, model) -> dict:
+    """side -> (n,) the frames of the keyposes whose targets bend or straighten an arm that holds a free load and say
+    nothing of where its shoulder or its forearm goes: it stays wherever the keypose before had it."""
+    out = {}
+    for s in ("L", "R"):
+        if any(c.site in (f"elbow.{s}", f"forearm.{s}", f"upper_arm.{s}") or c.site == f"palm_center.{s}" and
+               (c.prop is None or model.props[c.prop].kind not in FREE_LOADS) for c in mo.contacts) or \
+                not any(c.site == f"palm_center.{s}" for c in mo.contacts):
+            continue
+        on = np.zeros(mo.n, bool)
+        for kp, idx in mo.keypose_frames().items():
+            names = {skeleton.measure_of(t) or t for t in mo.targets.get(kp, {}) if t[-2:] not in (".L", ".R") or t[-1] == s}
+            placed = any(n.startswith(("shoulder_", "forearm_incl", "prop.", "palm_", "elbow_height", "elbow_lateral", "elbow_forward")) for n in names)
+            on[idx] |= "elbow_flex" in names and not placed
+        if on.any():
+            out[s] = on
+    return out
+
+
+def arm_unasked_check(ctx, side: str, on) -> dict:
+    """arm_unasked.<side>: how far from the vertical through its shoulder a free load is, as the angle of a straight arm that
+    would hold it there, on the frames ``on`` (unasked_arms); by the limits of arm_out."""
+    warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
+    at = {k: ctx.xpos[:, ctx.model.segments[f"{k}.{side}"]] for k in ("humerus", "ulna")}
+    palm = ctx.site(f"palm_center.{side}")
+    reach = np.linalg.norm(at["ulna"] - at["humerus"], axis=1) + np.linalg.norm(palm - at["ulna"], axis=1)
+    off = np.degrees(np.arcsin(np.clip(np.linalg.norm((palm - at["humerus"])[:, :2], axis=1) / reach, 0.0, 1.0)))
+    off = np.where(on, off, np.nan)
+    w, wi = argworst(np.where(on, off, -np.inf))
+    status = FAIL if w > fail else WARN if w > warn else PASS
+    return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=off, worst_value=w, worst_frame=wi,
+                 fail_mask=off > fail if status == FAIL else None, warn_mask=off > warn if status == WARN else None,
+                 unit="deg", target=f"arm_unasked:{side}", priority="P3", residual=w - fail,
+                 detail={"say": "the keypose asks the elbow and not the shoulder: name shoulder_flex, or shoulder_abd and shoulder_plane"})
+
+
 def root_turns(quat) -> np.ndarray:
     """(n - 1, 3) world-frame rotation vectors (rad) from each frame's root orientation to the
     next: the convention of the solver's root rows (one implementation, solver.geometry)."""
@@ -187,6 +230,7 @@ def run(ctx) -> dict:
         checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
         checks.update({f"arm_out.{s}": arm_out_check(ctx, s, on) for s, on in arms_by_flexion(mo).items()})
+        checks.update({f"arm_unasked.{s}": arm_unasked_check(ctx, s, on) for s, on in unasked_arms(mo, model).items()})
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = th("geometry", "root_speed_max_m_s")
         w, wi = argworst(rv)

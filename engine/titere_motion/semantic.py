@@ -417,7 +417,8 @@ def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
     from titere_motion.solver import bar_props, equipment_props, machine_props, problem, support_props
-    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc) + machine_props.problems(doc) + support_props.problems(doc)
+    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc) + machine_props.problems(doc) + support_props.problems(doc) + \
+        support_props.lean_problems(doc)
     if "moving_joint" in doc.get("params", {}):
         try:
             problem.wrist_moves(doc["params"], problem.keypose_targets(doc, {"H": 1.0}))

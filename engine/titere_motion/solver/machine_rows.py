@@ -34,7 +34,7 @@ import numpy as np
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import machines as machines_gate
 from titere_motion.gates.common import th
-from titere_motion.model import machines, pads as pads_mod
+from titere_motion.model import machines, supports, pads as pads_mod
 from titere_motion.physics import machines as physics
 from titere_motion.solver import geometry, settings
 
@@ -507,7 +507,7 @@ class MachineRows:
             for c in mc.contacts:
                 n = mc.normal(c)
                 plane = float(self._pad_plane(b, mc, c)[0])
-                out += [physics.Push(c.site, body, w, n, mu, mc.data["rail"]) for (body, _), w in
+                out += [physics.Push(c.site, body, w, n, supports.pad_friction(self.model, c, mu), mc.data["rail"]) for (body, _), w in
                         zip(self.model.patch(c.site), self._pad_points(b, c)[0]) if lo <= float(w @ n) - plane <= hi]
             return physics.Load(mc.name, out, machines.load_force(mc.data, float(self.carriage_state(b, mc)[0]), 1.0, mc.drive), 1.0)
         axis, u, arm, ends = self.lever_state(b, mc)

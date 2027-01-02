@@ -14,6 +14,8 @@ A roller is there when a contact is on it, both sides alike; the first keypose t
 
 from __future__ import annotations
 
+import math
+
 from titere_motion.model import supports
 
 LENGTHS = {"foot_hold": ("radius", "length"), "decline_bench": ("pad_height", "pad_length", "pad_width", "roller_radius"),
@@ -81,6 +83,46 @@ def problems(doc: dict) -> list:
                        f"under its roller, a contact on prop.{name}.feet")
         if kind == "foot_hold" and not on:
             out.append(f"{where}: a foot_hold with no contact on prop.{name}.roller holds nothing")
+    return out
+
+
+def _degrees(q) -> list:
+    """The values (deg) a quantity takes, in any profile."""
+    if not isinstance(q, dict):
+        return [float(q)] if isinstance(q, (int, float)) else []
+    return [float(x) for x in (*q.get("by_profile", {}).values(), *([q["v"]] if "v" in q else []))]
+
+
+def _drops(p: dict, part: str) -> list:
+    """How far (deg) a pad of a prop that tilts drops toward the back, where the head of a lifter on their back is, in
+    any profile."""
+    from titere_motion.model import machines
+    if p.get("kind") == "pad":
+        turns = _degrees(p.get("tilt", 0.0))
+    elif p.get("kind") == "carriage":
+        base = machines.table()["carriage"]["pads"].get(part, {}).get("to_rail_deg", 0.0)
+        own = _degrees(((p.get("pads") or {}).get(part) or {}).get("to_rail", base))
+        turns = [r - 180.0 - a for r in _degrees((p.get("rail") or {}).get("tilt", 90.0)) for a in own]
+    else:
+        return []
+    return [math.degrees(math.asin(math.sin(math.radians(x)))) for x in turns]
+
+
+def lean_problems(doc: dict) -> list:
+    """A lifter laid head down on a pad of any machine with the legs in the air: what a decline bench refuses by its kind."""
+    from titere_motion import skeleton
+    sites = [(s, c["on"]) for c in doc.get("contacts", []) for s in _sites(c)]
+    if any(s in skeleton.SITES and skeleton.SITES[s].segment.split(".")[0] in supports.LEGS for s, _ in sites):
+        return []
+    out = []
+    for site, on in sites:
+        _, name, part = (on.split(".", 2) + ["", ""])[:3]
+        p = (doc.get("props") or {}).get(name) or {}
+        way = 1.0 if site in supports.BACK else -1.0 if site in supports.FRONT else 0.0
+        drop = max((way * x for x in _drops(p, part)), default=0.0)
+        if drop >= supports.LEAN_DEG and not any(m.startswith(f"props.{name}:") for m in out):
+            out.append(f"props.{name}: {site} lies on a surface that drops {drop:g} deg toward the head and no contact holds a leg: "
+                       "hold the shins or the insteps under a roller (foot_hold, or a decline_bench)")
     return out
 
 

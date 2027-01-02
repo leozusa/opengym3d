@@ -10,6 +10,8 @@ strap.<site>@<prop> (contact gate) the strap taut, its end at its length from wh
 line.<prop>         (collision gate) the straps, straight lines, off every other prop and off the body but for the limb that
                     holds their end
 over.<site>@<prop>  (contact gate) a foot_hold is over what it holds: where its roller touches, it pushes down
+legs_held           (contact gate) a trunk that lies head down on a pad, of whatever prop, has a leg held by some contact:
+                    its friction alone is no way to stay there
 com_support         (balance gate) of a motion with one of these supports: the centre of mass inside the places the
                     supports can hold the body still at (physics.supports.region), by the same margin as inside the polygon
                     on flat ground. Without what holds the feet the region shrinks to what the rest can do. A
@@ -32,7 +34,7 @@ G = 9.81
 
 
 def uses(ctx) -> bool:
-    return any(p.kind in supports.KINDS for p in ctx.model.props.values())
+    return supports.used(ctx.model, ctx.motion.contacts)
 
 
 def on_a_machine(model) -> bool:
@@ -42,8 +44,7 @@ def on_a_machine(model) -> bool:
 
 
 def friction(model, contact, mu: float, machine: bool) -> float:
-    prop = model.props.get(contact.prop)
-    mu = supports.pad_friction(None if prop is None else prop.kind, contact.on, mu)
+    mu = supports.pad_friction(model, contact, mu)
     return machine_physics.grounded(contact, mu)[1] if machine else mu
 
 
@@ -173,6 +174,19 @@ def solid_distance(m, d, g: int, points) -> np.ndarray:
     else:
         raise ValueError(f"no distance to a prop solid of type {kind}")
     return np.linalg.norm(np.maximum(q, 0.0), axis=1) + np.minimum(q.max(axis=1), 0.0)
+
+
+def head_down_check(ctx) -> dict:
+    """legs_held: the frames on which the trunk lies head down on a leaning pad and no contact holds a leg."""
+    n, low = ctx.motion.n, [c for c in ctx.motion.contacts if supports.head_down(ctx.model, c)]
+    if not low:
+        return {}
+    legs = [c for c in ctx.motion.contacts if ctx.model.site_segment(c.site).split(".")[0] in supports.LEGS]
+    bad = np.array([any(c.active(i) for c in low) and not any(c.active(i) for c in legs) for i in range(n)])
+    w, wi = argworst(bad.astype(float))
+    return {"legs_held": check(FAIL if bad.any() else PASS, threshold={"head_down_from_deg": supports.LEAN_DEG}, values=bad.astype(float),
+                               worst_value=w, worst_frame=wi, fail_mask=bad, target=f"contact:{low[0].site}@{low[0].on}", priority="P0",
+                               residual=w if bad.any() else None)}
 
 
 def over_check(ctx, c) -> dict:

@@ -1,5 +1,8 @@
 """The decline bench: the examples are green and look like the exercise, head down with the legs hooked."""
 
+import copy
+import dataclasses
+
 import numpy as np
 import pytest
 from supported import PROFILES, at, check_green_and_steady, check_valid, context, spec
@@ -97,10 +100,11 @@ def leaning(angle, mu):
 
 def test_on_a_steep_pad_the_back_does_not_hold_by_itself():
     """A pad that drops 35 deg: with the friction of a sole on the floor the back stayed up there alone."""
-    mu = supports.pad_friction("decline_bench", "prop.bench.pad", 0.8)
+    m, on = context("example_decline_bench_press", "male"), lambda c: next(x for x in m.motion.contacts if x.on == c)
+    mu = supports.pad_friction(m.model, on("prop.bench.pad"), 0.8)
     assert mu == supports.threshold("leaning_pad_friction_mu") < np.tan(np.radians(35.0)) < 0.8
     assert len(leaning(35.0, 0.8)) and not len(leaning(35.0, mu)) and len(leaning(20.0, mu))
-    assert supports.pad_friction("bench", "prop.bench.pad", 0.8) == supports.pad_friction("decline_bench", "prop.bench.feet", 0.8) == 0.8
+    assert supports.pad_friction(m.model, on("prop.bench.feet"), 0.8) == 0.8
 
 
 def test_both_sides_bear_the_back_with_that_friction():
@@ -132,3 +136,61 @@ def test_a_sit_up_that_turns_stays_on_the_middle_of_its_bench():
         left, right = (b.site_xpos[0, solver.model.sites[f"shin.{s}"]] for s in "LR")
         assert abs(q[0]) < 0.03, kp
         assert np.abs(left - right)[1:].max() < 0.002, kp
+
+
+# ------------------------------------------------------------------ the slope decides, not the kind of the bench
+
+
+def on_a_pad(doc, tilt, hold):
+    """The decline fly on a flat ``pad`` tilted as much, its legs in the air or under the roller of a foot_hold."""
+    res = copy.deepcopy(doc)
+    res["params"]["posture"] = "supine_free"
+    res["props"]["bench"] = {"kind": "pad", "height": {"v": 0.75, "unit": "m"}, "tilt": {"v": tilt, "unit": "deg"},
+                             "width": {"v": 0.35, "unit": "m"}, "length": {"v": 1.1, "unit": "m"}}
+    res["contacts"] = [{"site": ["upper_back", "sacrum"], "on": "prop.bench.top", "lock": "full", "phase": "all"}] + \
+        [c for c in res["contacts"] if ".bench." not in c["on"]]
+    if hold:
+        res["props"]["anchor"] = {"kind": "foot_hold"}
+        res["contacts"].append({"site": ["shin.L", "shin.R"], "on": "prop.anchor.roller", "lock": "position", "phase": "all"})
+    return res
+
+
+def test_a_slope_toward_the_head_without_the_legs_held_is_refused_on_any_pad():
+    """By its kind alone a decline bench was refused and the same slope of a ``pad`` was green, the legs in the air."""
+    from titere_motion import semantic
+    from titere_motion.solver import support_props
+    doc = spec("example_decline_dumbbell_fly")
+    said = lambda d: [m for m in support_props.lean_problems(d) if "no contact holds a leg" in m]
+    assert said(on_a_pad(doc, 30, False)) and not said(on_a_pad(doc, 30, True))
+    assert any("no contact holds a leg" in m for m in semantic.check(on_a_pad(doc, 30, False)).errors)
+    assert not said(on_a_pad(doc, 3, False)) and not said(on_a_pad(doc, -60, False))             # level, and a backrest
+    prone = on_a_pad(doc, 30, False)
+    prone["contacts"][0]["site"] = ["chest", "pelvis_front"]
+    assert not said(prone)                                                                      # face down the head is the high end
+    prone["props"]["bench"]["tilt"]["v"] = -30
+    assert said(prone)
+    sled = on_a_pad(doc, 0, False)
+    sled["props"]["bench"] = {"kind": "carriage", "rail": {"tilt": {"v": 10, "unit": "deg"}}, "mass": {"v": 20, "unit": "kg"},
+                              "pads": {"back": {"to_rail": {"v": 170, "unit": "deg"}}}}
+    sled["contacts"][0]["on"] = "prop.bench.back"
+    assert said(sled)
+    sled["props"]["bench"]["pads"] = {"back": {"to_rail": {"v": -170, "unit": "deg"}}}
+    assert not said(sled)
+
+
+def test_the_gates_see_it_too():
+    """The same frames with the bench swapped for a pad: the friction of a sole held 30 deg, and no gate asked for the legs."""
+    from titere_motion.gates import Context, balance, contact
+    from titere_motion.gates import supports as gate
+    mo = copy.deepcopy(context("example_decline_dumbbell_fly", "male").motion)
+    bench = mo.props["bench"]
+    mo.props["bench"] = {"kind": "pad", "height_m": bench["pad_height_m"] if "pad_height_m" in bench else 0.62, "tilt_deg": bench["angle_deg"],
+                         "width_m": 0.3, "length_m": 1.1}
+    mo.contacts = [dataclasses.replace(c, on="prop.bench.top") for c in mo.contacts if c.on == "prop.bench.pad"] + \
+        [c for c in mo.contacts if not c.on.startswith("prop.bench.")]
+    ctx = Context(mo)
+    assert contact.run(ctx)["checks"]["legs_held"]["status"] == "FAIL"
+    assert gate.uses(ctx) and {p.mu for p in gate.points(ctx, 0)} == {supports.threshold("leaning_pad_friction_mu")}
+    assert "com_support" in balance.run(ctx)["checks"]
+    assert contact.run(context("example_decline_dumbbell_fly", "male"))["checks"]["legs_held"]["status"] == "PASS"
+    assert "legs_held" not in contact.run(context("example_ball_dumbbell_press", "male"))["checks"]

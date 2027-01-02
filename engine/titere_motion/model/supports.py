@@ -40,6 +40,11 @@ KINDS = ("foot_hold", "decline_bench", "straps", "ball")
 # kind -> the round parts a contact may name, and the sites each takes
 ROUND_PARTS = {"foot_hold": ("roller",), "decline_bench": ("knees", "feet"), "straps": (), "ball": ("shell",)}
 STRAP_ENDS = ("handles", "loops")          # what a hand closes on, what a foot goes through
+# sites of a trunk lying on its back and on its front
+BACK = ("sacrum", "tailbone", "lower_back", "mid_back", "upper_back", "head_back", "occiput")
+FRONT = ("pelvis_front", "hip_crease", "abdomen", "chest", "forehead")
+LEGS = ("femur", "tibia", "talus", "calcaneus", "toes")
+LEAN_DEG = 5.0             # a pad that drops this much toward the head lays the lifter head down (own)
 # parts that hold the body down: their force is capped (holds.force_max_W)
 HOLDS = {("foot_hold", "roller"), ("decline_bench", "feet")}
 
@@ -124,10 +129,34 @@ def touching(model, site: str, round_: bool) -> list:
     return patch if any(b == own[0] and np.allclose(p, own[1]) for b, p in patch) else [*patch, own]
 
 
-def pad_friction(kind: str | None, on: str, mu: float) -> float:
-    """Friction of a contact on ``on`` of a prop of ``kind``: a pad that leans the head down holds the back less than the
-    floor holds a sole, so that what keeps the lifter on it is the rollers."""
-    return min(mu, threshold("leaning_pad_friction_mu")) if kind == "decline_bench" and on.endswith(".pad") else mu
+def drop_deg(site: str, normal) -> float:
+    """How far (deg) a surface with this world ``normal`` drops toward the head of a trunk lying on it by ``site``: on
+    its back the head is at the back (+y), on its front at the front; 0 for a site that is neither, as in sitting."""
+    way = 1.0 if site in BACK else -1.0 if site in FRONT else 0.0
+    return float(np.degrees(np.arcsin(np.clip(way * np.asarray(normal)[1], -1.0, 1.0))))
+
+
+def head_down(model, contact) -> bool:
+    """The trunk lies by this contact on a pad, of whatever prop, that drops toward the head by LEAN_DEG or more."""
+    from titere_motion.model import pads
+    prop = model.props.get(contact.prop)
+    if prop is None or not prop.data.get("pads") or contact.site not in BACK + FRONT:
+        return False
+    part = contact.on.split(".", 2)[2] if contact.on.count(".") > 1 else None
+    return drop_deg(contact.site, np.asarray(pads.pad_of(prop.data, part)[1]["R"])[:, 2]) >= LEAN_DEG
+
+
+def used(model, contacts) -> bool:
+    """Whether a motion is judged by what these supports can hold: it has one of KINDS, or a trunk lying head down."""
+    return any(p.kind in KINDS for p in model.props.values()) or any(head_down(model, c) for c in contacts)
+
+
+def pad_friction(model, contact, mu: float) -> float:
+    """Friction of a contact on a pad: one that leans the head down holds the back less than the floor holds a sole, so
+    that what keeps the lifter on it is what holds the legs."""
+    prop = model.props.get(contact.prop)
+    decline = prop is not None and prop.kind == "decline_bench" and contact.on.endswith(".pad")
+    return min(mu, threshold("leaning_pad_friction_mu")) if decline or head_down(model, contact) else mu
 
 
 def set_against(shape: dict, points, outward):

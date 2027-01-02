@@ -33,7 +33,7 @@ GRID_M = 0.0025                    # on a keypose, whose every iteration asks fo
 
 class SupportRows:
     def init_supports(self) -> None:
-        self.special = any(cfg["kind"] in supports.KINDS for cfg in self.p.props.values())
+        self.special = supports.used(self.model, self.p.contacts)
         self.tethers = [c for c in self.p.contacts if c.prop is not None and "tethers" in self.model.props[c.prop].data]
         self.lengths: dict = {}                 # contact site -> length (m) of the strap it holds, once it is set
         for c in self.tethers:
