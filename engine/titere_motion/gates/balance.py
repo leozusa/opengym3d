@@ -43,8 +43,8 @@ import numpy as np
 from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.gates import dynamics as dynamics_gate
+from titere_motion.gates import dynamic, trunk
 from titere_motion.gates import supports as supports_gate
-from titere_motion.gates import trunk
 from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 
@@ -188,7 +188,7 @@ def run(ctx) -> dict:
     n_pts = []
     hang = np.full(n, np.nan)
     special = supports_gate.uses(ctx)
-    for i in range(n):
+    for i in range(n) if not mo.dynamics else ():
         sp = support_points(ctx, i)
         n_pts.append(len(sp))
         if hangs(ctx, i):
@@ -210,7 +210,11 @@ def run(ctx) -> dict:
                                    residual=w - lim if np.isfinite(w) else None)
     fail = dist < margin
     w, wi = argworst(np.where(np.isnan(dist), np.inf, dist), larger_is_worse=False)
-    if machines.names(ctx) and not special:
+    if mo.dynamics:
+        # moved by forces: what the floor has to push against, not where the centre of mass is
+        checks["pressure_support"] = dynamic.pressure(ctx)
+        na.append("com_support: the motion carries dynamics (pressure_support)")
+    elif machines.names(ctx) and not special:
         checks["still"] = machines.still(ctx)
         na.append("com_support: a machine holds part of the body, whose supports are not one polygon on the floor (still)")
     elif np.isnan(dist).all():

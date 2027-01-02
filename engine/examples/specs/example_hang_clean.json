@@ -1,0 +1,351 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_hang_clean",
+  "rev": 1,
+  "$comment": "Public example: a clean from the hang: the bar is thrown up close to the body by hips and knees, the elbows turn under it and the hands catch it in front of the shoulders, the knees giving. The hands hold the bar all the way (it does not come to rest on the shoulders).",
+  "muscles": {
+    "primary": [
+      "gluteus_maximus",
+      "quadriceps",
+      "trapezius_upper"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 4.2,
+      "unit": "s"
+    },
+    "dynamics": true,
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.45,
+        "unit": "shoulder_half"
+      }
+    },
+    "bar_path": {
+      "kind": "vertical",
+      "over": "midfoot",
+      "forward_of_midfoot": {
+        "v": 0.01,
+        "unit": "H"
+      }
+    }
+  },
+  "props": {
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 35,
+        "unit": "kg",
+        "by_profile": {
+          "male": 35,
+          "female": 22
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.65,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "knee_flex": {
+          "v": 6,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 4,
+          "w": 0.6,
+          "min": -4,
+          "max": 10
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 8
+        },
+        "shoulder_flex": {
+          "v": 8,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "load": {
+      "targets": {
+        "knee_flex": {
+          "v": 30,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 38,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "min": 0,
+          "max": 8
+        },
+        "shoulder_flex": {
+          "v": 36,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "pull": {
+      "targets": {
+        "knee_flex": {
+          "v": 5,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": -2,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.5
+        },
+        "scap_elev": {
+          "v": 14,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "high": {
+      "targets": {
+        "knee_flex": {
+          "v": 12,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 8
+        },
+        "elbow_flex": {
+          "v": 105,
+          "w": 0.4
+        },
+        "shoulder_abd": {
+          "v": 75,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": 30,
+          "w": 0.3
+        },
+        "forearm_incl": {
+          "min": 110
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "catch": {
+      "targets": {
+        "knee_flex": {
+          "v": 38,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 4,
+          "w": 0.5,
+          "min": -6,
+          "max": 14
+        },
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 55,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    },
+    "rack": {
+      "targets": {
+        "knee_flex": {
+          "v": 6,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.5,
+          "min": -6,
+          "max": 8
+        },
+        "elbow_flex": {
+          "v": 130,
+          "w": 0.5
+        },
+        "shoulder_flex": {
+          "v": 52,
+          "w": 0.5
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.6,
+          "min": -6,
+          "max": 6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.05
+    },
+    {
+      "to": "load",
+      "dur": 0.17,
+      "ease": "smooth"
+    },
+    {
+      "to": "pull",
+      "dur": 0.075
+    },
+    {
+      "to": "high",
+      "dur": 0.05
+    },
+    {
+      "to": "catch",
+      "dur": 0.07
+    },
+    {
+      "to": "rack",
+      "dur": 0.13,
+      "ease": "smooth"
+    },
+    {
+      "hold": "rack",
+      "dur": 0.055
+    },
+    {
+      "to": "high",
+      "dur": 0.15
+    },
+    {
+      "to": "hang",
+      "dur": 0.2,
+      "ease": "smooth"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

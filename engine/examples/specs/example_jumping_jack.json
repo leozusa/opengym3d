@@ -1,0 +1,370 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_jumping_jack",
+  "rev": 1,
+  "$comment": "Public example: jumping jacks, with two low hops a rep. Shows the feet landing wide and together while the arms go up and down.",
+  "muscles": {
+    "primary": [
+      "gastrocnemius",
+      "soleus",
+      "deltoid_lateral"
+    ]
+  },
+  "params": {
+    "posture": "stance",
+    "rep_duration": {
+      "v": 1.2,
+      "unit": "s"
+    },
+    "dynamics": {
+      "jump_height": {
+        "v": 0.05,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "soft_in"
+      ],
+      "at": {
+        "lateral": {
+          "v": 0.35,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "soft_in",
+        "off_in",
+        "land_in"
+      ]
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "soft_out"
+      ],
+      "at": {
+        "lateral": {
+          "v": 1.25,
+          "unit": "hip_width"
+        },
+        "turn_out": {
+          "v": 8,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": [
+        "land_out",
+        "soft_out",
+        "off_out"
+      ]
+    }
+  ],
+  "keyposes": {
+    "soft_in": {
+      "targets": {
+        "knee_flex": {
+          "v": 24,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 14,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "off_in": {
+      "targets": {
+        "knee_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -24,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 40,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "land_out": {
+      "targets": {
+        "knee_flex": {
+          "v": 14,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -18,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 125,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 18,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "soft_out": {
+      "targets": {
+        "knee_flex": {
+          "v": 24,
+          "w": 0.6
+        },
+        "trunk_incl": {
+          "v": 5,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 155,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": 10,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 18,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "off_out": {
+      "targets": {
+        "knee_flex": {
+          "v": 10,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -24,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 125,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 18,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    },
+    "land_in": {
+      "targets": {
+        "knee_flex": {
+          "v": 14,
+          "w": 0.5
+        },
+        "ankle_dorsi": {
+          "v": -18,
+          "w": 0.4
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.6
+        },
+        "shoulder_abd": {
+          "v": 40,
+          "w": 0.4
+        },
+        "shoulder_plane": {
+          "v": 5,
+          "w": 0.3
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        },
+        "thoracic_flex": {
+          "v": 0,
+          "w": 0.3,
+          "min": -8,
+          "max": 10
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "to": "off_in",
+      "dur": 0.16
+    },
+    {
+      "to": "land_out",
+      "dur": 0.17,
+      "flight": true
+    },
+    {
+      "to": "soft_out",
+      "dur": 0.17
+    },
+    {
+      "to": "off_out",
+      "dur": 0.16
+    },
+    {
+      "to": "land_in",
+      "dur": 0.17,
+      "flight": true
+    },
+    {
+      "to": "soft_in",
+      "dur": 0.17
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -22,15 +22,17 @@ def _sourced(node, path=""):
             yield from _sourced(v, f"{path}/{i}")
 
 
-@pytest.mark.parametrize("name", tables.MODEL_TABLES)
+@pytest.mark.parametrize("name", tables.MODEL_TABLES + tables.DYNAMIC_TABLES)
 def test_model_tables_are_versioned_and_in_the_compiler_identity(name):
     t = tables.load(name)
     assert t["table"] == name and isinstance(t["version"], int)
     assert tables.path_of(name).name == f"{name}@{t['version']}.json"
-    assert name in hashing.compiler_identity()["model_tables"]
+    own = name in tables.DYNAMIC_TABLES
+    ident = hashing.compiler_identity(dynamics=True)
+    assert name in (ident["dynamics"]["tables"] if own else ident["model_tables"])
 
 
-@pytest.mark.parametrize("name", tables.MODEL_TABLES)
+@pytest.mark.parametrize("name", tables.MODEL_TABLES + tables.DYNAMIC_TABLES)
 def test_every_entry_is_cited_or_marked_own_or_policy(name):
     t = tables.load(name)
     refs = t.get("references", {})

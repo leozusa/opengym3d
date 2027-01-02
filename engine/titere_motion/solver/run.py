@@ -1100,6 +1100,9 @@ def _blend_press_rows(solver: Solver, Q: dict, kp: str) -> list:
 def solve(problem: Problem) -> Solution:
     if mixed_grip.applies(problem):
         return mixed_grip.solve(problem, solve, audit, _measured)
+    if problem.dynamics is not None:
+        from titere_motion.solver import dynamic_run
+        return dynamic_run.solve(problem)
     solver = Solver(problem)
     order = problem.timing.keypose_order()
     measured = {}
@@ -2323,7 +2326,8 @@ def emit(problem: Problem, sol: Solution) -> CompiledMotion:
                           profile=problem.profile, families=list(problem.families), posture=problem.posture,
                           symmetric=problem.symmetric, bar_path=bp, targets=targets, wrist_moves=sorted(problem.wrist_moves),
                           balance=_balance_of(problem), dumbbell_path=dp, calibration=model.calibration,
-                          grip=grip_mod.carried(problem.params), declared=bar_places.declared(problem.params, problem.unused_params))
+                          grip=grip_mod.carried(problem.params), declared=bar_places.declared(problem.params, problem.unused_params),
+                          dynamics=problem.dynamics.carried() if problem.dynamics else None)
 
 
 def _balance_of(problem: Problem):

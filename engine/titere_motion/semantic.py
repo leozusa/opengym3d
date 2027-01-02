@@ -131,7 +131,9 @@ def _check_phases(doc, rep):
             rep.errors.append(f"phase {i} holds {k!r} but phase {i - 1} ends at {prev_end!r}")
         prev_end = k
     first = phases[0]
-    if "hold" in first and prev_end != first["hold"]:
+    dynamics = doc.get("params", {}).get("dynamics")
+    advances = isinstance(dynamics, dict) and ("advance" in dynamics or "advance_left" in dynamics)
+    if "hold" in first and prev_end != first["hold"] and not advances:      # dynamic_spec.problems compares the two poses
         rep.errors.append(f"loop not closed: the rep starts at {first['hold']!r} and ends at {prev_end!r}")
     for k in keyposes:
         if k not in used:
@@ -416,9 +418,10 @@ def _check_residuals(doc, rep):
 def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
-    from titere_motion.solver import bar_props, equipment_props, machine_props, problem, support_props
+    from titere_motion.solver import bar_props, dynamic_spec, equipment_props, machine_props, problem, support_props
     rep.errors += equipment_props.problems(doc) + bar_props.problems(doc) + machine_props.problems(doc) + support_props.problems(doc) + \
         support_props.lean_problems(doc)
+    rep.errors += dynamic_spec.problems(doc)
     if "moving_joint" in doc.get("params", {}):
         try:
             problem.wrist_moves(doc["params"], problem.keypose_targets(doc, {"H": 1.0}))

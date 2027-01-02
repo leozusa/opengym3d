@@ -160,7 +160,35 @@ export type SceneBundle = {
   corridors: Record<string, number[][]>;
   issues: Issue[];
   muscles: PhaseMuscles[];
+  /** Only on a motion moved by forces: the frames in the air, and how far forward and to the left a rep carries the body (m). */
+  dynamics?: { flights: [number, number][]; advance_m?: [number, number]; jump_height_m?: number };
+  /** Set on a motion that advances once its frames are on the spot (onTheSpot). */
+  onTheSpot?: boolean;
 };
+
+/**
+ * A motion that ends ahead of where it began (a walk), on a treadmill: every frame is moved back by its share of the
+ * advance, so that the last one is the first again and the loop has no jump. The floor slides instead (the player's
+ * grid). The plane of the floor stays; the bundle given is left as it is.
+ */
+export function onTheSpot(b: SceneBundle): SceneBundle {
+  const [forward, left] = b.dynamics?.advance_m ?? [0, 0];
+  if (b.onTheSpot || (!forward && !left) || b.n_frames < 2) return b;
+  const back = (p: readonly number[], i: number): number[] => {      // the subject faces -y, its left is +x
+    const part = i / (b.n_frames - 1);
+    return [p[0] - left * part, p[1] + forward * part, p[2]];
+  };
+  return {
+    ...b,
+    onTheSpot: true,
+    ...(b.lines ? { lines: b.lines.map((l) => ({ ...l, points: l.points.map(([p, q], i) => [back(p, i), back(q, i)] as [number[], number[]]) })) } : {}),
+    frames: {
+      ...b.frames,
+      pos: b.frames.pos.map((row, i) => row.map((p, k) => (b.geoms[k].kind === "plane" ? p : back(p, i)))),
+      root: { ...b.frames.root, pos: b.frames.root.pos.map(back) },
+    },
+  };
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const fail = (path: string, what: string): never => {
@@ -249,7 +277,7 @@ function checkFeet(v: unknown, geoms: unknown[]): void {
   }
 }
 
-/** Validates a scene bundle; throws SceneError naming the first bad key. */
+/** Validates a scene bundle; throws SceneError naming the first bad key. A motion that advances comes back on the spot. */
 export function parseScene(json: unknown): SceneBundle {
   const s = obj(json, "scene");
   if (s.format !== "titere.scene/1") fail("format", `expected "titere.scene/1", got ${JSON.stringify(s.format)}`);
@@ -361,5 +389,14 @@ export function parseScene(json: unknown): SceneBundle {
       row.forEach((x, j) => num(x, `corridors.${name}[${i}][${j}]`));
     });
   }
-  return s as unknown as SceneBundle;
+  if (s.dynamics !== undefined) {
+    const d = obj(s.dynamics, "dynamics");
+    arr(d.flights, "dynamics.flights");
+    if (d.advance_m !== undefined) {
+      const ahead = arr(d.advance_m, "dynamics.advance_m");
+      if (ahead.length !== 2) fail("dynamics.advance_m", "expected [forward, left]");
+      ahead.forEach((v, i) => num(v, `dynamics.advance_m[${i}]`));
+    }
+  }
+  return onTheSpot(s as unknown as SceneBundle);
 }

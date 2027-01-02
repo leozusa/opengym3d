@@ -37,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip, skeleton
-from titere_motion.gates import machines, trunk
+from titere_motion.gates import dynamic, machines, trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -71,9 +71,9 @@ def bone_length_check(lengths: np.ndarray, rest: np.ndarray, names: list) -> dic
                  priority="P1", residual=None if w is None else w - lim, detail={"worst_bone": worst_bone})
 
 
-def acceleration_check(joints: dict, fps: float) -> dict:
+def acceleration_check(joints: dict, fps: float, amax: float | None = None) -> dict:
     """Largest |second difference| x fps^2 of any DOF on each frame (0 on the first and last)."""
-    amax = th("geometry", "joint_acceleration_max_deg_s2")
+    amax = th("geometry", "joint_acceleration_max_deg_s2") if amax is None else amax
     acc = {k: np.abs(np.diff(np.asarray(v, float), 2)) * fps ** 2 for k, v in joints.items()}
     n = len(next(iter(joints.values())))
     per = np.zeros(n)
@@ -219,7 +219,10 @@ def run(ctx) -> dict:
                        axis=1)
     checks["bone_length"] = bone_length_check(lengths, rest, names)
 
-    vmax = th("geometry", "joint_speed_max_deg_s")
+    def most(key):
+        return dynamic.cap(mo, key)
+
+    vmax = most("joint_speed_max_deg_s")
     if n > 1:
         speeds = {k: np.abs(np.diff(np.asarray(v, float))) * mo.fps for k, v in mo.joints.items()}
         per = np.max(np.stack(list(speeds.values())), axis=0)
@@ -231,19 +234,23 @@ def run(ctx) -> dict:
                                       worst_value=w, worst_frame=wi, fail_mask=fail, unit="deg/s",
                                       target=f"trajectory:{dof}", priority="P1",
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
-        checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
+        checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps, most("joint_acceleration_max_deg_s2"))
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
         checks.update({f"arm_out.{s}": arm_out_check(ctx, s, on) for s, on in arms_by_flexion(mo).items()})
         checks.update({f"arm_unasked.{s}": arm_unasked_check(ctx, s, on) for s, on in unasked_arms(mo, model).items()})
+        if mo.dynamics:
+            checks.update({f"leg_out.{s}": dynamic.leg_out(ctx, s) for s in ("L", "R")})
+            checks["shake"] = dynamic.shake(mo)
+            checks.update(dynamic.posture(ctx))
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
-        rmax = th("geometry", "root_speed_max_m_s")
+        rmax = most("root_speed_max_m_s")
         w, wi = argworst(rv)
         checks["root_speed"] = check(FAIL if (rv > rmax).any() else PASS, threshold={"max_m_s": rmax}, values=rv,
                                      worst_value=w, worst_frame=wi, fail_mask=rv > rmax, unit="m/s",
                                      target="trajectory:root", priority="P1", residual=None if w is None else w - rmax)
         turn = np.concatenate([[0.0], [_angle_between_quats(mo.root_quat[i], mo.root_quat[i + 1]) * mo.fps
                                        for i in range(n - 1)]])
-        tmax = th("geometry", "root_turn_max_deg_s")
+        tmax = most("root_turn_max_deg_s")
         w, wi = argworst(turn)
         checks["root_turn"] = check(FAIL if (turn > tmax).any() else PASS, threshold={"max_deg_s": tmax},
                                     values=turn, worst_value=w, worst_frame=wi, fail_mask=turn > tmax, unit="deg/s",
@@ -254,8 +261,8 @@ def run(ctx) -> dict:
             ra[1:-1] = np.linalg.norm(np.diff(mo.root_pos, 2, axis=0), axis=1) * mo.fps ** 2
             rw[1:-1] = np.degrees(np.linalg.norm(np.diff(root_turns(mo.root_quat), axis=0), axis=1)) * mo.fps ** 2
         for key, vals, cap, unit, thr in (
-                ("root_acceleration", ra, th("geometry", "root_acceleration_max_m_s2"), "m/s^2", "max_m_s2"),
-                ("root_angular_acceleration", rw, th("geometry", "root_angular_acceleration_max_deg_s2"), "deg/s^2",
+                ("root_acceleration", ra, most("root_acceleration_max_m_s2"), "m/s^2", "max_m_s2"),
+                ("root_angular_acceleration", rw, most("root_angular_acceleration_max_deg_s2"), "deg/s^2",
                  "max_deg_s2")):
             w, wi = argworst(vals)
             checks[key] = check(FAIL if (vals > cap).any() else PASS, threshold={thr: cap}, values=vals,
@@ -270,13 +277,13 @@ def run(ctx) -> dict:
                     acc[k][1:-1] = np.linalg.norm(np.diff(machines.moving_point(ctx, k), 2, axis=0),
                                                   axis=1) * mo.fps ** 2
             per = np.max(np.stack([acc[k] for k in movable]), axis=0)
-            cap = th("geometry", "prop_acceleration_max_m_s2")
+            pcap = most("prop_acceleration_max_m_s2")
             w, wi = argworst(per)
             worst = max(movable, key=lambda k: acc[k].max())
-            checks["prop_acceleration"] = check(FAIL if (per > cap).any() else PASS, threshold={"max_m_s2": cap},
-                                                values=per, worst_value=w, worst_frame=wi, fail_mask=per > cap,
+            checks["prop_acceleration"] = check(FAIL if (per > pcap).any() else PASS, threshold={"max_m_s2": pcap},
+                                                values=per, worst_value=w, worst_frame=wi, fail_mask=per > pcap,
                                                 unit="m/s^2", target=f"trajectory:prop.{worst}", priority="P1",
-                                                residual=None if w is None else w - cap, detail={"worst_prop": worst})
+                                                residual=None if w is None else w - pcap, detail={"worst_prop": worst})
         else:
             na.append("prop_acceleration: no movable prop")
     else:
@@ -303,9 +310,9 @@ def run(ctx) -> dict:
     amax, pmax = th("geometry", "loop_angle_max_deg"), th("geometry", "loop_position_max_m")
     dj = {k: abs(float(v[-1] - v[0])) for k, v in mo.joints.items()}
     worst_dof = max(dj, key=dj.get)
-    dpos = {"root": float(np.linalg.norm(mo.root_pos[-1] - mo.root_pos[0]))}
+    dpos = {"root": float(np.linalg.norm(mo.root_pos[-1] - mo.root_pos[0] - dynamic.shift(mo)))}
     for k, (p, _) in mo.prop_poses.items():
-        dpos[f"prop.{k}"] = float(np.linalg.norm(p[-1] - p[0]))
+        dpos[f"prop.{k}"] = float(np.linalg.norm(p[-1] - p[0] - (dynamic.shift(mo) if model.props[k].movable else 0.0)))
     dturn = _angle_between_quats(mo.root_quat[0], mo.root_quat[-1])
     worst_pos = max(dpos, key=dpos.get)
     ang_bad = max(dj[worst_dof], dturn) > amax
