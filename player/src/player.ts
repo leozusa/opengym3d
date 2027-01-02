@@ -6,7 +6,7 @@ import { poseFrame } from "./kinematics.ts";
 import { partTone, reach } from "./machine.ts";
 import { footModel, footParts, type FootBody, type FootPart, type FootTone } from "./feet.ts";
 import { handAt, handParts, toBody, type Part, type Tone } from "./hands.ts";
-import { GRIP_STYLES, type Geom, type GripStyle, type HandShape, type HandState, type Line, type MuscleRole, type SceneBundle, type Side } from "./scene.ts";
+import { GRIP_STYLES, onTheSpot, type Geom, type GripStyle, type HandShape, type HandState, type Line, type MuscleRole, type SceneBundle, type Side } from "./scene.ts";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -632,8 +632,9 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   applyQuality();
 
   const player: Player = {
-    load(s) {
+    load(given) {
       clearMeshes();
+      const s = onTheSpot(given);
       bundle = s;
       overrides = null;
       s.geoms.forEach((g) => {
