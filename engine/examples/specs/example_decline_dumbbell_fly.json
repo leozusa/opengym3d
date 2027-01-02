@@ -1,0 +1,180 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_decline_dumbbell_fly",
+  "rev": 1,
+  "$comment": "Public example: a dumbbell fly lying head down on a decline bench, the elbows a little bent, from over the chest out to the sides.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal"
+    ],
+    "secondary": [
+      "deltoid_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_bench",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "decline_bench",
+      "angle": {
+        "v": 20,
+        "unit": "deg"
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 6
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 10,
+        "unit": "kg",
+        "by_profile": {
+          "male": 10,
+          "female": 6
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "upper_back",
+        "sacrum"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "knee_back.L",
+        "knee_back.R"
+      ],
+      "on": "prop.bench.knees",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shin.L",
+        "shin.R"
+      ],
+      "on": "prop.bench.feet",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "shoulder_flex": {
+          "min": 64,
+          "max": 78
+        },
+        "shoulder_plane": {
+          "min": 78,
+          "max": 100
+        },
+        "elbow_flex": {
+          "v": 18,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "min": -5,
+          "max": 6
+        }
+      }
+    },
+    "open": {
+      "targets": {
+        "shoulder_abd": {
+          "v": 75,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 0,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 25,
+          "w": 0.6
+        },
+        "scap_retract": {
+          "min": 10
+        },
+        "scap_elev": {
+          "min": -5,
+          "max": 6
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "open",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "open",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_suspended_row",
+  "rev": 1,
+  "$comment": "Public example: a row on suspension straps: leaning back with straight arms and a straight body on the heels, the handles pulled to the sides of the chest. The straps swing with the hands and pull only along themselves.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "trapezius_middle"
+    ],
+    "secondary": [
+      "biceps_brachii",
+      "deltoid_posterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_hang",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "straps": {
+      "kind": "straps",
+      "height": {
+        "v": 2.3,
+        "unit": "m"
+      },
+      "length": {
+        "v": 1.25,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.straps.handles",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "heel_back.L",
+        "heel_back.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 92,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": -45,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "shoulder_plane": {
+          "v": 90,
+          "w": 0.6
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 105,
+          "w": 0.8
+        },
+        "shoulder_abd": {
+          "v": 45,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": -20,
+          "w": 0.3
+        },
+        "scap_retract": {
+          "v": 18,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.9
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "hang",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -30,7 +30,8 @@ the compile writes only the INFEASIBLE report, with one blocking P1 item
 ``trajectory:tempo`` (residual: how much shorter than one frame the phase is, in s), removes
 a compiled motion or QA report left by an earlier compile of the same slug and profile, and
 exits 4. A spec the solver cannot compile at all (a feature it does not support yet, a rep
-without a positive duration) is an error (exit 1), never a traceback.
+without a positive duration), or whose linear algebra does not converge, is an error (exit 1), never a
+traceback.
 """
 
 from __future__ import annotations
@@ -40,7 +41,10 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
 from titere_motion import paths, report, resolve, tempo
+from titere_motion.errors import NumericalError
 from titere_motion.hashing import canonical_json
 from titere_motion.motion import format as motion_format
 
@@ -80,10 +84,21 @@ def merge_infeasible(rep: dict, solver_items: list) -> dict:
 
 
 def tempo_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
-    """No motion: a phase is shorter than one frame. Only the INFEASIBLE report is written."""
+    """No motion: a phase is shorter than one frame."""
+    return no_motion(res, profile, err, {"target": "trajectory:tempo", "priority": "P1", "residual": round(err.shortfall_s, 6),
+                                         "unit": "s", "check": "trajectory"}, out_dir)
+
+
+def machine_infeasible(res, profile: str, err, out_dir=None) -> CompileResult:
+    """No motion: a machine that cannot be set to its lifter."""
+    return no_motion(res, profile, err, {"target": f"contact:machine@prop.{err.prop}:set", "priority": "P0",
+                                         "residual": round(err.moved_m, 6), "unit": "m", "check": "contact"}, out_dir)
+
+
+def no_motion(res, profile: str, err, item: dict, out_dir=None) -> CompileResult:
+    """Nothing to judge: only the INFEASIBLE report is written, with its one item."""
     slug = res.doc["slug"]
-    item = {"target": "trajectory:tempo", "priority": "P1", "residual": round(err.shortfall_s, 6), "unit": "s",
-            "frame_ranges": [], "gate": "solver", "check": "trajectory", "blocking": True}
+    item = {**item, "frame_ranges": [], "gate": "solver", "blocking": True}
     inf = {"schema": "titere.infeasible/1", "motion_key": res.motion_key(profile), "slug": slug, "profile": profile,
            "status": report.status_of([item]), "items": [item]}
     report.validate_infeasible(inf)
@@ -110,11 +125,47 @@ def measured_report(measured: dict) -> dict:
 
 def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     from titere_motion.solver import compile_resolved as solve
+    from titere_motion.solver.machine_rows import MachineUnset
     from titere_motion.solver.timing import TempoInfeasible
     try:
         motion, sol = solve(res, profile)
     except TempoInfeasible as err:
         return tempo_infeasible(res, profile, err, out_dir)
+    except MachineUnset as err:
+        return machine_infeasible(res, profile, err, out_dir)
+    except np.linalg.LinAlgError as err:
+        raise NumericalError(f"{res.doc['slug']} [{profile}]: the solver did not converge ({err})") from err
+    rep, inf, code = judged(motion, sol, res)
+    if code != EXIT_GREEN and sol.diagnostics.get("closer"):
+        # solved again the closer way (support_rows.CLOSER), and kept if that is green
+        try:
+            again = solve(res, profile, closer=True)
+        except (MachineUnset, np.linalg.LinAlgError):
+            pass
+        else:
+            second = judged(*again, res)
+            if second[2] == EXIT_GREEN:
+                (motion, sol), (rep, inf, code) = again, second
+                rep["solver"]["closer"] = True
+    files = {}
+    if out_dir is not None:
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        stem = f"{motion.slug}.{profile}"
+        files["compiled"] = motion_format.save(motion, out / f"{stem}.compiled.json")
+        files["qa"] = out / f"{stem}.qa.json"
+        files["qa"].write_bytes(canonical_json(rep) + b"\n")
+        inf_path = out / f"{stem}.infeasible.json"
+        if inf["items"]:
+            inf_path.write_text(json.dumps(inf, sort_keys=True, indent=2) + "\n")
+            files["infeasible"] = inf_path
+        elif inf_path.exists():
+            inf_path.unlink()
+    return CompileResult(motion.slug, profile, motion, rep, inf, code, files)
+
+
+def judged(motion, sol, res) -> tuple:
+    """(QA report, INFEASIBLE report, exit code) of a solved motion."""
     rep = report.evaluate(motion)
     rep["solver"] = {
         "items": sol.items,
@@ -131,22 +182,7 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
     # a blocking solver item (a row it could not meet, a param it does not apply) keeps the motion
     # out of qa_green whatever the gates say (design 7.1: draft -> qa_green only when it all holds)
     rep["qa_green"] = bool(rep["qa_green"] and not blocking)
-    code = EXIT_INFEASIBLE if blocking else (EXIT_GREEN if rep["qa_green"] else EXIT_NOT_GREEN)
-    files = {}
-    if out_dir is not None:
-        out = Path(out_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        stem = f"{motion.slug}.{profile}"
-        files["compiled"] = motion_format.save(motion, out / f"{stem}.compiled.json")
-        files["qa"] = out / f"{stem}.qa.json"
-        files["qa"].write_bytes(canonical_json(rep) + b"\n")
-        inf_path = out / f"{stem}.infeasible.json"
-        if inf["items"]:
-            inf_path.write_text(json.dumps(inf, sort_keys=True, indent=2) + "\n")
-            files["infeasible"] = inf_path
-        elif inf_path.exists():
-            inf_path.unlink()
-    return CompileResult(motion.slug, profile, motion, rep, inf, code, files)
+    return rep, inf, EXIT_INFEASIBLE if blocking else (EXIT_GREEN if rep["qa_green"] else EXIT_NOT_GREEN)
 
 
 def compile_target(target: str, profile: str, specs_dir=None, out_dir=None) -> CompileResult:

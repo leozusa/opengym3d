@@ -18,7 +18,7 @@ import math
 import numpy as np
 
 from titere_motion import tables
-from titere_motion.model import arm_supports, bar_places, equipment
+from titere_motion.model import arm_supports, bar_places, equipment, machines, supports
 from titere_motion.model.anthropometry import Anthropometry, _sx, mirror
 
 SIDE_SIGN = {"L": 1.0, "R": -1.0}
@@ -149,6 +149,10 @@ def prop_geometry(name: str, cfg: dict) -> dict:
     g = tables.load("model_geometry")["props"]
     if kind in equipment.KINDS:
         return equipment.geometry(name, cfg)
+    if kind in supports.KINDS:
+        return supports.geometry(name, cfg)
+    if kind in machines.KINDS:
+        return machines.geometry(name, cfg)
     if kind == arm_supports.KIND:
         return arm_supports.bench_geometry(name, cfg)
     if kind == "barbell":
@@ -449,6 +453,8 @@ def site_table(a: Anthropometry) -> dict:
             out[name + sfx] = (e["segment"] + sfx, contact_site_point(a, e["site"], side), None)
     for site, (seg, pts, _) in bar_places.rest_points(a).items():
         out[site] = (seg, np.mean(pts, axis=0), None)
+    for site, (seg, p, _, _) in {**machines.site_points(a), **supports.site_points(a)}.items():
+        out[site] = (seg, p, None)
     return out
 
 

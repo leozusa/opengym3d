@@ -6,7 +6,7 @@
               blocks (none of them changes the motion; review holds the key itself)
 * templates - every template in the extends chain as {ref: name@N, sha256 of its file's
               canonical JSON}, so a published version edited in place is still detected
-* compiler  - engine name + version + the identity (name@N:sha256) of every data table
+* compiler  - engine name + COMPILER_VERSION + the identity (name@N:sha256) of every data table + the solver's constants
 * profile   - subject profile (male | female)
 * assets    - asset id -> sha256 (rig, props) once the compiler consumes them
 
@@ -18,10 +18,14 @@ import hashlib
 import json
 import math
 
-from titere_motion import __version__
-
 COMPILER_NAME = "titere_motion"
-COMPILER_VERSION = __version__
+# The last release that moved a motion of the one before it, not the package's version. Raise it when the curves of an
+# existing spec change; compare those of the examples to know. Leaving it alone is not enough to keep the keys: they also
+# hold the hash of every table that tables.TABLES, MODEL_TABLES and SOLVER_TABLES name and every constant in capitals of
+# solver/settings.py (compiler_identity), so a release that adds a table or a constant there, or edits one, changes the key
+# of every motion, moved or not. Whoever adds one for a new kind of exercise has to make it enter the identity only of the
+# specs that use it; a value that only a gate reads may live beside the gate.
+COMPILER_VERSION = "0.12.0"
 EXCLUDED_KEYS = ("review", "provenance")
 
 

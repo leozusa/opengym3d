@@ -20,7 +20,7 @@ import numpy as np
 
 from titere_motion import skeleton, tables
 from titere_motion.motion import compose
-from titere_motion.solver import settings
+from titere_motion.solver import hqp, settings, support_seeds
 
 SIDES = ("L", "R")
 # measure -> (model DOF, sign), for the measures that are one hinge of the model
@@ -76,10 +76,11 @@ def sagittal_arms(problem) -> frozenset:
     return frozenset(out)
 
 
-def with_targets(model, joints: dict, targets: dict, sagittal=frozenset()) -> dict:
+def with_targets(model, joints: dict, targets: dict, sagittal=frozenset(), turned: dict | None = None) -> dict:
     """The joints with every target that is one hinge at its value (a bound only moves a joint outside
     it), and the arm raised to its shoulder targets with a 2:1 scapulohumeral share (behind the body the
-    shoulder blade adds nothing). ``sagittal``: the sides whose arm stays in the sagittal plane (sagittal_arms)."""
+    shoulder blade adds nothing). ``sagittal``: the sides whose arm stays in the sagittal plane (sagittal_arms);
+    ``turned``: side -> the shoulder's rotation (deg) of an arm whose targets do not name it, 0 without one."""
     out = dict(joints)
     arm: dict = {}
     for name, t in sorted(targets.items()):
@@ -116,7 +117,7 @@ def with_targets(model, joints: dict, targets: dict, sagittal=frozenset()) -> di
         out[f"gh_elevation.{s}"] = float(np.clip(elev / 1.5, lo if s not in sagittal else
                                                  float(model.low_stop(f"gh_elevation.{s}", elev / 1.5, plane)), hi))
         out[f"scap_upward_rot.{s}"] = max(elev, 0.0) / 3.0 if plane > -45.0 else 0.0
-        out[f"gh_axial_rot.{s}"] = float(np.clip(-a.get("shoulder_rot", 0.0) - out[f"gh_plane_of_elevation.{s}"],
+        out[f"gh_axial_rot.{s}"] = float(np.clip(-a.get("shoulder_rot", (turned or {}).get(s, 0.0)) - out[f"gh_plane_of_elevation.{s}"],
                                                  *model.range_deg[f"gh_axial_rot.{s}"]))
     return out
 
@@ -142,8 +143,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     for k, v in start["joints"].items():
         for nm in [f"{k}.{s}" for s in SIDES] if f"{k}.L" in model.dadr else [k]:
             j[nm] = float(v)
-    sites = {c.site for c in solver.active_supports()}
-    if solver.dumbbells:
+    sites = {c.site for c in solver.active_supports() if solver.rounded(c) is None or solver.rounded(c)[0]["kind"] == "sphere"}
+    if solver.dumbbells or solver.handle_contacts():
         # a dumbbell in the hand: the forearm turned as the grip type says
         grips = tables.load("couplings")["couplings"]["pronation_by_grip"]["grips"]
         kind = (p.params.get("grip") or {}).get("type")
@@ -168,6 +169,10 @@ def base_pose(solver, targets: dict) -> np.ndarray:
              if c.on != "floor" and c.site in ("chest", "abdomen", "pelvis_front")]
         if n:
             pitch = float(np.degrees(np.arctan2(n[0][2], n[0][1]))) if abs(n[0][1]) > 1e-9 else 90.0
+    if p.posture == "supine_free" and support_seeds.back_pad(solver) is not None:
+        pitch = support_seeds.pitch_on(support_seeds.back_pad(solver)[2])
+    if p.posture in ("machine_seated", "machine_standing"):
+        pitch = solver.back_pitch()
     roll = start["roll"]
     if roll:
         down = lying_side(p)
@@ -188,7 +193,8 @@ def base_pose(solver, targets: dict) -> np.ndarray:
     j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
     quat = compose.axis_angle_quat((0.0, 1.0, 0.0), roll) if roll else \
         compose.axis_angle_quat((1.0, 0.0, 0.0), pitch)
-    return put_down(solver, model.qpos(model.anth.landmarks["midh"], quat, j))
+    q = model.qpos(model.anth.landmarks["midh"], quat, j)
+    return put_down(solver, support_seeds.levelled(solver, q))
 
 
 def lean(solver, j: dict, targets: dict) -> dict:
@@ -223,8 +229,20 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
     contacts already anchored stay where they are (a rigid fit of their patches), or put down."""
     model = solver.model
     j = {n: float(np.degrees(q[model.qadr[n]])) for n in model.dof_names}
-    j = lean(solver, with_targets(model, j, targets, solver.sagittal), targets)
+    turned, moved = None, targets
+    if solver.grip_rolls_held():
+        # two hands on one load keep the turn they closed on it with, and the whole arm while it is near enough to what
+        # this keypose asks of it: reset, they came back on the other side of the load
+        from titere_motion.solver import weight_transfer
+        turned = {s: -j[f"gh_plane_of_elevation.{s}"] - j[f"gh_axial_rot.{s}"] for s in SIDES}
+        arm = {n: t for n, t in targets.items() if n.startswith(("shoulder_", "elbow_"))}
+        if weight_transfer.worst_miss(solver, q, arm) < settings.CARRY_MISS_DEG:
+            moved = {n: t for n, t in targets.items() if n not in arm}
+    j = lean(solver, with_targets(model, j, moved, solver.sagittal, turned), targets)
     out = model.qpos(q[0:3], q[3:7], j)
+    slid = solver.slid(out, targets)
+    if slid is not None:                           # a body or its feet on a carriage
+        return slid
     b = solver.kin.batch(out, perturb=False)
     now, want = [], []
     for c in solver.active_supports():
@@ -234,12 +252,15 @@ def next_pose(solver, targets: dict, q: np.ndarray) -> np.ndarray:
                 [b.site_xpos[0, model.sites[c.site]]]
             now += list(pts)
             want += list(np.reshape(a, (-1, 3)))
+    for c, a in support_seeds.hands_at(solver, anchored=True):
+        now.append(b.site_xpos[0, model.sites[c.site]])
+        want.append(a)
     if not now:
         return put_down(solver, out)
     now, want = np.array(now), np.array(want)
     R = np.eye(3)
     if len(now) >= 3:
-        U, S, Vt = np.linalg.svd((now - now.mean(axis=0)).T @ (want - want.mean(axis=0)))
+        U, S, Vt = hqp.svd((now - now.mean(axis=0)).T @ (want - want.mean(axis=0)))
         if S[1] > 1e-6:                            # points on one line leave the turn about it open
             R = Vt.T @ np.diag([1.0, 1.0, np.sign(np.linalg.det(Vt.T @ U.T))]) @ U.T
     out[0:3] = want.mean(axis=0) + R @ (out[0:3] - now.mean(axis=0))
@@ -254,8 +275,11 @@ def put_down(solver, q: np.ndarray) -> np.ndarray:
     b = solver.kin.batch(q, perturb=False)
     dz, dxy = [], {0: [], 1: []}
     for c in solver.active_supports():
+        if solver.unset(c):
+            continue
         pts = np.stack([b.points(bd, lc)[0] for bd, lc in solver.model.patch(c.site)])
-        dz.append(-float(solver.support_heights(c, pts).min()))
+        dz.append(-float(solver.support_heights(c, pts).min()) if not support_seeds.on_ball(solver, c) else
+                  float(solver.support_frame(c)[1][2] - b.site_xpos[0, solver.model.sites[c.site], 2]))     # onto its top
         site = b.site_xpos[0, solver.model.sites[c.site]]
         pl = solver.p.placement.get(c.anchor, {})
         f = solver.support_frame(c)
@@ -264,6 +288,11 @@ def put_down(solver, q: np.ndarray) -> np.ndarray:
                 dxy[ax].append(pl[k] - float(site[ax]))
             elif f is not None and "x" not in pl and "y" not in pl:
                 dxy[ax].append(float(f[1][ax] - site[ax]))
+    for c, want in support_seeds.hands_at(solver):
+        # a bar or a strap in the hands: under it
+        d = want - b.site_xpos[0, solver.model.sites[c.site]]
+        dz.append(float(d[2]))
+        dxy[1].append(float(d[1]))
     q = q.copy()
     q[2] += float(np.mean(dz)) if dz else 0.0
     for ax in (0, 1):
@@ -302,8 +331,7 @@ def fit(solver, q: np.ndarray, mode: dict, iters: int = settings.FIT_ITERS) -> n
         else:
             damp = min(damp * 4.0, 1e3)         # a step that made things worse: again, shorter
         A, b = system
-        dq = np.linalg.lstsq(np.vstack([A, np.diag(damp * base)]), np.concatenate([b, np.zeros(solver.nv)]),
-                             rcond=None)[0]
+        dq = hqp.lstsq(np.vstack([A, np.diag(damp * base)]), np.concatenate([b, np.zeros(solver.nv)]))
         n = float(np.linalg.norm(dq))
         if n > settings.FIT_MAX_STEP:
             dq *= settings.FIT_MAX_STEP / n
@@ -438,8 +466,8 @@ def balance_shifts(solver, frames: list, modes: dict, margin: float) -> dict:
         for _ in range(SHIFT_ROUNDS):
             now = z + M @ coef
             want = np.array([inside(now[k], polys[i], margin) for k, i in enumerate(idx)]) - z
-            coef = np.linalg.lstsq(np.vstack([M, quiet, 1e-3 * np.eye(SHIFT_BASIS)]),
-                                   np.vstack([want, np.zeros((SHIFT_BASIS + 2, 2))]), rcond=None)[0]
+            coef = hqp.lstsq(np.vstack([M, quiet, 1e-3 * np.eye(SHIFT_BASIS)]),
+                             np.vstack([want, np.zeros((SHIFT_BASIS + 2, 2))]))
         for i, v in zip(idx, B @ coef):
             if i in out:
                 out[i] = v

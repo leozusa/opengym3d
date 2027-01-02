@@ -123,6 +123,18 @@
           "lower_back"
         ]
       ],
+      "supine_hang": [
+        [
+          "palm_center"
+        ],
+        [
+          "heel_back",
+          "heel",
+          "sole",
+          "forefoot",
+          "calf"
+        ]
+      ],
       "side_lying": [
         [
           "hip_side",
@@ -161,7 +173,7 @@
         [
           "palm_center"
         ]
-      ]
+      ], "machine_seated": [["ischia", "sacrum", "tailbone"]], "machine_standing": [["sole", "forefoot", "heel", "mt1_head", "mt5_head", "knee"]]
     }
   },
   "postures": {
@@ -736,6 +748,93 @@
       },
       "square": 5.0
     },
+    "supine_hang": {
+      "note": "a straight body face up on the heels, hanging by the hands from a bar or straps in front of the chest (an inverted row): the plank's alignment upside down. With bent knees the spec targets the knee flexion",
+      "targets_win": true,
+      "com_path": true,
+      "start": {
+        "pitch": -65.0,
+        "roll": 0.0,
+        "joints": {
+          "gh_plane_of_elevation": 90.0,
+          "gh_elevation": 55.0,
+          "scap_upward_rot": 27.0,
+          "gh_axial_rot": -90.0,
+          "forearm_pro": 70.0,
+          "elbow_flex": 8.0,
+          "ankle_dorsi": 0.0
+        }
+      },
+      "bands": {
+        "hip_flex": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "hips neither sagging nor piked; tighter than the plank's, for the three bends of a sagging body add up"
+        },
+        "knee_flex": {
+          "min": -5.0,
+          "max": 5.0,
+          "basis": "own",
+          "note": "knees straight, as in the plank"
+        },
+        "lumbar_flex": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "lower back neither sagging nor rounded"
+        },
+        "thoracic_flex": {
+          "min": -8.0,
+          "max": 8.0,
+          "basis": "own",
+          "note": "the upper back flat"
+        },
+        "cervical_flex": {
+          "min": -15.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head in line with the trunk"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
     "side_lying": {
       "note": "lying on one side; the side is the one whose hip bears weight",
       "targets_win": true,
@@ -938,6 +1037,145 @@
           "note": "head near neutral, as in standing"
         }
       }
+    },
+    "machine_seated": {
+      "note": "sitting or reclining on a machine's seat, with or without a backrest, the legs on a pad, a plate or the floor: the spine near neutral, as seated",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": 0.0,
+        "roll": 0.0,
+        "joints": {
+          "hip_flex": 85.0,
+          "knee_flex": 85.0
+        }
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "as seated, a little freer to round: the hips flex past 100 deg at the bottom of a press"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "as in standing"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral, as in standing"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
+    },
+    "machine_standing": {
+      "note": "on the feet with the back or the shoulders against a machine that carries part of the balance (a hack squat, a calf raise under shoulder pads), or on the knees on its carriage (an assisted dip): the spine near neutral, as stance, without balancing over the feet",
+      "targets_win": true,
+      "com_path": false,
+      "start": {
+        "pitch": 0.0,
+        "roll": 0.0,
+        "joints": {}
+      },
+      "bands": {
+        "lumbar_flex": {
+          "min": -10.0,
+          "max": 20.0,
+          "source": [
+            "McGill 2007"
+          ],
+          "note": "as in standing"
+        },
+        "thoracic_flex": {
+          "min": -15.0,
+          "max": 20.0,
+          "basis": "own",
+          "note": "as in standing"
+        },
+        "cervical_flex": {
+          "min": -20.0,
+          "max": 25.0,
+          "basis": "own",
+          "note": "head near neutral, as in standing"
+        },
+        "lumbar_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "lumbar_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_lat_bend": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "thoracic_axial_rot": {
+          "min": -6.0,
+          "max": 6.0,
+          "basis": "own",
+          "note": "the trunk neither bent nor turned to a side unless the spec says so"
+        },
+        "cervical_lat_bend": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        },
+        "cervical_axial_rot": {
+          "min": -10.0,
+          "max": 10.0,
+          "basis": "own",
+          "note": "the head straight unless the spec turns it"
+        }
+      },
+      "square": 5.0
     }
   },
   "references": {

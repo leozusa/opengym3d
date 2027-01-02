@@ -151,3 +151,37 @@ def test_a_body_that_reaches_the_floor_does_not_hang(lowered, status):
     low = dataclasses.replace(mo, props=props, prop_poses=poses, root_pos=mo.root_pos - [0.0, 0.0, down])
     c = contact.run(Context(low))["checks"]["hang_clearance"]
     assert c["status"] == status and c["detail"]["lowest_segment"].split(".")[0] in ("toes", "talus", "calcaneus")
+
+
+def pull_up_behind_the_neck():
+    """A wide pull-up to the nape from a long hang: its hang lies on a limit the way down meets from the other side."""
+    res = copy.deepcopy(resolve.resolve_slug("example_pull_up", ROOTS))
+    doc = res.doc
+    doc["params"] = {"rep_duration": {"v": 4.5, "unit": "s"}, "posture": "hanging",
+                     "grip": {"type": "pronated", "half_width": {"v": 2.0, "unit": "shoulder_half"}}}
+    spine = {"lumbar_flex": {"v": 0, "w": 0.5, "min": -6, "max": 6}, "thoracic_flex": {"v": 0, "w": 0.5, "min": -8, "max": 6}}
+    legs = {"ankle_dorsi": {"v": -26, "w": 0.6}, "hip_flex": {"v": 0, "w": 0.6}, "knee_flex": {"v": 2, "w": 0.6}}
+    hang = {**legs, "elbow_flex": {"v": 5, "w": 0.6}, "scap_elev": {"v": 14, "w": 0.5},
+            "cervical_flex": {"v": 0, "w": 0.3, "min": -10, "max": 10},
+            "lumbar_flex": {"v": -3, "w": 0.6, "min": -6, "max": 6}, "thoracic_flex": {"v": -3, "w": 0.6, "min": -8, "max": 6}}
+    top = {**legs, **spine, "elbow_flex": {"v": 102, "w": 0.6}, "shoulder_plane": {"v": 2, "w": 0.5}, "scap_elev": {"v": 0, "w": 0.5},
+           "scap_retract": {"v": 16, "w": 0.5}, "trunk_incl": {"v": 8, "w": 0.5}, "forearm_incl": {"v": 10, "w": 0.4},
+           "cervical_flex": {"v": 16, "w": 0.5, "min": -5, "max": 22}}
+    doc["keyposes"] = {"hang": {"targets": hang}, "top": {"targets": top}}
+    doc["phases"] = [{"hold": "hang", "dur": 0.055556}, {"to": "top", "dur": 0.333333, "ease": "concentric_drive"},
+                     {"hold": "top", "dur": 0.066667}, {"to": "hang", "dur": 0.488889, "ease": "eccentric_ctl"},
+                     {"hold": "hang", "dur": 0.055555}]
+    return res
+
+
+def test_a_hanging_body_ends_on_its_keypose_and_not_with_a_jump():
+    """Its last frames stayed 1.5 deg of spine short of the hang, behind a limit that bends, and the keypose came in one
+    frame: 374 N no contact explained. Started from the blend they end where the hang is (in the second solve, the one
+    a motion that came out red gets)."""
+    from titere_motion import solver
+    mo = solver.compile_resolved(pull_up_behind_the_neck(), "male", closer=True)[0]
+    end = next(ph.frames[1] for ph in mo.phases if ph.name == "to" and ph.keypose == "hang")
+    jump = max(abs(v[end] - 2.0 * v[end - 1] + v[end - 2]) for v in (np.asarray(x, float) for x in mo.joints.values()))
+    assert jump < 0.1
+    res = dynamics_gate.inverse(Context(mo))
+    assert res["residual_force"][end - 3:end + 2].max() < 5.0

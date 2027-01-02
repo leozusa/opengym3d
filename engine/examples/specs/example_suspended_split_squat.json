@@ -1,0 +1,126 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_suspended_split_squat",
+  "rev": 1,
+  "$comment": "Public example: a split squat with the back foot in the loop of a suspension strap behind the body.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "stance"
+  },
+  "props": {
+    "strap": {
+      "kind": "straps",
+      "height": {
+        "v": 2.3,
+        "unit": "m"
+      },
+      "length": {
+        "v": 1.85,
+        "unit": "m"
+      },
+      "forward": {
+        "v": -0.75,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sole.L",
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "instep.R",
+      "on": "prop.strap.loops",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 12,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 8,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 60,
+          "w": 0.3
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "knee_flex.L": {
+          "v": 90,
+          "w": 0.8
+        },
+        "trunk_incl": {
+          "v": 15,
+          "w": 0.6
+        },
+        "knee_flex.R": {
+          "v": 85,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

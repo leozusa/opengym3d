@@ -401,3 +401,19 @@ def test_only_a_param_may_be_marked_descriptive():
     assert any("only a param may be marked descriptive" in e for e in errs(full(props=props)))
     params = dict(full()["params"], cue_depth={"v": 0.1, "unit": "H", "descriptive": True})
     assert errs(full(params=params)) == []
+
+
+def test_compile_refuses_the_muscles_validate_refuses():
+    """The same vocabulary for both: the ascending trapezius is in it, and a name that is not stops the compile too."""
+    from supported import ROOTS
+
+    from titere_motion import resolve
+    from titere_motion.solver import problem as pm
+    res = copy.deepcopy(resolve.resolve_slug("example_dumbbell_curl", ROOTS))
+    res.doc["muscles"]["stabilizer"] = ["trapezius_lower"]
+    assert not errs(res.doc)
+    pm.build(res, "male")
+    res.doc["muscles"]["stabilizer"] = ["pecs"]
+    assert any("unknown muscle 'pecs'" in e for e in errs(res.doc))
+    with pytest.raises(pm.ProblemError, match="unknown muscle 'pecs'"):
+        pm.build(res, "male")

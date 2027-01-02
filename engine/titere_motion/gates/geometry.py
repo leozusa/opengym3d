@@ -11,14 +11,21 @@ root_acceleration     the second difference of the pelvis position, and of its o
 root_angular_acc...   (world-frame rotation vectors between consecutive frames), stay under
                       their caps: a pelvis popping for one frame or thrashing with the feet
                       locked, which the speed caps let through
-prop_acceleration     the second difference of the centre of every movable prop stays under
+prop_acceleration     the second difference of the centre of every movable prop (the end of a lever's arm) stays under
                       its cap: a held load jerked where a constraint starts binding mid-phase
 arm_path.<side>       between two keyposes the upper arm goes the way there: seen from the thorax, its
                       path is at most 8 % longer than the direct arc from one to the other (WARN, arcs
                       of 20 deg and more): an elbow that swings out sideways while the hand is pulled back
                       passes every other check
 arm_out.<side>        an arm the spec gives a shoulder flexion and neither its elevation nor its plane stays
-                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3)
+                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3). Judged on
+                      every frame when no keypose says more of it, else on the frames of each keypose that gives the
+                      flexion alone and of the movements between two that do: a fly whose top asked only for its flexion
+                      was green with the arms at the sides
+arm_unasked.<side>    a keypose that bends or straightens an arm with a free load in its hand and says nothing of its
+                      shoulder or its forearm: the load near the vertical through the shoulder, as the angle a straight arm
+                      would have to hold it there, over 45 deg WARNs and over 55 FAILs (P3, arm_out's limits). A press whose top
+                      asked for the elbow alone ended with the arms out in a cross, where its bottom had them, and was green
 twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
                       turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
@@ -30,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip, skeleton
-from titere_motion.gates import trunk
+from titere_motion.gates import machines, trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -107,17 +114,78 @@ def arm_path_check(ctx, side: str) -> dict:
                  detail={"per_frame_is": "how much longer than the direct arc the path of the movement the frame is in is"})
 
 
-def arm_out_check(ctx, side: str) -> dict:
-    """How far the upper arm goes out of the sagittal plane of the trunk when the spec names only its flexion."""
+def arms_by_flexion(mo) -> dict:
+    """side -> (n,) the frames on which the spec names an arm's flexion and nothing else of where it goes."""
+    out = {}
+    frames = mo.keypose_frames()
+    for s in ("L", "R"):
+        on = np.zeros(mo.n, bool)
+        for kp, idx in frames.items():
+            on[idx] |= s in skeleton.flexed_between(mo.targets, kp, kp)
+        for k, ph in enumerate(mo.phases):
+            if ph.name == "to" and s in skeleton.flexed_between(mo.targets, mo.phases[k - 1].keypose, ph.keypose):
+                on[ph.frames[0]:ph.frames[1] + 1] = True
+        if on.any():
+            out[s] = on
+    return out
+
+
+def arm_out_check(ctx, side: str, on) -> dict:
+    """How far the upper arm goes out of the sagittal plane of the trunk on the frames ``on``, where the spec names only
+    its flexion."""
     warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
     d = ctx.xpos[:, ctx.model.segments[f"ulna.{side}"]] - ctx.xpos[:, ctx.model.segments[f"humerus.{side}"]]
     across = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 0]
     out = np.degrees(np.arcsin(np.clip(np.abs(np.sum(d * across, axis=1)) / np.linalg.norm(d, axis=1), 0.0, 1.0)))
-    w, wi = argworst(out)
+    out = np.where(on, out, np.nan)
+    w, wi = argworst(np.where(on, out, -np.inf))
     status = FAIL if w > fail else WARN if w > warn else PASS
     return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=out, worst_value=w, worst_frame=wi,
                  fail_mask=out > fail if status == FAIL else None, warn_mask=out > warn if status == WARN else None,
                  unit="deg", target=f"arm_out:{side}", priority="P3", residual=w - fail)
+
+
+FREE_LOADS = ("barbell", "dumbbell", "kettlebell", "plate")
+# targets that say where an arm or its hand is; the plane of an elevation nobody gives, or a rotation, does not
+PLACE_ARM = ("shoulder_flex", "shoulder_ext", "shoulder_abd", "forearm_incl", "prop.", "palm_", "elbow_height", "elbow_lateral",
+             "elbow_forward")
+
+
+def unasked_arms(mo, model) -> dict:
+    """side -> (n,) the frames of the keyposes whose targets bend or straighten an arm that holds a free load and say
+    nothing of where its shoulder or its forearm goes: it stays wherever the keypose before had it."""
+    out = {}
+    for s in ("L", "R"):
+        # an arm that lies on a pad or a thigh is where that is
+        if any(model.site_segment(c.site) in (f"humerus.{s}", f"ulna.{s}", f"radius.{s}") or c.site == f"palm_center.{s}" and
+               (c.prop is None or model.props[c.prop].kind not in FREE_LOADS) for c in mo.contacts) or \
+                not any(c.site == f"palm_center.{s}" for c in mo.contacts):
+            continue
+        on = np.zeros(mo.n, bool)
+        for kp, idx in mo.keypose_frames().items():
+            names = {skeleton.measure_of(t) or t for t in mo.targets.get(kp, {}) if t[-2:] not in (".L", ".R") or t[-1] == s}
+            placed = any(n.startswith(PLACE_ARM) for n in names)
+            on[idx] |= "elbow_flex" in names and not placed
+        if on.any():
+            out[s] = on
+    return out
+
+
+def arm_unasked_check(ctx, side: str, on) -> dict:
+    """arm_unasked.<side>: how far from the vertical through its shoulder a free load is, as the angle of a straight arm that
+    would hold it there, on the frames ``on`` (unasked_arms); by the limits of arm_out."""
+    warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
+    at = {k: ctx.xpos[:, ctx.model.segments[f"{k}.{side}"]] for k in ("humerus", "ulna")}
+    palm = ctx.site(f"palm_center.{side}")
+    reach = np.linalg.norm(at["ulna"] - at["humerus"], axis=1) + np.linalg.norm(palm - at["ulna"], axis=1)
+    off = np.degrees(np.arcsin(np.clip(np.linalg.norm((palm - at["humerus"])[:, :2], axis=1) / reach, 0.0, 1.0)))
+    off = np.where(on, off, np.nan)
+    w, wi = argworst(np.where(on, off, -np.inf))
+    status = FAIL if w > fail else WARN if w > warn else PASS
+    return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=off, worst_value=w, worst_frame=wi,
+                 fail_mask=off > fail if status == FAIL else None, warn_mask=off > warn if status == WARN else None,
+                 unit="deg", target=f"arm_unasked:{side}", priority="P3", residual=w - fail,
+                 detail={"say": "the keypose asks the elbow and not the shoulder: name shoulder_flex, or shoulder_abd and shoulder_plane"})
 
 
 def root_turns(quat) -> np.ndarray:
@@ -165,8 +233,8 @@ def run(ctx) -> dict:
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
         checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps)
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
-        checks.update({f"arm_out.{s}": arm_out_check(ctx, s)
-                       for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})})
+        checks.update({f"arm_out.{s}": arm_out_check(ctx, s, on) for s, on in arms_by_flexion(mo).items()})
+        checks.update({f"arm_unasked.{s}": arm_unasked_check(ctx, s, on) for s, on in unasked_arms(mo, model).items()})
         rv = np.concatenate([[0.0], np.linalg.norm(np.diff(mo.root_pos, axis=0), axis=1) * mo.fps])
         rmax = th("geometry", "root_speed_max_m_s")
         w, wi = argworst(rv)
@@ -199,7 +267,7 @@ def run(ctx) -> dict:
             acc = {k: np.zeros(n) for k in movable}
             if n > 2:
                 for k in movable:
-                    acc[k][1:-1] = np.linalg.norm(np.diff(np.asarray(mo.prop_poses[k][0], float), 2, axis=0),
+                    acc[k][1:-1] = np.linalg.norm(np.diff(machines.moving_point(ctx, k), 2, axis=0),
                                                   axis=1) * mo.fps ** 2
             per = np.max(np.stack([acc[k] for k in movable]), axis=0)
             cap = th("geometry", "prop_acceleration_max_m_s2")
@@ -254,4 +322,5 @@ def run(ctx) -> dict:
         detail={"worst_dof": worst_dof, "worst_dof_deg": round(dj[worst_dof], 6), "worst_position": worst_pos,
                 "worst_position_m": round(dpos[worst_pos], 6), "root_turn_deg": round(dturn, 6)})
     checks.update(trunk.checks(ctx))
+    checks.update(machines.steady(ctx))
     return gate(checks, na)

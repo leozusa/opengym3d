@@ -20,6 +20,8 @@ prop_pair     any overlap of a part of a movable prop with a part of another pro
               dumbbells converging over the head), solid to solid, fails on every frame
               (prop_pair_overlap_max_m = 0, project QA policy); no contact or allow-list waives it.
               Its detail carries the closest approach on each frame (clearance_m)
+fixed         what does not move, looked at once: two props in the same place, a roller in the pad it belongs to,
+              or any of them under the floor, beyond the plain limit
 dumbbells     prop.<name> again: a dumbbell may not overlap the head at all (dumbbell_head_overlap_max_m = 0,
               project QA policy), nor, held in both hands, a forearm (table equipment dumbbell_hold)
 allowance     what the allow-list waived, never hidden: for each (prop or floor, segment) that
@@ -37,7 +39,9 @@ import mujoco
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, num, runs, series, th
+from titere_motion.gates import machines
 from titere_motion.model import arm_supports, equipment
 
 
@@ -171,6 +175,26 @@ def _lines(ctx, name: str) -> tuple:
     return excess, worst_pair
 
 
+def _fixed(ctx):
+    """(excess (n,), worst pair per frame) of the props that do not move into one another or under the floor; None
+    without any. The beams of a machine are left out, as they are beside a movable prop."""
+    m, d, model, lim = ctx.model.mj, ctx.data(0), ctx.model, th("collision", "prop_overlap_max_m")
+    solids = [(name, part, g) for name, p in sorted(model.props.items()) if not p.movable
+              for part, g in p.geoms.items() if part not in p.data.get("structural", ())]
+    if not solids:
+        return None
+    worst, pair, ft = 0.0, None, np.zeros(6)
+    for k, (name, part, g) in enumerate(solids):
+        round_ = model.props[name].data.get("shapes") or {}
+        others = [(None, None, model.floor_geom)] + [
+            x for x in solids[k + 1:] if x[0] != name or (part in round_) != (x[1] in round_)]
+        for other, _, h in others:
+            depth = -mujoco.mj_geomDistance(m, d, h, g, th("collision", "distance_cutoff_m"), ft)
+            if depth - lim > worst:
+                worst, pair = depth - lim, f"{'floor' if other is None else m.geom(h).name}|{m.geom(g).name}:{depth:.4f}"
+    return np.full(ctx.motion.n, worst), [pair] * ctx.motion.n
+
+
 def _hips(ctx, ids, segments):
     """[(index of the thigh proxy nearest its hip joint, 0 or 1: the end at the hip)] left and right. The
     proxies leave a gap where the thighs meet the pelvis; a line through it would run through the body, so a
@@ -232,6 +256,7 @@ def run(ctx) -> dict:
             u["depth"][i] = depth
         u["unborne"][i] |= not borne
 
+    on_machine = bool(machines.names(ctx))
     for i in range(n):
         d = ctx.data(i)
         for g1, g2, s1, s2, limit in pairs:
@@ -253,6 +278,7 @@ def run(ctx) -> dict:
                     if waivable:
                         allow = prop_allowance(ctx, p.kind, pname, seg, i)
                         if allow is not None:
+                            allow = max(min(allow, machines.part_limit(p.kind, part, p.data, seg, on_machine)), lim)
                             use(f"prop.{pname}", seg, allow, -dist, i, bears_on(ctx, pname, seg, i))
                             if -dist <= allow:
                                 continue
@@ -285,6 +311,8 @@ def run(ctx) -> dict:
         for a, b in prop_pairs:
             for pa, ga in model.props[a].geoms.items():
                 for pb, gb in model.props[b].geoms.items():
+                    if pa in model.props[a].data.get("structural", ()) or pb in model.props[b].data.get("structural", ()):
+                        continue                 # a machine's beams pass by its own seat; the body is kept off them
                     dist = mujoco.mj_geomDistance(m, d, ga, gb, cutoff, ft)
                     pp_clear[i] = min(pp_clear[i], dist)
                     ex = -dist - pp_max
@@ -312,6 +340,10 @@ def run(ctx) -> dict:
     for pname in sorted(model.props):
         if "pull" in model.props[pname].data:
             add(f"line.{pname}", *_lines(ctx, pname), "collision", {"overlap_max_m": prop_max})
+    checks.update(supports_gate.line_checks(ctx))
+    fixed = _fixed(ctx)
+    if fixed is not None:
+        add("fixed", *fixed, "collision", {"overlap_max_m": prop_max})
     add("floor", floor_excess, floor_worst, "collision", {"overlap_max_m": prop_max})
     if prop_pairs:
         add("prop_pair", pp_excess, pp_worst, "collision", {"overlap_max_m": pp_max})

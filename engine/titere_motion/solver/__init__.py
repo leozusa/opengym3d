@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 
-def compile_resolved(resolved, profile: str):
-    """(CompiledMotion, Solution) of a resolved spec for a profile."""
+def compile_resolved(resolved, profile: str, closer: bool = False):
+    """(CompiledMotion, Solution) of a resolved spec for a profile; ``closer``: support_rows.CLOSER."""
     from titere_motion.solver import problem as problem_mod
     from titere_motion.solver import run
     prob = problem_mod.build(resolved, profile)
+    prob.closer = closer
     sol = run.solve(prob)
     return run.emit(prob, sol), sol

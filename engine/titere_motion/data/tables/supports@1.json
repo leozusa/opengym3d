@@ -1,0 +1,129 @@
+{
+  "table": "supports",
+  "version": 1,
+  "description": "Supports that are not a flat pad under the body (model/supports.py): rollers that hold the feet down, decline benches, suspension straps and the stability ball. Kept apart from model_geometry, collision_allowlist and gate_thresholds so that a motion without them is built and judged from the same published tables as before. Dimensions are own estimates of common commercial equipment (basis own).",
+  "foot_hold": {
+    "basis": "own",
+    "note": "a padded roller across both feet or ankles, fixed to the ground (a foot anchor, the roller of a back extension bench, the hands of a partner): its padding's radius and its length across the body",
+    "radius_m": 0.045,
+    "length_m": 0.6
+  },
+  "decline_bench": {
+    "basis": "own",
+    "note": "a bench whose head end is the low one. pad_height_m: of the middle of its pad's surface; angle_deg: how far it drops toward the head. The two rollers go where the lifter's knees and shins are",
+    "angle_deg": 20.0,
+    "angle_max_deg": 45.0,
+    "pad_height_m": 0.62,
+    "pad_length_m": 1.1,
+    "pad_width_m": 0.3,
+    "pad_thickness_m": 0.06,
+    "roller_radius_m": 0.05,
+    "roller_length_m": 0.56
+  },
+  "ball": {
+    "basis": "own",
+    "note": "a stability ball. give_m: how much the body presses it in where it lies; floor_patch_m: how far from under its middle the floor may push it up, the radius of the patch a loaded ball stands on that still answers a lean; mass_kg its own",
+    "diameter_m": 0.65,
+    "diameter_range_m": [0.45, 0.85],
+    "give_m": 0.02,
+    "floor_patch_m": 0.04,
+    "mass_kg": 1.2
+  },
+  "straps": {
+    "basis": "own",
+    "note": "two straps tied at one height: height_m over the floor, spacing_m apart (suspension straps hang from one point, a towel from two). strap_radius_m: half the width they are drawn and kept off the body with; handle_radius_m: of the grip at their end",
+    "height_m": 2.3,
+    "spacing_m": 0.1,
+    "strap_radius_m": 0.0125,
+    "handle_radius_m": 0.016
+  },
+  "sites": {
+    "basis": "own",
+    "note": "contact sites only these supports need, as model_geometry contact_sites. shin and shank_back are the lower leg's front and back above the ankle, where a roller lies",
+    "sites": {
+      "shin": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {"from": "kjc", "d": [0, -0.0175, 0], "to": "ajc", "t": 0.82},
+        "points": [
+          {"from": "kjc", "d": [-0.008, -0.0175, 0], "to": "ajc", "t": 0.79},
+          {"from": "kjc", "d": [0.008, -0.0175, 0], "to": "ajc", "t": 0.79},
+          {"from": "kjc", "d": [-0.008, -0.0175, 0], "to": "ajc", "t": 0.85},
+          {"from": "kjc", "d": [0.008, -0.0175, 0], "to": "ajc", "t": 0.85}
+        ],
+        "outward": [0, -1, 0],
+        "description": "front of the lower shin; under the roller that holds the legs of a decline bench, or the roller of a knee extension",
+        "basis": "own",
+        "note": "on the shin proxy's anterior surface, a hand's breadth above the ankle"
+      },
+      "shank_back": {
+        "segment": "tibia",
+        "sided": true,
+        "site": {"from": "kjc", "d": [0, 0.0235, 0], "to": "ajc", "t": 0.84},
+        "points": [
+          {"from": "kjc", "d": [-0.008, 0.0235, 0], "to": "ajc", "t": 0.81},
+          {"from": "kjc", "d": [0.008, 0.0235, 0], "to": "ajc", "t": 0.81},
+          {"from": "kjc", "d": [-0.008, 0.0235, 0], "to": "ajc", "t": 0.87},
+          {"from": "kjc", "d": [0.008, 0.0235, 0], "to": "ajc", "t": 0.87}
+        ],
+        "outward": [0, 1, 0],
+        "description": "back of the lower leg above the heel; under the roller that holds the legs of a back extension or of a kneeling lean, or the roller of a leg curl",
+        "basis": "own",
+        "note": "on the shin proxy's posterior surface"
+      },
+      "knee_back": {
+        "segment": "femur",
+        "sided": true,
+        "site": {"from": "hjc", "d": [0, 0.031, 0], "to": "kjc", "t": 0.72},
+        "points": [
+          {"from": "hjc", "d": [-0.01, 0.031, 0], "to": "kjc", "t": 0.72},
+          {"from": "hjc", "d": [0.01, 0.031, 0], "to": "kjc", "t": 0.72}
+        ],
+        "outward": [0, 1, 0],
+        "description": "back of the thigh above the bend of the knee; over the knee roller of a decline bench",
+        "basis": "own",
+        "note": "on the distal thigh proxy's posterior surface, a roller's breadth and a calf's from the knee: with the knee bent square the roller fits behind the calf"
+      }
+    }
+  },
+  "allow": [
+    {"prop": "foot_hold", "segment": "tibia", "basis": "own", "max_overlap_m": 0.015, "reason": "the roller against the lower leg; its patch lies on its proxy"},
+    {"prop": "foot_hold", "segment": "calcaneus", "basis": "own", "max_overlap_m": 0.02, "reason": "the roller over the top of the foot or behind the heel, its padding against the skin"},
+    {"prop": "foot_hold", "segment": "calcaneus", "basis": "own", "contact_of": ["tibia"], "max_overlap_m": 0.02, "reason": "the padding of a roller above the ankle also touches the foot"},
+    {"prop": "ball", "segment": "pelvis", "basis": "own", "max_overlap_m": 0.04, "reason": "the pelvis sunk into the ball"},
+    {"prop": "ball", "segment": "pelvis", "basis": "own", "contact_of": ["lumbar", "thorax", "femur"], "max_overlap_m": 0.04, "reason": "the pelvis beside the back, the belly or the thighs on the ball"},
+    {"prop": "ball", "segment": "lumbar", "basis": "own", "max_overlap_m": 0.04, "reason": "the small of the back or the belly sunk into the ball"},
+    {"prop": "ball", "segment": "lumbar", "basis": "own", "contact_of": ["pelvis", "thorax"], "max_overlap_m": 0.04, "reason": "the trunk beside what lies on the ball"},
+    {"prop": "ball", "segment": "thorax", "basis": "own", "max_overlap_m": 0.04, "reason": "the chest or the upper back sunk into the ball"},
+    {"prop": "ball", "segment": "thorax", "basis": "own", "contact_of": ["lumbar"], "max_overlap_m": 0.04, "reason": "the trunk beside what lies on the ball"},
+    {"prop": "ball", "segment": "femur", "basis": "own", "max_overlap_m": 0.04, "reason": "the thighs on the ball"},
+    {"prop": "ball", "segment": "femur", "basis": "own", "contact_of": ["pelvis", "lumbar"], "max_overlap_m": 0.04, "reason": "the thighs beside the sitting bones or the belly on the ball"},
+    {"prop": "ball", "segment": "head", "basis": "own", "max_overlap_m": 0.03, "reason": "the head on the ball"},
+    {"prop": "ball", "segment": "head", "basis": "own", "contact_of": ["thorax"], "max_overlap_m": 0.03, "reason": "the head beside the upper back on the ball"},
+    {"prop": "ball", "segment": "tibia", "basis": "own", "max_overlap_m": 0.03, "reason": "the lower legs on the ball"},
+    {"prop": "ball", "segment": "tibia", "basis": "own", "contact_of": ["calcaneus", "toes"], "max_overlap_m": 0.03, "reason": "the lower legs beside the feet on the ball"},
+    {"prop": "ball", "segment": "calcaneus", "basis": "own", "max_overlap_m": 0.03, "reason": "the feet on the ball"},
+    {"prop": "ball", "segment": "calcaneus", "basis": "own", "contact_of": ["tibia", "toes"], "max_overlap_m": 0.03, "reason": "the feet beside the lower legs or the toes on the ball"},
+    {"prop": "ball", "segment": "toes", "basis": "own", "contact_of": ["calcaneus", "toes", "tibia"], "max_overlap_m": 0.03, "reason": "the toes on the ball"},
+    {"prop": "ball", "segment": "hand", "basis": "own", "max_overlap_m": 0.03, "reason": "the hands on the ball"},
+    {"prop": "ball", "segment": "ulna", "basis": "own", "max_overlap_m": 0.03, "reason": "the forearms on the ball"},
+    {"prop": "ball", "segment": "humerus", "basis": "own", "max_overlap_m": 0.03, "reason": "the upper arms on the ball"}
+  ],
+  "thresholds": {
+    "hold_force_max_W": {
+      "value": 0.6,
+      "basis": "own",
+      "note": "the most one foot or shin may be held down with, as a fraction of body weight"
+    },
+    "leaning_pad_friction_mu": {
+      "value": 0.5,
+      "basis": "own",
+      "note": "friction of the back on the pad of a decline bench (clothes, often wet, on vinyl), under the 0.8 of a sole on the floor. With 0.8 the back alone held a lifter on a pad that drops 35 deg and the rollers had nothing to do; with 0.5 it does up to 26 deg. The calves that hook over the knee roller are not modelled, so what keeps a lifter lying on it from sliding toward the head is this friction, and a steeper pad holds nobody"
+    },
+    "strap_across_max_deg": {
+      "value": 30.0,
+      "basis": "own",
+      "note": "how far from square across the palm a strap's handle may hang: the contact gate's own bound for a rigid grip (grip_axis_angle_max_deg)"
+    }
+  }
+}

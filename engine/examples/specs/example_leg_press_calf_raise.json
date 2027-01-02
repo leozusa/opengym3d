@@ -1,0 +1,231 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_leg_press_calf_raise",
+  "rev": 1,
+  "$comment": "Public example: a calf raise on the leg press. Shows the balls of the feet alone on the plate of a carriage, the knees nearly straight. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "gastrocnemius",
+      "soleus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.38,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.38,
+          "female": 0.38
+        }
+      },
+      "seat_length": {
+        "v": 0.3,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.3,
+          "female": 0.28
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 30,
+        "unit": "deg"
+      }
+    },
+    "handles": {
+      "tilt": {
+        "v": 70,
+        "unit": "deg"
+      },
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.58,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.58,
+          "female": 0.59
+        }
+      },
+      "forward": {
+        "v": -0.05,
+        "unit": "m",
+        "by_profile": {
+          "male": -0.05,
+          "female": -0.095
+        }
+      },
+      "spacing": {
+        "v": 0.55,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.55,
+          "female": 0.5
+        }
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "sled": {
+      "kind": "carriage",
+      "rail": {
+        "tilt": {
+          "v": 45,
+          "unit": "deg"
+        }
+      },
+      "pads": {
+        "platform": {
+          "to_rail": {
+            "v": 100,
+            "unit": "deg"
+          },
+          "length": {
+            "v": 0.16,
+            "unit": "m"
+          }
+        }
+      },
+      "mass": {
+        "v": 40,
+        "unit": "kg"
+      },
+      "plates_mass": {
+        "v": 40,
+        "unit": "kg",
+        "by_profile": {
+          "male": 40,
+          "female": 20
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sacrum",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "forefoot.L",
+        "forefoot.R"
+      ],
+      "on": "prop.sled.platform",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.55,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "stretched": {
+      "targets": {
+        "ankle_dorsi": {
+          "v": 15
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.8
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.3
+        }
+      }
+    },
+    "raised": {
+      "targets": {
+        "ankle_dorsi": {
+          "v": -35
+        },
+        "knee_flex": {
+          "v": 8,
+          "w": 0.8
+        },
+        "hip_abd": {
+          "v": 3,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "stretched",
+      "dur": 0.05
+    },
+    {
+      "to": "raised",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "raised",
+      "dur": 0.075
+    },
+    {
+      "to": "stretched",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "stretched",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

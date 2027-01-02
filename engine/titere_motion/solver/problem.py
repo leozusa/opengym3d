@@ -84,11 +84,11 @@ from titere_motion import grip as grip_mod
 from titere_motion import semantic, skeleton, tables
 from titere_motion.measures import DUMBBELL_PATH_FIELDS
 from titere_motion.errors import MotionError
-from titere_motion.model import arm_supports, bar_places, build_model, equipment
+from titere_motion.model import arm_supports, bar_places, build_model, equipment, machines, supports
 from titere_motion.model.anthropometry import anthropometry, profile as make_profile
 from titere_motion.model.mjcf import site_table
 from titere_motion.quantities import for_profile
-from titere_motion.solver import bar_props, equipment_props
+from titere_motion.solver import bar_props, equipment_props, machine_props, support_props
 from titere_motion.solver import timing as timing_mod
 
 
@@ -236,6 +236,7 @@ class Problem:
     unused_params: list
     descriptive_params: list = dataclasses.field(default_factory=list)
     params: dict = dataclasses.field(default_factory=dict)
+    closer: bool = False              # the second way to solve, for a motion the first leaves red (support_rows.CLOSER)
     motion_key: str = ""
     dumbbell_path: dict | None = None     # see the module docstring (``path``) and dumbbell_path()
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of
@@ -419,6 +420,10 @@ def model_props(doc: dict, scale: dict | None = None) -> dict:
             out[name] = arm_supports.bench_config(doc, name, p, _q, scale, ProblemError)
         elif kind in equipment_props.FIELDS:
             out[name] = equipment_props.config(doc, name, p, _q, scale, ProblemError)
+        elif kind in supports.KINDS:
+            out[name] = support_props.config(doc, name, p, _q, scale, ProblemError)
+        elif kind in machine_props.FIELDS:
+            out[name] = machine_props.config(doc, name, p, _q, scale, ProblemError)
         else:
             raise ProblemError(f"props.{name}: kind {kind!r} is not supported by the solver yet")
     return out
@@ -435,7 +440,7 @@ BAR_AHEAD_MAX_H = 0.06
 BOX_FIELDS = ("height", "width", "length")
 BENCH_FIELDS = ("pad_height", "pad_length", "pad_width")
 MAT_FIELDS = ("thickness", "length", "width")
-STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "preacher_bench")
+STATIC_PAD_KINDS = ("mat", "bench", "adjustable_bench", "box", "preacher_bench", "decline_bench", "pad")
 # where a static prop stands (module docstring)
 STATIC_PLACE_FIELDS = ("forward", "lateral", "turn")
 
@@ -458,9 +463,10 @@ def _together(a: ContactSpec, b: ContactSpec) -> bool:
 
 
 def check_posture(doc: dict) -> None:
-    """Refuse a posture the engine does not know (its bands and its start would be dropped in silence)
-    and one without the contacts that define it (postures table, ``defining_contacts``)."""
-    for msg in semantic.posture_problems(doc):
+    """Refuse a posture the engine does not know (its bands and its start would be dropped in silence),
+    one without the contacts that define it (postures table, ``defining_contacts``), and a muscle ``validate`` would
+    refuse: what one of the two accepts the other does too."""
+    for msg in semantic.posture_problems(doc) + semantic.muscle_problems(doc):
         raise ProblemError(msg)
 
 
@@ -497,14 +503,20 @@ def build(resolved, profile: str) -> Problem:
             # a static pad centred on the world origin, long axis along Y, top at its height (an
             # adjustable bench: its seat's top, the backrest rising behind it toward +Y)
             static[name] = static_pose(name, doc["props"][name], p.data["pad_height_m"])
+        elif cfg["kind"] in supports.KINDS:
+            # where its rollers are is the first keypose's to say (solver.support_rows)
+            ahead = _q(doc["props"][name].get("forward", 0.0), {"m": 1.0}, f"props.{name}.forward")
+            aside = _q(doc["props"][name].get("lateral", 0.0), {"m": 1.0}, f"props.{name}.lateral")
+            static[name] = (np.array([aside, -ahead if ahead else 0.0, p.data["base_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
         elif cfg["kind"] == "fixed_bar":
             # its bars centred on the world origin, at its height
-            static[name] = (np.array([0.0, 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
+            ahead = _q(doc["props"][name].get("forward", 0.0), {"m": 1.0}, f"props.{name}.forward")
+            static[name] = (np.array([0.0, -ahead if ahead else 0.0, p.data["height_m"]]), np.array([1.0, 0.0, 0.0, 0.0]))
     if sum(1 for cfg in props.values() if cfg["kind"] == "mat") > 1:
         raise ProblemError("props: one mat per spec is supported by the solver yet")
 
     check_posture(doc)
-    wrong = bar_props.problems(doc)
+    wrong = bar_props.problems(doc) + machine_props.posture_problems(doc) + support_props.lean_problems(doc)
     if wrong:
         raise ProblemError("; ".join(wrong))
     held = {sp.keypose for sp in tm.spans}
@@ -532,6 +544,8 @@ def build(resolved, profile: str) -> Problem:
         seen.setdefault(c.site, []).append(c)
         c.index = len(seen[c.site])
         prop = c.prop
+        if prop is not None and model.props[prop].kind in machines.MOVING:
+            continue                                 # machine_props.config has judged it
         if arm_supports.on_body(c.on) and arm_supports.contact_problem(c.site, c.on):
             raise ProblemError(f"contact {c.site}: {arm_supports.contact_problem(c.site, c.on)}")
         if prop is not None and model.props[prop].movable:
@@ -557,7 +571,8 @@ def build(resolved, profile: str) -> Problem:
                                    "of a body carried by its hands (equipment_seeds.CarryPath) is fitted for two mirrored arms")
         elif prop is not None and not model.props[prop].movable:
             part = c.on.split(".", 2)[2] if c.on.count(".") >= 2 else None
-            pads = model.props[prop].data.get("pads") or {}
+            pads = {**(model.props[prop].data.get("pads") or {}), **(model.props[prop].data.get("shapes") or {}),
+                    **dict.fromkeys(model.props[prop].data.get("parts", ()))}
             if part is not None and part not in pads:
                 raise ProblemError(f"contact {c.site} on {c.on}: {prop} has no support pad {part!r} "
                                    f"(pads: {', '.join(sorted(pads))})")
@@ -575,7 +590,7 @@ def build(resolved, profile: str) -> Problem:
     own_place = {c.anchor: at for c, at in own_at}
 
     def on_support(c) -> bool:
-        return c.prop is None or bool(model.props[c.prop].data.get("pads"))
+        return c.prop is None or bool(model.props[c.prop].data.get("pads")) or model.props[c.prop].kind == "ball"
 
     def placed(param: str, bases: tuple, segments: tuple, axis: str) -> bool:
         """Whether a placement param places some contact (then it is used). A foot or hand on a support
@@ -593,7 +608,7 @@ def build(resolved, profile: str) -> Problem:
 
     # lying or sitting, the feet's fore-aft place comes from the body's length (the seed), not the origin
     lying = params.get("posture") in ("supine", "supine_bench", "seated", "supine_free", "floor_seated",
-                                      "side_lying", "prone", "rear_support")
+                                      "side_lying", "prone", "rear_support", "machine_seated", "machine_standing")
     if "stance_width" in params and placed("stance_width", STANCE_SITES, FOOT_SEGMENTS, "lateral"):
         half = 0.5 * _q(params["stance_width"], scale, "params.stance_width")
         for s, sg in (("L", 1.0), ("R", -1.0)):
@@ -639,7 +654,7 @@ def build(resolved, profile: str) -> Problem:
         # half_width places the hands on a bar; type shapes the forearm of every palm on a held prop
         # (the pronation-by-grip coupling, P4); any other field is reported on its own
         held = any(c.site.startswith("palm_center.") and c.prop is not None
-                   and (model.props[c.prop].movable or model.props[c.prop].kind == "fixed_bar")
+                   and (model.props[c.prop].movable or model.props[c.prop].kind in ("fixed_bar", "straps"))
                    for c in contacts)
         fields = set()
         if "half_width" in grip:
@@ -659,13 +674,13 @@ def build(resolved, profile: str) -> Problem:
     used |= bar_props.used(params, contacts, props)          # bar_position, elbows, arm_start
     for n, cfg in props.items():
         # hands whose place the prop itself sets (a goblet hold, two hands on one handle)
-        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell") else None
+        own = model.props[n].data.get("grip_half_width_m") if cfg["kind"] in ("kettlebell", "dumbbell", "plate") else None
         if own is not None:
             if grip_hw is not None:
                 raise ProblemError(f"params.grip.half_width: the {cfg.get('hold', 'hang')} hold of {n} sets where the "
                                    "hands are; drop it")
             grip_hw = own
-    benches = [n for n, cfg in props.items() if cfg["kind"] == "bench"]
+    benches = [n for n, cfg in props.items() if cfg["kind"] in ("bench", "decline_bench")]
     bench = next((c.prop for c in contacts if c.site == "sacrum" and c.prop in benches), next(iter(benches), None))
     for c in contacts:
         if c.prop in static and c.site in ("sacrum", "upper_back", "mid_back", "ischia") and \
@@ -677,7 +692,8 @@ def build(resolved, profile: str) -> Problem:
                     raise ProblemError(f"props.{c.prop}.{k}: a body in posture {params.get('posture') or 'supine_bench'} "
                                        "lies along the midline; its bench moves only forward")
     from titere_motion.solver import settings
-    if bench is not None and "sacrum" in sites:
+    if bench is not None and "sacrum" in sites and (props[bench]["kind"] == "bench" or any(
+            c.site == "sacrum" and c.lock != "none" for c in contacts)):
         d = settings.BENCH_SACRUM_FROM_END_M
         if "sacrum_from_pad_end" in params:
             d = _q(params["sacrum_from_pad_end"], scale, "params.sacrum_from_pad_end")
@@ -685,6 +701,8 @@ def build(resolved, profile: str) -> Problem:
         # near the pad's foot end, wherever the bench stands
         pos, quat = static[bench]
         along = -0.5 * model.props[bench].data["pad_length_m"] + d
+        if "angle_deg" in model.props[bench].data:          # the pad leans: how far along the floor
+            along *= np.cos(np.radians(model.props[bench].data["angle_deg"]))
         turn = 2.0 * np.arctan2(quat[3], quat[0])
         place("sacrum", x=float(pos[0]) - np.sin(turn) * along if turn or pos[0] else 0.0,
               y=float(pos[1]) + np.cos(turn) * along if turn else float(pos[1]) + along)

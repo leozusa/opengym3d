@@ -1,0 +1,149 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ball_back_extension",
+  "rev": 1,
+  "$comment": "Public example: a back extension lying face down over a stability ball, the belly on it and the balls of the feet on the floor.",
+  "muscles": {
+    "primary": [
+      "erector_spinae"
+    ],
+    "secondary": [
+      "gluteus_maximus"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "prone"
+  },
+  "props": {
+    "ball": {
+      "kind": "ball",
+      "diameter": {
+        "v": 0.65,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "toe_tip.L",
+        "toe_tip.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.9,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "abdomen",
+      "on": "prop.ball.shell",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.0,
+          "unit": "m"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "down": {
+      "targets": {
+        "knee_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "hip_flex": {
+          "v": 20,
+          "w": 0.4
+        },
+        "lumbar_flex": {
+          "v": 20,
+          "w": 0.6
+        },
+        "thoracic_flex": {
+          "v": 28,
+          "w": 0.7
+        },
+        "shoulder_flex": {
+          "v": 30,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        }
+      }
+    },
+    "up": {
+      "targets": {
+        "knee_flex": {
+          "v": 20,
+          "w": 0.3
+        },
+        "lumbar_flex": {
+          "v": 14,
+          "w": 0.5
+        },
+        "thoracic_flex": {
+          "v": -12,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 30,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 110,
+          "w": 0.5
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "down",
+      "dur": 0.05
+    },
+    {
+      "to": "up",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "up",
+      "dur": 0.075
+    },
+    {
+      "to": "down",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "down",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

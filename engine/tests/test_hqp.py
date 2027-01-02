@@ -127,3 +127,28 @@ def test_an_svd_that_does_not_converge_falls_back_to_the_other_lapack_driver(mon
     assert calls and np.allclose(S2, S) and np.allclose((U2 * S2) @ Vt2, E)
     dq = hqp.solve([lv([1, 0, 0], [1.0]), lv([1, 1, 0], [0.0])], NV, lam=1e-9)
     assert dq[0] == pytest.approx(1.0)
+
+
+def test_a_least_squares_fit_that_does_not_converge_falls_back_too(monkeypatch):
+    """The first guess of a keypose is a least-squares fit, by the same LAPACK driver: on a finite, well conditioned
+    matrix (138 x 51, condition 550) it stopped a one-arm press on a ball with 'SVD did not converge in Linear Least
+    Squares'."""
+    M, y = np.array([[2.0, 0.0], [1.0, 1.0], [0.0, 3.0]]), np.array([1.0, 2.0, 3.0])
+    want = hqp.lstsq(M, y)
+
+    def fails(*a, **k):
+        raise np.linalg.LinAlgError("SVD did not converge in Linear Least Squares")
+
+    monkeypatch.setattr(np.linalg, "lstsq", fails)
+    assert np.allclose(hqp.lstsq(M, y), want) and np.allclose(M.T @ (M @ want - y), 0.0)
+
+
+def test_a_compile_that_does_not_converge_is_an_error_and_not_a_traceback(monkeypatch, tmp_path, capsys):
+    from titere_motion import cli, solver
+
+    def fails(*a, **k):
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(solver, "compile_resolved", fails)
+    assert cli.main(["compile", "example_ball_crunch", "--profile", "male", "--out", str(tmp_path)]) == 1
+    assert "did not converge" in capsys.readouterr().err

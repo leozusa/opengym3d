@@ -1,0 +1,145 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_suspended_pushup",
+  "rev": 1,
+  "$comment": "Public example: a push-up with the hands in suspension straps a little above the floor and the toes on it.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "triceps_brachii"
+    ],
+    "stabilizer": [
+      "rectus_abdominis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "plank",
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "straps": {
+      "kind": "straps",
+      "height": {
+        "v": 2.3,
+        "unit": "m"
+      },
+      "length": {
+        "v": 1.95,
+        "unit": "m"
+      },
+      "spacing": {
+        "v": 0.4,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.straps.handles",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "toe_tip.L",
+        "toe_tip.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.05,
+          "unit": "H"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "max": 12
+        },
+        "shoulder_flex": {
+          "v": 80,
+          "w": 0.6
+        },
+        "shoulder_plane": {
+          "v": 80,
+          "w": 0.4
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.8
+        },
+        "shoulder_abd": {
+          "v": 50,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": 0,
+          "w": 0.3
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

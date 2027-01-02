@@ -149,10 +149,20 @@ def _sites():
     for name, e in contact_sites().items():
         for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
             out.append(Site(name + suffix, e["segment"] + suffix, e["description"]))
+    for name, e in special_sites().items():
+        for suffix in ([f".{s}" for s in SIDES] if e["sided"] else [""]):
+            out.append(Site(name + suffix, e["segment"] + ("" if e["segment"] in _CENTRAL else suffix), e["description"]))
     # the sites an arm rests on (table arm_supports)
     for name, e in arm_sites().items():
         out += [Site(f"{name}.{side}", f"{e['segment']}.{side}", e["description"]) for side in SIDES if name not in contact_sites()]
     return {s.name: s for s in out}
+
+
+def special_sites() -> dict:
+    """The contact sites only machines (table machines) and the supports of table supports need: name (no side) -> entry. A
+    site both use, the lower leg's front and back, is defined once, in supports."""
+    from titere_motion import tables
+    return {**tables.load("machines")["sites"]["sites"], **tables.load("supports")["sites"]["sites"]}
 
 
 def arm_sites() -> dict:
@@ -233,6 +243,14 @@ def flexed_only(names) -> tuple:
         if own & {"shoulder_flex", "shoulder_ext"} and not own & {"shoulder_abd", "shoulder_plane"}:
             out.append(s)
     return tuple(out)
+
+
+def flexed_between(targets: dict, a: str, b: str) -> tuple:
+    """The sides whose arm is given by its flexion alone from keypose ``a`` to ``b`` (the same one for a hold):
+    ``targets`` (keypose -> its target names) say no more of it in either of the two, or in any keypose at all."""
+    whole = flexed_only({n for t in targets.values() for n in t})
+    here = set(flexed_only(set(targets.get(a, ())))) & set(flexed_only(set(targets.get(b, ()))))
+    return tuple(s for s in ("L", "R") if s in whole or s in here)
 
 
 SPINE_TURNS = ("lumbar_lat_bend", "lumbar_axial_rot", "thoracic_lat_bend", "thoracic_axial_rot",

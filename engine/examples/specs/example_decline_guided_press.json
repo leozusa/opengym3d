@@ -1,0 +1,163 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_decline_guided_press",
+  "rev": 1,
+  "$comment": "Public example: a press on a decline bench with a guided bar (Smith machine), which runs on a vertical rail over the lower chest.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "triceps_brachii"
+    ],
+    "secondary": [
+      "deltoid_anterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_bench",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.6,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "bench": {
+      "kind": "decline_bench",
+      "angle": {
+        "v": 18,
+        "unit": "deg"
+      },
+      "pad_height": {
+        "v": 0.62,
+        "unit": "m"
+      }
+    },
+    "bar": {
+      "kind": "barbell",
+      "mass": {
+        "v": 50,
+        "unit": "kg",
+        "by_profile": {
+          "male": 50,
+          "female": 30
+        }
+      },
+      "rail": {
+        "forward": {
+          "v": 0.07,
+          "unit": "m"
+        },
+        "tilt": {
+          "v": 0,
+          "unit": "deg"
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "upper_back",
+        "sacrum"
+      ],
+      "on": "prop.bench.pad",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "knee_back.L",
+        "knee_back.R"
+      ],
+      "on": "prop.bench.knees",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shin.L",
+        "shin.R"
+      ],
+      "on": "prop.bench.feet",
+      "lock": "position",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.bar.shaft",
+      "lock": "full",
+      "orient": {
+        "knuckles": "bar_axis"
+      },
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.8,
+          "max": 14
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 112,
+          "w": 0.8
+        },
+        "shoulder_abd": {
+          "v": 55,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

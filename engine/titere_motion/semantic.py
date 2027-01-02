@@ -28,12 +28,13 @@ MIN_PHASE_S = 0.1
 RESIDUAL_MAX_DEG = 10.0
 
 # Implements gripped in a closed hand vs surfaces a flat palm can bear weight on.
-SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box"})
+SUPPORT_PROP_KINDS = frozenset({"mat", "bench", "adjustable_bench", "box", "pad", "ball"})
 WRIST_MEASURES = frozenset({"wrist_flex", "wrist_ext"})
 LENGTH_UNITS = ("H", "hip_width", "m", "shoulder_half")
 LENGTH_NAMES = ("width", "radius", "length", "thickness", "height", "depth", "diameter")
 PROP_UNITS = ("deg", "kg", "m")
-PLACED_FIELDS = ("anchor", "rail")       # prop fields that hold a place: where a pulley or a rail stands
+PLACED_FIELDS = ("anchor", "rail", "axis")       # prop fields that hold a place: where a pulley, a rail or an axis stands
+REACH_FIELDS = ("arm", "plates_arm")     # lengths of a machine set to the body: in H too
 PLACE_NAMES = ("forward", "lateral")
 TURN_OUT_MAX_DEG = 90.0         # a foot or a hand from pointing inward to pointing outward
 
@@ -57,17 +58,19 @@ def _lookup(obj, dotted: str):
     return node
 
 
-def _check_muscles(doc, rep):
+def muscle_problems(doc) -> list:
+    """Why the muscle lists of a spec cannot stand: a name the vocabulary does not know, one in two roles."""
     m = doc.get("muscles", {})
-    seen = {}
+    seen, out = {}, []
     for role in ("primary", "secondary", "stabilizer"):
         for name in m.get(role, []):
             if not muscle_vocab.is_muscle(name):
-                rep.errors.append(f"unknown muscle {name!r}")
+                out.append(f"unknown muscle {name!r}")
             if name in seen:
-                rep.errors.append(f"muscle {name!r} is listed as both {seen[name]} and {role}")
+                out.append(f"muscle {name!r} is listed as both {seen[name]} and {role}")
             else:
                 seen[name] = role
+    return out
 
 
 def _prop_of(on: str):
@@ -362,6 +365,12 @@ def _check_quantity(path, q, in_props, rep):
     if unit == "kg":
         rep.errors.append(f"{path}: kg is only for masses")
         return
+    if in_props and len(parts) == 3 and name in REACH_FIELDS:
+        if unit not in ("H", "m"):
+            rep.errors.append(f"{path}: a reach is in m or H, not {unit}")
+        elif v <= 0:
+            rep.errors.append(f"{path}: {v!r} {unit} must be positive")
+        return
     if in_props and unit not in PROP_UNITS:
         rep.errors.append(f"{path}: prop dimensions are in m, not {unit}")
         return
@@ -407,8 +416,9 @@ def _check_residuals(doc, rep):
 def _check_equipment(doc, rep):
     """The equipment the solver would refuse: a cable without its load or its anchor, a field its attachment
     does not use."""
-    from titere_motion.solver import bar_props, equipment_props, problem
-    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc)
+    from titere_motion.solver import bar_props, equipment_props, machine_props, problem, support_props
+    rep.errors += equipment_props.problems(doc) + bar_props.problems(doc) + machine_props.problems(doc) + support_props.problems(doc) + \
+        support_props.lean_problems(doc)
     if "moving_joint" in doc.get("params", {}):
         try:
             problem.wrist_moves(doc["params"], problem.keypose_targets(doc, {"H": 1.0}))
@@ -434,7 +444,7 @@ def check(doc: dict, family=None) -> Report:
     """Semantic report for a resolved spec. `family`: template names, nearest first."""
     families = [family] if isinstance(family, str) else list(family or [])
     rep = Report()
-    _check_muscles(doc, rep)
+    rep.errors += muscle_problems(doc)
     _check_contacts(doc, rep)
     _check_phases(doc, rep)
     _check_keyposes(doc, families, rep)

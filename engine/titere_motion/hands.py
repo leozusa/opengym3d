@@ -37,6 +37,8 @@ SOFT_STYLES = ("full",)
 def held_part(ctx, contact):
     """(radius of the part a palm holds, the closed styles that suit it) or None for a contact that is no grip."""
     p = ctx.model.props.get(contact.prop)
+    if p is not None and "tethers" in p.data and contact.site.startswith("palm_center."):
+        return p.data["grip_radius_m"], HANDLE_STYLES
     if p is None or not (ctx.is_grip(contact) or ctx.is_static_grip(contact)):
         return None
     data = p.data
@@ -48,7 +50,7 @@ def held_part(ctx, contact):
         return data["radius_m"], BAR_STYLES
     geoms = {g[0]: g for g in data["geoms"]}
     side = contact.site[-1]
-    part = "horn.a" if "horn.a" in geoms and "grips" in data else \
+    part = f"handle.{side}" if f"handle.{side}" in geoms else "horn.a" if "horn.a" in geoms and "grips" in data else \
         f"grip.{side}" if f"grip.{side}" in geoms else data["grip_part"]
     straight = p.kind in ("barbell", "dumbbell") or data.get("attachment") == "bar"
     return float(geoms[part][3]), BAR_STYLES if straight else HANDLE_STYLES
@@ -65,7 +67,7 @@ def grip_line(ctx, contact, i: int):
     p = m.props[contact.prop]
     if ctx.is_static_grip(contact):
         q, ax, _ = ctx.hold_line(contact, i)
-    elif p.data.get("flexible"):
+    elif p.data.get("flexible") or "tethers" in p.data:
         q, ax = pc, across                                      # it bends to lie across the palm
     else:
         c, Rp = ctx.xpos[i, p.body], ctx.xmat[i, p.body].reshape(3, 3)

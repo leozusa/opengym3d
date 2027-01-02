@@ -40,10 +40,11 @@ from typing import NamedTuple
 import numpy as np
 
 from titere_motion import tables
+from titere_motion.model import plate
 
 G = 9.81
-KINDS = ("kettlebell", "fixed_bar", "cable", "band")
-HELD_KINDS = ("kettlebell", "cable", "band")            # movable, held in the hands
+KINDS = ("kettlebell", "fixed_bar", "cable", "band", "plate")
+HELD_KINDS = ("kettlebell", "cable", "band", "plate")            # movable, held in the hands
 PULLED_KINDS = ("cable", "band")
 ATTACHMENTS = {"cable": ("bar", "handle", "rope"), "band": ("loop", "handle", "bar")}
 WRAP_DEG = 45.0                    # where a static bar bears on the closed hand, from its top (deg)
@@ -61,8 +62,11 @@ def threshold(key: str) -> float:
 
 
 def allow_entries() -> list:
-    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports'."""
-    return tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"]
+    """Every prop entry of the collision allow-list: the published table's, this equipment's, the arm supports', the
+    machines', those of the supports of model.supports and the plate's."""
+    from titere_motion.model import supports
+    return plate.table()["allow"] + tables.load("collision_allowlist")["prop"] + table()["allow"] + tables.load("arm_supports")["allow"] + \
+        tables.load("machines")["allow"] + supports.allow_entries()
 
 
 # ------------------------------------------------------------------ geometry
@@ -125,7 +129,7 @@ def angled_shaft(grips: dict, half_length: float, radius: float, first: str, end
 
 def geometry(name: str, cfg: dict) -> dict:
     """prop_geometry of the kinds in KINDS."""
-    return {"kettlebell": _kettlebell, "fixed_bar": _fixed_bar, "cable": _pulled, "band": _pulled}[cfg["kind"]](name, cfg)
+    return {"kettlebell": _kettlebell, "fixed_bar": _fixed_bar, "cable": _pulled, "band": _pulled, "plate": plate.geometry}[cfg["kind"]](name, cfg)
 
 
 def _kettlebell(name: str, cfg: dict) -> dict:
@@ -217,7 +221,9 @@ def _fixed_bar(name: str, cfg: dict) -> dict:
     _positive(name, height=height, length=length, radius=r, spacing=spacing)
     h = 0.5 * length
     if par:
-        holds = {s: (np.array([sg * 0.5 * spacing, 0.0, 0.0]), Y.copy(), h) for s, sg in (("L", 1.0), ("R", -1.0))}
+        t = math.radians(float(cfg.get("tilt_deg", 0.0)))           # the front end raised: a reclined seat's handles
+        along = Y.copy() if t == 0.0 else np.array([0.0, math.cos(t), -math.sin(t)])
+        holds = {s: (np.array([sg * 0.5 * spacing, 0.0, 0.0]), along, h) for s, sg in (("L", 1.0), ("R", -1.0))}
         geoms = [(f"bar.{s}", "capsule", (tuple(c - h * a), tuple(c + h * a)), r) for s, (c, a, _) in holds.items()]
     else:
         holds = {s: (np.zeros(3), X.copy(), h) for s in ("L", "R")}
