@@ -146,6 +146,9 @@ def arm_out_check(ctx, side: str, on) -> dict:
 
 
 FREE_LOADS = ("barbell", "dumbbell", "kettlebell", "plate")
+# targets that say where an arm or its hand is; the plane of an elevation nobody gives, or a rotation, does not
+PLACE_ARM = ("shoulder_flex", "shoulder_ext", "shoulder_abd", "forearm_incl", "prop.", "palm_", "elbow_height", "elbow_lateral",
+             "elbow_forward")
 
 
 def unasked_arms(mo, model) -> dict:
@@ -153,14 +156,15 @@ def unasked_arms(mo, model) -> dict:
     nothing of where its shoulder or its forearm goes: it stays wherever the keypose before had it."""
     out = {}
     for s in ("L", "R"):
-        if any(c.site in (f"elbow.{s}", f"forearm.{s}", f"upper_arm.{s}") or c.site == f"palm_center.{s}" and
+        # an arm that lies on a pad or a thigh is where that is
+        if any(model.site_segment(c.site) in (f"humerus.{s}", f"ulna.{s}", f"radius.{s}") or c.site == f"palm_center.{s}" and
                (c.prop is None or model.props[c.prop].kind not in FREE_LOADS) for c in mo.contacts) or \
                 not any(c.site == f"palm_center.{s}" for c in mo.contacts):
             continue
         on = np.zeros(mo.n, bool)
         for kp, idx in mo.keypose_frames().items():
             names = {skeleton.measure_of(t) or t for t in mo.targets.get(kp, {}) if t[-2:] not in (".L", ".R") or t[-1] == s}
-            placed = any(n.startswith(("shoulder_", "forearm_incl", "prop.", "palm_", "elbow_height", "elbow_lateral", "elbow_forward")) for n in names)
+            placed = any(n.startswith(PLACE_ARM) for n in names)
             on[idx] |= "elbow_flex" in names and not placed
         if on.any():
             out[s] = on

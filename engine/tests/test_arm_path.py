@@ -192,6 +192,7 @@ def test_what_places_the_arm_is_not_asked_twice():
     asked = lambda top: set(geometry.unasked_arms(_with(mo, {kps[0]: low, kps[1]: top}), model))
     assert asked(high) == {"L", "R"}
     assert asked({**high, "shoulder_flex.L": {"v": 170.0}}) == {"R"}
+    assert asked({**high, "shoulder_rot": {"v": 0.0}, "shoulder_plane": {"v": 90.0}}) == {"L", "R"}         # neither places it
     assert asked({**high, "forearm_incl": {"v": 0.0}}) == set() and asked({"knee_flex": {"v": 5.0}}) == set()
 
 
@@ -199,3 +200,12 @@ def _with(mo, targets):
     out = copy.deepcopy(mo)
     out.targets = targets
     return out
+
+
+def test_an_arm_that_rests_on_a_pad_is_where_the_pad_is():
+    """A preacher curl straightens its elbow with the load 50 deg off the shoulder's vertical: the pad holds the arm there."""
+    mo = copy.deepcopy(compile_mod.compile_target("example_preacher_curl", "male").motion)
+    for t in mo.targets.values():
+        for n in [n for n in t if n.startswith("shoulder")]:
+            del t[n]
+    assert not geometry.unasked_arms(mo, Context(mo).model)
