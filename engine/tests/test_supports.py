@@ -165,6 +165,19 @@ def test_a_roller_under_the_legs_or_in_the_floor_is_red():
     assert got["status"] == "FAIL" and got["detail"]["worst_pair"].startswith("floor|prop.anchor.roller")
 
 
+def test_a_roller_level_with_the_heels_is_not_under_them():
+    """Behind the heels of flat feet, which pull back against it: its push is level, and a millionth of a unit of rounding
+    made the same roller over them on one frame and under them on the next."""
+    import types
+
+    def over(up):
+        ctx = types.SimpleNamespace(motion=types.SimpleNamespace(n=len(up)), support_normal=lambda c, i: (0.0, -1.0, up[i]))
+        return gate.over_check(ctx, types.SimpleNamespace(site="heel_back.L", on="prop.anchor.roller", active=lambda i: True))
+    assert over([0.0, 1e-6, -1e-6, 1.2e-5])["status"] == "PASS"
+    got = over([0.0, 0.05])
+    assert got["status"] == "FAIL" and got["fail_frames"] == [[1, 1]]
+
+
 def test_two_things_that_do_not_move_are_not_in_the_same_place():
     """A box where the ball is: no gate looked at two props when neither moves."""
     mo = copy.deepcopy(context("example_ball_crunch", "male").motion)
@@ -186,3 +199,30 @@ def test_the_cap_is_on_what_the_region_caps():
     assert res["pressed"][i]["anchor.roller.L"] == pytest.approx(f @ n, rel=1e-6)
     got = dynamics.run(ctx)["checks"]["hold.anchor.roller.L"]
     assert got["worst"] == pytest.approx(f @ n, abs=0.01) and got["detail"]["with_friction_max_N"] >= got["worst"] - 0.01
+
+
+@pytest.mark.parametrize("first, differs, second, kept, solves", [
+    ("green", True, "green", "first", 1),         # what is green is not solved again, nor moved
+    ("red", False, "green", "first", 1),          # nothing the closer way would change
+    ("red", True, "green", "second", 2),
+    ("red", True, "red", "first", 2)])
+def test_only_a_red_motion_is_solved_the_closer_way_and_kept_if_green(monkeypatch, first, differs, second, kept, solves):
+    import types
+
+    from titere_motion import compile as compile_mod
+    from titere_motion import solver
+    calls = []
+
+    def solve(res, profile, closer=False):
+        calls.append(closer)
+        return types.SimpleNamespace(slug="x", name="second" if closer else "first"), types.SimpleNamespace(diagnostics={"closer": differs})
+
+    def judged(motion, sol, res):
+        green = (second if motion.name == "second" else first) == "green"
+        return {"solver": {}}, {"items": []}, compile_mod.EXIT_GREEN if green else compile_mod.EXIT_NOT_GREEN
+
+    monkeypatch.setattr(solver, "compile_resolved", solve)
+    monkeypatch.setattr(compile_mod, "judged", judged)
+    got = compile_mod.compile_resolved(types.SimpleNamespace(doc={"slug": "x"}), "male")
+    assert got.motion.name == kept and len(calls) == solves and calls[0] is False
+    assert got.qa["solver"].get("closer", False) == (kept == "second")

@@ -36,6 +36,8 @@ from titere_motion.physics import contacts, machines
 CAP_W = 20.0                       # no support pushes harder than this many times the weight: keeps ``region`` bounded
 FLOOR_COST = 1.0e-3                # the floor under a ball is not shared with anything: its force is what the ball needs
 ROUND = 4                          # decimals (m) at which ``region`` takes two sets of points for the same
+CLOSER_M = 0.02                    # ``region`` looks closer at the sides this much nearer than the margin asked for
+CLOSER_ROUNDS = 8                  # and at most so many times; each finds the corner farthest past a side
 
 
 class Point(NamedTuple):
@@ -175,13 +177,18 @@ def attached(loads, hands=()) -> list:
 
 
 def region(points: list, weight: float, cap: float, forces=(), rails=(), ways: int = 12, balls: dict | None = None,
-           mu: float = 0.8, loads=(), hands=(), hand_cap: float = np.inf) -> np.ndarray:
+           mu: float = 0.8, loads=(), hands=(), hand_cap: float = np.inf, near=None, room: float = 0.0) -> np.ndarray:
     """(k, 2) corners of the places (x, y) the centre of mass of a body of ``weight`` (N, with what it holds) may stand
     over and be held still by ``points``; empty when there is none.
 
     ``cap`` (N): the most the points of one ``hold`` push with along their normals. ``forces`` [(point, force)]:
     outside forces on it. ``rails`` [(point, unit way, most (N))]: a guided bar's rail, pushing it either way. ``loads``,
-    ``hands``: of a machine held still, as ``distribute`` takes them; a hand pulls at most ``hand_cap`` (N) each way."""
+    ``hands``: of a machine held still, as ``distribute`` takes them; a hand pulls at most ``hand_cap`` (N) each way.
+
+    ``ways`` directions leave out the corners between two of them, and where a side is square to one of them either of
+    its ends is as good an answer: a belly on a ball with the feet behind had 2 cm of room where there were 5. So the
+    sides less than ``room`` (m) from ``near`` (x, y), the centre of mass, are looked at again along their own normal
+    until nothing is past them."""
     F, M = np.zeros(3), np.zeros(3)
     for p, f in forces:
         F += f
@@ -192,12 +199,59 @@ def region(points: list, weight: float, cap: float, forces=(), rails=(), ways: i
            tuple((k, tuple(np.round(x.under, ROUND)), round(x.weight, 1), x.patch) for k, x in sorted((balls or {}).items())), mu,
            tuple((tuple(np.round(x.at, ROUND)), tuple(np.round(x.way, 4)), x.machine, round(x.share, 4)) for x in attached(loads, hands)),
            tuple(round(ld.need / ld.scale, 1) for ld in loads), round(min(hand_cap, CAP_W * weight), 1))
-    return _region(key).copy()
+    corners = _region(key)
+    return corners.copy() if near is None or not len(corners) else _closer(key, corners, np.asarray(near, float), room + CLOSER_M)
+
+
+def _closer(key, corners: np.ndarray, near: np.ndarray, room: float) -> np.ndarray:
+    """``corners`` and those past the sides less than ``room`` from ``near``."""
+    from titere_motion.solver.geometry import hull
+    known = set()
+    for _ in range(CLOSER_ROUNDS):
+        poly, more = hull(corners), []
+        for p, q in zip(poly, np.roll(poly, -1, axis=0)):
+            out = np.array([q[1] - p[1], p[0] - q[0]])
+            if not out.any():
+                continue                     # one point
+            out /= np.linalg.norm(out)
+            way = round(float(np.arctan2(out[1], out[0])), 6)
+            if (p - near) @ out >= room or way in known:
+                continue
+            known.add(way)
+            x = _farthest(key, way)
+            if x is not None and (x - p) @ out > 10.0 ** -ROUND:
+                more.append(x)
+        if not more:
+            break
+        corners = np.vstack([corners, more])
+    return corners.copy()
 
 
 @lru_cache(maxsize=4096)
 def _region(key) -> np.ndarray:
-    points, W, cap, F, M, rails, ways, balls, mu_floor, extra, needs, hand_cap = key
+    """The farthest corner each of the key's ways finds."""
+    ways = key[6]
+    found = [_farthest(key, a) for a in np.arange(ways) * 2.0 * np.pi / ways]
+    return np.zeros((0, 2)) if any(x is None for x in found) else np.array(found).reshape(-1, 2)
+
+
+@lru_cache(maxsize=16384)
+def _farthest(key, a: float):
+    """The place farthest along the way ``a`` (rad) the centre of mass may stand over; None when there is none."""
+    programme = _programme(key)
+    if programme is None:
+        return None
+    k, size, limits = programme
+    c = np.zeros(size)
+    c[k:k + 2] = -np.cos(a), -np.sin(a)
+    got = linprog(c, method="highs", **limits)
+    return got.x[k:k + 2] if got.status == 0 else None
+
+
+@lru_cache(maxsize=512)
+def _programme(key):
+    """(where the place is among the unknowns, how many they are, linprog's constraints) of a region; None without forces."""
+    points, W, cap, F, M, rails, _, balls, mu_floor, extra, needs, hand_cap = key
     cols = []
     for at, normal, mu, *_ in points:
         cols += [np.concatenate([e, contacts.cross(at, e)]) for e in contacts.pyramid(mu, normal)]
@@ -211,7 +265,7 @@ def _region(key) -> np.ndarray:
         bound.append((0.0, CAP_W if machine is not None else hand_cap / W))
     k = len(cols)
     if not k:
-        return np.zeros((0, 2))
+        return None
     # unknowns: the contacts' forces over the weight, then the place (x, y) the centre of mass is over
     A = np.zeros((6, k + 2))
     A[:, :k] = np.array(cols).T
@@ -236,13 +290,5 @@ def _region(key) -> np.ndarray:
         if h:
             G[names.index(h), 4 * j:4 * j + 4] = contacts.pyramid(mu, normal) @ np.asarray(normal)
     bound += [(None, None)] * 2 + [(0.0, CAP_W)] * more
-    out = []
-    for a in np.arange(ways) * 2.0 * np.pi / ways:
-        c = np.zeros(k + 2 + more)
-        c[k:k + 2] = -np.cos(a), -np.sin(a)
-        got = linprog(c, A_ub=G if names else None, b_ub=np.full(len(names), cap / W) if names else None, A_eq=A, b_eq=rhs,
-                      bounds=bound, method="highs")
-        if got.status != 0:
-            return np.zeros((0, 2))
-        out.append(got.x[k:k + 2])
-    return np.array(out)
+    return k, k + 2 + more, {"A_ub": G if names else None, "b_ub": np.full(len(names), cap / W) if names else None, "A_eq": A,
+                             "b_eq": rhs, "bounds": bound}

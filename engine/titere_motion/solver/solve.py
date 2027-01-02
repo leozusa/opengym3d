@@ -648,6 +648,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
         self._mode_com, self._mode_kp = mode.get("com"), mode.get("kp")
         self._handover = mode.get("handover")
         self._mode_prior = mode.get("prior")
+        self._mode_prev = mode.get("prev") if mode.get("kp") is None else None
         b = self.kin.batch(q)
         meas = self.measures(b)
         out = []
@@ -688,7 +689,7 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
                 # touching only: no point below the surface, the lowest one on it (no anchor)
                 if self.rounded(c) is not None:
                     hgt = np.concatenate([hgt, self.support_heights(c, site[:, None])], axis=1)
-                low = self._pick(f"lowest:{c.site}", lambda: int(np.argmin(hgt[0])))
+                low = self._pick(f"lowest:{c.site}", lambda: self._touching(c, patch, hgt[0]))
                 out.append(self._eq("P0", b, hgt[:, low:low + 1], key))
             elif self.is_placing(c):
                 if c.lock == "full":

@@ -1122,6 +1122,7 @@ def solve(problem: Problem) -> Solution:
     sol.items = audit(solver, sol)
     sol.diagnostics["props"] = {k: solver.placed_config(k, v) for k, v in solver.model.props_config.items()} if solver.special else {}
     sol.diagnostics["machines"] = solver.machine_track(frames)
+    sol.diagnostics["closer"] = solver.closer_differs
     return sol
 
 

@@ -654,13 +654,19 @@ is built and judged as before.
   skin, straight out of its axis or within its friction, and it is found with the other support forces
   by the same inverse dynamics. It costs more than a support that carries weight, so the force reported is the least that holds
   the body. `hold.<prop>.<part>.<side>` (dynamics gate) FAILs one leg pressed, square to the roller, with more
-  than 0.6 of the body's weight. A `foot_hold` is over what it holds (`over.<site>@<prop>.<part>`, contact gate): laid against the
-  front of the shins of a body lying face down it is under them, and FAILs.
+  than 0.6 of the body's weight. A `foot_hold` is not under what it holds (`over.<site>@<prop>.<part>`, contact gate): laid against the
+  front of the shins of a body lying face down it is, and FAILs. Behind the heels of flat feet (`heel_back`), which pull back
+  against it, it is level with them and holds by friction alone; give it a `radius` of 3 cm there, since the default one,
+  4.5 cm, would be 2 cm in the floor (`collision.fixed`).
 * **Balance.** With the feet held the ground reaction may act far outside the ground the body touches, so `com_support`
   judges another set than the supports' polygon: the places the centre of mass may stand over with the body held
   still by contact forces inside their friction pyramids and that cap (Bretl & Lall 2008, IEEE Transactions on Robotics 24(4),
   794-807). On flat ground it is the polygon; the margin is the same 2 cm. Take the roller away from an example and the same
-  frames fail `com_support` and the residuals.
+  frames fail `com_support` and the residuals. The gate has that set exact on the sides near the centre of mass.
+* **Solved twice when red.** The solver looks for that set in eight directions, which can lose a corner and up to 3 cm of room,
+  and puts the lowest point of a limb on a ball or a roller, which can hop between two. A motion that comes out red where
+  either mattered is solved again with the exact sides and with the point that touched kept until another comes down, and that
+  second motion is the one written if it is green. A green one is never solved again, so nothing that was green moves.
 * **Hung with the feet down** (`posture: supine_hang`): a straight body, face up, under a fixed bar or leaning back from straps,
   on its heels, soles, forefeet or calves, on the floor or on a `box`. An inverted row needs no more than that posture, the
   bar or the straps and the two keyposes. Where the arms hang, say `shoulder_plane` 90 when the straps are tied close

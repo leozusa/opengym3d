@@ -31,6 +31,15 @@ BALL_SIDE = 0.2                    # a contact on a ball is at least this much o
 GRID_M = 0.0025                    # on a keypose, whose every iteration asks for it, the region of the points rounded to this
 
 
+# CLOSER (Problem.closer): a second way to solve a motion on these supports, for one the first leaves red
+# (compile.compile_resolved). The region the centre of mass may stand over is exact on the sides near it, where WAYS directions
+# lose a corner and with it up to 3 cm of room; and the point a limb touches a ball or a roller with changes only to one that has come down
+# to it, where the lowest of the next guess hops 0.6 mm from one frame to the next and back. Both are right always. They wait
+# for a red motion because a green one would move with them, by up to 6 cm in three of the public examples, under
+# the same motion key: to be the only way from the next version that changes existing motions.
+TOUCH_M = 2.0e-4                   # two points this near in height touch both
+
+
 class SupportRows:
     def init_supports(self) -> None:
         self.special = supports.used(self.model, self.p.contacts)
@@ -40,6 +49,8 @@ class SupportRows:
             if self.model.props[c.prop].data["lengths"][c.site[-1]] is not None:
                 self.lengths[c.site] = self.model.props[c.prop].data["lengths"][c.site[-1]]
         self._region_memo = (None, {})
+        self._touch_memo = (None, {})
+        self.closer_differs = False             # whether the closer way would have gone another way anywhere
         self.centres: dict = {}                 # contact.on -> world centre of a round support, once it is set
         for c in self.p.contacts:
             s = self.shape(c)
@@ -62,6 +73,27 @@ class SupportRows:
         """(shape, world centre) of the round support a contact is on, or None."""
         s = self.shape(c) if self.special else None
         return None if s is None else (s, self.centres.get(c.on, self.p.static_poses[c.prop][0]))
+
+    def _touching(self, c, patch, heights) -> int:
+        """Which point of a contact that only touches is the one on its surface: the lowest, and on a round one, solved
+        closer, the lowest of those that touched on the frame before."""
+        low = int(np.argmin(heights))
+        if self._mode_prev is None or self.rounded(c) is None:
+            return low
+        if self._touch_memo[0] is not self._mode_prev:
+            self._touch_memo = (self._mode_prev, {})
+        kept = self._touch_memo[1]
+        if c.key not in kept:
+            b = self.kin.batch(self._mode_prev, perturb=False)
+            pts = np.stack([b.points(body, local)[0] for body, local in patch] + [b.site_xpos[0, self.model.sites[c.site]]])
+            h = self.support_heights(c, pts)
+            kept[c.key] = np.flatnonzero(h <= h.min() + TOUCH_M) if h.min() < th("contact", "support_height_max_m") else None
+        on = kept[c.key]
+        if on is None:
+            return low                       # not on it yet
+        stays = int(on[np.argmin(heights[on])])
+        self.closer_differs |= stays != low
+        return stays if self.p.closer else low
 
     def set_rollers(self, b) -> bool:
         """Lay every roller this pose uses for the first time against its limbs."""
@@ -267,8 +299,14 @@ class SupportRows:
         guide, rails = self.guide(), []
         if guide is not None:
             rails = [(self.grip_frame(b)[0][0], guide[1], equipment.threshold("guide_reaction_max_fraction") * W)]
-        poly = physics.region(pts, W, supports_gate.force_cap(self.model), [(p[0], f[0]) for p, f in self.outside_forces(b, machines=False)],
-                              rails, WAYS, self.balls(act), self.torque.mu, *self._machine_part(b))
+        given = (pts, W, supports_gate.force_cap(self.model), [(p[0], f[0]) for p, f in self.outside_forces(b, machines=False)],
+                 rails, WAYS, self.balls(act), self.torque.mu, *self._machine_part(b))
+        poly = physics.region(*given)
+        if self.p.closer or not self.closer_differs:
+            exact = physics.region(*given, near=self.system_com(b)[0, :2],
+                                   room=th("balance", "com_margin_m") + settings.BALANCE_BUFFER_M)
+            self.closer_differs |= len(exact) > len(poly)
+            poly = exact if self.p.closer else poly
         return geometry.hull(poly) if len(poly) else poly
 
     def _machine_part(self, b) -> tuple:

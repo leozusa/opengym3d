@@ -194,3 +194,23 @@ def test_the_gates_see_it_too():
     assert "com_support" in balance.run(ctx)["checks"]
     assert contact.run(context("example_decline_dumbbell_fly", "male"))["checks"]["legs_held"]["status"] == "PASS"
     assert "legs_held" not in contact.run(context("example_ball_dumbbell_press", "male"))["checks"]
+
+
+def test_the_point_of_a_limb_that_touches_a_roller_does_not_hop():
+    """The lowest point of the next guess was the one put on the roller: of two 0.6 mm apart it was one on a frame and the other
+    on the next, the thigh jumped by as much, and a slow sit-up with a turn asked 631 N of a shin for one frame."""
+    from solved import problem
+
+    from titere_motion.solver.solve import Solver
+    for closer in (False, True):
+        s = Solver(dataclasses.replace(problem("example_decline_sit_up"), closer=closer))
+        c = next(c for c in s.supports if c.site == "knee_back.R")
+        patch = s.model.patch(c.site)
+        before = np.append([0.0006, 0.0], [0.002] * (len(patch) - 1))        # the second touched on the frame before
+        s.support_heights = lambda c, pts, before=before: before
+        s._mode_prev = s.p.model.qpos(np.zeros(3), np.array([1.0, 0.0, 0.0, 0.0]), {})
+        guess = np.append([-0.0002, 0.0001], before[2:])
+        assert s._touching(c, patch, guess) == (1 if closer else 0) and s.closer_differs
+        before[0] = 0.0001                                                  # both did: the lower of the two now
+        s._touch_memo = (None, {})
+        assert s._touching(c, patch, guess) == 0

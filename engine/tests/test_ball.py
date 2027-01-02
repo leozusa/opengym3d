@@ -5,13 +5,16 @@ import copy
 
 import numpy as np
 import pytest
-from supported import PROFILES, at, changed, check_green_and_steady, check_valid, context, spec, without
+from supported import PROFILES, ROOTS, at, changed, check_green_and_steady, check_valid, context, spec, without
 
-from titere_motion import scene, sheet
+from titere_motion import resolve, scene, sheet
 from titere_motion.gates import Context, balance, contact
 from titere_motion.gates import supports as gate
 from titere_motion.model import supports
 from titere_motion.physics import supports as physics
+from titere_motion.solver import problem, run
+from titere_motion.solver.geometry import hull
+from titere_motion.solver.solve import Solver
 
 EXAMPLES = ("example_ball_seated_lateral_raise", "example_ball_dumbbell_press", "example_ball_crunch", "example_ball_back_extension",
             "example_ball_feet_raised_pushup", "example_ball_hands_raised_pushup")
@@ -81,6 +84,37 @@ def test_feet_on_the_floor_open_it_toward_them():
     feet = [physics.Point(0, np.array([x, -0.5, 0.0]), UP) for x in (-0.15, 0.15)]
     poly = physics.region(top + feet, 700.0, 1e9, balls=ball())
     assert poly[:, 1].min() == pytest.approx(-0.5, abs=1e-3) and poly[:, 1].max() < 0.06
+
+
+def test_the_region_is_exact_on_the_sides_near_the_centre_of_mass():
+    """Looked for in eight directions, a corner square to one of them was lost or found as the points fell: with the belly
+    on the ball and the toes a metre behind there were 2 cm of room where there are 5."""
+    top = on_ball((0.063, -0.019, 0.298), (-0.063, -0.019, 0.298), (0.063, -0.061, 0.306), (-0.063, -0.061, 0.306), (0.0, -0.04, 0.302),
+                  (0.054, 0.144, 0.264), (-0.054, 0.144, 0.264), (0.0, 0.128, 0.272), r=0.325)
+    toes = [physics.Point(0, np.array([x, 1.078, 0.0]), UP) for x in (-0.161, 0.161)]
+    com = np.array([0.0, 0.095])
+
+    def room(ways, near=None):
+        poly = physics.region(top + toes, 700.0, 1e9, ways=ways, balls=ball(), near=near, room=0.03)
+        return balance.signed_distance(com, hull(poly))
+    exact = room(360)
+    assert exact == pytest.approx(0.05, abs=0.01) and room(8) < exact - 0.015
+    assert room(8, com) == pytest.approx(exact, abs=1e-3)
+    assert room(12, com) == pytest.approx(exact, abs=1e-3)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_pelvis_on_the_ball_too_leaves_the_back_where_it_is_asked(profile):
+    """With that room lost, a chest asked to hang 28 deg over the ball hung 44 to bring the weight back."""
+    res = copy.deepcopy(resolve.resolve_slug("example_ball_back_extension", ROOTS))
+    belly = next(c for c in res.doc["contacts"] if c["site"] == "abdomen")
+    belly["at"]["forward"]["v"] = 0.04
+    res.doc["contacts"].append({"site": "pelvis_front", "on": "prop.ball.shell", "lock": "none", "phase": "all"})
+    asked = problem.build(res, profile)
+    asked.closer = True
+    solver = Solver(asked)
+    bend = {k: np.degrees(q[solver.model.qadr["thoracic_flex"]]) for k, q in run.solve_keyposes(solver).items()}
+    assert bend["down"] == pytest.approx(28.0, abs=1.0) and bend["up"] == pytest.approx(-12.0, abs=1.0)
 
 
 # ------------------------------------------------------------------ red

@@ -157,7 +157,7 @@ def held_still(ctx, i: int) -> float:
     if any(on_arm_pad(ctx, c) for c in ctx.motion.active_contacts(i)):
         forces += dynamics_gate.pad_forces(ctx)[i]
     poly = supports_gate.region(ctx, i, ctx.model.body_mass + sum(p.mass_kg for p in held), forces,
-                                next((p for p in held if "guide" in p.data), None))
+                                next((p for p in held if "guide" in p.data), None), com[:2])
     return signed_distance(com[:2], hull(poly) if len(poly) else poly)
 
 

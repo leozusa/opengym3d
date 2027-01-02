@@ -9,7 +9,7 @@ strap.<site>@<prop> (contact gate) the strap taut, its end at its length from wh
                     shorter way leaves it slack, and a slack strap holds nothing; a hand's grip across it
 line.<prop>         (collision gate) the straps, straight lines, off every other prop and off the body but for the limb that
                     holds their end
-over.<site>@<prop>  (contact gate) a foot_hold is over what it holds: where its roller touches, it pushes down
+over.<site>@<prop>  (contact gate) a foot_hold is not under what it holds: where its roller touches, it does not push up
 legs_held           (contact gate) a trunk that lies head down on a pad, of whatever prop, has a leg held by some contact:
                     its friction alone is no way to stay there
 com_support         (balance gate) of a motion with one of these supports: the centre of mass inside the places the
@@ -31,6 +31,7 @@ from titere_motion.physics import machines as machine_physics
 from titere_motion.physics import supports as physics
 
 G = 9.81
+LEVEL = 1.0e-3                     # own: a push this far (sine) above level is rounding, 0.06 deg
 
 
 def uses(ctx) -> bool:
@@ -108,15 +109,17 @@ def force_cap(model) -> float:
     return supports.threshold("hold_force_max_W") * model.body_mass * G
 
 
-def region(ctx, i: int, mass: float, forces: list, guided=None) -> np.ndarray:
-    """physics.supports.region of frame i; ``guided``: the PropInfo of a guided bar the hands hold."""
+def region(ctx, i: int, mass: float, forces: list, guided=None, near=None) -> np.ndarray:
+    """physics.supports.region of frame i, exact on the sides close to the centre of mass ``near`` (x, y); ``guided``: the
+    PropInfo of a guided bar the hands hold."""
     rails = []
     if guided is not None:
         rails = [(ctx.xpos[i, guided.body], guided.data["guide"][1],
                   equipment.threshold("guide_reaction_max_fraction") * mass * G)]
     loads = machine_physics.loads(ctx, i, still=True)
     return physics.region(points(ctx, i), mass * G, force_cap(ctx.model), forces, rails, balls=balls(ctx, i), mu=th("dynamics", "friction_mu"),
-                          loads=loads, hands=machine_physics.held(ctx, i) if loads else (), hand_cap=hand_cap(ctx.model))
+                          loads=loads, hands=machine_physics.held(ctx, i) if loads else (), hand_cap=hand_cap(ctx.model),
+                          near=near, room=th("balance", "com_margin_m"))
 
 
 def hand_cap(model) -> float:
@@ -190,12 +193,14 @@ def head_down_check(ctx) -> dict:
 
 
 def over_check(ctx, c) -> dict:
-    """over.<site>@<prop>: the upward part of the way a foot_hold pushes the limb under it, which must be below 0. A
-    roller set against the front of the shins of a body lying face down is under them, and holds nothing down."""
+    """over.<site>@<prop>: the upward part of the way a foot_hold pushes the limb at it, which may not be up. A roller set
+    against the front of the shins of a body lying face down is under them, and holds nothing down. One level with the limb,
+    behind the heels of flat feet, holds by what they pull against it: level means within LEVEL, since at 0 the rounding of
+    the pose decided it frame by frame."""
     up = np.array([ctx.support_normal(c, i)[2] if c.active(i) else np.nan for i in range(ctx.motion.n)])
-    bad = np.nan_to_num(up, nan=-1.0) >= 0.0
+    bad = np.nan_to_num(up, nan=-1.0) > LEVEL
     w, wi = argworst(np.where(np.isnan(up), -np.inf, up))
-    return check(FAIL if bad.any() else PASS, threshold={"upward_max": 0.0}, values=up, worst_value=w, worst_frame=wi,
+    return check(FAIL if bad.any() else PASS, threshold={"upward_max": LEVEL}, values=up, worst_value=w, worst_frame=wi,
                  fail_mask=bad, target=f"contact:{c.site}@{c.on}", priority="P0", residual=w)
 
 
