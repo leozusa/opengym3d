@@ -79,3 +79,21 @@ test("parseScene accepts a box prop, static on every frame", () => {
   assert.equal(new Set(s.frames.pos.map((f) => f[k].join())).size, 1);
   assert.equal(s.frames.pos.length, n);
 });
+
+test("a motion that advances is played on the spot, the floor left where it is", () => {
+  const n = fixture.n_frames;
+  const walk = { ...fixture, dynamics: { flights: [], advance_m: [1.2, 0.1] } };
+  const s = parseScene(walk);
+  const floor = fixture.geoms.findIndex((g: { kind: string }) => g.kind === "plane"), body = fixture.geoms.findIndex((g: { kind: string }) => g.kind !== "plane");
+  const near = (a: number[], b: number[]): void => a.forEach((v, k) => assert.ok(Math.abs(v - b[k]) < 1e-9, `${a} ${b}`));
+  const was = fixture.frames.pos[n - 1][body];
+  near(s.frames.pos[n - 1][body], [was[0] - 0.1, was[1] + 1.2, was[2]]);
+  near(s.frames.pos[0][body], fixture.frames.pos[0][body]);
+  const root = fixture.frames.root.pos[n - 1];
+  near(s.frames.root.pos[n - 1], [root[0] - 0.1, root[1] + 1.2, root[2]]);
+  if (floor >= 0) near(s.frames.pos[n - 1][floor], fixture.frames.pos[n - 1][floor]);
+  near(walk.frames.pos[n - 1][body], was);                                  // what was given is not touched
+  near(parseScene(s).frames.pos[n - 1][body], s.frames.pos[n - 1][body]);   // and it is moved once
+  assert.equal(parseScene({ ...fixture, dynamics: { flights: [[3, 9]] } }).onTheSpot, undefined);
+  assert.throws(() => parseScene({ ...fixture, dynamics: { flights: [], advance_m: [1] } }), /advance_m/);
+});

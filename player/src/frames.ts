@@ -16,6 +16,20 @@ export function frameAtTime(tSeconds: number, fps: number, nFrames: number, loop
   return Math.min(Math.max(raw, 0), nFrames - 1);
 }
 
+/**
+ * How far back the floor has slid under a motion walked on the spot, in three axes [x, z], within one cell of its grid.
+ * A rep slides it a whole number of cells, the nearest to its advance, so that the loop closes on the same lines.
+ */
+export function floorSlide(advance: readonly number[] | undefined, frame: number, nFrames: number, cell: number): [number, number] {
+  const [forward, left] = advance ?? [0, 0];
+  const part = nFrames > 1 ? frame / (nFrames - 1) : 0;
+  const along = (d: number): number => {
+    const cells = d === 0 ? 0 : Math.sign(d) * Math.max(1, Math.round(Math.abs(d) / cell));
+    return 0 - ((((cells * part) % 1) + 1) % 1) * cell + 0;
+  };
+  return [along(left), along(forward)];
+}
+
 export function timeOfFrame(frame: number, fps: number): number {
   return frame / fps;
 }

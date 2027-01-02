@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
+import { floorSlide, frameAtTime, quatToThree, toThreeAxes } from "./frames.ts";
 import { anchorPoint, MIN_LINE_RADIUS, segmentPose } from "./lines.ts";
 import { disposeMaterials, makeMaterials, readTokens, updateMaterials, type Materials } from "./materials.ts";
 import { poseFrame } from "./kinematics.ts";
@@ -217,12 +217,20 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  const grid = new THREE.GridHelper(4, 16, tokens.bandEdge, tokens.line);
-  const gridMat = grid.material as THREE.Material;
-  gridMat.transparent = true;
-  gridMat.opacity = 0.45;
-  grid.position.y = 0.0005;
-  scene.add(grid);
+  const GRID = { size: 4, cells: 16 };
+  const gridOf = (middle: string): THREE.GridHelper => {
+    const g = new THREE.GridHelper(GRID.size, GRID.cells, middle, tokens.line);
+    const mat = g.material as THREE.Material;
+    mat.transparent = true;
+    mat.opacity = 0.45;
+    g.position.y = 0.0005;
+    scene.add(g);
+    return g;
+  };
+  const grid = gridOf(tokens.bandEdge);
+  // the floor of a walk slides under it: every line alike, or the ones in the middle would jump back with each cell
+  const belt = gridOf(tokens.line);
+  belt.visible = false;
 
   let bundle: SceneBundle | null = null;
   let meshes: THREE.Mesh[] = [];
@@ -589,6 +597,9 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       meshes[k].position.set(x, y, z);
       meshes[k].quaternion.set(qx, qy, qz, qw);
     }
+    belt.visible = !!bundle.onTheSpot;
+    grid.visible = !belt.visible;
+    if (belt.visible) [belt.position.x, belt.position.z] = floorSlide(bundle.dynamics?.advance_m, i, bundle.n_frames, GRID.size / GRID.cells);
     poseLines(i, ends);
     for (const f of drawnFeet) placeOn(f.mesh, f.at, pos, quat);
     if (poseHands(i, pos, quat)) {
@@ -775,8 +786,10 @@ export function createPlayer(canvas: HTMLCanvasElement, opts: PlayerOptions = {}
       beforeDrawListeners.clear();
       loadListeners.clear();
       clearMeshes();
-      grid.geometry.dispose();
-      gridMat.dispose();
+      for (const g of [grid, belt]) {
+        g.geometry.dispose();
+        (g.material as THREE.Material).dispose();
+      }
       disposeMaterials(mats);
       renderer.dispose();
     },
