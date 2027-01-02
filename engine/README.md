@@ -1235,7 +1235,7 @@ Public designed-to-fail specs, each with the item its test asserts
 | `fail_dumbbells_through_each_other` (seated press, 9 cm heads, lockout 0.1 shoulder half-widths from the midline) | 4 | `prop.db_l.path` P3 (solver and balance gate): the dumbbells stop 2 mm apart (P0), the collision gate passes |
 | `fail_heavy_curl` (40 kg dumbbells) | 4 | `torque:elbow_flex.L:elbow flexion` P2 (solver audit, quasi-static, and dynamics gate): the keyposes keep the torque rows, the transition through a horizontal forearm cannot; the dumbbells still jerk at about 12 m/s^2 past the thighs (male), beyond the 10 m/s^2 prop acceleration cap: `trajectory:prop_acceleration.db_l` P1 and the geometry gate. Its 40 kg dumbbells' heads would hang 12 cm inside each other in front of the thighs; since `gate_thresholds@5` the solver keeps them 2 mm apart, so the hanging arms miss their targets too (`target:bottom.elbow_flex` P3) and the male's residual moment at the hang exceeds the Hicks limit (an open engine item: the second, look-ahead pass raises it from 16 to 43 N m) |
 | `fail_jump_without_dip` (25 cm from straight knees and hips) | 2 | `flight:1.push` P2: a mean push of 3.2 times the weight over the 11 cm the ankles give |
-| `fail_jump_floats` (0.8 s in the air after an ordinary dip) | 2 | `effort:power` P2: gravity asks for a rise of 0.78 m, 155 W/kg |
+| `fail_jump_floats` (0.8 s in the air after an ordinary dip) | 2 | `effort:power` P2: gravity asks for a rise of 0.78 m, 111 W/kg |
 | `fail_stiff_landing` (a 20 cm jump onto straight knees) | 2 | `landing:1.knee_flex.L` P2 |
 | `fail_swing_off_the_feet` (a 48 / 40 kg kettlebell swung in 0.9 s) | 4 | `balance:pressure_over_support` P2 |
 
