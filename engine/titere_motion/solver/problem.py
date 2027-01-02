@@ -236,7 +236,7 @@ class Problem:
     unused_params: list
     descriptive_params: list = dataclasses.field(default_factory=list)
     params: dict = dataclasses.field(default_factory=dict)
-    closer: bool = False              # on the supports of model.supports: the second way to solve (support_rows.CLOSER)
+    closer: bool = False              # the second way to solve, for a motion the first leaves red (support_rows.CLOSER)
     motion_key: str = ""
     dumbbell_path: dict | None = None     # see the module docstring (``path``) and dumbbell_path()
     # keyposes marked "interpolate" (edit points added in the studio): solved from the time blend of

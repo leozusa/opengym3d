@@ -1459,7 +1459,7 @@ def stopped_short(solver: Solver, Q: dict, frames: list, modes: dict) -> set:
         a, b, c = (np.degrees(frames[j][cols]) for j in (e - 1, e, e + 1))
         if np.abs(c - 2.0 * b + a).max() > STOPPED_SHORT_DEG:
             out |= set(idx)
-    return out
+    return out if out and solver.takes_newer() else set()
 
 
 def retrace_priors(solver: Solver, frames: list, modes: dict) -> dict:

@@ -34,10 +34,27 @@ def test_the_examples_on_older_props_take_no_step_of_the_new_supports():
             continue
         old += 1
         q = np.zeros(solver.model.mj.nq)
-        assert run._arms_in(solver, {}, {}, q, True)[0] is q and not solver.machines, path.stem
+        assert run._arms_in(solver, {}, {}, q, True)[0] is q and not solver.machines and not solver.newer, path.stem
         for c in solver.p.contacts:
             assert supports.pad_friction(solver.model, c, 0.8, solver.stands) == 0.8, (path.stem, c.site)
     assert old > 60
+
+
+def test_what_came_with_the_new_props_waits_for_an_older_spec_to_be_red():
+    """A disc's hands that do not turn on it reached a kettlebell held by both, and moved a published squat by 3 deg."""
+    import dataclasses
+
+    from solved import problem as solved_problem
+    for closer in (False, True):
+        solver = Solver(dataclasses.replace(solved_problem("example_goblet_squat"), closer=closer))
+        solver.close_hands(solver.model.qpos(np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0, 0.0]), {}))
+        assert solver.closer_differs and solver.grip_rolls_held() == closer
+        # an arm that one keypose gives a flexion alone, and another more
+        flexed = {"shoulder_flex": None}
+        asked = {"a": flexed, "b": {**flexed, "shoulder_plane": None}}
+        solver = Solver(dataclasses.replace(solved_problem("example_goblet_squat"), closer=closer, keyposes=asked))
+        assert solver.flexed_only({"kp": "a"}) == (("L", "R") if closer else ()) and solver.closer_differs
+        assert solver.flexed_only({"kp": "b"}) == ()
 
 
 def test_the_slope_of_a_bench_is_the_one_it_has_in_the_world():

@@ -444,7 +444,7 @@ class EquipmentRows:
         full = {(c.prop, c.site) for c in self.active_grips() if c.lock == "full"}
         for n in self.held_general():
             data = self.model.props[n].data
-            if data.get("roll") == "grip" and two_handed(data) and not data.get("flexible"):
+            if data.get("roll") == "grip" and two_handed(data) and not data.get("flexible") and self.takes_newer():
                 self.anchors.update({f"palm_center.{s}@prop.{n}:roll": d[0].copy() for s, d in self._hands_in(b, n).items()
                                      if (n, f"palm_center.{s}") in full})
 

@@ -19,7 +19,7 @@ from scipy.optimize import nnls
 from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import th
-from titere_motion.model import arm_supports, equipment, supports
+from titere_motion.model import arm_supports, equipment, machines, plate, supports
 from titere_motion.motion import compose
 from titere_motion.physics import contacts
 from titere_motion.physics import supports as physics
@@ -38,6 +38,11 @@ GRID_M = 0.0025                    # on a keypose, whose every iteration asks fo
 # to it, where the lowest of the next guess hops 0.6 mm from one frame to the next and back. Both are right always. They wait
 # for a red motion because a green one would move with them, by up to 6 cm in three of the public examples, under
 # the same motion key: to be the only way from the next version that changes existing motions.
+#
+# The same way holds back from a spec with none of NEWER what was brought with them and would act on it too (takes_newer): the
+# arm one keypose gives a flexion alone, the hands that do not turn on a load both hold, a hanging body stopped short of
+# its keypose. Such a spec is solved as it always was, and with them only if it comes out red.
+NEWER = (*supports.KINDS, *machines.KINDS, plate.KIND)
 TOUCH_M = 2.0e-4                   # two points this near in height touch both
 
 
@@ -49,6 +54,7 @@ class SupportRows:
         for c in self.tethers:
             if self.model.props[c.prop].data["lengths"][c.site[-1]] is not None:
                 self.lengths[c.site] = self.model.props[c.prop].data["lengths"][c.site[-1]]
+        self.newer = any(p.kind in NEWER for p in self.model.props.values())
         self._region_memo = (None, {})
         self._touch_memo = (None, {})
         self.closer_differs = False             # whether the closer way would have gone another way anywhere
@@ -57,6 +63,11 @@ class SupportRows:
             s = self.shape(c)
             if s is not None and s["placed"]:
                 self.centres[c.on] = self.p.static_poses[c.prop][0] + s["centre"]
+
+    def takes_newer(self) -> bool:
+        """Asked where a step that came with NEWER would act: whether it does on this spec, this time."""
+        self.closer_differs |= not self.newer
+        return self.newer or self.p.closer
 
     def stands(self, prop: str) -> np.ndarray:
         """The turn (3, 3) of a prop in the world."""

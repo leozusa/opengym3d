@@ -1514,7 +1514,9 @@ class Solver(ArmRestRows, EquipmentRows, MachineRows, SupportRows):
         """The sides whose arm the keypose being solved, or the two a frame goes between, give a flexion alone."""
         span = mode.get("span")
         a, c = (span.source, span.keypose) if span is not None else [str(mode.get("kp")).split(":")[0]] * 2
-        return self._cached(f"flexed:{a}:{c}", lambda: skeleton.flexed_between(self.p.keyposes, a, c))
+        whole = self._cached("flexed", lambda: skeleton.flexed_only({n for t in self.p.keyposes.values() for n in t}))
+        here = self._cached(f"flexed:{a}:{c}", lambda: skeleton.flexed_between(self.p.keyposes, a, c))
+        return here if here == whole or self.takes_newer() else whole
 
     def arms_out(self, b, mode) -> dict:
         """side -> (batch,) sine of the angle the upper arm goes out of the sagittal plane of the trunk, for the arms

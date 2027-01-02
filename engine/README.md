@@ -667,6 +667,9 @@ is built and judged as before.
   and puts the lowest point of a limb on a ball or a roller, which can hop between two. A motion that comes out red where
   either mattered is solved again with the exact sides and with the point that touched kept until another comes down, and that
   second motion is the one written if it is green. A green one is never solved again, so nothing that was green moves.
+  A spec with none of these supports, no machine and no plate is solved as before them; what was brought with them and could
+  act on it too (hands that do not turn on a kettlebell both hold, a hanging body stopped short of its keypose) waits for
+  that second time.
 * **Hung with the feet down** (`posture: supine_hang`): a straight body, face up, under a fixed bar or leaning back from straps,
   on its heels, soles, forefeet or calves, on the floor or on a `box`. An inverted row needs no more than that posture, the
   bar or the straps and the two keyposes. Where the arms hang, say `shoulder_plane` 90 when the straps are tied close

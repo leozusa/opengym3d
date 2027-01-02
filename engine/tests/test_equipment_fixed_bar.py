@@ -176,8 +176,10 @@ def pull_up_behind_the_neck():
 
 def test_a_hanging_body_ends_on_its_keypose_and_not_with_a_jump():
     """Its last frames stayed 1.5 deg of spine short of the hang, behind a limit that bends, and the keypose came in one
-    frame: 374 N no contact explained. Started from the blend they end where the hang is."""
-    mo = compile_mod.compile_resolved(pull_up_behind_the_neck(), "male").motion
+    frame: 374 N no contact explained. Started from the blend they end where the hang is (in the second solve, the one
+    a motion that came out red gets)."""
+    from titere_motion import solver
+    mo = solver.compile_resolved(pull_up_behind_the_neck(), "male", closer=True)[0]
     end = next(ph.frames[1] for ph in mo.phases if ph.name == "to" and ph.keypose == "hang")
     jump = max(abs(v[end] - 2.0 * v[end - 1] + v[end - 2]) for v in (np.asarray(x, float) for x in mo.joints.values()))
     assert jump < 0.1

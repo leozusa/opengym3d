@@ -137,7 +137,7 @@ def compile_resolved(res, profile: str, out_dir=None) -> CompileResult:
         raise NumericalError(f"{res.doc['slug']} [{profile}]: the solver did not converge ({err})") from err
     rep, inf, code = judged(motion, sol, res)
     if code != EXIT_GREEN and sol.diagnostics.get("closer"):
-        # on a ball, a roller or straps: solved again the closer way (support_rows.CLOSER), and kept if that is green
+        # solved again the closer way (support_rows.CLOSER), and kept if that is green
         try:
             again = solve(res, profile, closer=True)
         except (MachineUnset, np.linalg.LinAlgError):
