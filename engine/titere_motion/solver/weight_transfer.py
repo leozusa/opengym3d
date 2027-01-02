@@ -72,6 +72,8 @@ def rounded(solver, q) -> np.ndarray:
 
 def _hull(solver, q, keys) -> np.ndarray:
     solver.set_active(keys)
+    if solver.special:
+        return solver.region(solver.kin.batch(q, perturb=False))
     pts = solver.support_points(solver.kin.batch(q, perturb=False))
     return geometry.hull(pts[:, :2]) if len(pts) >= 3 else np.zeros((0, 2))
 

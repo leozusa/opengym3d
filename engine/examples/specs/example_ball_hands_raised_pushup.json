@@ -1,0 +1,125 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ball_hands_raised_pushup",
+  "rev": 1,
+  "$comment": "Public example: a push-up with the hands on a stability ball and the toes on the floor.",
+  "muscles": {
+    "primary": [
+      "pectoralis_major_sternal",
+      "triceps_brachii"
+    ],
+    "stabilizer": [
+      "rectus_abdominis"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "plank"
+  },
+  "props": {
+    "ball": {
+      "kind": "ball",
+      "diameter": {
+        "v": 0.65,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.ball.shell",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.12,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "toe_tip.L",
+        "toe_tip.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.9,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 8,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    },
+    "bottom": {
+      "targets": {
+        "elbow_flex": {
+          "v": 75,
+          "w": 0.8
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "top",
+      "dur": 0.05
+    },
+    {
+      "to": "bottom",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "bottom",
+      "dur": 0.075
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

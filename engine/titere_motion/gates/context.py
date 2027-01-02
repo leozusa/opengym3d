@@ -12,13 +12,13 @@ import mujoco
 import numpy as np
 
 from titere_motion import measures, skeleton
-from titere_motion.model import equipment, pads, rolling
+from titere_motion.model import equipment, pads, rolling, supports
 from titere_motion.model.build import Model, build_model
 from titere_motion.motion.format import CompiledMotion
 
 SIDES = ("L", "R")
-SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box", "preacher_bench")
-GRIP_KINDS = ("barbell", "dumbbell") + equipment.HELD_KINDS
+SUPPORT_KINDS = ("bench", "mat", "adjustable_bench", "box", "preacher_bench", "decline_bench", "pad")
+GRIP_KINDS = ("barbell", "dumbbell", "lever") + equipment.HELD_KINDS
 VALGUS_MIN_PROJECTION = 0.6
 SDF_STEP = 1.0e-6
 
@@ -187,6 +187,20 @@ class Context:
         o, R = pads.frame(pad, self.xpos[i, p.body], self.xmat[i, p.body])
         return pad, o, R
 
+    def round_shape(self, contact, i: int):
+        """(shape, world centre) of the round support (model.supports) a contact is on, on frame i; None otherwise."""
+        p = self.model.props.get(contact.prop)
+        s = None if p is None else supports.shape_of(p.data, contact.part)
+        return None if s is None else (s, self.xpos[i, p.body] + self.xmat[i, p.body].reshape(3, 3) @ s["centre"])
+
+    def tether(self, contact, i: int):
+        """(where it is tied (world), its length (m) or None) of the strap a contact holds, on frame i; None otherwise."""
+        p = self.model.props.get(contact.prop)
+        if p is None or "tethers" not in p.data:
+            return None
+        s = contact.site[-1]
+        return self.xpos[i, p.body] + self.xmat[i, p.body].reshape(3, 3) @ p.data["tethers"][s], p.data["lengths"][s]
+
     def support_normal(self, contact, i: int):
         """Surface normal of a support contact (floor or a static prop's pad) on frame i; None
         for a contact with a movable prop."""
@@ -197,12 +211,22 @@ class Context:
             return None
         if self.is_static_grip(contact):
             return np.array([0.0, 0.0, 1.0])            # the bar carries the hand from below
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return supports.normal(*on, self.site_xpos[i, self.model.sites[contact.site]])
+        tied = self.tether(contact, i)
+        if tied is not None:                            # the way a strap pulls: along itself
+            v = tied[0] - self.site_xpos[i, self.model.sites[contact.site]]
+            return v / np.linalg.norm(v)
         return self.pad_frame(contact, i)[2][:, 2].copy()
 
     def surface_height(self, contact, i: int, point) -> float:
         """Signed height of a world point above the contact's support surface (along its normal)."""
         if contact.on == "floor":
             return float(point[2])
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return float(supports.height(*on, point))
         _, o, R = self.pad_frame(contact, i)
         return float((np.asarray(point) - o) @ R[:, 2])
 
@@ -211,6 +235,9 @@ class Context:
         rectangle (its width x length in the pad's frame); 0 on the pad or the floor."""
         if contact.on == "floor":
             return 0.0
+        on = self.round_shape(contact, i)
+        if on is not None:
+            return float(max(supports.overhang(*on, point), 0.0))
         pad, o, R = self.pad_frame(contact, i)
         loc = R.T @ (np.asarray(point, float) - o)
         dx = max(abs(loc[0]) - 0.5 * pad["width_m"], 0.0)
@@ -230,10 +257,16 @@ class Context:
                 return []
             return [(body, local, self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local)
                     for body, local in self.model.grip_patch(contact.site)]
+        tied = self.tether(contact, i)
+        if tied is not None:                            # its end, while the strap is taut
+            sid = self.model.sites[contact.site]
+            w = self.site_xpos[i, sid]
+            taut = tied[1] is not None and abs(np.linalg.norm(w - tied[0]) - tied[1]) <= _th("contact", "slip_max_m")
+            return [(int(self.model.mj.site_bodyid[sid]), self.model.mj.site_pos[sid].copy(), w.copy())] if taut else []
         lo, hi = _th("contact", "support_height_min_m"), _th("contact", "support_height_max_m")
         edge = _th("contact", "support_pad_edge_tolerance_m")
         out = []
-        for body, local in self.model.patch(contact.site):
+        for body, local in supports.touching(self.model, contact.site, self.round_shape(contact, i) is not None):
             w = self.xpos[i, body] + self.xmat[i, body].reshape(3, 3) @ local
             if lo <= self.surface_height(contact, i, w) <= hi and self.pad_overhang(contact, i, w) <= edge:
                 out.append((body, local, w))
@@ -334,7 +367,7 @@ class Context:
     def palm_support(self, side: str, i: int) -> bool:
         for c in self.motion.active_contacts(i):
             if c.site == f"palm_center.{side}" and (c.on == "floor" or (
-                    c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS)):
+                    c.prop in self.model.props and self.model.props[c.prop].kind in SUPPORT_KINDS + ("ball",))):
                 return True
         return False
 

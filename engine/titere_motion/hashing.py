@@ -6,8 +6,8 @@
               blocks (none of them changes the motion; review holds the key itself)
 * templates - every template in the extends chain as {ref: name@N, sha256 of its file's
               canonical JSON}, so a published version edited in place is still detected
-* compiler  - engine name + version + the identity (name@N:sha256) of every data table; for a spec with
-              params.dynamics also the ``dynamics`` table and the numbers of the solver of trajectories,
+* compiler  - engine name + COMPILER_VERSION + the identity (name@N:sha256) of every data table; for a spec
+              with params.dynamics also the ``dynamics`` table and the numbers of the solver of trajectories,
               which no other spec reads
 * profile   - subject profile (male | female)
 * assets    - asset id -> sha256 (rig, props) once the compiler consumes them
@@ -20,10 +20,11 @@ import hashlib
 import json
 import math
 
-from titere_motion import __version__
-
 COMPILER_NAME = "titere_motion"
-COMPILER_VERSION = __version__
+# The last release that moved a motion of the one before it, not the package's version: a release that only adds (a
+# support, a check, a kind of exercise) leaves it alone, so nothing already compiled has to be solved again. Raise it
+# when the curves of an existing spec change; compare those of the examples to know.
+COMPILER_VERSION = "0.12.0"
 EXCLUDED_KEYS = ("review", "provenance")
 
 

@@ -25,7 +25,7 @@ TABLE_DIR = DATA / "tables"
 TABLES = ("anatomical_limits", "technique_windows", "couplings")
 # F1 physical model and QA gates (titere_motion.model, titere_motion.gates).
 MODEL_TABLES = ("anthropometry", "model_geometry", "collision_allowlist", "gate_thresholds",
-                "joint_torque_capacity", "equipment", "bar_places", "arm_supports")
+                "joint_torque_capacity", "equipment", "bar_places", "arm_supports", "machines", "supports", "plate")
 # only of a spec with params.dynamics: in its key and in no other
 DYNAMIC_TABLES = ("dynamics",)
 # F1b solver (titere_motion.solver): the eases of the phases, the alignment a posture keeps.

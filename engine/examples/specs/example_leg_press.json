@@ -1,0 +1,236 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_leg_press",
+  "rev": 1,
+  "$comment": "Public example: a leg press on a rail at 45 deg. Shows a carriage: a plate across the rail under the feet, its own weight and its discs, and a body that lies still on a reclined seat. The loads, the dimensions and the joint angles are own estimates.",
+  "muscles": {
+    "primary": [
+      "quadriceps",
+      "gluteus_maximus"
+    ],
+    "secondary": [
+      "adductors"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "machine_seated",
+    "grip": {
+      "type": "neutral"
+    },
+    "stance_width": {
+      "v": 1.8,
+      "unit": "hip_width"
+    },
+    "toe_out": {
+      "v": 10,
+      "unit": "deg"
+    }
+  },
+  "props": {
+    "seat": {
+      "kind": "adjustable_bench",
+      "seat_height": {
+        "v": 0.38,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.38,
+          "female": 0.38
+        }
+      },
+      "seat_length": {
+        "v": 0.3,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.3,
+          "female": 0.28
+        }
+      },
+      "seat_width": {
+        "v": 0.4,
+        "unit": "m"
+      },
+      "back_width": {
+        "v": 0.3,
+        "unit": "m"
+      },
+      "back_length": {
+        "v": 0.75,
+        "unit": "m"
+      },
+      "back_angle": {
+        "v": 30,
+        "unit": "deg"
+      }
+    },
+    "handles": {
+      "tilt": {
+        "v": 70,
+        "unit": "deg"
+      },
+      "kind": "fixed_bar",
+      "layout": "parallel",
+      "height": {
+        "v": 0.58,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.58,
+          "female": 0.59
+        }
+      },
+      "forward": {
+        "v": -0.05,
+        "unit": "m",
+        "by_profile": {
+          "male": -0.05,
+          "female": -0.095
+        }
+      },
+      "spacing": {
+        "v": 0.55,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.55,
+          "female": 0.5
+        }
+      },
+      "length": {
+        "v": 0.16,
+        "unit": "m"
+      }
+    },
+    "sled": {
+      "kind": "carriage",
+      "rail": {
+        "tilt": {
+          "v": 45,
+          "unit": "deg"
+        }
+      },
+      "pads": {
+        "platform": {
+          "to_rail": {
+            "v": 115,
+            "unit": "deg"
+          }
+        }
+      },
+      "mass": {
+        "v": 40,
+        "unit": "kg"
+      },
+      "plates_mass": {
+        "v": 80,
+        "unit": "kg",
+        "by_profile": {
+          "male": 80,
+          "female": 40
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": "sacrum",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "upper_back",
+      "on": "prop.seat.back",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "prop.sled.platform",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.handles.bar",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "long": {
+      "targets": {
+        "knee_flex": {
+          "v": 15
+        },
+        "ankle_dorsi": {
+          "v": -15,
+          "w": 0.6
+        },
+        "hip_abd": {
+          "v": 6,
+          "w": 0.4
+        },
+        "hip_rot": {
+          "v": -6,
+          "w": 0.3
+        }
+      }
+    },
+    "deep": {
+      "targets": {
+        "knee_flex": {
+          "v": 90
+        },
+        "hip_abd": {
+          "v": 10,
+          "w": 0.4
+        },
+        "hip_rot": {
+          "v": -4,
+          "w": 0.3
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "long",
+      "dur": 0.05
+    },
+    {
+      "to": "deep",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "deep",
+      "dur": 0.075
+    },
+    {
+      "to": "long",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "long",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d"
+  }
+}

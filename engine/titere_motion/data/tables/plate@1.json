@@ -1,0 +1,16 @@
+{
+  "table": "plate",
+  "version": 1,
+  "description": "A weight plate held by its rim in both hands (model/plate.py). Kept apart from equipment so that a motion without it is built and judged from the same published tables as before. Dimensions are own estimates of common plates (basis own).",
+  "plate": {
+    "basis": "own",
+    "note": "a disc whose radius follows from its mass at an effective density and width (10 kg: 0.29 m across, 20 kg: 0.41 m; the hub hole and the grip slots lighten it) unless the spec gives it. The palms close on the rim at either side, rim_in_m inside its edge; grip_half_length_m: of the piece of rim a hand closes on, drawn as a straight bar",
+    "effective_density_kg_m3": 5000.0,
+    "width_m": 0.03,
+    "rim_in_m": 0.015,
+    "grip_half_length_m": 0.045
+  },
+  "allow": [
+    {"prop": "plate", "segment": "hand", "basis": "own", "reason": "the rim sits inside the closed hand"}
+  ]
+}

@@ -13,7 +13,7 @@ com_support    the centre of mass of the body and the props it holds, projected 
                or a bench's as much as the floor's, and with a backrest's push; exactly the centre of
                mass without them). A
                rail counts for at most guide_reaction_max_fraction of the weight on the feet
-com_hang       a body hanging from one static bar, its hands the only support, has no polygon:
+com_hang       a body hanging from one static bar, its hands the only support (no machine carries part of it), has no polygon:
                that point stays within hang_tolerance_H x stature of the bar between the hands,
                horizontally (P2); com_support does not judge those frames
 com_midfoot    when the motion carries the spec's balance {com_over: midfoot, tol_H} and both
@@ -40,9 +40,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from titere_motion.gates import machines
 from titere_motion.gates.common import FAIL, PASS, argworst, check, gate, th
 from titere_motion.gates import dynamics as dynamics_gate
 from titere_motion.gates import dynamic, trunk
+from titere_motion.gates import supports as supports_gate
 from titere_motion.model import arm_supports, equipment
 from titere_motion.physics import contacts
 
@@ -91,8 +93,8 @@ def signed_distance(p, poly: np.ndarray) -> float:
 
 
 def held_props(ctx, i: int) -> list:
-    return sorted({c.prop for c in ctx.motion.active_contacts(i)
-                   if c.prop in ctx.model.props and ctx.model.props[c.prop].movable})
+    return sorted({c.prop for c in ctx.motion.active_contacts(i) if c.prop in ctx.model.props
+                   and ctx.model.props[c.prop].movable and not machines.on_machine(ctx, c)})
 
 
 def on_arm_pad(ctx, contact) -> bool:
@@ -145,9 +147,27 @@ def balance_point(ctx, i: int, reach=None) -> np.ndarray:
     return point
 
 
+def held_still(ctx, i: int) -> float:
+    """How far (m) inside the places its supports can hold it still at the centre of mass is (gates.supports), for a motion
+    with a support of model.supports."""
+    com = system_com(ctx, i)
+    held = [ctx.model.props[name] for name in held_props(ctx, i)]
+    forces = [(q.attach, q.force) for p in held if "pull" in p.data and not equipment.on_feet(p.data)
+              for q in ctx.held_pull(p.name, i)["pulls"]]
+    if any(on_arm_pad(ctx, c) for c in ctx.motion.active_contacts(i)):
+        forces += dynamics_gate.pad_forces(ctx)[i]
+    poly = supports_gate.region(ctx, i, ctx.model.body_mass + sum(p.mass_kg for p in held), forces,
+                                next((p for p in held if "guide" in p.data), None))
+    return signed_distance(com[:2], hull(poly) if len(poly) else poly)
+
+
 def hangs(ctx, i: int) -> bool:
-    """The hands on one static bar are the only support: the support points lie on a line."""
-    act = [c for c in ctx.motion.active_contacts(i) if ctx.is_support(c)]
+    """The hands on one static bar are the only support: the support points lie on a line. What a machine, a strap, a
+    ball or a roller carries of the body counts too: the hands then have not all of it, and it need not be under the bar."""
+    active = ctx.motion.active_contacts(i)
+    if any(machines.on_machine(ctx, c) for c in active):
+        return False
+    act = [c for c in active if ctx.is_support(c)]
     return bool(act) and all(ctx.is_static_grip(c) and ctx.model.props[c.prop].data["layout"] == "single" for c in act)
 
 
@@ -167,12 +187,16 @@ def run(ctx) -> dict:
     dist = np.zeros(n)
     n_pts = []
     hang = np.full(n, np.nan)
+    special = supports_gate.uses(ctx)
     for i in range(n) if not mo.dynamics else ():
         sp = support_points(ctx, i)
         n_pts.append(len(sp))
         if hangs(ctx, i):
             dist[i] = np.nan
             hang[i] = -signed_distance(balance_point(ctx, i), hull(sp[:, :2])) if len(sp) else np.inf
+            continue
+        if special:
+            dist[i] = held_still(ctx, i)
             continue
         mid = sp[:, :2].mean(axis=0) if len(sp) else None
         dist[i] = signed_distance(balance_point(ctx, i, mid), hull(sp[:, :2]) if len(sp) else np.zeros((0, 2)))
@@ -190,6 +214,9 @@ def run(ctx) -> dict:
         # moved by forces: what the floor has to push against, not where the centre of mass is
         checks["pressure_support"] = dynamic.pressure(ctx)
         na.append("com_support: the motion carries dynamics (pressure_support)")
+    elif machines.names(ctx) and not special:
+        checks["still"] = machines.still(ctx)
+        na.append("com_support: a machine holds part of the body, whose supports are not one polygon on the floor (still)")
     elif np.isnan(dist).all():
         na.append("com_support: the body hangs from one bar on every frame (com_hang)")
     else:
@@ -198,7 +225,9 @@ def run(ctx) -> dict:
                                       worst_value=w if w is None or np.isfinite(w) else None, worst_frame=wi,
                                       fail_mask=fail, unit="m", target="balance:com_over_support",
                                       priority="P2", residual=None if w is None or not np.isfinite(w) else margin - w,
-                                      detail={"support_points_min": int(min(n_pts)) if n else 0})
+                                      detail={"support_points_min": int(min(n_pts)) if n else 0,
+                                              **({"support_is": "the places the supports can hold the body still at" +
+                                                 (", the machine loaded" if machines.names(ctx) else "")} if special else {})})
 
     bal = mo.balance or {}
     if bal.get("com_over") == "midfoot":

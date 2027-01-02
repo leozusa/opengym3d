@@ -1,0 +1,144 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_kneeling_nordic_lean",
+  "rev": 1,
+  "$comment": "Public example: a kneeling lean with straight hips, the lower legs held down by a roller above the heels: the knee flexors let the body down to 20 deg from the vertical and bring it back.",
+  "muscles": {
+    "primary": [
+      "hamstrings"
+    ],
+    "secondary": [
+      "gluteus_maximus",
+      "erector_spinae"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "kneeling"
+  },
+  "props": {
+    "anchor": {
+      "kind": "foot_hold"
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "knee.L",
+        "knee.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        },
+        "forward": {
+          "v": 0,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": [
+        "instep.L",
+        "instep.R"
+      ],
+      "on": "floor",
+      "lock": "none",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "shank_back.L",
+        "shank_back.R"
+      ],
+      "on": "prop.anchor.roller",
+      "lock": "position",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "tall": {
+      "targets": {
+        "knee_flex": {
+          "v": 88,
+          "w": 0.9
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "shoulder_flex": {
+          "v": 20,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.4
+        }
+      }
+    },
+    "low": {
+      "targets": {
+        "knee_flex": {
+          "v": 69,
+          "w": 0.9
+        },
+        "hip_flex": {
+          "v": 5,
+          "w": 0.9
+        },
+        "shoulder_flex": {
+          "v": 35,
+          "w": 0.4
+        },
+        "elbow_flex": {
+          "v": 90,
+          "w": 0.4
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "tall",
+      "dur": 0.05
+    },
+    {
+      "to": "low",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "low",
+      "dur": 0.075
+    },
+    {
+      "to": "tall",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "tall",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

@@ -132,7 +132,11 @@
             "type": "integer",
             "minimum": 0
           },
-          "segment": {
+          "part": {
+              "type": "string",
+              "description": "on a motion with a machine: which part of its prop a solid is (roller, handle.L, beam.a, platform, seat, back...)"
+            },
+            "segment": {
             "type": "string"
           },
           "kind": {

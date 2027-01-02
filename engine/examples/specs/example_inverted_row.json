@@ -1,0 +1,162 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_inverted_row",
+  "rev": 1,
+  "$comment": "Public example: an inverted row: hanging face up by the hands from a fixed bar at the height of the hips with the heels on the floor and the body straight, the chest pulled up to the bar.",
+  "muscles": {
+    "primary": [
+      "latissimus_dorsi",
+      "trapezius_middle"
+    ],
+    "secondary": [
+      "biceps_brachii",
+      "deltoid_posterior"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "supine_hang",
+    "grip": {
+      "type": "pronated",
+      "half_width": {
+        "v": 1.5,
+        "unit": "shoulder_half"
+      }
+    }
+  },
+  "props": {
+    "rig": {
+      "kind": "fixed_bar",
+      "height": {
+        "v": 0.95,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.95,
+          "female": 0.89
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.rig.bar",
+      "lock": "full",
+      "phase": "all",
+      "orient": {
+        "knuckles": "bar_axis"
+      }
+    },
+    {
+      "site": [
+        "heel_back.L",
+        "heel_back.R"
+      ],
+      "on": "floor",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 0.5,
+          "unit": "hip_width"
+        }
+      }
+    }
+  ],
+  "keyposes": {
+    "hang": {
+      "targets": {
+        "elbow_flex": {
+          "v": 5,
+          "w": 0.8
+        },
+        "shoulder_flex": {
+          "v": 62,
+          "w": 0.4
+        },
+        "scap_retract": {
+          "v": -5,
+          "w": 0.4
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.9
+        }
+      }
+    },
+    "top": {
+      "targets": {
+        "elbow_flex": {
+          "v": 105,
+          "w": 0.8
+        },
+        "shoulder_abd": {
+          "v": 50,
+          "w": 0.5
+        },
+        "shoulder_plane": {
+          "v": -20,
+          "w": 0.3
+        },
+        "scap_retract": {
+          "v": 18,
+          "w": 0.5
+        },
+        "hip_flex": {
+          "v": 0,
+          "w": 0.9
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.9
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "hang",
+      "dur": 0.05
+    },
+    {
+      "to": "top",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "top",
+      "dur": 0.075
+    },
+    {
+      "to": "hang",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "hang",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}

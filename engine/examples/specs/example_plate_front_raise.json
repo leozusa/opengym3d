@@ -1,0 +1,135 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_plate_front_raise",
+  "rev": 1,
+  "extends": "stance.standing@1",
+  "$comment": "Public example: a front raise with a weight plate held by its rim in both hands, from in front of the thighs to shoulder height.",
+  "muscles": {
+    "primary": [
+      "deltoid_anterior"
+    ],
+    "secondary": [
+      "deltoid_lateral"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "grip": {
+      "type": "neutral"
+    }
+  },
+  "props": {
+    "disc": {
+      "kind": "plate",
+      "mass": {
+        "v": 7.5,
+        "unit": "kg",
+        "by_profile": {
+          "male": 7.5,
+          "female": 4
+        }
+      },
+      "radius": {
+        "v": 0.15,
+        "unit": "m"
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": [
+        "palm_center.L",
+        "palm_center.R"
+      ],
+      "on": "prop.disc.rim",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "low": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 22,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": 0,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "max": 8
+        }
+      }
+    },
+    "high": {
+      "targets": {
+        "shoulder_flex": {
+          "v": 88,
+          "w": 0.8
+        },
+        "elbow_flex": {
+          "v": 15,
+          "w": 0.7
+        },
+        "trunk_incl": {
+          "v": -2,
+          "w": 0.8
+        },
+        "knee_flex": {
+          "max": 8
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "low",
+      "dur": 0.05
+    },
+    {
+      "to": "high",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "high",
+      "dur": 0.075
+    },
+    {
+      "to": "low",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "low",
+      "dur": 0.05
+    }
+  ],
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Schoenfeld 2010",
+      "Neumann 2017"
+    ]
+  }
+}

@@ -11,6 +11,8 @@ export type Geom = {
   role: string;
   segment: string;
   size: number[];
+  /** Which part of its prop it is, on a motion with a machine (roller, beam.a, platform, seat...). */
+  part?: string;
 };
 export type Keypose = {
   name: string;
@@ -263,6 +265,7 @@ export function parseScene(json: unknown): SceneBundle {
     const o = obj(g, `geoms[${i}]`);
     num(o.id, `geoms[${i}].id`);
     for (const k of ["kind", "role", "segment"]) str(o[k], `geoms[${i}].${k}`);
+    if (o.part !== undefined) str(o.part, `geoms[${i}].part`);
     arr(o.size, `geoms[${i}].size`).forEach((v, j) => num(v, `geoms[${i}].size[${j}]`));
   });
 

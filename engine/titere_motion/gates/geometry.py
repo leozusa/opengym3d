@@ -11,14 +11,17 @@ root_acceleration     the second difference of the pelvis position, and of its o
 root_angular_acc...   (world-frame rotation vectors between consecutive frames), stay under
                       their caps: a pelvis popping for one frame or thrashing with the feet
                       locked, which the speed caps let through
-prop_acceleration     the second difference of the centre of every movable prop stays under
+prop_acceleration     the second difference of the centre of every movable prop (the end of a lever's arm) stays under
                       its cap: a held load jerked where a constraint starts binding mid-phase
 arm_path.<side>       between two keyposes the upper arm goes the way there: seen from the thorax, its
                       path is at most 8 % longer than the direct arc from one to the other (WARN, arcs
                       of 20 deg and more): an elbow that swings out sideways while the hand is pulled back
                       passes every other check
 arm_out.<side>        an arm the spec gives a shoulder flexion and neither its elevation nor its plane stays
-                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3)
+                      near the sagittal plane of the trunk: over 45 deg out of it WARNs, over 55 FAILs (P3). Judged on
+                      every frame when no keypose says more of it, else on the frames of each keypose that gives the
+                      flexion alone and of the movements between two that do: a fly whose top asked only for its flexion
+                      was green with the arms at the sides
 twist.<measure>       the lumbar and thoracic spine, each and together, and the neck bent to a side or
                       turned beyond what the spec asks (gates/trunk.py): WARN, and FAIL further on
 symmetry              for motions declared symmetric, |left - right| <= 5 deg per DOF
@@ -30,7 +33,7 @@ from __future__ import annotations
 import numpy as np
 
 from titere_motion import grip, skeleton
-from titere_motion.gates import dynamic, trunk
+from titere_motion.gates import dynamic, machines, trunk
 from titere_motion.gates.common import FAIL, PASS, WARN, argworst, check, gate, th
 
 CHAINS = [("pelvis", "lumbar"), ("lumbar", "thorax"), ("thorax", "head")] + [
@@ -107,13 +110,31 @@ def arm_path_check(ctx, side: str) -> dict:
                  detail={"per_frame_is": "how much longer than the direct arc the path of the movement the frame is in is"})
 
 
-def arm_out_check(ctx, side: str) -> dict:
-    """How far the upper arm goes out of the sagittal plane of the trunk when the spec names only its flexion."""
+def arms_by_flexion(mo) -> dict:
+    """side -> (n,) the frames on which the spec names an arm's flexion and nothing else of where it goes."""
+    out = {}
+    frames = mo.keypose_frames()
+    for s in ("L", "R"):
+        on = np.zeros(mo.n, bool)
+        for kp, idx in frames.items():
+            on[idx] |= s in skeleton.flexed_between(mo.targets, kp, kp)
+        for k, ph in enumerate(mo.phases):
+            if ph.name == "to" and s in skeleton.flexed_between(mo.targets, mo.phases[k - 1].keypose, ph.keypose):
+                on[ph.frames[0]:ph.frames[1] + 1] = True
+        if on.any():
+            out[s] = on
+    return out
+
+
+def arm_out_check(ctx, side: str, on) -> dict:
+    """How far the upper arm goes out of the sagittal plane of the trunk on the frames ``on``, where the spec names only
+    its flexion."""
     warn, fail = th("geometry", "arm_out_warn_deg"), th("geometry", "arm_out_fail_deg")
     d = ctx.xpos[:, ctx.model.segments[f"ulna.{side}"]] - ctx.xpos[:, ctx.model.segments[f"humerus.{side}"]]
     across = ctx.xmat[:, ctx.model.segments["thorax"]].reshape(-1, 3, 3)[:, :, 0]
     out = np.degrees(np.arcsin(np.clip(np.abs(np.sum(d * across, axis=1)) / np.linalg.norm(d, axis=1), 0.0, 1.0)))
-    w, wi = argworst(out)
+    out = np.where(on, out, np.nan)
+    w, wi = argworst(np.where(on, out, -np.inf))
     status = FAIL if w > fail else WARN if w > warn else PASS
     return check(status, threshold={"warn_deg": warn, "fail_deg": fail}, values=out, worst_value=w, worst_frame=wi,
                  fail_mask=out > fail if status == FAIL else None, warn_mask=out > warn if status == WARN else None,
@@ -168,8 +189,7 @@ def run(ctx) -> dict:
                                       residual=None if w is None else w - vmax, detail={"fastest_dof": dof})
         checks["joint_acceleration"] = acceleration_check(mo.joints, mo.fps, most("joint_acceleration_max_deg_s2"))
         checks.update({f"arm_path.{s}": arm_path_check(ctx, s) for s in ("L", "R")})
-        checks.update({f"arm_out.{s}": arm_out_check(ctx, s)
-                       for s in skeleton.flexed_only({name for t in mo.targets.values() for name in t})})
+        checks.update({f"arm_out.{s}": arm_out_check(ctx, s, on) for s, on in arms_by_flexion(mo).items()})
         if mo.dynamics:
             checks.update({f"leg_out.{s}": dynamic.leg_out(ctx, s) for s in ("L", "R")})
             checks["shake"] = dynamic.shake(mo)
@@ -206,7 +226,7 @@ def run(ctx) -> dict:
             acc = {k: np.zeros(n) for k in movable}
             if n > 2:
                 for k in movable:
-                    acc[k][1:-1] = np.linalg.norm(np.diff(np.asarray(mo.prop_poses[k][0], float), 2, axis=0),
+                    acc[k][1:-1] = np.linalg.norm(np.diff(machines.moving_point(ctx, k), 2, axis=0),
                                                   axis=1) * mo.fps ** 2
             per = np.max(np.stack([acc[k] for k in movable]), axis=0)
             pcap = most("prop_acceleration_max_m_s2")
@@ -261,4 +281,5 @@ def run(ctx) -> dict:
         detail={"worst_dof": worst_dof, "worst_dof_deg": round(dj[worst_dof], 6), "worst_position": worst_pos,
                 "worst_position_m": round(dpos[worst_pos], 6), "root_turn_deg": round(dturn, 6)})
     checks.update(trunk.checks(ctx))
+    checks.update(machines.steady(ctx))
     return gate(checks, na)

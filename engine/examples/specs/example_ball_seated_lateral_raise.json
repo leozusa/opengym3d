@@ -1,0 +1,187 @@
+{
+  "schema": "titere.motion/1.0",
+  "slug": "example_ball_seated_lateral_raise",
+  "rev": 1,
+  "$comment": "Public example: a dumbbell raise to the sides sitting upright on a stability ball with both feet on the floor. The ball carries the weight but answers no lean: the feet keep the balance.",
+  "muscles": {
+    "primary": [
+      "deltoid_lateral"
+    ]
+  },
+  "params": {
+    "rep_duration": {
+      "v": 4.0,
+      "unit": "s"
+    },
+    "posture": "seated",
+    "grip": {
+      "type": "pronated"
+    }
+  },
+  "props": {
+    "ball": {
+      "kind": "ball",
+      "diameter": {
+        "v": 0.6,
+        "unit": "m",
+        "by_profile": {
+          "male": 0.6,
+          "female": 0.55
+        }
+      }
+    },
+    "db_l": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 6,
+        "unit": "kg",
+        "by_profile": {
+          "male": 6,
+          "female": 3
+        }
+      }
+    },
+    "db_r": {
+      "kind": "dumbbell",
+      "mass": {
+        "v": 6,
+        "unit": "kg",
+        "by_profile": {
+          "male": 6,
+          "female": 3
+        }
+      }
+    }
+  },
+  "contacts": [
+    {
+      "site": [
+        "sole.L",
+        "sole.R"
+      ],
+      "on": "floor",
+      "lock": "full",
+      "phase": "all",
+      "at": {
+        "lateral": {
+          "v": 1.1,
+          "unit": "hip_width"
+        }
+      }
+    },
+    {
+      "site": "ischia",
+      "on": "prop.ball.shell",
+      "lock": "position",
+      "phase": "all",
+      "at": {
+        "forward": {
+          "v": 0.03,
+          "unit": "m"
+        }
+      }
+    },
+    {
+      "site": "palm_center.L",
+      "on": "prop.db_l.handle",
+      "lock": "full",
+      "phase": "all"
+    },
+    {
+      "site": "palm_center.R",
+      "on": "prop.db_r.handle",
+      "lock": "full",
+      "phase": "all"
+    }
+  ],
+  "keyposes": {
+    "low": {
+      "targets": {
+        "knee_flex": {
+          "v": 80,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.7
+        },
+        "shoulder_abd": {
+          "v": 12,
+          "w": 0.7
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.7
+        }
+      }
+    },
+    "high": {
+      "targets": {
+        "knee_flex": {
+          "v": 80,
+          "w": 0.5
+        },
+        "trunk_incl": {
+          "v": 3,
+          "w": 0.8
+        },
+        "lumbar_flex": {
+          "v": 0,
+          "w": 0.7
+        },
+        "shoulder_abd": {
+          "v": 85,
+          "w": 0.8
+        },
+        "shoulder_plane": {
+          "v": 20,
+          "w": 0.5
+        },
+        "elbow_flex": {
+          "v": 12,
+          "w": 0.7
+        }
+      }
+    }
+  },
+  "phases": [
+    {
+      "hold": "low",
+      "dur": 0.05
+    },
+    {
+      "to": "high",
+      "dur": 0.325,
+      "ease": "concentric_drive"
+    },
+    {
+      "hold": "high",
+      "dur": 0.075
+    },
+    {
+      "to": "low",
+      "dur": 0.5,
+      "ease": "eccentric_ctl"
+    },
+    {
+      "hold": "low",
+      "dur": 0.05
+    }
+  ],
+  "balance": {
+    "com_over": "base_of_support"
+  },
+  "review": {
+    "status": "draft"
+  },
+  "provenance": {
+    "authored_by": "opengym3d",
+    "sources": [
+      "Neumann 2017"
+    ]
+  }
+}
