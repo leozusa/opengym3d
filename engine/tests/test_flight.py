@@ -141,7 +141,7 @@ def test_a_jump_higher_than_its_rep_is_refused():
 def test_the_flights_travel_with_the_compiled_motion():
     mo = compiled("example_squat_jump").motion
     doc = mo.to_dict()
-    assert doc["dynamics"] == {"flights": [[36, 46]]}
+    assert doc["dynamics"] == {"flights": [[36, 46]], "jump_height_m": 0.2}
     assert loads(dumps(mo)).dynamics == mo.dynamics
     for bad in ({"flights": [[0, 5]]}, {"flights": [[40, 90]]}, {"flights": [[36, 46], [40, 50]]}, {"jumps": []}):
         with pytest.raises(MotionFormatError):
