@@ -20,6 +20,7 @@ from titere_motion.gates import collision as collision_gate
 from titere_motion.gates import supports as supports_gate
 from titere_motion.gates.common import th
 from titere_motion.model import arm_supports, equipment, supports
+from titere_motion.motion import compose
 from titere_motion.physics import contacts
 from titere_motion.physics import supports as physics
 from titere_motion.solver import geometry, settings
@@ -42,7 +43,7 @@ TOUCH_M = 2.0e-4                   # two points this near in height touch both
 
 class SupportRows:
     def init_supports(self) -> None:
-        self.special = supports.used(self.model, self.p.contacts)
+        self.special = supports.used(self.model, self.p.contacts, self.stands)
         self.tethers = [c for c in self.p.contacts if c.prop is not None and "tethers" in self.model.props[c.prop].data]
         self.lengths: dict = {}                 # contact site -> length (m) of the strap it holds, once it is set
         for c in self.tethers:
@@ -56,6 +57,10 @@ class SupportRows:
             s = self.shape(c)
             if s is not None and s["placed"]:
                 self.centres[c.on] = self.p.static_poses[c.prop][0] + s["centre"]
+
+    def stands(self, prop: str) -> np.ndarray:
+        """The turn (3, 3) of a prop in the world."""
+        return compose.quat2mat(self.p.static_poses[prop][1]) if prop in self.p.static_poses else np.eye(3)
 
     # ------------------------------------------------------------ round surfaces
 
@@ -249,7 +254,7 @@ class SupportRows:
         for c in self.supports:
             if c.key not in act or arm_supports.rests(c, self.p.contacts):
                 continue
-            mu = supports_gate.friction(self.model, c, self.torque.mu, machine)
+            mu = supports_gate.friction(self.model, c, self.torque.mu, machine, self.stands)
             on = self.rounded(c)
             patch = supports.touching(self.model, c.site, on is not None)
             pts, bodies = np.stack([at(body, local) for body, local in patch]), [body for body, _ in patch]

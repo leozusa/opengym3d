@@ -44,6 +44,7 @@ STRAP_ENDS = ("handles", "loops")          # what a hand closes on, what a foot 
 BACK = ("sacrum", "tailbone", "lower_back", "mid_back", "upper_back", "head_back", "occiput")
 FRONT = ("pelvis_front", "hip_crease", "abdomen", "chest", "forehead")
 LEGS = ("femur", "tibia", "talus", "calcaneus", "toes")
+LEANING = ("pad", "carriage")          # the pads of model.machines, which a spec tilts either way
 LEAN_DEG = 5.0             # a pad that drops this much toward the head lays the lifter head down (own)
 # parts that hold the body down: their force is capped (holds.force_max_W)
 HOLDS = {("foot_hold", "roller"), ("decline_bench", "feet")}
@@ -136,27 +137,37 @@ def drop_deg(site: str, normal) -> float:
     return float(np.degrees(np.arcsin(np.clip(way * np.asarray(normal)[1], -1.0, 1.0))))
 
 
-def head_down(model, contact) -> bool:
-    """The trunk lies by this contact on a pad, of whatever prop, that drops toward the head by LEAN_DEG or more."""
+def head_down(model, contact, stands) -> bool:
+    """The trunk lies by this contact on a pad, of whatever prop, that drops toward the head by LEAN_DEG or more.
+    ``stands(prop)``: the (3, 3) turn of a prop in the world: the bench of a prone row stands the other way round."""
     from titere_motion.model import pads
     prop = model.props.get(contact.prop)
     if prop is None or not prop.data.get("pads") or contact.site not in BACK + FRONT:
         return False
     part = contact.on.split(".", 2)[2] if contact.on.count(".") > 1 else None
-    return drop_deg(contact.site, np.asarray(pads.pad_of(prop.data, part)[1]["R"])[:, 2]) >= LEAN_DEG
+    normal = np.asarray(stands(contact.prop)) @ np.asarray(pads.pad_of(prop.data, part)[1]["R"])[:, 2]
+    return drop_deg(contact.site, normal) >= LEAN_DEG
 
 
-def used(model, contacts) -> bool:
-    """Whether a motion is judged by what these supports can hold: it has one of KINDS, or a trunk lying head down."""
-    return any(p.kind in KINDS for p in model.props.values()) or any(head_down(model, c) for c in contacts)
+def leans(model, contact, stands) -> bool:
+    """``head_down`` on a pad of LEANING: what these supports carry as they carry a back on a decline bench. The benches
+    that were there before them stay as they were, in the solver and in the balance."""
+    prop = model.props.get(contact.prop)
+    return prop is not None and prop.kind in LEANING and head_down(model, contact, stands)
 
 
-def pad_friction(model, contact, mu: float) -> float:
+def used(model, contacts, stands) -> bool:
+    """Whether a motion is judged by what these supports can hold: it has one of KINDS, or a trunk lying head down on
+    a pad of LEANING."""
+    return any(p.kind in KINDS for p in model.props.values()) or any(leans(model, c, stands) for c in contacts)
+
+
+def pad_friction(model, contact, mu: float, stands) -> float:
     """Friction of a contact on a pad: one that leans the head down holds the back less than the floor holds a sole, so
     that what keeps the lifter on it is what holds the legs."""
     prop = model.props.get(contact.prop)
     decline = prop is not None and prop.kind == "decline_bench" and contact.on.endswith(".pad")
-    return min(mu, threshold("leaning_pad_friction_mu")) if decline or head_down(model, contact) else mu
+    return min(mu, threshold("leaning_pad_friction_mu")) if decline or leans(model, contact, stands) else mu
 
 
 def set_against(shape: dict, points, outward):

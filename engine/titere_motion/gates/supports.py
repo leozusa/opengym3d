@@ -35,7 +35,12 @@ LEVEL = 1.0e-3                     # own: a push this far (sine) above level is 
 
 
 def uses(ctx) -> bool:
-    return supports.used(ctx.model, ctx.motion.contacts)
+    return supports.used(ctx.model, ctx.motion.contacts, stands(ctx))
+
+
+def stands(ctx):
+    """prop -> its turn (3, 3) in the world, the same on every frame for what a trunk lies on."""
+    return lambda name: ctx.xmat[0, ctx.model.props[name].body].reshape(3, 3)
 
 
 def on_a_machine(model) -> bool:
@@ -44,8 +49,8 @@ def on_a_machine(model) -> bool:
     return any(p.kind in machines.MOVING for p in model.props.values())
 
 
-def friction(model, contact, mu: float, machine: bool) -> float:
-    mu = supports.pad_friction(model, contact, mu)
+def friction(model, contact, mu: float, machine: bool, stands) -> float:
+    mu = supports.pad_friction(model, contact, mu, stands)
     return machine_physics.grounded(contact, mu)[1] if machine else mu
 
 
@@ -73,7 +78,7 @@ def points(ctx, i: int) -> list:
     plain, out = th("dynamics", "friction_mu"), []
     machine = on_a_machine(ctx.model)
     for c in ctx.motion.active_contacts(i):
-        mu = friction(ctx.model, c, plain, machine)
+        mu = friction(ctx.model, c, plain, machine, stands(ctx))
         if ctx.is_static_grip(c):
             out += [] if machine else [physics.Point(body, w, n, 1.0, mu) for body, w, n in ctx.hold_contacts(c, i)]
             continue
@@ -181,7 +186,7 @@ def solid_distance(m, d, g: int, points) -> np.ndarray:
 
 def head_down_check(ctx) -> dict:
     """legs_held: the frames on which the trunk lies head down on a leaning pad and no contact holds a leg."""
-    n, low = ctx.motion.n, [c for c in ctx.motion.contacts if supports.head_down(ctx.model, c)]
+    n, low = ctx.motion.n, [c for c in ctx.motion.contacts if supports.head_down(ctx.model, c, stands(ctx))]
     if not low:
         return {}
     legs = [c for c in ctx.motion.contacts if ctx.model.site_segment(c.site).split(".")[0] in supports.LEGS]

@@ -95,7 +95,7 @@ def _degrees(q) -> list:
 
 def _drops(p: dict, part: str) -> list:
     """How far (deg) a pad of a prop that tilts drops toward the back, where the head of a lifter on their back is, in
-    any profile."""
+    any profile; turned about the vertical (``turn``) it drops that way as much less, or the other way."""
     from titere_motion.model import machines
     if p.get("kind") == "pad":
         turns = _degrees(p.get("tilt", 0.0))
@@ -105,7 +105,8 @@ def _drops(p: dict, part: str) -> list:
         turns = [r - 180.0 - a for r in _degrees((p.get("rail") or {}).get("tilt", 90.0)) for a in own]
     else:
         return []
-    return [math.degrees(math.asin(math.sin(math.radians(x)))) for x in turns]
+    way = [math.cos(math.radians(x)) for x in _degrees(p.get("turn", 0.0))]
+    return [math.degrees(math.asin(math.sin(math.radians(x)) * w)) for x in turns for w in way]
 
 
 def lean_problems(doc: dict) -> list:

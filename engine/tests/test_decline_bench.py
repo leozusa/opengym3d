@@ -101,10 +101,12 @@ def leaning(angle, mu):
 def test_on_a_steep_pad_the_back_does_not_hold_by_itself():
     """A pad that drops 35 deg: with the friction of a sole on the floor the back stayed up there alone."""
     m, on = context("example_decline_bench_press", "male"), lambda c: next(x for x in m.motion.contacts if x.on == c)
-    mu = supports.pad_friction(m.model, on("prop.bench.pad"), 0.8)
+    def flat(_):
+        return np.eye(3)
+    mu = supports.pad_friction(m.model, on("prop.bench.pad"), 0.8, flat)
     assert mu == supports.threshold("leaning_pad_friction_mu") < np.tan(np.radians(35.0)) < 0.8
     assert len(leaning(35.0, 0.8)) and not len(leaning(35.0, mu)) and len(leaning(20.0, mu))
-    assert supports.pad_friction(m.model, on("prop.bench.feet"), 0.8) == 0.8
+    assert supports.pad_friction(m.model, on("prop.bench.feet"), 0.8, flat) == 0.8
 
 
 def test_both_sides_bear_the_back_with_that_friction():
